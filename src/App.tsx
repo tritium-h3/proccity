@@ -25,12 +25,14 @@ export default function App() {
   const shownHeight = mode === 'walk' ? 1 : exaggeration;
   const walkable = doc && doc.generatedThrough >= STAGES.length - 1 ? null : `Generate the city through ${STAGES[STAGES.length - 1].title} to walk it`;
   // The city under the walker changed (regenerated, another stage shown, another city): fly.
-  const walkedOn = useRef<{ doc: unknown; stage: number } | null>(null);
+  // The tree, not the doc: renaming the city replaces the doc but not what you're walking on.
+  const tree = doc?.tree;
+  const walkedOn = useRef<{ tree: unknown; stage: number } | null>(null);
   useEffect(() => {
     const prev = walkedOn.current;
-    walkedOn.current = { doc, stage: currentStage };
-    if (mode === 'walk' && prev && (prev.doc !== doc || prev.stage !== currentStage || walkable)) setMode('fly');
-  }, [doc, currentStage, walkable, mode]);
+    walkedOn.current = { tree, stage: currentStage };
+    if (mode === 'walk' && prev && (prev.tree !== tree || prev.stage !== currentStage || walkable)) setMode('fly');
+  }, [tree, currentStage, walkable, mode]);
 
   useEffect(() => {
     const scene = createCityScene(containerRef.current!);
