@@ -31,6 +31,20 @@ export interface TerrainCtx {
   height: number; sun: number; nearWater: boolean;
 }
 
+// Flats were levelled for building, but the land had a character before (the owner: wood, field,
+// barrens…), so the names recall it; Flats itself is only one choice among many. Land by water
+// also draws on wetland forms.
+const FLAT_FORMS: Form[] = [
+  [2, x => `${x} Flats`], [2, x => `${x} Fields`], [2, x => `${x} Woods`], [2, x => `${x} Meadows`], [1, x => `${x} Plain`],
+  [1, x => `${x} Barrens`], [1, x => `${x} Prairie`], [1, x => `${x} Levels`], [1, x => `${x} Grove`], [1, x => `${x} Heath`],
+  [1, x => `${x} Pasture`], [1, x => `${x} Orchard`], [1, x => `${x} Thicket`], [1, x => `${x} Pines`], [1, x => `${x} Glade`],
+  [1, x => `${x} Common`], [1, x => `${x} Green`], [1, x => `${x} Range`], [1, x => `${x} Timber`], [1, x => `${x} Scrub`],
+  [1, x => `${x} Clearing`], [1, x => `${x} Downs`],
+];
+const WET_FLAT_FORMS: Form[] = [
+  [2, x => `${x} Bottoms`], [1, x => `${x} Marsh`], [1, x => `${x} Fen`], [1, x => `${x} Swamp`], [1, x => `${x} Landing`], [1, x => `${x} Bog`],
+];
+
 export function terrainName(n: Namer, c: TerrainCtx): string {
   const describing = [
     ...(c.height > 0.7 ? DESCRIBING.high : c.height < 0.25 ? DESCRIBING.low : []),
@@ -46,7 +60,7 @@ export function terrainName(n: Namer, c: TerrainCtx): string {
       case 'pond': return c.areaHa > 120
         ? form(n, [[4, x => `${x} Lake`], [2, x => `Lake ${x}`], [1, x => `${x} Reservoir`]], s)
         : form(n, [[4, x => `${x} Pond`], [1, x => `${x} Lake`], [1, x => `${x} Mere`], [1, x => `${x} Pool`]], s);
-      case 'flat': return form(n, [[4, x => `${x} Flats`], [2, x => `${x} Plain`], [2, x => `${x} Meadows`], [1, x => `${x} Bottoms`], [1, x => `${x} Prairie`], [1, x => `${x} Fields`], [1, x => `${x} Levels`]], s);
+      case 'flat': return form(n, c.nearWater ? [...FLAT_FORMS, ...WET_FLAT_FORMS] : FLAT_FORMS, s);
       case 'slope': return form(n, [[4, x => `${x} Slope`], [2, x => `${x} Hillside`], [2, x => `${x} Rise`], [1, x => `${x} Bank`], [1, x => `${x} Brae`], [1, x => `${x} Side`]], s);
       case 'hills': return form(n, [[3, x => `${x} Hill`], [2, x => `${x} Heights`], [2, x => `${x} Ridge`], [1, x => `${x} Peak`], [1, x => `Mount ${x}`], [1, x => `${x} Knob`], [1, x => `${x} Hills`]], s);
     }

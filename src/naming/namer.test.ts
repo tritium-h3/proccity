@@ -59,6 +59,15 @@ describe('forms', () => {
     expect(terrainName(n, { ...base, kind: 'pond' })).toMatch(/Pond|Lake|Mere|Pool/);
     expect(terrainName(n, { ...base, kind: 'hills' })).toMatch(/Hill|Heights|Ridge|Peak|Mount|Knob/);
   });
+  it('names flats from many former landscapes, Flats only now and then', () => {
+    const n = namer(10);
+    const base = { related: [], areaHa: 300, height: 0.5, sun: 0 };
+    const names = Array.from({ length: 400 }, (_, i) => terrainName(n, { ...base, kind: 'flat', nearWater: i % 2 === 0 }));
+    const suffixes = new Set(names.map(x => x.split(' ').slice(1).join(' ')));
+    expect(suffixes.size).toBeGreaterThanOrEqual(16);
+    for (const s of ['Woods', 'Fields', 'Barrens']) expect(suffixes).toContain(s);
+    expect(names.filter(x => x.endsWith(' Flats')).length / names.length).toBeLessThan(0.12);
+  });
   it('numbers series streets', () => {
     const n = namer(8);
     expect(streetName(n, { category: 'L', style: 'dense', related: [], curving: false, steep: false, series: { kind: 'ordinal', index: 2 } })).toBe('3rd Street');
