@@ -111,7 +111,7 @@ Lot sectioning comes next.
 
   **Polygon budget: terrain draws about 6,000 triangles (ground plus water surfaces), so later
   stages get the budget.** It's slightly over at 30 km because of the riverbed. Check new
-  terrain detail against it. Arterial ribbons add about 8,000 at 30 km. Sub-districts and blocks add none (tinted).
+  terrain detail against it. Arterials, sub-districts, blocks and lots add none (painted); bridge decks are the only road geometry.
 
   **Fine detail is cosmetic, in the renderer's shader. Never add it to the geometry.**
 - **`stages/districts/`:** each terrain land region is cut into districts (hills stay whole,
@@ -336,7 +336,35 @@ Lot sectioning comes next.
   Components: Toolbar, StagePanel, Inspector, Toasts.
 - **`storage/`:** IndexedDB (`proccity` db), debounced autosave, JSON download/open.
   **Loading a saved city shows its stored tree and does not regenerate.**
-- **`scene/`:** `cityScene.ts` (renderer, camera, controls, picking, outlines), `view.ts`
+- **`scene/`: three views** (`docs/superpowers/specs/2026-11-28-views-design.md`), each with its
+  own camera and controls in `scene/controls/`; the toolbar switches them. The orbit camera is gone
+  (its zoom stalled near an invisible pivot that panning left floating or buried).
+  - **Map** (`map.ts`): orthographic, straight down, north up; drag pans, the wheel zooms about the
+    cursor by a fixed factor (20 m to 1.2 × the site across). No fog (it's by depth, and the camera
+    sits two site-widths up).
+  - **Fly** (`fly.ts`, the default): right drag looks, left drag moves with the grabbed point under
+    the cursor, the wheel moves 15% of the way to the ground point under the cursor, WASD and Q/E
+    at a speed growing with height. Never below `BuiltView.floorAt` + 2 m (the ground, a bridge deck,
+    or the water surface: the riverbed let the camera dive under water).
+  - **Walk** (`walk.ts`): first person, 1.7 m up, 2 m/s (Shift 8), pointer lock to look, F back to
+    fly. **Only for a city generated through the last stage** (the owner: there must be something
+    to walk through). Choosing Walk waits for a click on the ground; the walker drops onto the
+    nearest road, facing along it the way with more room (dropped near a road's end, facing off it,
+    forward went nowhere). Always at **1× height** (App renders at 1× and locks the slider), with a
+    sky gradient (`scene.backgroundNode`) and fog to 3 km in the horizon's colour. Changing the city
+    or stage while walking returns to fly. **Where you may walk is `walk/network.ts`** (road strips
+    and bridges), kept apart from movement so it can be loosened later (paths, open ground): `move`
+    slides along a road's edge, `nearest`, `room`. No picking or hover while walking.
+  - **The cascade** (`cascade/`): painted stages are sharp from far off down to eye level. Up to 8
+    textures of 1024² centred on the camera's ground focus, the innermost 0.1 m a pixel, each twice
+    the one inside it, snapped to an eighth of their size; the site-wide texture stays outermost.
+    `tintedTerrain` hands its footprints to it; the **paint worker** (`paint/worker.ts`, polygons
+    indexed by box in `paint/index.ts`) repaints levels as the focus moves, newest view and placement
+    win, and the ground shader layers levels coarse to fine, fading over each one's outer eighth.
+    The innermost repaints in about 33 ms at 10 km. Levels much finer than a screen pixel are skipped
+    in map and fly; walking paints them all.
+
+  `cityScene.ts` (renderer, cameras, modes, picking, outlines), `view.ts`
   (shows the site plus the current stage's regions; `groundHeightAt`; outlines drape over
   the ground), `slabMesh.ts` (merged mesh with a face → node lookup). The terrain renderer
   merges every region's `ground` into one mesh, then smooths it at draw time
@@ -344,7 +372,7 @@ Lot sectioning comes next.
   and curved (Phong) by up to 1.25 m × √(site/2 km), about 4.8 m at 30 km, but **only where
   curving moves the surface at least 0.3 m × the same factor** (`CURVE_MIN`), never at water.
   The curve scales because 1.8 km triangles curved by 1.25 m still looked faceted; the owner
-  approved the look. Outlines and ribbons drape on the ground as drawn (`BuiltView.groundAt`,
+  approved the look. Outlines drape on the ground as drawn (`BuiltView.groundAt`,
   `heightSampler`), not on the stored surface, or the curve buries them. Triangles are cut to match their split edges, so
   there are no cracks. Water surfaces are drawn from their outlines alone. It renders with a
   **TSL node material** (`three/tsl`). Per-pixel noise is read from a baked seamless tile
@@ -356,27 +384,29 @@ Lot sectioning comes next.
   cross-hatch. Noise displacement is ≤ 0.75 m. (At 2 km, with the curve, that's the 2 m cosmetic budget;
   the curve's share grows with the site, above.) There's also animated water. It picks by ground point (`nodeIdAt`)
   rather than by face. The sun's shadow map is redrawn only for a second after the view changes (`shadow.autoUpdate = false`),
-  never while orbiting. The pixel ratio is capped at 1.5. Stage renderers live in
+  never while the camera moves. The pixel ratio is capped at 1.5. Stage renderers live in
   `scene/renderers/`, **not on the stage**,
   so the worker never bundles Three.js. The current stage's regions cover the site
   completely, so the site ground isn't drawn under them; drawing both z-fights. The districts
   renderer reuses the terrain renderer (`buildTerrain` with a tint) and colours it from a
   texture baked from the district footprints (`scene/rasterise.ts`, shared via
-  `renderers/tint.ts`), so **districts add no triangles**. Arterials tint superblocks and road
-  strips with their district's colour. Sub-districts tint the same way, paler as the step falls. Lots tint like blocks, each lot's colour nudged ±6% so neighbours read apart, open ground muted green. Blocks tint zones and streets into a 4096 px texture (2.4 m a pixel at 10 km) and reuse the
-  arterial ribbons (`addArterials`). Roads themselves are **ribbons** draped on the ground
-  as drawn (`scene/heightSampler.ts`, from the smoothed mesh), sampled every site/300. They
-  run at deck height over bridges. Bridge decks are geometry too. At 30 km a road is under 2
-  pixels of any baked texture.
+  `renderers/tint.ts`), so **districts add no triangles**. Arterials tint superblocks with their
+  district's colour and paint road strips near-black. Sub-districts tint the same way, paler as the
+  step falls. Blocks tint zones and streets; lots tint like blocks, each lot's colour nudged ±6% so
+  neighbours read apart, open ground muted green. Every tinted stage uses a 4096 px site texture
+  (2.4 m a pixel at 10 km) plus the cascade. **Roads are painted, not geometry:** arterial ribbons
+  (draped every site/300) were dropped once the cascade made painted strips sharp, since at eye
+  level they floated over or sank into the curved ground. **Bridge decks** stay geometry
+  (`addBridges`), and their heights feed `BuiltView.surfaceAt`.
   **Height exaggeration** (the toolbar's Height ×, 1–4, default 2, kept in localStorage, not in
   the city) stretches only the drawn ground and water (`RenderContext.exaggeration`). Anything
-  built on the ground (roads, bridge decks, outlines, later buildings) sits on the stretched
+  built on the ground (bridge decks, outlines, later buildings) sits on the stretched
   ground at its real height above it, so structures are deliberately out of scale. That's the
   owner's call. Generation always uses real heights.
-  The camera's depth, zoom limits, shadow depth range and bias, and the shader's noise
+  The cameras' depth ranges, zoom limits, shadow depth range and bias, and the shader's noise
   frequencies all follow the site size. **No hover work runs while a mouse button is held,**
   and the hover outline is rebuilt only when the hovered region changes. Rebuilding it every
-  frame of a drag made orbiting crawl at 30 km.
+  frame of a drag made moving the camera crawl at 30 km.
 - `server.ts`: **the only listener.** Express serves the built frontend from `dist/`
   (`server/web.ts`: dotfiles ignored, nothing outside `dist/`, a 503 "Building…" page while
   `index.html` is missing) plus the placeholder `/api/health`, over HTTPS (`server/tls.ts`;
@@ -390,7 +420,7 @@ Lot sectioning comes next.
 
 - **Import from `three/webgpu`, not `three`.** `WebGPURenderer` uses WebGPU where available
   and falls back to WebGL 2 by itself. Vite aliases bare `three` to `three/webgpu` so
-  addons (`three/addons/...`) share the same copy. The UI shows which backend is active.
+  addons (`three/addons/...`, none in use now) share the same copy. The UI shows which backend is active.
 - Three changes API between releases. Check the installed source in `node_modules/three`
   before relying on memory (e.g. `PCFSoftShadowMap` was removed in r186).
 - `WebGPURenderer` doesn't support `LineLoop`. Use a `Line` with the first point repeated.

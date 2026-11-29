@@ -6,7 +6,7 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    // Addons (OrbitControls etc.) import bare 'three'; point that at the WebGPU
+    // Addons (none in use since the orbit camera went; kept for the next) import bare 'three'; point that at the WebGPU
     // build we use so the page bundles one copy of Three, not two.
     alias: [{ find: /^three$/, replacement: 'three/webgpu' }],
   },

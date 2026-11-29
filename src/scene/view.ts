@@ -4,8 +4,11 @@
 import * as THREE from 'three/webgpu';
 import { findById, walk } from '../doc/tree.js';
 import { groundHeightAt } from '../doc/ground.js';
-import type { Point2, RegionNode } from '../doc/types.js';
+import type { MultiPolygon, Point2, RegionNode } from '../doc/types.js';
+import { containsPoint } from '../grammar/polygon.js';
 import type { Stage } from '../stages/types.js';
+import type { Cascade } from './cascade/cascade.js';
+import { rasterise } from './rasterise.js';
 import { heightSampler } from './heightSampler.js';
 import { RENDERERS, type PickableMesh } from './renderers/index.js';
 import { waterSurfaceAt } from './renderers/terrain.js';
@@ -25,6 +28,10 @@ export interface BuiltView {
   group: THREE.Group; pickables: PickableMesh[]; dispose(): void;
   /** height of the ground as drawn (smoothed, exaggerated), when a stage drew terrain */
   groundAt?: (x: number, z: number) => number;
+  /** what you'd stand on: a bridge's deck, else the ground as drawn */
+  surfaceAt?: (x: number, z: number) => number;
+  /** what a camera keeps above: `surfaceAt`, or the water surface where that's higher */
+  floorAt?: (x: number, z: number) => number;
 }
 
 function nodesOfStage(tree: RegionNode, stageId: string): RegionNode[] {
@@ -33,17 +40,21 @@ function nodesOfStage(tree: RegionNode, stageId: string): RegionNode[] {
   return out;
 }
 
-export function buildView(v: ViewState): BuiltView {
+export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
+  // Nothing painted for the last view may show in this one (it may not be tinted at all).
+  cascade?.clear();
   const group = new THREE.Group();
   const pickables: PickableMesh[] = [];
   let drawn: { pos: ArrayLike<number>; tris: ArrayLike<number> } | undefined;
+  let decks: { footprint: MultiPolygon; top: number }[] = [];
   const add = (stageId: string, nodes: RegionNode[], isCurrent: boolean) => {
     const render = RENDERERS[stageId];
     if (!render || nodes.length === 0) return;
-    const r = render(nodes, { tree: v.tree, isCurrent, exaggeration: v.exaggeration });
+    const r = render(nodes, { tree: v.tree, isCurrent, exaggeration: v.exaggeration, cascade });
     group.add(r.object);
     pickables.push(...r.pickables);
     drawn = r.ground ?? drawn;
+    decks = r.decks ?? decks;
   };
 
   // The current stage's regions partition the site, so they cover it completely:
@@ -59,10 +70,32 @@ export function buildView(v: ViewState): BuiltView {
   const half = Math.max(0, ...b.map(p => Math.abs(p[0])));
   let sampler: ((x: number, z: number) => number) | undefined;
   const groundAt = drawn ? (x: number, z: number) => (sampler ??= heightSampler(drawn!.pos, drawn!.tris, { minX: -half, minZ: -half, size: 2 * half }, (2 * half) / 1500))(x, z) : undefined;
+  const surfaceAt = groundAt && ((x: number, z: number) => decks.find(d => containsPoint(d.footprint, [x, z]))?.top ?? groundAt(x, z));
+  // Water regions by point, rasterised once (an index per pixel; 20 m pixels at 10 km are plenty
+  // for keeping a camera out of the water): the camera's floor was the riverbed.
+  let waterAt: ((x: number, z: number) => number) | undefined;
+  const floorAt = surfaceAt && ((x: number, z: number) => {
+    if (!waterAt) {
+      const water: ((p: Point2) => number)[] = [], polys: { footprint: MultiPolygon; rgba: [number, number, number, number] }[] = [];
+      walk(v.tree, n => {
+        const fn = n.stage === 'terrain' ? waterSurfaceAt(n) : null;
+        if (fn && water.length < 255) { water.push(fn); polys.push({ footprint: n.geometry.footprint, rgba: [water.length, 0, 0, 255] }); }
+      });
+      const px = 512, grid = rasterise(polys, -half, -half, 2 * half, px);
+      waterAt = (x, z) => {
+        const i = Math.floor(((x + half) / (2 * half)) * px), j = Math.floor(((z + half) / (2 * half)) * px);
+        const w = i >= 0 && j >= 0 && i < px && j < px ? grid[(j * px + i) * 4] : 0;
+        return w ? water[w - 1]([x, z]) * v.exaggeration : -Infinity;
+      };
+    }
+    return Math.max(surfaceAt(x, z), waterAt(x, z));
+  });
   return {
     group,
     pickables,
     groundAt,
+    surfaceAt,
+    floorAt,
     dispose() {
       group.traverse(o => {
         // Renderers attach userData.dispose for what materials don't own (baked textures).

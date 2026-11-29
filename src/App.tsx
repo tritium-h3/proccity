@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Inspector } from './editor/Inspector.js';
 import { StagePanel } from './editor/StagePanel.js';
 import { Toasts } from './editor/Toasts.js';
-import { Toolbar } from './editor/Toolbar.js';
+import { Toolbar, type ViewMode } from './editor/Toolbar.js';
 import { useCityEditor } from './editor/useCityEditor.js';
 import { createCityScene, type CityScene } from './scene/cityScene.js';
 import { STAGES } from './stages/index.js';
@@ -17,10 +17,29 @@ export default function App() {
   // Display-only height stretch, remembered in this browser (not part of the city).
   const [exaggeration, setExaggeration] = useState(() => Number(localStorage.getItem('proccity.exaggeration')) || 2);
   useEffect(() => { localStorage.setItem('proccity.exaggeration', String(exaggeration)); }, [exaggeration]);
+  const [mode, setMode] = useState<ViewMode>('fly');
+  const [walking, setWalking] = useState(false);
+  useEffect(() => { sceneRef.current?.setMode(mode); }, [mode]);
+  // Walking is for a finished city: one generated through the last stage.
+  // Walking is at true heights: doubled hills look wrong from eye level.
+  const shownHeight = mode === 'walk' ? 1 : exaggeration;
+  const walkable = doc && doc.generatedThrough >= STAGES.length - 1 ? null : `Generate the city through ${STAGES[STAGES.length - 1].title} to walk it`;
+  // The city under the walker changed (regenerated, another stage shown, another city): fly.
+  // The tree, not the doc: renaming the city replaces the doc but not what you're walking on.
+  const tree = doc?.tree;
+  const walkedOn = useRef<{ tree: unknown; stage: number } | null>(null);
+  useEffect(() => {
+    const prev = walkedOn.current;
+    walkedOn.current = { tree, stage: currentStage };
+    if (mode === 'walk' && prev && (prev.tree !== tree || prev.stage !== currentStage || walkable)) setMode('fly');
+  }, [tree, currentStage, walkable, mode]);
 
   useEffect(() => {
     const scene = createCityScene(containerRef.current!);
     sceneRef.current = scene;
+    // Registered here: an earlier effect ran before the scene existed, and the hint never changed.
+    scene.onModeChange(setMode);
+    scene.onWalking(setWalking);
     scene.ready.then(setBackend, (err: Error) => { if (err.message !== 'disposed') setBackend('renderer failed'); });
     return () => { scene.dispose(); sceneRef.current = null; };
   }, []);
@@ -32,17 +51,25 @@ export default function App() {
   useEffect(() => {
     if (!doc) return;
     sceneRef.current?.setView({
-      tree: doc.tree, stages: STAGES, generatedThrough: doc.generatedThrough, currentStage, selectedId, exaggeration,
+      tree: doc.tree, stages: STAGES, generatedThrough: doc.generatedThrough, currentStage, selectedId,
+      exaggeration: shownHeight,
     });
-  }, [doc, currentStage, selectedId, exaggeration]);
+  }, [doc, currentStage, selectedId, shownHeight]);
 
   return (
     <div className={styles.app}>
-      <Toolbar editor={editor} backend={backend} exaggeration={exaggeration} onExaggeration={setExaggeration} />
+      <Toolbar editor={editor} backend={backend} exaggeration={exaggeration} onExaggeration={setExaggeration}
+        mode={mode} onMode={setMode} walkable={walkable} heightLocked={mode === 'walk'} />
       <StagePanel editor={editor} />
       <div className={styles.viewWrap}>
         <div ref={containerRef} className={styles.viewport} />
         <Toasts editor={editor} />
+        {mode === 'walk' && (
+          <div className={styles.hint}>
+            {walking ? 'WASD to walk · Shift to run · click to look around (Esc frees the mouse) · F to fly'
+              : 'Click a road to start walking there'}
+          </div>
+        )}
       </div>
       <Inspector editor={editor} />
     </div>

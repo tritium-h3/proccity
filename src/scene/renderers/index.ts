@@ -2,7 +2,8 @@
 // modules so the generation worker never bundles Three.js.
 
 import type * as THREE from 'three/webgpu';
-import type { Point2, RegionNode } from '../../doc/types.js';
+import type { Cascade } from '../cascade/cascade.js';
+import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
 import { renderArterials } from './arterials.js';
 import { renderBlocks } from './blocks.js';
 import { renderDistricts } from './districts.js';
@@ -15,6 +16,8 @@ export interface RenderContext {
   tree: RegionNode; isCurrent: boolean;
   /** ground heights are drawn × this; anything built on the ground keeps its own height */
   exaggeration: number;
+  /** painted levels around the camera; tinted stages hand it their footprints */
+  cascade?: Cascade;
 }
 export interface PickableMesh {
   mesh: THREE.Mesh;
@@ -27,6 +30,8 @@ export interface Rendered {
   object: THREE.Object3D; pickables: PickableMesh[];
   /** the terrain as drawn (x, y, z positions and triangle indices), for draping things on it */
   ground?: { pos: ArrayLike<number>; tris: ArrayLike<number> };
+  /** bridge decks: footprint and the deck's drawn height */
+  decks?: { footprint: MultiPolygon; top: number }[];
 }
 export type StageRenderer = (nodes: RegionNode[], ctx: RenderContext) => Rendered;
 
