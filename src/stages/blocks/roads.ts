@@ -5,7 +5,7 @@
 import type { Point2 } from '../../doc/types.js';
 import type { Category } from './rules.js';
 
-export interface RoadLine { points: Point2[]; category: Category; /** half the road's width */ half: number }
+export interface RoadLine { points: Point2[]; category: Category; /** half the road's width */ half: number; /** its route, for addresses */ id?: string }
 
 const TOL = 1.5; // m: Clipper's offsets and rounding put outlines within millimetres; slack for arcs
 

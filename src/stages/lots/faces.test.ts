@@ -18,8 +18,8 @@ describe('lot faces', () => {
     expect(edgesOf(lot, roads, inBlock)).toBe('ALo-');
   });
   it('fronts on the allowed road it runs along furthest', () => {
-    expect(frontOf(lot, roads, ['L', 'C'])).toBe('L');
-    expect(frontOf(lot, roads, ['C', 'A'])).toBe('A');
+    expect(frontOf(lot, roads, ['L', 'C'])?.category).toBe('L');
+    expect(frontOf(lot, roads, ['C', 'A'])?.category).toBe('A');
     expect(frontOf(lot, roads, ['C'])).toBeNull();
   });
   it('finds a short allowed stretch on a side that is mostly another road', () => {
@@ -27,6 +27,6 @@ describe('lot faces', () => {
     const r = new RoadIndex();
     r.add({ points: [[-50, -12.5], [80, -12.5]], category: 'A', half: 12.5 });
     r.add({ points: [[80, -9], [150, -9]], category: 'C', half: 9 });
-    expect(frontOf(rect(0, 0, 90, 40), r, ['C', 'L'])).toBe('C');
+    expect(frontOf(rect(0, 0, 90, 40), r, ['C', 'L'])?.category).toBe('C');
   });
 });

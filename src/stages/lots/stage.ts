@@ -4,7 +4,9 @@
 
 import { childId, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
-import { area, bounds, containsPoint } from '../../grammar/polygon.js';
+import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js';
+import { NAME_FIELD } from '../../naming/fields.js';
+import { addressing } from './address.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { RoadIndex } from '../blocks/roads.js';
 import { FACES, type Category, type Zone } from '../blocks/rules.js';
@@ -21,6 +23,8 @@ export const lots: Stage = {
   settings: [
     { key: 'lotSize', label: 'Lot size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every zone’s target lot' },
   ],
+  // A lot's name sits alongside its address, never replacing it (The Berkowitz Building, 123 Main St).
+  overridable: { lot: [{ ...NAME_FIELD, help: 'Shown with the address, never instead of it' }] },
 
   run({ tree, leaves, settings, attr }) {
     const t0 = performance.now();
@@ -30,8 +34,9 @@ export const lots: Stage = {
     let arterialHalf = 12.5;
     walk(tree, n => { if (n.kind === 'arterial' && typeof n.attrs.width === 'number') arterialHalf = n.attrs.width / 2; });
     const roads = new RoadIndex();
-    for (const r of tree.data?.roads ?? []) roads.add({ points: r.points, category: 'A', half: arterialHalf });
-    for (const st of tree.data?.streets ?? []) roads.add({ points: st.points, category: st.category, half: st.width / 2 });
+    for (const r of tree.data?.roads ?? []) roads.add({ points: r.points, category: 'A', half: arterialHalf, id: r.route ?? r.id });
+    for (const st of tree.data?.streets ?? []) roads.add({ points: st.points, category: st.category, half: st.width / 2, id: st.route ?? st.id });
+    const addressOf = addressing(tree, arterialHalf);
 
     const stats: Record<string, number> = { blocks: 0, lots: 0, openGround: 0, openHa: 0, refused: 0 };
     for (const block of leaves.filter(n => n.kind === 'block' && typeof n.attrs.zone === 'string').sort((a, b) => a.id.localeCompare(b.id))) {
@@ -57,7 +62,9 @@ export const lots: Stage = {
         const edges = edgesOf(fp, roads, inBlock);
         const front = frontOf(fp, roads, allowedCats);
         const attrs: Settings = { faces: ORDER.filter(c => edges.includes(c)).join(','), edges };
-        if (front) attrs.front = front; else stats.unfronted = (stats.unfronted ?? 0) + 1;
+        if (front) attrs.front = front.category; else stats.unfronted = (stats.unfronted ?? 0) + 1;
+        const address = front?.road ? addressOf(front.road, centroid(fp)) : null;
+        if (address) attrs.address = address; else stats.unaddressed = (stats.unaddressed ?? 0) + 1;
         kids.push(node(`lot:${i}`, 'lot', fp, attrs));
       });
       if (out.open) {

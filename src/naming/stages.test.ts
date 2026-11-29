@@ -80,3 +80,28 @@ describe('street names (seed 1, 10 km)', () => {
     for (const r of crossing) expect(new Set(strips.filter(s => s.attrs.route === r).map(s => s.attrs.roadName)).size).toBe(1);
   });
 });
+
+describe('addresses (seed 1, 10 km)', () => {
+  const tree = through('lots');
+  const lots = nodes(tree, x => x.kind === 'lot');
+  const names = new Set([...(tree.data?.roads ?? []), ...(tree.data?.streets ?? [])].map(r => r.name));
+  it('gives every lot an address on a recorded road', () => {
+    const missing = lots.filter(l => typeof l.attrs.address !== 'string');
+    expect(missing.length / lots.length).toBeLessThan(0.005);
+    for (const l of lots.filter(x => typeof x.attrs.address === 'string').slice(0, 2000)) {
+      const m = /^(\d+) (.+)$/.exec(String(l.attrs.address));
+      expect(m, String(l.attrs.address)).not.toBeNull();
+      expect(names.has(m![2]), String(l.attrs.address)).toBe(true);
+    }
+  });
+  it('addresses lots fronting an arterial on the arterial', () => {
+    const arterialNames = new Set((tree.data?.roads ?? []).map(r => r.name));
+    const onA = lots.filter(l => l.attrs.front === 'A');
+    expect(onA.length).toBeGreaterThan(0);
+    for (const l of onA) expect(arterialNames.has(String(l.attrs.address).replace(/^\d+ /, '')), String(l.attrs.address)).toBe(true);
+  });
+  it('never repeats an address', () => {
+    const all = lots.map(l => l.attrs.address).filter(Boolean);
+    expect(new Set(all).size).toBe(all.length);
+  });
+});
