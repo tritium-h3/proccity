@@ -325,6 +325,36 @@ Lot sectioning comes next.
     sampled along the whole outline.
   - Site data `lotStats`. About 16–22k lots in a 10 km city and 8–11 MB saved: the owner's call
     to store them resolved for now ("a question for future us").
+- **`naming/`: names** (`docs/superpowers/specs/2026-11-29-naming-design.md`). Each stage names
+  its own output from a **separate random stream** (`StageInput.naming`, `namingRng`), so naming
+  never moves geometry (a seed-1 city hashes the same with and without it).
+  - `words.ts`: word lists. North American, and **surnames span North America's diversity** (the
+    owner: not an Anglo list). `namer.ts`: a city's 12 **stems** (`doc.site.stems`, editable chips at
+    the Site stage; older cities draw them from the seed, `site.ts`), **Familiarity** (how often a
+    name borrows a related or city stem; default 0.35, about half unrelated), invented words, and
+    **no duplicate full names** (a clash redraws, then real words, then invented; Smith Street and
+    Smith Avenue may coexist, the owner's Union Ave and Union Park). `lastStem` is the stem a name
+    used; stages store it (`nameStem`) for later names to borrow.
+  - `forms.ts`: forms by kind (terrain kind, district type, road category and district style).
+  - Who names what: terrain (`terrain/names.ts`: river, ponds, then land largest first, borrowing
+    from neighbours; not the sea) → `regionName`; districts (`districts/names.ts`, compass prefixes
+    for neighbours sharing a stem) → `districtName`; arterials (`arterials/routes.ts` chains pieces
+    running straight on into **routes**, `arterials/names.ts` names each after where it leads, one
+    name end to end) → `data.roads[].route/name`, strips' `roadName`; streets (`blocks/names.ts`, one
+    name per `route`, numbered or lettered series in dense districts) → `data.streets[].name`,
+    strips' `roadName`; lots (`lots/address.ts` with `naming/addresses.ts`) → `address` on the route
+    the lot fronts (`frontOf` returns it): up from the end nearer the main centre, odd left, even
+    right, 100 a stretch between cross streets in town, about one per 5 m on country roads, never
+    repeated.
+  - **Renames** are `text` overrides with key `name` (`NAME_FIELD`, `display: true`):
+    `regenerateFrom` ignores display-only overrides, naming reads only generated names, so a rename
+    never spreads (cascading is deferred). A road rename covers its route (`renameFor`, and
+    `overrideScope` by route); `overrideScope` takes the override's keys, so a split flat's pieces
+    share a level but not a name. **A lot's name sits alongside its address.** The inspector shows the
+    name (or the lot's name above its address) and the rename field. Map labels and walking names come
+    later.
+  - Saves of older cities stay unnamed until regenerated. Naming adds 2–4% to generation and about
+    0.6 MB to a 10 km save.
 - **`pipeline/`:** `generate.ts` prunes from `fromStage` and re-runs through
   `generatedThrough`. Each stage gets its own seed (`stageSeed(citySeed, id, seedOffset)`),
   so regenerating stage k never disturbs earlier stages and undo is exact.
