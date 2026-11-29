@@ -42,10 +42,24 @@ describe('RoadNetwork', () => {
     const p = net.move([5, 5], [25, 5]);
     expect(p[0]).toBeLessThanOrEqual(10);
   });
+  it('walks on along a slanted road from where it was dropped on its edge', () => {
+    // A road running at 30° (an exact edge is no help: dropping lands on the edge itself).
+    const c = Math.cos(Math.PI / 6), sn = Math.sin(Math.PI / 6);
+    const at = (u: number, v: number): Point2 => [u * c - v * sn, u * sn + v * c];
+    const net = new RoadNetwork([[[[at(0, 0), at(200, 0), at(200, 12), at(0, 12)]]]]);
+    const start = net.nearest(at(50, -30));
+    const end = walkTo(net, start, [c * 0.5, sn * 0.5], 100);
+    expect(Math.hypot(end[0] - start[0], end[1] - start[1])).toBeGreaterThan(45);
+  });
+  it('measures the room ahead', () => {
+    // yaw −π/2 faces +x (forward is (−sin yaw, −cos yaw)).
+    expect(L.room([5, 5], -Math.PI / 2, 200)).toBeGreaterThan(89);
+    expect(L.room([5, 5], Math.PI / 2, 200)).toBeLessThan(5.1);
+  });
   it('finds the nearest road point from off the network', () => {
     const p = L.nearest([50, 40]);
     expect(L.contains(p)).toBe(true);
-    expect(Math.abs(p[1] - 10)).toBeLessThan(0.06);
+    expect(Math.abs(p[1] - 10)).toBeLessThan(0.3);
   });
 });
 

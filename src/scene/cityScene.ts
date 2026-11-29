@@ -5,10 +5,13 @@
 // panning had left that pivot (floating over valleys, buried under hills).
 
 import * as THREE from 'three/webgpu';
-import type { Point2 } from '../doc/types.js';
+import type { Point2, RegionNode } from '../doc/types.js';
 import { Cascade } from './cascade/cascade.js';
 import { FlyControls } from './controls/fly.js';
 import { MapControls } from './controls/map.js';
+import { headingAlong, WalkControls } from './controls/walk.js';
+import { RoadNetwork, roadFootprints } from './walk/network.js';
+import { color, mix, positionWorldDirection } from 'three/tsl';
 import { buildView, groundHeightAt, outline, type BuiltView, type ViewState } from './view.js';
 
 export type Backend = 'WebGPU' | 'WebGL 2';
@@ -21,14 +24,21 @@ export interface CityScene {
   /** resolves once the GPU backend is ready */
   ready: Promise<Backend>;
   setView(v: ViewState): void;
+  /** walk: the next click on the ground drops the walker there (on the nearest road) */
   setMode(m: ViewMode): void;
   onPick(fn: (hit: PickHit | null) => void): void;
   /** the scene changed mode by itself (e.g. leaving walk) */
   onModeChange(fn: (m: ViewMode) => void): void;
+  /** whether the walker has been dropped in (walk mode waits for a click first) */
+  onWalking(fn: (walking: boolean) => void): void;
   dispose(): void;
 }
 
 const SKY = 0xb9c8d6;
+// Walking: a sky gradient, hazy at the horizon, and fog in the horizon's colour so the ground
+// fades into the sky (and the site's edge is hidden from most of the city).
+const HORIZON = 0xc9d6e2, ZENITH = 0x6f9fd0;
+const WALK_FOG = { near: 300, far: 3000 };
 const SELECT = 0xe8925f;
 
 export function createCityScene(container: HTMLElement): CityScene {
@@ -55,9 +65,18 @@ export function createCityScene(container: HTMLElement): CityScene {
   const mapCam = new THREE.OrthographicCamera(-500, 500, 500, -500, 1, 40000);
   const fly = new FlyControls(flyCam, dom, () => built?.floorAt, site);
   const map = new MapControls(mapCam, dom, site);
+  const walkCam = new THREE.PerspectiveCamera(60, 1, 0.1, 6000);
+  const walker = new WalkControls(walkCam, dom, () => built?.surfaceAt);
   let mode: ViewMode = 'fly';
+  /** in walk mode: the camera choosing where to drop in (fly or map), until the walker is placed */
+  let picking: 'fly' | 'map' | null = null;
   fly.enabled = true;
-  const camera = (): THREE.Camera => (mode === 'map' ? mapCam : flyCam);
+  const camera = (): THREE.Camera => (mode === 'walk' && !picking ? walkCam : (mode === 'map' || picking === 'map') ? mapCam : flyCam);
+  const walkFog = new THREE.Fog(HORIZON, WALK_FOG.near, WALK_FOG.far);
+  const skyNode = mix(color(HORIZON), color(ZENITH), positionWorldDirection.y.max(0).pow(0.6));
+  let networkFor: RegionNode | null = null, network: RoadNetwork | null = null;
+  let walkingFn: ((w: boolean) => void) | null = null;
+  walker.onLeave = () => { setMode('fly'); modeFn?.('fly'); };
 
   scene.add(new THREE.HemisphereLight(0xdfe9f3, 0x4a4238, 1.2));
 
@@ -84,7 +103,9 @@ export function createCityScene(container: HTMLElement): CityScene {
   /** The cascade follows the ground point at the centre of the view. */
   function updateCascade() {
     if (!cascade) return;
-    if (mode === 'map') { cascade.update([map.centre.x, map.centre.y], map.groundPerPixel()); return; }
+    // Walking: every level is worth painting (0), centred on the walker.
+    if (mode === 'walk' && !picking) { cascade.update(walker.pos, 0); return; }
+    if (mode === 'map' || picking === 'map') { cascade.update([map.centre.x, map.centre.y], map.groundPerPixel()); return; }
     const hit = fly.focus();
     if (!hit) return;
     const o = flyCam.position;
@@ -121,8 +142,18 @@ export function createCityScene(container: HTMLElement): CityScene {
   }
 
   function setMode(m: ViewMode) {
-    if (m === mode || m === 'walk') return; // walk: Task 6
-    if (m === 'map') {
+    if (m === mode) return;
+    const was = mode;
+    if (was === 'walk') leaveWalk(m);
+    if (m === 'walk') {
+      // Choose where to drop in with the camera you were using.
+      picking = was === 'map' ? 'map' : 'fly';
+      mode = 'walk';
+      dom.style.cursor = 'crosshair';
+      clearOutline(hover); hover = null; hoverId = null;
+      return;
+    }
+    if (was === 'walk') { /* placed by leaveWalk */ } else if (m === 'map') {
       // Over the ground point the fly camera was looking at, about as wide as it saw.
       const f = fly.focus();
       if (f) {
@@ -137,11 +168,53 @@ export function createCityScene(container: HTMLElement): CityScene {
       fly.lookFrom([map.centre.x, g + d * 0.7, map.centre.y + d * 0.7], [map.centre.x, g, map.centre.y]);
     }
     mode = m;
+    enable(m);
+    clearOutline(hover); hover = null; hoverId = null;
+  }
+
+  function enable(m: 'map' | 'fly') {
     fly.enabled = m === 'fly';
     map.enabled = m === 'map';
     // Fog is by depth: the map camera sits two site-widths up, so fog would grey the whole map.
     scene.fog = m === 'map' ? null : fog;
+  }
+
+  /** Drop the walker at the road nearest a ground point, facing along the road. */
+  function dropIn(p: Point2) {
+    if (!view) return;
+    if (networkFor !== view.tree) { network = new RoadNetwork(roadFootprints(view.tree)); networkFor = view.tree; }
+    walker.network = network;
+    const at = network!.nearest(p);
+    const lines = [...(view.tree.data?.roads ?? []), ...(view.tree.data?.streets ?? [])].map(r => r.points);
+    // Along the road, the way with more room: dropped near a road's end, the way the camera faced
+    // often looked off the end, and walking forward went nowhere.
+    let yaw = headingAlong(lines, at, picking === 'map' ? 0 : fly.yaw);
+    if (network!.room(at, yaw + Math.PI, 50) > network!.room(at, yaw, 50) + 5) yaw += Math.PI;
+    walker.place(at, yaw);
+    picking = null;
+    fly.enabled = map.enabled = false;
+    walker.enabled = true;
+    dom.style.cursor = '';
+    scene.fog = walkFog;
+    scene.backgroundNode = skyNode;
     clearOutline(hover); hover = null; hoverId = null;
+    clearOutline(selection); selection = null;
+    walkingFn?.(true);
+  }
+
+  /** Back to `to` from walking, placed to look at where the walker stood. */
+  function leaveWalk(to: ViewMode) {
+    const wasPicking = picking;
+    picking = null;
+    walker.enabled = false;
+    walker.release();
+    dom.style.cursor = '';
+    scene.backgroundNode = null;
+    walkingFn?.(false);
+    if (wasPicking) return;
+    const [x, z] = walker.pos, g = built?.floorAt?.(x, z) ?? 0;
+    if (to === 'map') { map.centre.set(x, z); map.width = 300; }
+    else fly.lookFrom([x + Math.sin(walker.yaw) * 60, g + 40, z + Math.cos(walker.yaw) * 60], [x, g, z]);
   }
 
   function setView(v: ViewState) {
@@ -157,7 +230,8 @@ export function createCityScene(container: HTMLElement): CityScene {
     if (b) fitToSite(size, groundHeightAt(v.tree, 0, 0) * v.exaggeration);
     clearOutline(selection);
     clearOutline(hover); hover = null; hoverId = null;
-    selection = v.selectedId ? outline(v.tree, v.selectedId, SELECT, 1, v.exaggeration, built.groundAt) : null;
+    // While walking, the walker stands on what this view drew (heights changed to 1×).
+    selection = v.selectedId && !(mode === 'walk' && !picking) ? outline(v.tree, v.selectedId, SELECT, 1, v.exaggeration, built.groundAt) : null;
     if (selection) scene.add(selection);
   }
 
@@ -188,8 +262,21 @@ export function createCityScene(container: HTMLElement): CityScene {
   const onUp = (e: PointerEvent) => {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) { down = null; return; }
     down = null;
+    if (mode === 'walk') {
+      if (picking) { const p = groundPointAt(e); if (p) dropIn(p); }
+      return;
+    }
     pickFn?.(hitAt(e));
   };
+
+  function groundPointAt(e: PointerEvent): Point2 | null {
+    if (!built) return null;
+    const r = dom.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera());
+    const h = raycaster.intersectObjects(built.pickables.map(p => p.mesh), false)[0];
+    return h ? [h.point.x, h.point.z] : null;
+  }
   let hoverQueued: PointerEvent | null = null;
   // No hover while a button is held (dragging): a raycast and an outline every frame of a drag
   // made moving the camera crawl at 30 km.
@@ -200,6 +287,7 @@ export function createCityScene(container: HTMLElement): CityScene {
 
   function updateHover() {
     if (!hoverQueued || !view) return;
+    if (mode === 'walk') { hoverQueued = null; return; }
     const e = hoverQueued;
     hoverQueued = null;
     const hit = hitAt(e);
@@ -215,8 +303,9 @@ export function createCityScene(container: HTMLElement): CityScene {
     const { clientWidth: w, clientHeight: h } = container;
     if (w === 0 || h === 0) return;
     renderer.setSize(w, h, false);
-    flyCam.aspect = w / h;
+    flyCam.aspect = walkCam.aspect = w / h;
     flyCam.updateProjectionMatrix();
+    walkCam.updateProjectionMatrix();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(container);
@@ -230,7 +319,9 @@ export function createCityScene(container: HTMLElement): CityScene {
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       updateHover(); // at most one hover raycast per frame
-      if (mode === 'map') map.update(); else fly.update(dt);
+      if (mode === 'walk' && !picking) walker.update(dt);
+      else if (mode === 'map' || picking === 'map') map.update();
+      else fly.update(dt);
       updateCascade();
       if (performance.now() < shadowUntil) sun.shadow.needsUpdate = true;
       renderer.render(scene, camera());
@@ -244,7 +335,8 @@ export function createCityScene(container: HTMLElement): CityScene {
     setView,
     setMode,
     onPick(fn) { pickFn = fn; },
-    onModeChange(fn) { modeFn = fn; void modeFn; },
+    onModeChange(fn) { modeFn = fn; },
+    onWalking(fn) { walkingFn = fn; },
     dispose() {
       disposed = true;
       observer.disconnect();
@@ -253,6 +345,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       dom.removeEventListener('pointermove', onMove);
       renderer.setAnimationLoop(null);
       fly.dispose();
+      walker.dispose();
       map.dispose();
       built?.dispose();
       cascade?.dispose();
