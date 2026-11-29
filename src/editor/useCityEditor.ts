@@ -48,6 +48,19 @@ export function overrideOn(doc: CityDoc, node: RegionNode, key: string): Overrid
     o.stage === node.stage && o.kind === node.kind && key in o.settings && containsPoint(node.geometry.footprint, o.anchor));
 }
 
+/** The rename on a region: for a road strip, the newest rename on any strip of its route (a
+ *  rename names the whole route). */
+export function renameFor(doc: CityDoc, node: RegionNode): Override | undefined {
+  const route = node.attrs.route;
+  if (typeof route !== 'string') return overrideOn(doc, node, 'name');
+  const named = doc.overrides.filter(o => 'name' in o.settings && (o.kind === 'arterial' || o.kind === 'collector' || o.kind === 'local'));
+  if (!named.length) return undefined;
+  const strips: RegionNode[] = [];
+  walk(doc.tree, n => { if (n.attrs.route === route && (n.kind === 'arterial' || n.kind === 'collector' || n.kind === 'local')) strips.push(n); });
+  return named.filter(o => strips.some(n => n.kind === o.kind && n.stage === o.stage && containsPoint(n.geometry.footprint, o.anchor)))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+}
+
 /** A point guaranteed (best effort) to lie in the node: its bounds centre, else its first vertex. */
 function pointIn(node: RegionNode): Point2 {
   const b = bounds(node.geometry.footprint);
@@ -349,6 +362,17 @@ export function useCityEditor() {
           s.overrides.push({ id: uuid(), stage: node.stage, kind: node.kind, anchor, settings: { [key]: value }, createdAt: now() });
         }
       });
+    },
+    /** Rename a region (a road: its whole route); empty clears the rename. */
+    setName(nodeId: string, value: string) {
+      const d = docRef.current;
+      const node = d && findById(d.tree, nodeId);
+      if (!d || !node) return;
+      const existing = renameFor(d, node);
+      if (!value) { if (existing) edit(s => { s.overrides = s.overrides.filter(o => o.id !== existing.id); }); return; }
+      if (existing) { edit(s => { const o = s.overrides.find(x => x.id === existing.id)!; o.settings = { ...o.settings, name: value }; }); return; }
+      const anchor = lastPickRef.current && containsPoint(node.geometry.footprint, lastPickRef.current) ? lastPickRef.current : pointIn(node);
+      edit(s => { s.overrides.push({ id: uuid(), stage: node.stage, kind: node.kind, anchor, settings: { name: value }, createdAt: now() }); });
     },
     removeOverride(overrideId: string) {
       edit(s => { s.overrides = s.overrides.filter(o => o.id !== overrideId); });

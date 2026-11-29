@@ -83,8 +83,15 @@ export function regenerateFrom(a: EditState, b: EditState, stages: Stage[]): num
   });
   const byId = (os: Override[]) => new Map(os.map(o => [o.id, o]));
   const ao = byId(a.overrides), bo = byId(b.overrides);
+  // A display-only setting (a rename) is shown, never generated from: it regenerates nothing.
+  const displayOnly = (o: Override | undefined) => {
+    if (!o) return true;
+    const schema = stages.find(st => st.id === o.stage)?.overridable?.[o.kind] ?? [];
+    return Object.keys(o.settings).every(k => schema.find(f => f.key === k)?.display);
+  };
   for (const id of new Set([...ao.keys(), ...bo.keys()])) {
     if (same(ao.get(id), bo.get(id))) continue;
+    if (displayOnly(ao.get(id)) && displayOnly(bo.get(id))) continue;
     const stageId = (ao.get(id) ?? bo.get(id))!.stage;
     const i = stages.findIndex(s => s.id === stageId);
     if (i >= 0) candidates.push(i);

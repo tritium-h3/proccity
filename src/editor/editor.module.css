@@ -40,6 +40,9 @@
 }
 .field input[type='range'] { grid-column: 1 / -1; grid-row: 2; width: 100%; accent-color: var(--accent); }
 .fieldLabel { color: var(--text-muted); }
+.title { margin-bottom: var(--space-2); }
+.titleName { font-size: 1rem; font-weight: 600; color: var(--text); }
+.titleSub { font-size: 0.8125rem; color: var(--text-muted); }
 .chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
 .chip {
   padding: 1px 6px; color: var(--text); background: rgba(255, 255, 255, 0.06);
