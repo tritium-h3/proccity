@@ -10,7 +10,7 @@
 
 import * as THREE from 'three/webgpu';
 import {
-  attribute, bumpMap, float, max, mix, mx_noise_float, positionLocal, positionWorld, pow, texture, time, vec2, vec3, vec4,
+  attribute, bumpMap, float, max, min, mix, mx_noise_float, positionLocal, positionWorld, pow, texture, time, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Point2, RegionNode } from '../../doc/types.js';
 import { containsPoint } from '../../grammar/polygon.js';
@@ -18,6 +18,8 @@ import { riverSurfaceAt } from '../../stages/terrain/elevation.js';
 import { flatSurface } from '../../stages/terrain/ground.js';
 import { noiseTile } from '../noiseTile.js';
 import { faceNormals, phongSubdivide, smoothNormals } from '../smoothMesh.js';
+import type { Cascade } from '../cascade/cascade.js';
+import type { Node as TslNode } from 'three/webgpu';
 import type { PickableMesh, Rendered, StageRenderer } from './index.js';
 
 // The 2 m cosmetic budget, split between curving the surface and noise displacement.
@@ -61,7 +63,11 @@ function noiseTexture(): THREE.DataTexture {
 }
 
 /** A colour baked over the site (e.g. district types): rgb replaces the ground colour by alpha. */
-export interface GroundTint { texture: THREE.DataTexture; minX: number; minZ: number; size: number }
+export interface GroundTint {
+  texture: THREE.DataTexture; minX: number; minZ: number; size: number;
+  /** finer levels around the camera, painted from the same footprints (cascade.ts) */
+  cascade?: Cascade;
+}
 
 // Cosmetic noise was tuned at 2 km; `scale` = site size / 2000 keeps its features in proportion.
 function groundMaterial(tint: GroundTint | undefined, scale: number, exaggeration: number): THREE.MeshStandardNodeMaterial {
@@ -84,7 +90,15 @@ function groundMaterial(tint: GroundTint | undefined, scale: number, exaggeratio
   const wet = float(1).sub(positionWorld.y.div(exaggeration).add(misc.y.mul(0.8)).sub(0.6).div(0.9).clamp(0, 1)); // wet sand below ~1.5 m (real height)
   colour = mix(colour, vec3(SAND.r, SAND.g, SAND.b), wet.mul(float(1).sub(s.w.div(total))));
   if (tint) {
-    const t = texture(tint.texture, xz.sub(vec2(tint.minX, tint.minZ)).div(tint.size));
+    let t: TslNode<'vec4'> = texture(tint.texture, xz.sub(vec2(tint.minX, tint.minZ)).div(tint.size));
+    // Cascade levels, coarse to fine, each over the one outside it where painted, fading out over
+    // its outer eighth so level boundaries don't show.
+    for (const lv of [...(tint.cascade?.levels ?? [])].reverse()) {
+      const uv = xz.sub(lv.place.xy).div(lv.place.z);
+      const edge = min(min(uv.x, uv.y), min(float(1).sub(uv.x), float(1).sub(uv.y)));
+      const w = edge.mul(8).clamp(0, 1).mul(lv.place.w);
+      t = mix(t, texture(lv.texture, uv), w);
+    }
     colour = mix(colour, t.rgb, t.a);
   }
   m.colorNode = colour;

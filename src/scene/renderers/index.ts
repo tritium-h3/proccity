@@ -2,6 +2,7 @@
 // modules so the generation worker never bundles Three.js.
 
 import type * as THREE from 'three/webgpu';
+import type { Cascade } from '../cascade/cascade.js';
 import type { Point2, RegionNode } from '../../doc/types.js';
 import { renderArterials } from './arterials.js';
 import { renderBlocks } from './blocks.js';
@@ -15,6 +16,8 @@ export interface RenderContext {
   tree: RegionNode; isCurrent: boolean;
   /** ground heights are drawn × this; anything built on the ground keeps its own height */
   exaggeration: number;
+  /** painted levels around the camera; tinted stages hand it their footprints */
+  cascade?: Cascade;
 }
 export interface PickableMesh {
   mesh: THREE.Mesh;

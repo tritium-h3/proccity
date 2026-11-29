@@ -4,6 +4,8 @@
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Point2 } from '../doc/types.js';
+import { Cascade } from './cascade/cascade.js';
+import { rayGround } from './controls/maths.js';
 import { buildView, groundHeightAt, outline, type BuiltView, type ViewState } from './view.js';
 
 export type Backend = 'WebGPU' | 'WebGL 2';
@@ -66,6 +68,20 @@ export function createCityScene(container: HTMLElement): CityScene {
   let hover: THREE.Group | null = null;
   let view: ViewState | null = null;
   let siteSize = 0;
+  let cascade: Cascade | null = null, cascadeSize = 0;
+  const camDir = new THREE.Vector3();
+
+  /** The cascade follows the ground point at the centre of the view. */
+  function updateCascade() {
+    if (!cascade || !built?.groundAt) return;
+    camera.getWorldDirection(camDir);
+    const o = camera.position;
+    const hit = rayGround([o.x, o.y, o.z], [camDir.x, camDir.y, camDir.z], built.groundAt, camera.far);
+    if (!hit) return;
+    const dist = Math.hypot(hit[0] - o.x, hit[1] - o.y, hit[2] - o.z);
+    const px = renderer.domElement.height || 1;
+    cascade.update([hit[0], hit[2]], (dist * 2 * Math.tan((camera.fov * Math.PI) / 360)) / px);
+  }
 
   const clearOutline = (g: THREE.Group | null) => {
     if (!g) return;
@@ -102,11 +118,14 @@ export function createCityScene(container: HTMLElement): CityScene {
   function setView(v: ViewState) {
     view = v;
     if (built) { scene.remove(built.group); built.dispose(); }
-    built = buildView(v);
+    const b = v.tree.geometry.footprint[0]?.[0];
+    const size = b ? Math.max(...b.map(p => Math.abs(p[0]))) * 2 : 0;
+    // The cascade's level count follows the site size.
+    if (size && size !== cascadeSize) { cascade?.dispose(); cascade = new Cascade(size); cascadeSize = size; }
+    built = buildView(v, cascade ?? undefined);
     scene.add(built.group);
     refreshShadows();
-    const b = v.tree.geometry.footprint[0]?.[0];
-    if (b) fitToSite(Math.max(...b.map(p => Math.abs(p[0]))) * 2, groundHeightAt(v.tree, 0, 0) * v.exaggeration);
+    if (b) fitToSite(size, groundHeightAt(v.tree, 0, 0) * v.exaggeration);
     clearOutline(selection);
     clearOutline(hover); hover = null; hoverId = null;
     selection = v.selectedId ? outline(v.tree, v.selectedId, SELECT, 1, v.exaggeration, built.groundAt) : null;
@@ -180,6 +199,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     renderer.setAnimationLoop(() => {
       updateHover(); // at most one hover raycast per frame
       controls.update();
+      updateCascade();
       if (performance.now() < shadowUntil) sun.shadow.needsUpdate = true;
       renderer.render(scene, camera);
     });
@@ -200,6 +220,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       renderer.setAnimationLoop(null);
       controls.dispose();
       built?.dispose();
+      cascade?.dispose();
       clearOutline(selection);
       clearOutline(hover);
       renderer.dispose();

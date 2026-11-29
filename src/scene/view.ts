@@ -6,6 +6,7 @@ import { findById, walk } from '../doc/tree.js';
 import { groundHeightAt } from '../doc/ground.js';
 import type { Point2, RegionNode } from '../doc/types.js';
 import type { Stage } from '../stages/types.js';
+import type { Cascade } from './cascade/cascade.js';
 import { heightSampler } from './heightSampler.js';
 import { RENDERERS, type PickableMesh } from './renderers/index.js';
 import { waterSurfaceAt } from './renderers/terrain.js';
@@ -33,14 +34,16 @@ function nodesOfStage(tree: RegionNode, stageId: string): RegionNode[] {
   return out;
 }
 
-export function buildView(v: ViewState): BuiltView {
+export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
+  // Nothing painted for the last view may show in this one (it may not be tinted at all).
+  cascade?.clear();
   const group = new THREE.Group();
   const pickables: PickableMesh[] = [];
   let drawn: { pos: ArrayLike<number>; tris: ArrayLike<number> } | undefined;
   const add = (stageId: string, nodes: RegionNode[], isCurrent: boolean) => {
     const render = RENDERERS[stageId];
     if (!render || nodes.length === 0) return;
-    const r = render(nodes, { tree: v.tree, isCurrent, exaggeration: v.exaggeration });
+    const r = render(nodes, { tree: v.tree, isCurrent, exaggeration: v.exaggeration, cascade });
     group.add(r.object);
     pickables.push(...r.pickables);
     drawn = r.ground ?? drawn;
