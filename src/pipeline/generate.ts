@@ -11,6 +11,7 @@ import { defaultsFor, resolveAttr } from '../stages/settings.js';
 import type { Stage } from '../stages/types.js';
 import { resolveOverrides, type DroppedOverride } from './overrides.js';
 import { createRng, stageSeed } from './seeds.js';
+import { namingRng, siteNaming } from '../naming/site.js';
 
 export interface GenerateRequest { doc: CityDoc; fromStage: number; stages: Stage[]; devChecks?: boolean }
 export interface GenerateResult {
@@ -46,6 +47,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
       rng: createRng(stageSeed(doc.seed, stage.id, state?.seedOffset ?? 0)),
       attr: (node, key) => resolveAttr(ancestry(current, node.id), key, settings),
       overridesForStage: doc.overrides.filter(o => o.stage === stage.id),
+      naming: { ...siteNaming(doc), rng: namingRng(doc.seed, stage.id, state?.seedOffset ?? 0) },
     });
     tree = attachChildren(tree, out.children);
     for (const [nodeId, data] of out.data ?? []) {

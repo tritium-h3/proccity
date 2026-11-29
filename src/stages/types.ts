@@ -25,6 +25,9 @@ export interface StageInput {
   attr(node: RegionNode, key: string): SettingValue | undefined;
   /** this stage's overrides, before resolution: for stages whose overrides shape their own output */
   overridesForStage: Override[];
+  /** naming: the city's stems and Familiarity, and a random stream of its own (never the
+   *  geometry's, so naming moves nothing). Absent in some tests: stages fall back to defaults. */
+  naming?: { stems: string[]; familiarity: number; rng: () => number };
 }
 
 export interface StageOutput {

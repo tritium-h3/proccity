@@ -97,7 +97,8 @@ export interface CityDoc {
   createdAt: string;
   modifiedAt: string;
   seed: number;
-  site: { size: number };
+  /** stems: the city's name stems (older cities draw them from the seed); familiarity 0–1 */
+  site: { size: number; stems?: string[]; familiarity?: number };
   stages: StageState[];
   /** index of the last generated stage; -1 = none */
   generatedThrough: number;

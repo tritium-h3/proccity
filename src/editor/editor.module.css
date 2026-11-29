@@ -40,6 +40,16 @@
 }
 .field input[type='range'] { grid-column: 1 / -1; grid-row: 2; width: 100%; accent-color: var(--accent); }
 .fieldLabel { color: var(--text-muted); }
+.chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+.chip {
+  padding: 1px 6px; color: var(--text); background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border); border-radius: 10px; cursor: pointer; font-size: 0.75rem;
+}
+.chip:hover { border-color: var(--text-muted); }
+.chipInput {
+  width: 6em; padding: 1px 6px; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: 10px; font: inherit; font-size: 0.75rem;
+}
 .fieldValue { font-family: var(--font-mono); font-size: 0.75rem; }
 .field select, .seed {
   padding: 2px var(--space-1); color: var(--text); background: var(--bg);

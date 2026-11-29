@@ -10,6 +10,9 @@ import { CityDocError } from '../doc/validate.js';
 import { bounds, containsPoint } from '../grammar/polygon.js';
 import { createGeneratorClient, type GeneratorClient } from '../pipeline/client.js';
 import { describeDrop } from '../pipeline/overrides.js';
+import { cityName } from '../naming/forms.js';
+import { Namer } from '../naming/namer.js';
+import { namingRng, siteNaming } from '../naming/site.js';
 import { STAGES } from '../stages/index.js';
 import { defaultsFor } from '../stages/settings.js';
 import { createAutosaver, type SaveState } from '../storage/autosave.js';
@@ -31,13 +34,12 @@ const uuid = () => crypto.randomUUID();
 const randomSeed = () => Math.floor(Math.random() * 2 ** 32);
 
 function newDoc(): CityDoc {
-  return {
-    ...createCityDoc({
-      name: 'Untitled city', seed: randomSeed(), now: now(), id: uuid(),
-      stages: STAGES.map(s => ({ id: s.id, defaults: defaultsFor(s.settings) })),
-    }),
-    generatedThrough: 0,
-  };
+  const seed = randomSeed();
+  const base = createCityDoc({ name: '', seed, now: now(), id: uuid(), stages: STAGES.map(s => ({ id: s.id, defaults: defaultsFor(s.settings) })) });
+  // A new city stores its stems (so changing the seed later keeps them) and takes a generated name.
+  const { stems, familiarity } = siteNaming(base);
+  const name = cityName(new Namer({ rng: namingRng(seed, 'city', 0), stems, familiarity }));
+  return { ...base, name, site: { ...base.site, stems, familiarity }, generatedThrough: 0 };
 }
 
 /** The override (if any) on this node for this key: same stage and kind, anchor inside it. */
@@ -291,10 +293,12 @@ export function useCityEditor() {
     download() {
       if (docRef.current) downloadCity(docRef.current);
     },
-    setSite(patch: Partial<{ size: number; seed: number }>, coalesceKey?: string) {
+    setSite(patch: Partial<{ size: number; seed: number; stems: string[]; familiarity: number }>, coalesceKey?: string) {
       edit(s => {
         if (patch.size !== undefined) s.site.size = patch.size;
         if (patch.seed !== undefined) s.seed = patch.seed;
+        if (patch.stems !== undefined) s.site.stems = patch.stems;
+        if (patch.familiarity !== undefined) s.site.familiarity = patch.familiarity;
       }, coalesceKey);
     },
     setStageSetting(stageIndex: number, key: string, value: SettingValue, coalesceKey?: string) {

@@ -7,7 +7,7 @@ import type { Stage } from '../stages/types.js';
 
 export interface EditState {
   seed: number;
-  site: { size: number };
+  site: CityDoc['site'];
   stages: StageState[];
   overrides: Override[];
   generatedThrough: number;
@@ -74,7 +74,8 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** Stage index to regenerate from when moving a → b; null = nothing to do. */
 export function regenerateFrom(a: EditState, b: EditState, stages: Stage[]): number | null {
   const candidates: number[] = [];
-  if (a.seed !== b.seed || a.site.size !== b.site.size) candidates.push(0);
+  // Stems and Familiarity rename everything from terrain down.
+  if (a.seed !== b.seed || a.site.size !== b.site.size || !same(a.site.stems, b.site.stems) || a.site.familiarity !== b.site.familiarity) candidates.push(0);
   stages.forEach((stage, i) => {
     const x = a.stages.find(s => s.id === stage.id);
     const y = b.stages.find(s => s.id === stage.id);

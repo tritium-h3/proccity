@@ -60,6 +60,12 @@ describe('History', () => {
 });
 
 describe('regenerateFrom', () => {
+  it('regenerates everything when the stems or Familiarity change', () => {
+    const b = base(); b.site = { ...b.site, stems: ['Union'] };
+    expect(regenerateFrom(base(), b, STAGES)).toBe(0);
+    const c = base(); c.site = { ...c.site, familiarity: 0.9 };
+    expect(regenerateFrom(base(), c, STAGES)).toBe(0);
+  });
   it('rebuilds everything when the seed or site changes', () => {
     expect(regenerateFrom(base(), { ...base(), seed: 2 }, STAGES)).toBe(0);
     expect(regenerateFrom(base(), { ...base(), site: { size: 900 } }, STAGES)).toBe(0);
