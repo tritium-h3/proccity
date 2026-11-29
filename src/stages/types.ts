@@ -4,12 +4,17 @@
 
 import type { Override, RegionData, RegionNode, SettingValue, Settings } from '../doc/types.js';
 
-interface FieldBase { key: string; label: string; help?: string }
+interface FieldBase {
+  key: string; label: string; help?: string;
+  /** shown, never generated from: changing it regenerates nothing (renames) */
+  display?: boolean;
+}
 
 export type SettingField =
   | (FieldBase & { type: 'number'; min: number; max: number; step: number; default: number; unit?: string })
   | (FieldBase & { type: 'choice'; options: { value: string; label: string }[]; default: string })
-  | (FieldBase & { type: 'boolean'; default: boolean });
+  | (FieldBase & { type: 'boolean'; default: boolean })
+  | (FieldBase & { type: 'text'; default: string; maxLength?: number });
 
 export type SettingsSchema = SettingField[];
 
@@ -50,5 +55,5 @@ export interface Stage {
   validateOverride?(node: RegionNode, key: string, value: SettingValue): string | null;
   /** Regions with the same scope are one target for overrides (the newest wins across them),
    *  e.g. the pieces of one split terrain flat share a level. Defaults to the node id. */
-  overrideScope?(node: RegionNode): string;
+  overrideScope?(node: RegionNode, keys: string[]): string;
 }

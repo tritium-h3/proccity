@@ -70,7 +70,9 @@ export class Namer {
     return c;
   }
 
-  private draw(related: string[], pools: Pool[], describing: string[]): StemChoice {
+  private draw(relatedIn: string[], pools: Pool[], describing: string[]): StemChoice {
+    // Each stem once: a stem five neighbours share shouldn't be five times as likely.
+    const related = [...new Set(relatedIn)];
     const f = this.familiarity, r = this.rng();
     // Familiarity 0.35: ~32% borrowed (when there's something to borrow), ~14% city stems, the rest unrelated.
     const pRelated = related.length ? 0.9 * f : 0;

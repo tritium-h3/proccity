@@ -4,6 +4,8 @@
 // later; building height is set per block, so districts carry no height cap.
 // Design: docs/superpowers/specs/2026-11-23-districts-design.md
 
+import { NAME_FIELD } from '../../naming/fields.js';
+import { nameDistricts, type DistrictToName } from './names.js';
 import { childId } from '../../doc/tree.js';
 import type { MultiPolygon, RegionNode, Settings } from '../../doc/types.js';
 import { intersect, offsetPolygons, union } from '../../grammar/clipper.js';
@@ -31,7 +33,7 @@ export const districts: Stage = {
     { key: 'growth', label: 'Growth', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'From villages to a city' },
   ],
   overridable: {
-    district: [{ key: 'type', label: 'Type', type: 'choice', default: 'rural', options: TYPES.map(t => ({ value: t, label: TYPE_LABEL[t] })) }],
+    district: [{ key: 'type', label: 'Type', type: 'choice', default: 'rural', options: TYPES.map(t => ({ value: t, label: TYPE_LABEL[t] })) }, NAME_FIELD],
   },
 
   validateOverride(node, key, value) {
@@ -40,7 +42,7 @@ export const districts: Stage = {
     return allowedOn(t, node.attrs.terrain as TerrainKind) ? null : `${TYPE_LABEL[t]} needs flat land`;
   },
 
-  run({ tree, leaves, settings, rng, overridesForStage }) {
+  run({ tree, leaves, settings, rng, overridesForStage, naming }) {
     const s = settings as Settings & { districtSize: number; settlements: number; growth: number };
     const children = new Map<string, RegionNode[]>();
     const land = leaves.filter(n => n.stage === 'terrain' && LAND.has(n.kind));
@@ -102,6 +104,7 @@ export const districts: Stage = {
     }, () => createRng(fillSeed));
 
     const counters = new Map<string, number>();
+    const toName: DistrictToName[] = [];
     parts.forEach((p, i) => {
       const n = counters.get(p.parent.id) ?? 0;
       counters.set(p.parent.id, n + 1);
@@ -110,7 +113,9 @@ export const districts: Stage = {
       if (fill.anchor[i]) attrs.anchor = fill.anchor[i]!;
       const node: RegionNode = { id: childId(p.parent.id, name), name, kind: 'district', stage: 'districts', geometry: makeSlab(p.footprint), attrs, children: [] };
       children.set(p.parent.id, [...(children.get(p.parent.id) ?? []), node]);
+      toName.push({ node, parent: p.parent, centroid: infos[i].centroid, neighbours: graph.neighbours[i] });
     });
+    nameDistricts(toName, naming);
 
     return {
       children,

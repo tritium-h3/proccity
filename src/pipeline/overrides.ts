@@ -41,7 +41,7 @@ export function resolveOverrides(stage: Stage, created: RegionNode[], overrides:
       dropped.push({ override: o, reason: 'invalid-setting', detail: regional });
       continue;
     }
-    const scope = stage.overrideScope?.(node) ?? node.id;
+    const scope = stage.overrideScope?.(node, Object.keys(o.settings)) ?? node.id;
     landed.set(scope, [...(landed.get(scope) ?? []), { o, nodeId: node.id }]);
   }
 
