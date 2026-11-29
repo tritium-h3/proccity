@@ -48,6 +48,8 @@ export function drawStems(rng: Rng, n = 12): string[] {
 
 export interface StemChoice { stem: string; from: 'related' | 'city' | 'unrelated' }
 
+const FALLBACK: Pool[] = ['surname', 'surname', 'tree', 'landscape', 'bird', 'flower'];
+
 export class Namer {
   readonly rng: Rng;
   readonly stems: string[];
@@ -82,8 +84,10 @@ export class Namer {
     if (r < pRelated) return { stem: pick(this.rng, related), from: 'related' };
     if (r < pRelated + pCity) return { stem: pick(this.rng, this.stems), from: 'city' };
     const u = this.rng();
-    if (describing.length && u < 0.3) return { stem: pick(this.rng, describing), from: 'unrelated' };
-    if (u < 0.42) return { stem: inventStem(this.rng), from: 'unrelated' };
+    // Of unrelated stems: 30% describing words where some fit, 12% invented, the rest real words.
+    const d = describing.length ? 0.3 : 0;
+    if (u < d) return { stem: pick(this.rng, describing), from: 'unrelated' };
+    if (u < d + 0.12) return { stem: inventStem(this.rng), from: 'unrelated' };
     return { stem: pick(this.rng, WORDS[pick(this.rng, pools)]), from: 'unrelated' };
   }
 
@@ -101,8 +105,10 @@ export class Namer {
       const n = make();
       if (!this.has(n)) { this.take(n); return n; }
     }
-    for (let i = 0; i < 20; i++) {
-      const stem = inventStem(this.rng), n = fallback(stem);
+    // Real words first (a borrowed stem that ran out of forms fell straight to made-up words, and a
+    // third of a city's streets sounded invented), then invented ones.
+    for (let i = 0; i < 24; i++) {
+      const stem = i < 16 ? pick(this.rng, WORDS[pick(this.rng, FALLBACK)]) : inventStem(this.rng), n = fallback(stem);
       if (!this.has(n)) { this.take(n); this.lastStem = stem; return n; }
     }
     for (let k = 2; ; k++) {

@@ -52,7 +52,7 @@ export interface RegionData {
   roads?: { id: string; points: Point2[]; exit: boolean; /** how it was laid (through, border, tee, join, …): for diagnosis */ how?: string;
     /** the route it belongs to (its first piece's id) and the route's name */ route?: string; name?: string }[];
   /** collector and local streets; segments of one street carried on across roads share `route` (the first segment's id) */
-  streets?: { id: string; points: Point2[]; category: 'C' | 'L'; width: number; route?: string }[];
+  streets?: { id: string; points: Point2[]; category: 'C' | 'L'; width: number; route?: string; name?: string }[];
   /** the blocks stage's numbers (kept apart from `stats`, which the arterials stage owns on the site) */
   blockStats?: Record<string, number>;
   /** the lots stage's numbers */

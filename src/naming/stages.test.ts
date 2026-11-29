@@ -58,3 +58,25 @@ describe('arterial names (seed 1, 10 km)', () => {
     for (const n of nodes(tree, x => x.kind === 'arterial')) expect(typeof n.attrs.roadName, n.id).toBe('string');
   });
 });
+
+describe('street names (seed 1, 10 km)', () => {
+  const tree = through('blocks');
+  it('names every collector and local strip, one name per route, never repeating an arterial', () => {
+    for (const n of nodes(tree, x => x.kind === 'collector' || x.kind === 'local')) expect(typeof n.attrs.roadName, n.id).toBe('string');
+    const byRoute = new Map<string, Set<string>>();
+    for (const st of tree.data?.streets ?? []) byRoute.set(st.route ?? st.id, (byRoute.get(st.route ?? st.id) ?? new Set()).add(st.name!));
+    for (const names of byRoute.values()) expect(names.size).toBe(1);
+    const arterial = new Set((tree.data?.roads ?? []).map(r => r.route + '|' + r.name));
+    const all = [...[...byRoute.values()].map(s => [...s][0]), ...[...new Set([...arterial].map(x => x.split('|')[1]))]].map(x => x.toLowerCase());
+    expect(new Set(all).size).toBe(all.length);
+  });
+  it('keeps one name for a route across sub-districts', () => {
+    const subOf = (n: RegionNode) => n.id.split('/').slice(0, -1).join('/');
+    const strips = nodes(tree, x => x.kind === 'collector' || x.kind === 'local');
+    const multi = new Map<string, Set<string>>();
+    for (const s of strips) multi.set(String(s.attrs.route), (multi.get(String(s.attrs.route)) ?? new Set()).add(subOf(s)));
+    const crossing = [...multi.entries()].filter(([, subs]) => subs.size > 1).map(([r]) => r);
+    expect(crossing.length).toBeGreaterThan(0);
+    for (const r of crossing) expect(new Set(strips.filter(s => s.attrs.route === r).map(s => s.attrs.roadName)).size).toBe(1);
+  });
+});

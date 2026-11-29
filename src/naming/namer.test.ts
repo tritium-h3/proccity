@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRng } from '../pipeline/seeds.js';
 import { cityName, districtName, streetName, terrainName } from './forms.js';
 import { drawStems, inventStem, Namer } from './namer.js';
-import { SURNAMES } from './words.js';
+import { SURNAMES, WORDS as WORDS_ALL } from './words.js';
 
 const namer = (seed = 1, familiarity = 0.35, stems = drawStems(createRng(seed))) => new Namer({ rng: createRng(seed + 100), stems, familiarity });
 
@@ -77,5 +77,15 @@ describe('lastStem', () => {
     const name = terrainName(n, { kind: 'flat', related: ['Van Buren'], areaHa: 50, height: 0.5, sun: 0, nearWater: false });
     expect(name.startsWith('Van Buren')).toBe(true);
     expect(n.lastStem).toBe('Van Buren');
+  });
+});
+
+describe('invented stems', () => {
+  it('stay a small share of unrelated names', () => {
+    const n = new Namer({ rng: createRng(4), stems: ['Union'], familiarity: 0 });
+    const words = new Set(Object.values(WORDS_ALL).flat());
+    let invented = 0;
+    for (let i = 0; i < 2000; i++) if (!words.has(n.stem([], ['surname', 'tree']))) invented++;
+    expect(invented / 2000).toBeLessThan(0.18);
   });
 });
