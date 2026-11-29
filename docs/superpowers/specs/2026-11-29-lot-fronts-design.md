@@ -38,3 +38,13 @@ the corner lots, rather than a lot being cut square to one street while it front
 
 The rank's representation; how `outlineMap` carries it; stats for how many fronts are on each
 category.
+
+## As built (2026-11-29)
+
+- **Cutting square to the highest road first was wrong**: on a test block it sliced deep strips
+  running away from the road, which couldn't be divided again. What puts lots on the larger road is a
+  **row cut**: a cut parallel to it, a lot deep, where the piece faces roads of different rank and
+  reaches beyond 1.4 lot depths from the highest. Square cuts then try runs highest rank first.
+- Seeds 1–3: 3–7% more lots, refused cuts down by about two-thirds, no unfronted or unaddressed lot,
+  the stage's time unchanged (rank is cached with the outline's allowed stretches). Each block's lots
+  front slightly fewer distinct roads (seed 1: 2.06 → 1.96).
