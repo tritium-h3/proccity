@@ -8,7 +8,7 @@ import { centroid, containsPoint } from '../../grammar/polygon.js';
 import { arterialName } from '../../naming/forms.js';
 import { namerFor } from '../../naming/site.js';
 import type { StageInput } from '../types.js';
-import { chainRoutes } from './routes.js';
+import { chainRoutes } from '../../naming/routes.js';
 
 export interface NamedRoute { route: string; name: string; points: Point2[] }
 
@@ -20,7 +20,7 @@ export function nameArterials(roads: { id: string; points: Point2[]; exit: boole
   const main = dists.find(d => d.attrs.anchor === 'main');
   const centre: Point2 = main ? centroid(main.geometry.footprint) : [0, 0];
   const exitIds = new Set(roads.filter(r => r.exit).map(r => r.id));
-  const routes = chainRoutes(roads).sort((a, b) => length(b.points) - length(a.points));
+  const routes = chainRoutes(roads, { maxTurn: 40, corners: true }).sort((a, b) => length(b.points) - length(a.points));
   const out = new Map<string, NamedRoute>();
   for (const route of routes) {
     const pts = route.points;

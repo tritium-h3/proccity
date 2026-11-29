@@ -198,6 +198,12 @@ lot's address names a recorded route. Editor: a text override doesn't trigger re
 
 ## As built (2026-11-29)
 
+- **Routes carry on** (the owner, after seeing it: "roads tend to stop", and "I want it to continue
+  through turns"). `naming/routes.ts` chains arterial pieces through any corner where only two meet
+  and straight on under 40° at junctions (seed 1: 10 routes became 3). Street routes join across a
+  junction when lined up (gap up to an arterial plus a local road, jog up to a local road): seed 3
+  went from 993 street routes to 874. A joined street changing size is named by the category holding
+  most of its length. Road shapes are unchanged.
 - **Stems are stored with the name** (`nameStem` attrs, `Namer.lastStem`), not parsed back out of
   names: parsing failed on River Mill (stem "River") and multi-word surnames (Van Buren).
 - **Invented stems** stay a small share: a threshold overlap had made them 42% of unrelated names, and

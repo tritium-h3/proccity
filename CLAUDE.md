@@ -338,10 +338,13 @@ Lot sectioning comes next.
   - `forms.ts`: forms by kind (terrain kind, district type, road category and district style).
   - Who names what: terrain (`terrain/names.ts`: river, ponds, then land largest first, borrowing
     from neighbours; not the sea) → `regionName`; districts (`districts/names.ts`, compass prefixes
-    for neighbours sharing a stem) → `districtName`; arterials (`arterials/routes.ts` chains pieces
-    running straight on into **routes**, `arterials/names.ts` names each after where it leads, one
-    name end to end) → `data.roads[].route/name`, strips' `roadName`; streets (`blocks/names.ts`, one
-    name per `route`, numbered or lettered series in dense districts) → `data.streets[].name`,
+    for neighbours sharing a stem) → `districtName`; arterials (`naming/routes.ts` chains pieces
+    into **routes**: straight on under 40°, and through any lone corner, the owner: names carry on
+    through turns; `arterials/names.ts` names each after where it leads, one name end to end) →
+    `data.roads[].route/name`, strips' `roadName`; streets (the blocks stage chains a cut's carried-on
+    segments plus streets lined up across a junction, up to an arterial plus a local road's width
+    apart, jogging up to a local road's width: crossroad favouritism lines them up but cuts them
+    separately, and names stopped there; `blocks/names.ts`, one name per `route`, numbered or lettered series in dense districts) → `data.streets[].name`,
     strips' `roadName`; lots (`lots/address.ts` with `naming/addresses.ts`) → `address` on the route
     the lot fronts (`frontOf` returns it): up from the end nearer the main centre, odd left, even
     right, 100 a stretch between cross streets in town, about one per 5 m on country roads, never

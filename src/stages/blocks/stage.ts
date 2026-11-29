@@ -5,6 +5,7 @@
 
 import { NAME_FIELD } from '../../naming/fields.js';
 import { nameStreets, type StreetToName } from './names.js';
+import { chainRoutes } from '../../naming/routes.js';
 import { childId, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
 import { difference, intersect, offsetPolyline, union } from '../../grammar/clipper.js';
@@ -233,6 +234,17 @@ export const blocks: Stage = {
       stats.blocks += out.blocks.length;
       children.set(sb.id, kids);
     }
+    // Routes for names and addresses: a cut's carried-on segments, plus streets lined up across a
+    // junction (crossroad favouritism lines them up, but they were cut separately) or meeting end to
+    // end in line. A route is known by its first recorded segment.
+    const chained = chainRoutes(streets, { maxTurn: 40, maxGap: 2 * arterialHalf + s.localWidth, lateral: s.localWidth, group: id => streets[Number(id.slice(3))].route });
+    const merged = new Map<string, string>();
+    for (const c of chained) if (c.ids.length > 1) {
+      const first = c.ids.reduce((a, b) => (Number(a.slice(3)) <= Number(b.slice(3)) ? a : b));
+      for (const id of c.ids) merged.set(id, first);
+    }
+    for (const st of streets) { const r = merged.get(st.id); if (r) st.route = r; else delete st.route; }
+    for (const t of toName) t.route = merged.get(t.id);
     // Names, one per route, after every street is known (a route crosses sub-districts).
     const names = nameStreets(toName, (tree.data?.roads ?? []).flatMap(r => (r.name ? [r.name] : [])), (x, z) => height.at(x, z), naming);
     const routeOf = new Map(streets.map(st => [st.id, st.route ?? st.id]));
