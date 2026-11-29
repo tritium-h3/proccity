@@ -71,7 +71,31 @@ export class PolyIndex {
     }
   }
 
-  paint(minX: number, minZ: number, size: number, px: number): Uint8Array {
+  /** Paint a window at `px`², each pixel the average of `ss`×`ss` samples, so edges blend rather
+   *  than step (the owner saw 0.1 m stair-steps at eye level). Colours average weighted by alpha:
+   *  an empty sample has no colour to darken the edge with. */
+  paint(minX: number, minZ: number, size: number, px: number, ss = 1): Uint8Array {
+    const fine = this.paintRaw(minX, minZ, size, px * ss);
+    if (ss === 1) return fine;
+    const out = new Uint8Array(px * px * 4), n = ss * ss, w = px * ss;
+    for (let j = 0; j < px; j++) for (let i = 0; i < px; i++) {
+      let a = 0, r = 0, g = 0, b = 0;
+      for (let y = 0; y < ss; y++) {
+        let k = ((j * ss + y) * w + i * ss) * 4;
+        for (let x = 0; x < ss; x++, k += 4) {
+          const al = fine[k + 3];
+          if (!al) continue;
+          a += al; r += fine[k] * al; g += fine[k + 1] * al; b += fine[k + 2] * al;
+        }
+      }
+      if (!a) continue;
+      const o = (j * px + i) * 4;
+      out[o] = Math.round(r / a); out[o + 1] = Math.round(g / a); out[o + 2] = Math.round(b / a); out[o + 3] = Math.round(a / n);
+    }
+    return out;
+  }
+
+  private paintRaw(minX: number, minZ: number, size: number, px: number): Uint8Array {
     const maxX = minX + size, maxZ = minZ + size;
     const ids = new Set<number>();
     const i0 = Math.floor(minX / CELL), i1 = Math.floor(maxX / CELL), j0 = Math.floor(minZ / CELL), j1 = Math.floor(maxZ / CELL);

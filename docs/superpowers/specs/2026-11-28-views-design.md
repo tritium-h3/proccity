@@ -206,6 +206,8 @@ the owner's eyes.
   faced off a road's end and couldn't walk forward; none after. Drops land 0.25 m inside the edge.
 - **Frame rate** couldn't be measured meaningfully: headless Chrome renders in software (25 fps
   in both fly and walk). For the owner's eyes on real hardware.
-- **Seen in testing:** at eye level the innermost level's 0.1 m pixels show as small stair-steps
-  along edges a few metres away. Anti-aliased painting, or a finer innermost level, would soften
-  them if the owner minds.
+- **Smooth edges (the owner asked, after seeing it):** at eye level the 0.1 m pixels showed as
+  stair-steps along edges a few metres away. Levels are now painted 3×3 supersampled, colours
+  averaged by alpha (no dark fringe, no seam where footprints meet). `rasterise` fills spans as
+  32-bit words, which cut the innermost plain paint from ~32 ms to ~5 ms, so the supersampled level
+  takes about 90 ms (4×4 cost about the same but allocates 67 MB a paint).
