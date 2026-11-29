@@ -108,4 +108,28 @@ describe('cutting a block into lots', () => {
     expect(out.lots.length).toBeLessThanOrEqual(12);
     for (const l of out.lots) expect(obb(l).short, JSON.stringify(obb(l))).toBeGreaterThanOrEqual(45 / 2.5 - 0.2);
   });
+  it('cuts lots facing the higher-ranked road first (the owner: lots favour the same road)', () => {
+    // A 60 × 120 m block: a local road along its short south side, a collector along its long west
+    // side, both allowed. Unranked, lots face the south road in rows; ranked, a row a lot deep runs
+    // along the collector and its lots face it.
+    const block = rect(0, 0, 60, 120), allowed = sides(60, 120, ['S', 'W']);
+    const rank = (p: Point2) => (Math.abs(p[0]) < 0.5 ? 2 : 1);
+    const target = { frontage: 12, depth: 24 };
+    // Lots along the west road, cut square to it: touching it for a frontage, no deeper than a lot.
+    const facesWest = (l: MultiPolygon) => {
+      let run = 0;
+      for (const ring of l[0]) for (let i = 0; i < ring.length; i++) { const a = ring[i], c = ring[(i + 1) % ring.length]; if (Math.abs(a[0]) < 0.5 && Math.abs(c[0]) < 0.5) run += Math.abs(c[1] - a[1]); }
+      const xs = l[0][0].map(p => p[0]);
+      return run >= 12 - 0.1 && Math.max(...xs) <= 1.4 * 24;
+    };
+    const plain = cutBlock(block, { target, allowed }), ranked = cutBlock(block, { target, allowed, rank });
+    partitions(block, ranked);
+    expect(ranked.lots.filter(facesWest).length).toBeGreaterThan(plain.lots.filter(facesWest).length + 2);
+    for (const l of ranked.lots) expect(fronts(l, allowed)).toBe(true);
+  });
+  it('cuts a block with one allowed road the same, ranked or not', () => {
+    const block = rect(0, 0, 100, 50), allowed = sides(100, 50, ['S']), target = { frontage: 12, depth: 24 };
+    const a = cutBlock(block, { target, allowed }), b = cutBlock(block, { target, allowed, rank: () => 5 });
+    expect(b.lots.map(area)).toEqual(a.lots.map(area));
+  });
 });

@@ -8,7 +8,7 @@ import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js'
 import { NAME_FIELD } from '../../naming/fields.js';
 import { addressing } from './address.js';
 import { makeSlab } from '../../grammar/slab.js';
-import { RoadIndex } from '../blocks/roads.js';
+import { RoadIndex, type RoadLine } from '../blocks/roads.js';
 import { FACES, type Category, type Zone } from '../blocks/rules.js';
 import type { Stage } from '../types.js';
 import { cutBlock } from './cut.js';
@@ -37,6 +37,16 @@ export const lots: Stage = {
     for (const r of tree.data?.roads ?? []) roads.add({ points: r.points, category: 'A', half: arterialHalf, id: r.route ?? r.id });
     for (const st of tree.data?.streets ?? []) roads.add({ points: st.points, category: st.category, half: st.width / 2, id: st.route ?? st.id });
     const addressOf = addressing(tree, arterialHalf);
+    // A total order on roads (the owner: lots favour fronting the same road, larger always beating
+    // lesser): category, then the longer route, then the route id. A road is a route at the category
+    // of the segment a lot touches.
+    const routeLength = new Map<string, number>();
+    const lengthOf = (pts: Point2[]) => pts.reduce((m, p, i) => (i ? m + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : m), 0);
+    for (const r of tree.data?.roads ?? []) routeLength.set(`A|${r.route ?? r.id}`, (routeLength.get(`A|${r.route ?? r.id}`) ?? 0) + lengthOf(r.points));
+    for (const st of tree.data?.streets ?? []) { const k = `${st.category}|${st.route ?? st.id}`; routeLength.set(k, (routeLength.get(k) ?? 0) + lengthOf(st.points)); }
+    const order = [...routeLength.entries()].sort(([a, la], [b, lb]) => ORDER.indexOf(a[0] as Category) - ORDER.indexOf(b[0] as Category) || lb - la || (a < b ? -1 : 1));
+    const rankByKey = new Map(order.map(([k], i) => [k, order.length - i]));
+    const rankOf = (r: RoadLine) => rankByKey.get(`${r.category}|${r.id}`) ?? 0;
 
     const stats: Record<string, number> = { blocks: 0, lots: 0, openGround: 0, openHa: 0, refused: 0 };
     for (const block of leaves.filter(n => n.kind === 'block' && typeof n.attrs.zone === 'string').sort((a, b) => a.id.localeCompare(b.id))) {
@@ -45,7 +55,9 @@ export const lots: Stage = {
       const out = cutBlock(block.geometry.footprint, {
         target: lotTarget(zone, step, scale),
         allowed: p => { const r = roads.at(p); return !!r && allowedCats.includes(r.category); },
+        rank: p => { const r = roads.at(p); return r ? rankOf(r) : 0; },
       });
+      const minRun = 0.5 * lotTarget(zone, step, scale).frontage;
       stats.blocks++;
       stats.refused += out.refused;
 
@@ -60,9 +72,9 @@ export const lots: Stage = {
         ({ id: childId(block.id, name), name, kind, stage: 'lots', geometry: makeSlab(fp), attrs, children: [] });
       out.lots.forEach((fp, i) => {
         const edges = edgesOf(fp, roads, inBlock);
-        const front = frontOf(fp, roads, allowedCats);
+        const front = frontOf(fp, roads, allowedCats, { rank: rankOf, minRun });
         const attrs: Settings = { faces: ORDER.filter(c => edges.includes(c)).join(','), edges };
-        if (front) attrs.front = front.category; else stats.unfronted = (stats.unfronted ?? 0) + 1;
+        if (front) { attrs.front = front.category; stats[`front:${front.category}`] = (stats[`front:${front.category}`] ?? 0) + 1; } else stats.unfronted = (stats.unfronted ?? 0) + 1;
         const address = front?.road ? addressOf(front.road, centroid(fp)) : null;
         if (address) attrs.address = address; else stats.unaddressed = (stats.unaddressed ?? 0) + 1;
         kids.push(node(`lot:${i}`, 'lot', fp, attrs));

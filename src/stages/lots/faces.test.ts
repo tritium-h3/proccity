@@ -29,4 +29,23 @@ describe('lot faces', () => {
     r.add({ points: [[80, -9], [150, -9]], category: 'C', half: 9 });
     expect(frontOf(rect(0, 0, 90, 40), r, ['C', 'L'])?.category).toBe('C');
   });
+  it('fronts on the highest-order road it runs along far enough, not the longest', () => {
+    // A corner lot [0,20] × [0,30]: a local road along its 30 m west side, a collector along its 20 m
+    // south side. Ranked by category, the collector wins.
+    const r = new RoadIndex();
+    const local = { points: [[-6, -50], [-6, 100]] as Point2[], category: 'L' as const, half: 6, id: 'l' };
+    const collector = { points: [[-50, -9], [100, -9]] as Point2[], category: 'C' as const, half: 9, id: 'c' };
+    r.add(local); r.add(collector);
+    const rank = (x: { category: string }) => ({ A: 3, C: 2, L: 1 } as Record<string, number>)[x.category];
+    expect(frontOf(rect(0, 0, 20, 30), r, ['C', 'L'], { rank, minRun: 6 })).toEqual({ category: 'C', road: 'c' });
+    // Touching the collector for only 4 m (about 6 with the road index's tolerance at the corners),
+    // under minRun, it fronts the local road.
+    expect(frontOf(rect(0, 0, 4, 30), r, ['C', 'L'], { rank, minRun: 10 })?.road).toBe('l');
+    // Two collectors: the higher-ranked one, though it runs shorter.
+    const r2 = new RoadIndex();
+    r2.add({ points: [[-9, -50], [-9, 100]], category: 'C', half: 9, id: 'long' });
+    r2.add({ ...collector, id: 'big' });
+    const byId = (x: { id?: string }) => (x.id === 'big' ? 2 : 1);
+    expect(frontOf(rect(0, 0, 20, 30), r2, ['C'], { rank: byId, minRun: 6 })?.road).toBe('big');
+  });
 });

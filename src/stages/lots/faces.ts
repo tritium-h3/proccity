@@ -27,9 +27,12 @@ export function edgesOf(lot: MultiPolygon, roads: RoadIndex, inBlock: (p: Point2
 
 const SAMPLE = 2; // m between samples along the outline when finding the front
 
-/** The allowed category the lot runs along furthest (sampled along its whole outline, so a short
- *  allowed stretch at the end of a side that is mostly another road still counts), or null. */
-export function frontOf(lot: MultiPolygon, roads: RoadIndex, allowed: Category[]): { category: Category; road?: string } | null {
+/** The lot's front: the highest-ranked allowed road it runs along for at least `minRun` (the owner:
+ *  lots favour fronting the same road, so a total order on roads, larger always beating lesser),
+ *  else the allowed road it runs along furthest. Sampled along the whole outline, so a short allowed
+ *  stretch at the end of a side that is mostly another road still counts. Without a rank, the
+ *  category it runs along furthest, then that category's longest road. */
+export function frontOf(lot: MultiPolygon, roads: RoadIndex, allowed: Category[], opts: { rank?: (r: RoadLine) => number; minRun?: number } = {}): { category: Category; road?: string } | null {
   // Lengths by road, so the front's road (its route) comes with its category: addresses use it.
   const len = new Map<RoadLine, number>();
   for (const poly of lot) for (const ring of poly) for (let i = 0; i < ring.length; i++) {
@@ -40,6 +43,17 @@ export function frontOf(lot: MultiPolygon, roads: RoadIndex, allowed: Category[]
       if (r && allowed.includes(r.category)) len.set(r, (len.get(r) ?? 0) + L / n);
     }
   }
+  const out = (r: RoadLine) => ({ category: r.category, ...(r.id ? { road: r.id } : {}) });
+  if (opts.rank) {
+    const { rank, minRun = 0 } = opts;
+    let best: RoadLine | null = null, longest: RoadLine | null = null;
+    for (const [r, l] of len) {
+      if (!longest || l > len.get(longest)!) longest = r;
+      if (l >= minRun && (!best || rank(r) > rank(best))) best = r;
+    }
+    const pick = best ?? longest;
+    return pick ? out(pick) : null;
+  }
   // The category it runs along furthest, then that category's longest road.
   const byCat = new Map<Category, number>();
   for (const [r, l] of len) byCat.set(r.category, (byCat.get(r.category) ?? 0) + l);
@@ -48,5 +62,5 @@ export function frontOf(lot: MultiPolygon, roads: RoadIndex, allowed: Category[]
   if (!best) return null;
   let road: RoadLine | null = null, rl = 0;
   for (const [r, l] of len) if (r.category === best && l > rl) { rl = l; road = r; }
-  return { category: best, ...(road?.id ? { road: road.id } : {}) };
+  return road ? out(road) : { category: best };
 }
