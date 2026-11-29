@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rayGround } from './maths.js';
+import { clampAbove, rayGround, zoomToward } from './maths.js';
 
 const flat = () => 10;
 
@@ -19,5 +19,27 @@ describe('rayGround', () => {
   });
   it('misses when looking up', () => {
     expect(rayGround([0, 100, 0], [0, 1, 0], flat, 10000)).toBeNull();
+  });
+});
+
+describe('zoomToward', () => {
+  it('moves a share of the distance to the point', () => {
+    const p = zoomToward([0, 100, 0], [0, 0, 0], 0.15, 2);
+    expect(p[1]).toBeCloseTo(85);
+  });
+  it('reaches the minimum distance without stalling, never closer', () => {
+    let p: [number, number, number] = [0, 1000, 0];
+    for (let i = 0; i < 200; i++) p = zoomToward(p, [0, 0, 0], 0.15, 2);
+    expect(p[1]).toBeCloseTo(2);
+  });
+  it('backs away with a negative factor', () => {
+    expect(zoomToward([0, 100, 0], [0, 0, 0], -0.15, 2)[1]).toBeCloseTo(115);
+  });
+});
+
+describe('clampAbove', () => {
+  it('lifts a camera below the clearance to exactly it', () => {
+    expect(clampAbove([3, 5, 4], flat, 2)).toEqual([3, 12, 4]);
+    expect(clampAbove([3, 50, 4], flat, 2)).toEqual([3, 50, 4]);
   });
 });

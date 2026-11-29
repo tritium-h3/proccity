@@ -71,6 +71,11 @@
 .brand { font-weight: 600; letter-spacing: 0.04em; margin-right: var(--space-2); }
 .status { color: var(--text-muted); font-size: 0.8125rem; margin-left: var(--space-2); }
 .spacer { flex: 1; }
+.views { display: flex; margin-right: var(--space-3); }
+.views button { border-radius: 0; margin-left: -1px; }
+.views button:first-child { border-radius: 5px 0 0 5px; margin-left: 0; }
+.views button:last-child { border-radius: 0 5px 5px 0; }
+.views .viewCurrent { color: var(--bg); background: var(--accent); border-color: var(--accent); }
 .heightScale { display: flex; align-items: center; gap: var(--space-2); color: var(--text-muted); font-family: var(--font-mono); font-size: 0.75rem; margin-right: var(--space-3); }
 .heightScale input { width: 6rem; }
 .backend { color: var(--text-muted); font-family: var(--font-mono); font-size: 0.75rem; margin-right: var(--space-2); }

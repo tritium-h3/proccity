@@ -25,3 +25,18 @@ export function rayGround(origin: Vec3, dir: Vec3, groundAt: GroundAt, maxDist: 
   }
   return null;
 }
+
+/** Move `factor` of the way towards `target` (negative backs away), never closer than `minDist`. */
+export function zoomToward(cam: Vec3, target: Vec3, factor: number, minDist: number): Vec3 {
+  const d: Vec3 = [target[0] - cam[0], target[1] - cam[1], target[2] - cam[2]];
+  const len = Math.hypot(...d);
+  if (len < 1e-9) return cam;
+  const step = Math.min(len * factor, len - minDist);
+  if (step <= 0 && factor > 0) return cam;
+  return [cam[0] + (d[0] / len) * step, cam[1] + (d[1] / len) * step, cam[2] + (d[2] / len) * step];
+}
+
+export function clampAbove(cam: Vec3, groundAt: GroundAt, clearance: number): Vec3 {
+  const min = groundAt(cam[0], cam[2]) + clearance;
+  return cam[1] < min ? [cam[0], min, cam[2]] : cam;
+}

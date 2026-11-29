@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Inspector } from './editor/Inspector.js';
 import { StagePanel } from './editor/StagePanel.js';
 import { Toasts } from './editor/Toasts.js';
-import { Toolbar } from './editor/Toolbar.js';
+import { Toolbar, type ViewMode } from './editor/Toolbar.js';
 import { useCityEditor } from './editor/useCityEditor.js';
 import { createCityScene, type CityScene } from './scene/cityScene.js';
 import { STAGES } from './stages/index.js';
@@ -17,6 +17,10 @@ export default function App() {
   // Display-only height stretch, remembered in this browser (not part of the city).
   const [exaggeration, setExaggeration] = useState(() => Number(localStorage.getItem('proccity.exaggeration')) || 2);
   useEffect(() => { localStorage.setItem('proccity.exaggeration', String(exaggeration)); }, [exaggeration]);
+  const [mode, setMode] = useState<ViewMode>('fly');
+  useEffect(() => { sceneRef.current?.setMode(mode); }, [mode]);
+  useEffect(() => { sceneRef.current?.onModeChange(setMode); }, []);
+  const walkable = 'Walking comes in the next step';
 
   useEffect(() => {
     const scene = createCityScene(containerRef.current!);
@@ -38,7 +42,8 @@ export default function App() {
 
   return (
     <div className={styles.app}>
-      <Toolbar editor={editor} backend={backend} exaggeration={exaggeration} onExaggeration={setExaggeration} />
+      <Toolbar editor={editor} backend={backend} exaggeration={exaggeration} onExaggeration={setExaggeration}
+        mode={mode} onMode={setMode} walkable={walkable} />
       <StagePanel editor={editor} />
       <div className={styles.viewWrap}>
         <div ref={containerRef} className={styles.viewport} />

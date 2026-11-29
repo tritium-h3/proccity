@@ -5,8 +5,18 @@ import styles from './editor.module.css';
 
 const SAVE_LABEL = { idle: '', saving: 'saving…', saved: 'saved ✓', error: 'not saved — storage unavailable' } as const;
 
-export function Toolbar({ editor, backend, exaggeration, onExaggeration }: {
+export type ViewMode = 'map' | 'fly' | 'walk';
+const VIEWS: { mode: ViewMode; label: string; title: string }[] = [
+  { mode: 'map', label: 'Map', title: 'Straight down: drag to pan, scroll to zoom' },
+  { mode: 'fly', label: 'Fly', title: 'Right drag to look, left drag to move, scroll to zoom, WASD and Q/E to fly' },
+  { mode: 'walk', label: 'Walk', title: 'Walk the streets at eye level' },
+];
+
+export function Toolbar({ editor, backend, exaggeration, onExaggeration, mode, onMode, walkable }: {
   editor: CityEditor; backend: string | null; exaggeration: number; onExaggeration: (v: number) => void;
+  mode: ViewMode; onMode: (m: ViewMode) => void;
+  /** why walking isn't available, or null when it is */
+  walkable: string | null;
 }) {
   const { doc, cities, saveState, generating, canUndo, canRedo, actions } = editor;
   const [menuOpen, setMenuOpen] = useState(false);
@@ -51,6 +61,13 @@ export function Toolbar({ editor, backend, exaggeration, onExaggeration }: {
       </span>
 
       <span className={styles.spacer} />
+      <span className={styles.views}>
+        {VIEWS.map(v => (
+          <button key={v.mode} className={`${styles.small} ${mode === v.mode ? styles.viewCurrent : ''}`}
+            disabled={v.mode === 'walk' && walkable !== null} title={v.mode === 'walk' && walkable ? walkable : v.title}
+            onClick={() => onMode(v.mode)}>{v.label}</button>
+        ))}
+      </span>
       <label className={styles.heightScale} title="Stretch the ground's heights in the view (roads and buildings keep their real size)">
         Height ×{exaggeration}
         <input type="range" min={1} max={4} step={0.5} value={exaggeration} onChange={e => onExaggeration(Number(e.target.value))} />

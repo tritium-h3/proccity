@@ -1,14 +1,18 @@
-// Owns the renderer, camera, lights and controls. React mounts it into a
-// container and pushes ViewStates in; everything Three.js lives here.
+// Owns the renderer, cameras, lights and controls. React mounts it into a container and pushes
+// ViewStates in; everything Three.js lives here. Two views so far, each with its own camera and
+// controls: map (orthographic, straight down) and fly (a free perspective camera). They replaced
+// an orbit camera whose zoom stalled near its invisible pivot and whose reach depended on where
+// panning had left that pivot (floating over valleys, buried under hills).
 
 import * as THREE from 'three/webgpu';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Point2 } from '../doc/types.js';
 import { Cascade } from './cascade/cascade.js';
-import { rayGround } from './controls/maths.js';
+import { FlyControls } from './controls/fly.js';
+import { MapControls } from './controls/map.js';
 import { buildView, groundHeightAt, outline, type BuiltView, type ViewState } from './view.js';
 
 export type Backend = 'WebGPU' | 'WebGL 2';
+export type ViewMode = 'map' | 'fly' | 'walk';
 export type { ViewState } from './view.js';
 
 export interface PickHit { nodeId: string; point: Point2 }
@@ -17,7 +21,10 @@ export interface CityScene {
   /** resolves once the GPU backend is ready */
   ready: Promise<Backend>;
   setView(v: ViewState): void;
+  setMode(m: ViewMode): void;
   onPick(fn: (hit: PickHit | null) => void): void;
+  /** the scene changed mode by itself (e.g. leaving walk) */
+  onModeChange(fn: (m: ViewMode) => void): void;
   dispose(): void;
 }
 
@@ -33,19 +40,24 @@ export function createCityScene(container: HTMLElement): CityScene {
   renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap was removed in r186
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   container.appendChild(renderer.domElement);
+  const dom = renderer.domElement;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.Fog(SKY, 2500, 7000);
+  const fog = new THREE.Fog(SKY, 2500, 7000);
+  scene.fog = fog;
 
-  const camera = new THREE.PerspectiveCamera(45, 1, 2, 20000);
-  camera.position.set(1400, 1100, 1400);
+  let siteSize = 0;
+  const site = () => siteSize || 10000;
+  let built: BuiltView | null = null;
 
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
-  controls.maxPolarAngle = Math.PI / 2 - 0.05; // stay above the ground
-  controls.minDistance = 20;
-  controls.maxDistance = 9000;
+  const flyCam = new THREE.PerspectiveCamera(45, 1, 2, 20000);
+  const mapCam = new THREE.OrthographicCamera(-500, 500, 500, -500, 1, 40000);
+  const fly = new FlyControls(flyCam, dom, () => built?.floorAt, site);
+  const map = new MapControls(mapCam, dom, site);
+  let mode: ViewMode = 'fly';
+  fly.enabled = true;
+  const camera = (): THREE.Camera => (mode === 'map' ? mapCam : flyCam);
 
   scene.add(new THREE.HemisphereLight(0xdfe9f3, 0x4a4238, 1.2));
 
@@ -63,24 +75,21 @@ export function createCityScene(container: HTMLElement): CityScene {
   const refreshShadows = () => { shadowUntil = performance.now() + 1000; };
   scene.add(sun, sun.target);
 
-  let built: BuiltView | null = null;
   let selection: THREE.Group | null = null;
   let hover: THREE.Group | null = null;
   let view: ViewState | null = null;
-  let siteSize = 0;
   let cascade: Cascade | null = null, cascadeSize = 0;
-  const camDir = new THREE.Vector3();
+  let modeFn: ((m: ViewMode) => void) | null = null;
 
   /** The cascade follows the ground point at the centre of the view. */
   function updateCascade() {
-    if (!cascade || !built?.groundAt) return;
-    camera.getWorldDirection(camDir);
-    const o = camera.position;
-    const hit = rayGround([o.x, o.y, o.z], [camDir.x, camDir.y, camDir.z], built.groundAt, camera.far);
+    if (!cascade) return;
+    if (mode === 'map') { cascade.update([map.centre.x, map.centre.y], map.groundPerPixel()); return; }
+    const hit = fly.focus();
     if (!hit) return;
+    const o = flyCam.position;
     const dist = Math.hypot(hit[0] - o.x, hit[1] - o.y, hit[2] - o.z);
-    const px = renderer.domElement.height || 1;
-    cascade.update([hit[0], hit[2]], (dist * 2 * Math.tan((camera.fov * Math.PI) / 360)) / px);
+    cascade.update([hit[0], hit[2]], (dist * 2 * Math.tan((flyCam.fov * Math.PI) / 360)) / (dom.height || 1));
   }
 
   const clearOutline = (g: THREE.Group | null) => {
@@ -103,16 +112,36 @@ export function createCityScene(container: HTMLElement): CityScene {
     cam.updateProjectionMatrix();
     // Shadow texels grow with the site (about 9 m at 30 km), and so must the bias.
     sun.shadow.normalBias = size / 3000;
-    // Depth range and zoom limits follow the site (they were fixed for 2 km).
-    camera.near = Math.max(1, size / 3000);
-    camera.far = size * 6;
-    camera.updateProjectionMatrix();
-    controls.maxDistance = size * 4.5;
-    (scene.fog as THREE.Fog).near = size * 1.25;
-    (scene.fog as THREE.Fog).far = size * 3.5;
-    // Frame the whole site from the default three-quarter view.
-    camera.position.set(size * 1.05, centreHeight + size * 0.85, size * 1.05);
-    controls.target.set(0, centreHeight, 0);
+    fog.near = size * 1.25;
+    fog.far = size * 3.5;
+    // Frame the whole site: fly from the default three-quarter view, the map from above.
+    fly.lookFrom([size * 1.05, centreHeight + size * 0.85, size * 1.05], [0, centreHeight, 0]);
+    map.centre.set(0, 0);
+    map.width = size * 1.1;
+  }
+
+  function setMode(m: ViewMode) {
+    if (m === mode || m === 'walk') return; // walk: Task 6
+    if (m === 'map') {
+      // Over the ground point the fly camera was looking at, about as wide as it saw.
+      const f = fly.focus();
+      if (f) {
+        map.centre.set(f[0], f[2]);
+        const dist = flyCam.position.distanceTo(new THREE.Vector3(...f));
+        map.width = dist * 2 * Math.tan((flyCam.fov * Math.PI) / 360) * flyCam.aspect;
+      }
+    } else {
+      // Looking north at the map's centre, from about as far as the map was wide.
+      const g = built?.floorAt?.(map.centre.x, map.centre.y) ?? 0;
+      const d = map.width * 0.7;
+      fly.lookFrom([map.centre.x, g + d * 0.7, map.centre.y + d * 0.7], [map.centre.x, g, map.centre.y]);
+    }
+    mode = m;
+    fly.enabled = m === 'fly';
+    map.enabled = m === 'map';
+    // Fog is by depth: the map camera sits two site-widths up, so fog would grey the whole map.
+    scene.fog = m === 'map' ? null : fog;
+    clearOutline(hover); hover = null; hoverId = null;
   }
 
   function setView(v: ViewState) {
@@ -132,7 +161,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     if (selection) scene.add(selection);
   }
 
-  // Picking: a click without a drag raycasts the current stage's meshes.
+  // Picking: a left click without a drag raycasts the current stage's meshes.
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   let pickFn: ((hit: PickHit | null) => void) | null = null;
@@ -140,9 +169,9 @@ export function createCityScene(container: HTMLElement): CityScene {
 
   function hitAt(e: PointerEvent): PickHit | null {
     if (!built) return null;
-    const r = renderer.domElement.getBoundingClientRect();
+    const r = dom.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    raycaster.setFromCamera(ndc, camera);
+    raycaster.setFromCamera(ndc, camera());
     const hits = raycaster.intersectObjects(built.pickables.map(p => p.mesh), false);
     // Prefer the current stage's regions over the site ground beneath them.
     const ordered = [...hits.filter(h => built!.pickables.findIndex(p => p.mesh === h.object) > 0), ...hits];
@@ -154,7 +183,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     return nodeId ? { nodeId, point } : null;
   }
 
-  const onDown = (e: PointerEvent) => { down = { x: e.clientX, y: e.clientY }; };
+  const onDown = (e: PointerEvent) => { down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null; };
   let hoverId: string | null = null;
   const onUp = (e: PointerEvent) => {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) { down = null; return; }
@@ -162,12 +191,12 @@ export function createCityScene(container: HTMLElement): CityScene {
     pickFn?.(hitAt(e));
   };
   let hoverQueued: PointerEvent | null = null;
-  // No hover while a button is held (orbiting): a raycast and an outline every frame of a drag
-  // made orbiting crawl at 30 km.
+  // No hover while a button is held (dragging): a raycast and an outline every frame of a drag
+  // made moving the camera crawl at 30 km.
   const onMove = (e: PointerEvent) => { if (e.buttons === 0) hoverQueued = e; };
-  renderer.domElement.addEventListener('pointerdown', onDown);
-  renderer.domElement.addEventListener('pointerup', onUp);
-  renderer.domElement.addEventListener('pointermove', onMove);
+  dom.addEventListener('pointerdown', onDown);
+  dom.addEventListener('pointerup', onUp);
+  dom.addEventListener('pointermove', onMove);
 
   function updateHover() {
     if (!hoverQueued || !view) return;
@@ -186,22 +215,25 @@ export function createCityScene(container: HTMLElement): CityScene {
     const { clientWidth: w, clientHeight: h } = container;
     if (w === 0 || h === 0) return;
     renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    flyCam.aspect = w / h;
+    flyCam.updateProjectionMatrix();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(container);
   resize();
 
   let disposed = false;
+  let last = performance.now();
   const ready = renderer.init().then(() => {
     if (disposed) throw new Error('disposed');
     renderer.setAnimationLoop(() => {
+      const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
       updateHover(); // at most one hover raycast per frame
-      controls.update();
+      if (mode === 'map') map.update(); else fly.update(dt);
       updateCascade();
       if (performance.now() < shadowUntil) sun.shadow.needsUpdate = true;
-      renderer.render(scene, camera);
+      renderer.render(scene, camera());
     });
     const backend = renderer.backend as { isWebGPUBackend?: boolean };
     return backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
@@ -210,21 +242,24 @@ export function createCityScene(container: HTMLElement): CityScene {
   return {
     ready,
     setView,
+    setMode,
     onPick(fn) { pickFn = fn; },
+    onModeChange(fn) { modeFn = fn; void modeFn; },
     dispose() {
       disposed = true;
       observer.disconnect();
-      renderer.domElement.removeEventListener('pointerdown', onDown);
-      renderer.domElement.removeEventListener('pointerup', onUp);
-      renderer.domElement.removeEventListener('pointermove', onMove);
+      dom.removeEventListener('pointerdown', onDown);
+      dom.removeEventListener('pointerup', onUp);
+      dom.removeEventListener('pointermove', onMove);
       renderer.setAnimationLoop(null);
-      controls.dispose();
+      fly.dispose();
+      map.dispose();
       built?.dispose();
       cascade?.dispose();
       clearOutline(selection);
       clearOutline(hover);
       renderer.dispose();
-      renderer.domElement.remove();
+      dom.remove();
     },
   };
 }

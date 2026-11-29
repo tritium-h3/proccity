@@ -1,4 +1,4 @@
-// Lots: the blocks view (zone colours, streets in their shades, arterial ribbons), with each lot's
+// Lots: the blocks view (zone colours, streets and arterials in their shades), with each lot's
 // zone colour nudged lighter or darker, stable per lot, so neighbouring lots read apart, and open
 // ground in a muted green. Tinted into the ground at 4096 px (2.4 m a pixel at 10 km: a 9 m lot is
 // four pixels), so lots add no triangles.
@@ -6,7 +6,7 @@
 import { walk } from '../../doc/tree.js';
 import type { RegionNode } from '../../doc/types.js';
 import type { Zone } from '../../stages/blocks/rules.js';
-import { addArterials } from './arterials.js';
+import { addBridges } from './arterials.js';
 import { ZONE_COLOUR } from './blocks.js';
 import type { StageRenderer } from './index.js';
 import { rgbaOf, tintedTerrain, type Rgba } from './tint.js';
@@ -41,5 +41,5 @@ export const renderLots: StageRenderer = (nodes, ctx) => {
     const zone = byId.get(n.id.slice(0, n.id.lastIndexOf('/')))?.attrs.zone as Zone | undefined;
     polys.push({ footprint: n.geometry.footprint, rgba: nudge(rgbaOf(ZONE_COLOUR[zone!] ?? UNZONED, ALPHA), JITTER * jitterOf(n.id)) });
   }
-  return addArterials(tintedTerrain(ctx, polys, nodes, 4096), ctx);
+  return addBridges(tintedTerrain(ctx, polys, nodes, 4096), ctx);
 };
