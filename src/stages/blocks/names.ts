@@ -27,11 +27,12 @@ export function nameStreets(streets: StreetToName[], taken: string[], height: (x
 
   const info = [...routes.entries()].map(([id, segs]) => {
     const byType = new Map<DistrictType, number>();
-    let length = 0, turn = 0, rise = 0;
+    let length = 0, turn = 0, rise = 0, collector = 0;
     for (const s of segs) {
       const L = len(s.points);
       length += L;
       byType.set(s.type, (byType.get(s.type) ?? 0) + L);
+      if (s.category === 'C') collector += L;
       for (let i = 1; i + 1 < s.points.length; i++) {
         const [a, b, c] = [s.points[i - 1], s.points[i], s.points[i + 1]];
         const h1 = Math.atan2(b[1] - a[1], b[0] - a[0]), h2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
@@ -44,7 +45,8 @@ export function nameStreets(streets: StreetToName[], taken: string[], height: (x
     const first = segs[0];
     const [a, b] = [first.points[0], first.points[first.points.length - 1]];
     return {
-      id, segs, length, type, category: first.category, stem: first.stem,
+      // A route joined across a junction may change size: the category holding most of it names it.
+      id, segs, length, type, category: (collector * 2 >= length ? 'C' : 'L') as 'C' | 'L', stem: first.stem,
       style: STYLE[type] ?? 'town', curving: length > 0 && (turn * 180 / Math.PI) / (length / 1000) > 150 && length < 1500,
       steep: rise > 0.08, heading: ((Math.atan2(b[1] - a[1], b[0] - a[0]) % Math.PI) + Math.PI) % Math.PI, mid: first.points[Math.floor(first.points.length / 2)],
     };

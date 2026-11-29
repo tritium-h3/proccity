@@ -12,6 +12,28 @@ const through = (stageId: string, site: { stems?: string[]; familiarity?: number
 };
 const nodes = (t: RegionNode, f: (n: RegionNode) => boolean) => { const out: RegionNode[] = []; walk(t, n => { if (f(n)) out.push(n); }); return out; };
 
+
+type Line = { name?: string; points: [number, number][] };
+/** Pairs of differently named lines whose ends face each other in line (within 3 m sideways) across
+ *  a gap up to `gap` (a crossed road), running straight on (under 30°), with no third end within 20 m
+ *  of either (there, another street may rightly take the name on). */
+function brokenRuns(lines: Line[], gap: number): string[] {
+  const ends = lines.flatMap(l => {
+    const p = l.points, dir = (a: [number, number], b: [number, number]) => { const L = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; return [(a[0] - b[0]) / L, (a[1] - b[1]) / L]; };
+    const far = (i: number, st: number) => { let j = i + st; while (j + st >= 0 && j + st < p.length && Math.hypot(p[j][0] - p[i][0], p[j][1] - p[i][1]) < 40) j += st; return p[j]; };
+    return [{ l, p: p[0], out: dir(p[0], far(0, 1)) }, { l, p: p[p.length - 1], out: dir(p[p.length - 1], far(p.length - 1, -1)) }];
+  });
+  const near = (f: typeof ends[0], e: typeof ends[0]) => Math.hypot(f.p[0] - e.p[0], f.p[1] - e.p[1]) <= 20;
+  const out: string[] = [];
+  for (const a of ends) for (const b of ends) {
+    if (a.l.name === b.l.name || a.l.name! > b.l.name!) continue;
+    const dx = b.p[0] - a.p[0], dz = b.p[1] - a.p[1], d = Math.hypot(dx, dz);
+    if (d > gap || d < 3 || Math.abs(a.out[0] * dz - a.out[1] * dx) > 3 || a.out[0] * dx + a.out[1] * dz <= 0) continue;
+    if (-(a.out[0] * b.out[0] + a.out[1] * b.out[1]) > Math.cos(Math.PI / 6) && !ends.some(f => f !== a && f !== b && (near(f, a) || near(f, b)))) out.push(`${a.l.name} / ${b.l.name}`);
+  }
+  return out;
+}
+
 describe('terrain and district names (seed 1, 10 km)', () => {
   const tree = through('districts');
   it('names every terrain region but the sea, without duplicates', () => {
@@ -44,6 +66,13 @@ describe('terrain and district names (seed 1, 10 km)', () => {
 
 describe('arterial names (seed 1, 10 km)', () => {
   const tree = through('arterials');
+  it('carries a name on through corners and straight joins (the owner: through turns too)', () => {
+    const roads = tree.data!.roads! as Line[];
+    // Two pieces meeting alone are one road whatever the angle: no lone meeting changes name.
+    const lone = roads.flatMap(a => roads.filter(b => b.name !== a.name && [a.points[0], a.points.at(-1)!].some(p => [b.points[0], b.points.at(-1)!].some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 3)
+      && roads.filter(c => [c.points[0], c.points.at(-1)!].some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 3)).length === 2)));
+    expect(lone).toEqual([]);
+  });
   it('names every arterial strip after its route, one name per route, no duplicates', () => {
     const roads = tree.data?.roads ?? [];
     expect(roads.length).toBeGreaterThan(3);
@@ -61,6 +90,10 @@ describe('arterial names (seed 1, 10 km)', () => {
 
 describe('street names (seed 1, 10 km)', () => {
   const tree = through('blocks');
+  it('carries a name on where streets line up across a junction (the owner: names stopped at crossroads)', () => {
+    // Across a road up to an arterial's width plus a local road's (25 + 12 m at the defaults).
+    expect(brokenRuns(tree.data!.streets! as Line[], 37)).toEqual([]);
+  });
   it('names every collector and local strip, one name per route, never repeating an arterial', () => {
     for (const n of nodes(tree, x => x.kind === 'collector' || x.kind === 'local')) expect(typeof n.attrs.roadName, n.id).toBe('string');
     const byRoute = new Map<string, Set<string>>();
