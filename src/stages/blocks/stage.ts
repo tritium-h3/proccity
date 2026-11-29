@@ -3,6 +3,8 @@
 // gets a zone.
 // Design: docs/superpowers/specs/2026-11-25-blocks-design.md (zones: docs/notes/zoningBlocks.md)
 
+import { NAME_FIELD } from '../../naming/fields.js';
+import { nameStreets, type StreetToName } from './names.js';
 import { childId, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
 import { difference, intersect, offsetPolyline, union } from '../../grammar/clipper.js';
@@ -24,7 +26,7 @@ import { facesOf, pickZone, zoneFits } from './zones.js';
 const PROBE = 2; // m beyond an outline edge, to see what's on the other side
 const CRUMB = 100; // m²
 
-export interface StreetData { id: string; points: Point2[]; category: 'C' | 'L'; width: number; route?: string }
+export interface StreetData { id: string; points: Point2[]; category: 'C' | 'L'; width: number; route?: string; name?: string }
 
 export const blocks: Stage = {
   id: 'blocks',
@@ -43,6 +45,11 @@ export const blocks: Stage = {
 
   overridable: {
     block: [{ key: 'zone', label: 'Zone', type: 'choice', default: 'LR', options: ZONES.map(z => ({ value: z, label: z })) }],
+    collector: [NAME_FIELD], local: [NAME_FIELD],
+  },
+  // A rename applies to the whole route, whichever strip it was made on.
+  overrideScope(node, keys) {
+    return keys.includes('name') && typeof node.attrs.route === 'string' ? `route:${node.attrs.route}` : node.id;
   },
 
   // A pin holds only where the generator could have picked it: the district allows the zone and the
@@ -55,7 +62,7 @@ export const blocks: Stage = {
     return null;
   },
 
-  run({ tree, leaves, settings, rng, attr }) {
+  run({ tree, leaves, settings, rng, attr, naming }) {
     // Zones draw from their own stream, one value per block in id order, so cuts never shift them.
     const zoneRng = createRng(Math.floor(rng() * 2 ** 32));
     const t0 = performance.now();
@@ -97,6 +104,7 @@ export const blocks: Stage = {
     const seen = new Set<string>();
     const streetIds = new Map<string, string>();
     const routeIds = new Map<string, string>();
+    const toName: StreetToName[] = [];
     const key = (line: Point2[]) => [line[0], line[line.length - 1]].map(p => `${Math.round(p[0])},${Math.round(p[1])}`).sort().join('|');
     for (const sb of superblocks) {
       const dense = familyOf(attr(sb, 'type') as Developed) === 'dense';
@@ -191,6 +199,8 @@ export const blocks: Stage = {
           let route: string | undefined;
           if (st.route) { route = routeIds.get(st.route) ?? id; routeIds.set(st.route, route); }
           streets.push({ id, points: st.points, category: st.category, width: st.width, ...(route ? { route } : {}) });
+          const stem = attr(sb, 'nameStem');
+          toName.push({ id, route, category: st.category, points: st.points, type, stem: typeof stem === 'string' && stem ? stem : undefined });
           streetIds.set(key(st.points), id);
         }
         kids.push(node(`${kind}:${count[kind]++}`, kind, strip, { road: id, width: st.width, district: type, ...extra }));
@@ -222,6 +232,15 @@ export const blocks: Stage = {
       });
       stats.blocks += out.blocks.length;
       children.set(sb.id, kids);
+    }
+    // Names, one per route, after every street is known (a route crosses sub-districts).
+    const names = nameStreets(toName, (tree.data?.roads ?? []).flatMap(r => (r.name ? [r.name] : [])), (x, z) => height.at(x, z), naming);
+    const routeOf = new Map(streets.map(st => [st.id, st.route ?? st.id]));
+    for (const st of streets) st.name = names.get(st.id);
+    for (const kids of children.values()) for (const k of kids) {
+      if ((k.kind !== 'collector' && k.kind !== 'local') || typeof k.attrs.road !== 'string') continue;
+      const name = names.get(k.attrs.road);
+      if (name) { k.attrs.roadName = name; k.attrs.route = routeOf.get(k.attrs.road)!; }
     }
     stats.ms = Math.round(performance.now() - t0);
     return { children, data: new Map([[tree.id, { streets, blockStats: stats }]]) };

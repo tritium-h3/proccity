@@ -40,6 +40,19 @@ export function SettingField({ field, value, onChange }: Props) {
           </select>
         </label>
       );
+    case 'text':
+      // Commits on blur or Enter: one edit per name, not one per keystroke. Keyed by value so a
+      // regenerated or undone name replaces what's typed.
+      return (
+        <label className={styles.field} title={field.help}>
+          <span className={styles.fieldLabel}>{field.label}</span>
+          <input
+            key={String(value ?? '')} className={styles.seed} defaultValue={String(value ?? '')} maxLength={field.maxLength ?? 80}
+            onBlur={e => { if (e.target.value !== String(value ?? '')) onChange(e.target.value.trim()); }}
+            onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+          />
+        </label>
+      );
     case 'boolean':
       return (
         <label className={styles.field} title={field.help}>

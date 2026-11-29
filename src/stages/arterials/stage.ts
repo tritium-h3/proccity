@@ -6,7 +6,9 @@
 // pieces) and the river (bridge + water).
 // Design: docs/superpowers/specs/2026-11-23-arterials-design.md
 
-import { childId } from '../../doc/tree.js';
+import { NAME_FIELD } from '../../naming/fields.js';
+import { nameArterials } from './names.js';
+import { childId, walk } from '../../doc/tree.js';
 import { groundHeightAt } from '../../doc/ground.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
 import { difference, intersect, offsetPolyline, union } from '../../grammar/clipper.js';
@@ -85,7 +87,13 @@ export const arterials: Stage = {
     { key: 'usableWidth', label: 'Usable width', type: 'number', min: 100, max: 800, step: 50, default: 300, unit: 'm', help: 'Narrowest land left between roads, or a road and a district edge' },
   ],
 
-  run({ tree, leaves, settings, rng }) {
+  overridable: { arterial: [NAME_FIELD] },
+  // A rename applies to the whole route, whichever strip it was made on.
+  overrideScope(node, keys) {
+    return keys.includes('name') && typeof node.attrs.route === 'string' ? `route:${node.attrs.route}` : node.id;
+  },
+
+  run({ tree, leaves, settings, rng, naming }) {
     const t0 = performance.now();
     const s = settings as Settings & { spacing: number; redundancy: number; borderRoads: number; exits: number; roadWidth: number; junctionAngle: number; curveRadius: number; maxGrade: number; usableWidth: number };
     const children = new Map<string, RegionNode[]>();
@@ -1122,10 +1130,18 @@ export const arterials: Stage = {
       const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (d > 0 && Math.abs(groundHeightAt(tree, ...b) - groundHeightAt(tree, ...a)) / d > params.maxGrade) overGrade += d;
     }
+    // 10. Names: routes of chained pieces, named after where they lead.
+    const parentById = new Map<string, RegionNode>();
+    walk(tree, n => { for (const k of n.children) parentById.set(k.id, n); });
+    const named = nameArterials(roads, dists, d => parentById.get(d.id), naming);
+    for (const kids of children.values()) for (const k of kids) {
+      const nr = typeof k.attrs.road === 'string' ? named.get(k.attrs.road) : undefined;
+      if (nr && (k.kind === 'arterial' || k.kind === 'bridge')) { k.attrs.roadName = nr.name; k.attrs.route = nr.route; }
+    }
     return {
       children,
       data: new Map([[tree.id, {
-        roads: roads.map(r => ({ id: r.id, points: r.points, exit: r.exit, how: r.how })),
+        roads: roads.map(r => ({ id: r.id, points: r.points, exit: r.exit, how: r.how, route: named.get(r.id)?.route, name: named.get(r.id)?.name })),
         stats: {
           districts: n, links: links.chosen.length, tree: links.tree.size,
           loops: links.chosen.filter(i => !links.tree.has(i) && cands[i].kind !== 'exit').length,

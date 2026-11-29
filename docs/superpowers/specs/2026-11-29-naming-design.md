@@ -196,6 +196,22 @@ main centre, hundreds by stretch in town, distance in Rural). Stage tests: every
 name in a 10 km city; geometry identical to before naming (node ids and footprints unchanged); every
 lot's address names a recorded route. Editor: a text override doesn't trigger regeneration.
 
+## As built (2026-11-29)
+
+- **Stems are stored with the name** (`nameStem` attrs, `Namer.lastStem`), not parsed back out of
+  names: parsing failed on River Mill (stem "River") and multi-word surnames (Van Buren).
+- **Invented stems** stay a small share: a threshold overlap had made them 42% of unrelated names, and
+  name clashes now fall back to real words before invented ones (a third of streets sounded made up).
+- **Addresses are unique:** 119 of seed 1's 17,260 lots rounded to a taken number; a taken number
+  moves to the nearest free one on its side (±2, ±4…).
+- `overrideScope(node, keys)`: terrain scopes a split flat's pieces together for the level only, and
+  arterial and street strips by route for renames.
+- A new city's name comes from its stems at creation (town forms), not from its terrain: the name is
+  the owner's to change, and renaming it after terrain generated would surprise.
+- Seeds 1–3: lots 2.8 / 2.6 / 3.3 s (2.7 / 2.5 / 3.2 before), blocks 1.7 / 1.2 / 1.7 s (unchanged
+  within noise); saved 9.5 / 8.4 / 11.7 MB (8.9 / 7.9 / 10.9). Geometry identical (seed 1 hash).
+  Numbered series: seed 1 lettered (21 streets), seed 3 ordinal (30).
+
 ## Left to the builder
 
 - The word lists' contents and weights, the syllable generator, the exact chance curves.

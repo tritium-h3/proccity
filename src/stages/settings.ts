@@ -10,6 +10,7 @@ export function isValidValue(field: SettingField, v: SettingValue): boolean {
     case 'number': return typeof v === 'number' && Number.isFinite(v) && v >= field.min && v <= field.max;
     case 'choice': return typeof v === 'string' && field.options.some(o => o.value === v);
     case 'boolean': return typeof v === 'boolean';
+    case 'text': return typeof v === 'string' && v.length <= (field.maxLength ?? 80);
   }
 }
 

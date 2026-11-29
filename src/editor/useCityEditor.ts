@@ -10,6 +10,9 @@ import { CityDocError } from '../doc/validate.js';
 import { bounds, containsPoint } from '../grammar/polygon.js';
 import { createGeneratorClient, type GeneratorClient } from '../pipeline/client.js';
 import { describeDrop } from '../pipeline/overrides.js';
+import { cityName } from '../naming/forms.js';
+import { Namer } from '../naming/namer.js';
+import { namingRng, siteNaming } from '../naming/site.js';
 import { STAGES } from '../stages/index.js';
 import { defaultsFor } from '../stages/settings.js';
 import { createAutosaver, type SaveState } from '../storage/autosave.js';
@@ -31,19 +34,31 @@ const uuid = () => crypto.randomUUID();
 const randomSeed = () => Math.floor(Math.random() * 2 ** 32);
 
 function newDoc(): CityDoc {
-  return {
-    ...createCityDoc({
-      name: 'Untitled city', seed: randomSeed(), now: now(), id: uuid(),
-      stages: STAGES.map(s => ({ id: s.id, defaults: defaultsFor(s.settings) })),
-    }),
-    generatedThrough: 0,
-  };
+  const seed = randomSeed();
+  const base = createCityDoc({ name: '', seed, now: now(), id: uuid(), stages: STAGES.map(s => ({ id: s.id, defaults: defaultsFor(s.settings) })) });
+  // A new city stores its stems (so changing the seed later keeps them) and takes a generated name.
+  const { stems, familiarity } = siteNaming(base);
+  const name = cityName(new Namer({ rng: namingRng(seed, 'city', 0), stems, familiarity }));
+  return { ...base, name, site: { ...base.site, stems, familiarity }, generatedThrough: 0 };
 }
 
 /** The override (if any) on this node for this key: same stage and kind, anchor inside it. */
 export function overrideOn(doc: CityDoc, node: RegionNode, key: string): Override | undefined {
   return doc.overrides.find(o =>
     o.stage === node.stage && o.kind === node.kind && key in o.settings && containsPoint(node.geometry.footprint, o.anchor));
+}
+
+/** The rename on a region: for a road strip, the newest rename on any strip of its route (a
+ *  rename names the whole route). */
+export function renameFor(doc: CityDoc, node: RegionNode): Override | undefined {
+  const route = node.attrs.route;
+  if (typeof route !== 'string') return overrideOn(doc, node, 'name');
+  const named = doc.overrides.filter(o => 'name' in o.settings && (o.kind === 'arterial' || o.kind === 'collector' || o.kind === 'local'));
+  if (!named.length) return undefined;
+  const strips: RegionNode[] = [];
+  walk(doc.tree, n => { if (n.attrs.route === route && (n.kind === 'arterial' || n.kind === 'collector' || n.kind === 'local')) strips.push(n); });
+  return named.filter(o => strips.some(n => n.kind === o.kind && n.stage === o.stage && containsPoint(n.geometry.footprint, o.anchor)))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
 }
 
 /** A point guaranteed (best effort) to lie in the node: its bounds centre, else its first vertex. */
@@ -291,10 +306,12 @@ export function useCityEditor() {
     download() {
       if (docRef.current) downloadCity(docRef.current);
     },
-    setSite(patch: Partial<{ size: number; seed: number }>, coalesceKey?: string) {
+    setSite(patch: Partial<{ size: number; seed: number; stems: string[]; familiarity: number }>, coalesceKey?: string) {
       edit(s => {
         if (patch.size !== undefined) s.site.size = patch.size;
         if (patch.seed !== undefined) s.seed = patch.seed;
+        if (patch.stems !== undefined) s.site.stems = patch.stems;
+        if (patch.familiarity !== undefined) s.site.familiarity = patch.familiarity;
       }, coalesceKey);
     },
     setStageSetting(stageIndex: number, key: string, value: SettingValue, coalesceKey?: string) {
@@ -345,6 +362,17 @@ export function useCityEditor() {
           s.overrides.push({ id: uuid(), stage: node.stage, kind: node.kind, anchor, settings: { [key]: value }, createdAt: now() });
         }
       });
+    },
+    /** Rename a region (a road: its whole route); empty clears the rename. */
+    setName(nodeId: string, value: string) {
+      const d = docRef.current;
+      const node = d && findById(d.tree, nodeId);
+      if (!d || !node) return;
+      const existing = renameFor(d, node);
+      if (!value) { if (existing) edit(s => { s.overrides = s.overrides.filter(o => o.id !== existing.id); }); return; }
+      if (existing) { edit(s => { const o = s.overrides.find(x => x.id === existing.id)!; o.settings = { ...o.settings, name: value }; }); return; }
+      const anchor = lastPickRef.current && containsPoint(node.geometry.footprint, lastPickRef.current) ? lastPickRef.current : pointIn(node);
+      edit(s => { s.overrides.push({ id: uuid(), stage: node.stage, kind: node.kind, anchor, settings: { name: value }, createdAt: now() }); });
     },
     removeOverride(overrideId: string) {
       edit(s => { s.overrides = s.overrides.filter(o => o.id !== overrideId); });

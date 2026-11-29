@@ -60,6 +60,18 @@ describe('History', () => {
 });
 
 describe('regenerateFrom', () => {
+  it('regenerates nothing for a rename (a display-only setting)', () => {
+    const stages = STAGES.map(st => st.id === 'fake-grid' ? { ...st, overridable: { cell: [{ key: 'name', label: 'Name', type: 'text' as const, default: '', display: true }, { key: 'colour', label: 'Colour', type: 'choice' as const, default: 'red', options: [{ value: 'violet', label: 'v' }] }] } } : st);
+    const rename: Override = { ...O, id: 'o2', settings: { name: 'Berkowitz Building' } };
+    expect(regenerateFrom(base(), { ...base(), overrides: [rename] }, stages)).toBeNull();
+    expect(regenerateFrom(base(), { ...base(), overrides: [O] }, stages)).toBe(0);
+  });
+  it('regenerates everything when the stems or Familiarity change', () => {
+    const b = base(); b.site = { ...b.site, stems: ['Union'] };
+    expect(regenerateFrom(base(), b, STAGES)).toBe(0);
+    const c = base(); c.site = { ...c.site, familiarity: 0.9 };
+    expect(regenerateFrom(base(), c, STAGES)).toBe(0);
+  });
   it('rebuilds everything when the seed or site changes', () => {
     expect(regenerateFrom(base(), { ...base(), seed: 2 }, STAGES)).toBe(0);
     expect(regenerateFrom(base(), { ...base(), site: { size: 900 } }, STAGES)).toBe(0);

@@ -3,7 +3,7 @@ import { ancestry } from '../doc/tree.js';
 import { area } from '../grammar/polygon.js';
 import { STAGES } from '../stages/index.js';
 import { resolveAttr } from '../stages/settings.js';
-import { overrideOn, type CityEditor } from './useCityEditor.js';
+import { overrideOn, renameFor, type CityEditor } from './useCityEditor.js';
 import { SettingField } from './SettingField.js';
 import styles from './editor.module.css';
 
@@ -23,7 +23,14 @@ export function Inspector({ editor }: { editor: CityEditor }) {
     );
   }
 
-  const schema = STAGES.find(s => s.id === node.stage)?.overridable?.[node.kind] ?? [];
+  const fullSchema = STAGES.find(s => s.id === node.stage)?.overridable?.[node.kind] ?? [];
+  // The name has its own row at the top; the rest are local settings.
+  const nameField = fullSchema.find(f => f.key === 'name');
+  const schema = fullSchema.filter(f => f.key !== 'name');
+  const rename = renameFor(doc, node)?.settings.name as string | undefined;
+  const generated = [node.attrs.regionName, node.attrs.districtName, node.attrs.roadName].find(v => typeof v === 'string') as string | undefined;
+  const isLot = node.kind === 'lot';
+  const address = typeof node.attrs.address === 'string' ? node.attrs.address : undefined;
   const inheritedKeys = [...new Set(path.flatMap(n => Object.keys(n.attrs)))];
   const { low, high } = node.geometry.height;
 
@@ -40,6 +47,26 @@ export function Inspector({ editor }: { editor: CityEditor }) {
           </span>
         ))}
       </nav>
+
+      {(rename || generated || address) && (
+        <div className={styles.title}>
+          {/* A lot's name sits alongside its address, never replacing it. */}
+          {isLot ? (
+            <>
+              {rename && <div className={styles.titleName}>{rename}</div>}
+              {address && <div className={rename ? styles.titleSub : styles.titleName}>{address}</div>}
+            </>
+          ) : (
+            <>
+              <div className={styles.titleName}>{rename ?? generated}</div>
+              {rename && generated && <div className={styles.titleSub}>generated: {generated}</div>}
+            </>
+          )}
+        </div>
+      )}
+      {nameField && (
+        <SettingField field={{ ...nameField, label: isLot ? 'Lot name' : 'Rename' }} value={rename ?? ''} onChange={v => actions.setName(node.id, String(v))} />
+      )}
 
       <dl className={styles.facts}>
         <dt>Kind</dt><dd>{node.kind}</dd>

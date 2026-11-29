@@ -5,7 +5,7 @@
 // Undeveloped land, the site edge, the block's open ground). Buildings read the nearest road per face.
 
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
-import type { RoadIndex } from '../blocks/roads.js';
+import type { RoadIndex, RoadLine } from '../blocks/roads.js';
 import type { Category } from '../blocks/rules.js';
 
 const PROBE = 1; // m beyond the edge, to see what's on the other side
@@ -29,17 +29,24 @@ const SAMPLE = 2; // m between samples along the outline when finding the front
 
 /** The allowed category the lot runs along furthest (sampled along its whole outline, so a short
  *  allowed stretch at the end of a side that is mostly another road still counts), or null. */
-export function frontOf(lot: MultiPolygon, roads: RoadIndex, allowed: Category[]): Category | null {
-  const len = new Map<Category, number>();
+export function frontOf(lot: MultiPolygon, roads: RoadIndex, allowed: Category[]): { category: Category; road?: string } | null {
+  // Lengths by road, so the front's road (its route) comes with its category: addresses use it.
+  const len = new Map<RoadLine, number>();
   for (const poly of lot) for (const ring of poly) for (let i = 0; i < ring.length; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const n = Math.max(1, Math.round(L / SAMPLE));
     for (let k = 0; k < n; k++) {
-      const c = roads.at([a[0] + ((b[0] - a[0]) * (k + 0.5)) / n, a[1] + ((b[1] - a[1]) * (k + 0.5)) / n])?.category;
-      if (c && allowed.includes(c)) len.set(c, (len.get(c) ?? 0) + L / n);
+      const r = roads.at([a[0] + ((b[0] - a[0]) * (k + 0.5)) / n, a[1] + ((b[1] - a[1]) * (k + 0.5)) / n]);
+      if (r && allowed.includes(r.category)) len.set(r, (len.get(r) ?? 0) + L / n);
     }
   }
+  // The category it runs along furthest, then that category's longest road.
+  const byCat = new Map<Category, number>();
+  for (const [r, l] of len) byCat.set(r.category, (byCat.get(r.category) ?? 0) + l);
   let best: Category | null = null, bl = 0;
-  for (const [c, l] of len) if (l > bl) { bl = l; best = c; }
-  return best;
+  for (const [c, l] of byCat) if (l > bl) { bl = l; best = c; }
+  if (!best) return null;
+  let road: RoadLine | null = null, rl = 0;
+  for (const [r, l] of len) if (r.category === best && l > rl) { rl = l; road = r; }
+  return { category: best, ...(road?.id ? { road: road.id } : {}) };
 }

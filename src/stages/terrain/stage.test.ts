@@ -157,10 +157,10 @@ describe('terrain v2 stage', () => {
     it('makes the pieces of a flat one override target, where the newest edit wins', () => {
       for (const seed of [1, 2, 3, 4]) {
         const flats = run({}, seed).children.filter(c => c.kind === 'flat');
-        const a = flats.find(f => flats.some(g => g !== f && terrain.overrideScope!(g) === terrain.overrideScope!(f)));
+        const a = flats.find(f => flats.some(g => g !== f && terrain.overrideScope!(g, ['elevation']) === terrain.overrideScope!(f, ['elevation'])));
         if (!a) continue;
-        const b = flats.find(g => g !== a && terrain.overrideScope!(g) === terrain.overrideScope!(a))!;
-        expect(terrain.overrideScope!(a)).not.toBe(a.id);
+        const b = flats.find(g => g !== a && terrain.overrideScope!(g, ['elevation']) === terrain.overrideScope!(a, ['elevation']))!;
+        expect(terrain.overrideScope!(a, ['elevation'])).not.toBe(a.id);
         const min = Math.max(Number(a.attrs.minElevation), Number(b.attrs.minElevation));
         const at = (n: RegionNode) => interiorPoint(n.geometry.footprint[0]);
         const o = (n: RegionNode, elevation: number, t: string): Override => ({ id: t, stage: 'terrain', kind: 'flat', anchor: at(n), settings: { elevation }, createdAt: `2026-11-23T00:00:0${t}.000Z` });

@@ -3,6 +3,8 @@
 // elevation. Each region stores its own constrained triangulation (data.ground). Fine
 // detail is cosmetic and lives in the renderer's shader.
 
+import { NAME_FIELD } from '../../naming/fields.js';
+import { nameRegions } from './names.js';
 import { childId } from '../../doc/tree.js';
 import type { GroundSurface, MultiPolygon, Point2, Polygon, RegionNode, Settings } from '../../doc/types.js';
 import { difference, offsetPolygons, union } from '../../grammar/clipper.js';
@@ -130,7 +132,8 @@ export const terrain: Stage = {
     { key: 'regionSize', label: 'Region size', type: 'number', min: 1000, max: 22500, step: 500, default: 2500, unit: 'ha', help: 'Big areas are cut into regions of about this size' },
   ],
   overridable: {
-    flat: [{ key: 'elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, default: 3, unit: 'm' }],
+    flat: [{ key: 'elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, default: 3, unit: 'm' }, NAME_FIELD],
+    slope: [NAME_FIELD], hills: [NAME_FIELD], pond: [NAME_FIELD], river: [NAME_FIELD],
   },
 
   validateOverride(node, key, value) {
@@ -140,11 +143,12 @@ export const terrain: Stage = {
   },
 
   // A split flat's pieces share one level, so an edit on any piece is an edit to all of them.
-  overrideScope(node) {
-    return node.kind === 'flat' && typeof node.attrs.levelGroup === 'number' ? `flat-level:${node.attrs.levelGroup}` : node.id;
+  overrideScope(node, keys) {
+    // Only for the level: each piece keeps its own name.
+    return node.kind === 'flat' && keys.includes('elevation') && typeof node.attrs.levelGroup === 'number' ? `flat-level:${node.attrs.levelGroup}` : node.id;
   },
 
-  run({ leaves, settings, rng, overridesForStage }) {
+  run({ leaves, settings, rng, overridesForStage, naming }) {
     const site = leaves.find(l => l.kind === 'site');
     if (!site) return { children: new Map() };
     const s = settings as Settings & { relief: number; hilliness: number; shore: Shore; river: boolean;
@@ -354,6 +358,7 @@ export const terrain: Stage = {
       }
     }
 
+    nameRegions(out, naming);
     return {
       children: new Map([[site.id, out]]),
       data: new Map([[site.id, { stats: { pondsPlaced: counters.pond, pondsRequested: s.ponds, cells: cells.length } }]]),

@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { STAGES } from '../stages/index.js';
 import { DEFAULT_SITE_SIZE } from '../doc/create.js';
+import { drawStems } from '../naming/namer.js';
+import { DEFAULT_FAMILIARITY, siteNaming } from '../naming/site.js';
+import { createRng } from '../pipeline/seeds.js';
 import type { CityEditor } from './useCityEditor.js';
 import { SettingField } from './SettingField.js';
 import styles from './editor.module.css';
@@ -8,7 +11,9 @@ import styles from './editor.module.css';
 export function StagePanel({ editor }: { editor: CityEditor }) {
   const { doc, currentStage, actions } = editor;
   const [seedText, setSeedText] = useState<string | null>(null);
+  const [stemText, setStemText] = useState('');
   if (!doc) return <aside className={styles.left} />;
+  const naming = siteNaming(doc);
 
   const mark = (i: number) => (i <= doc.generatedThrough ? '✓' : '○');
 
@@ -40,6 +45,30 @@ export function StagePanel({ editor }: { editor: CityEditor }) {
               onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
             />
           </label>
+          <div className={styles.field}>
+            <span className={styles.fieldLabel} title="Names often borrow these words">Name stems</span>
+            <button className={styles.small} title="Draw a fresh set" onClick={() => actions.setSite({ stems: drawStems(createRng(Math.floor(Math.random() * 2 ** 32))) })}>Reroll</button>
+            <div className={styles.chips}>
+              {naming.stems.map(st => (
+                <button key={st} className={styles.chip} title="Remove" onClick={() => actions.setSite({ stems: naming.stems.filter(x => x !== st) })}>{st} ×</button>
+              ))}
+              <input
+                className={styles.chipInput} placeholder="add…" value={stemText}
+                onChange={e => setStemText(e.target.value)}
+                onKeyDown={e => {
+                  const w = stemText.trim();
+                  if (e.key !== 'Enter' || !w) return;
+                  if (!naming.stems.includes(w)) actions.setSite({ stems: [...naming.stems, w] });
+                  setStemText('');
+                }}
+              />
+            </div>
+          </div>
+          <SettingField
+            field={{ key: 'familiarity', label: 'Familiarity', type: 'number', min: 0, max: 1, step: 0.05, default: DEFAULT_FAMILIARITY, help: 'How often names borrow a neighbour\'s or the city\'s stems rather than something unrelated' }}
+            value={naming.familiarity}
+            onChange={(v, k) => actions.setSite({ familiarity: v as number }, k)}
+          />
         </div>
       )}
 

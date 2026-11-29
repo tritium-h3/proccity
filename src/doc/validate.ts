@@ -115,6 +115,8 @@ export function parseCityDoc(json: unknown): CityDoc {
   for (const k of ['id', 'name', 'createdAt', 'modifiedAt'] as const) if (typeof json[k] !== 'string') fail(k, 'should be a string');
   if (typeof json.seed !== 'number') fail('seed', 'should be a number');
   if (!isObj(json.site) || typeof json.site.size !== 'number') fail('site.size', 'should be a number');
+  if (json.site.stems !== undefined && !(Array.isArray(json.site.stems) && json.site.stems.every(x => typeof x === 'string'))) fail('site.stems', 'should be a list of words');
+  if (json.site.familiarity !== undefined && typeof json.site.familiarity !== 'number') fail('site.familiarity', 'should be a number');
   if (typeof json.generatedThrough !== 'number') fail('generatedThrough', 'should be a number');
   if (!Array.isArray(json.stages)) fail('stages', 'should be an array');
   json.stages.forEach((s: unknown, i: number) => {
