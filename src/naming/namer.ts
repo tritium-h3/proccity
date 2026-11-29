@@ -28,8 +28,10 @@ export function inventStem(rng: Rng): string {
   for (;;) {
     let w = '';
     const syll = rng() < 0.55 ? 2 : 1;
-    for (let i = 0; i < syll; i++) w += pick(rng, ONSETS) + pick(rng, VOWELS) + (i === syll - 1 ? pick(rng, CODAS) : '');
-    w += pick(rng, ENDINGS);
+    // An ending replaces the last syllable's coda: "rt" + "ton" read as Brourtton.
+    const ending = pick(rng, ENDINGS);
+    for (let i = 0; i < syll; i++) w += pick(rng, ONSETS) + pick(rng, VOWELS) + (i === syll - 1 && !ending ? pick(rng, CODAS) : '');
+    w += ending;
     if (w.length >= 4 && w.length <= 9) return w[0].toUpperCase() + w.slice(1);
   }
 }

@@ -41,3 +41,20 @@ describe('terrain and district names (seed 1, 10 km)', () => {
     expect(nodes(other, n => n.kind === 'district').map(d => d.attrs.districtName)).not.toEqual(nodes(tree, n => n.kind === 'district').map(d => d.attrs.districtName));
   });
 });
+
+describe('arterial names (seed 1, 10 km)', () => {
+  const tree = through('arterials');
+  it('names every arterial strip after its route, one name per route, no duplicates', () => {
+    const roads = tree.data?.roads ?? [];
+    expect(roads.length).toBeGreaterThan(3);
+    const byRoute = new Map<string, Set<string>>();
+    for (const r of roads) {
+      expect(typeof r.name, r.id).toBe('string');
+      byRoute.set(r.route!, (byRoute.get(r.route!) ?? new Set()).add(r.name!));
+    }
+    for (const names of byRoute.values()) expect(names.size).toBe(1);
+    const names = [...byRoute.values()].map(s => [...s][0].toLowerCase());
+    expect(new Set(names).size).toBe(names.length);
+    for (const n of nodes(tree, x => x.kind === 'arterial')) expect(typeof n.attrs.roadName, n.id).toBe('string');
+  });
+});
