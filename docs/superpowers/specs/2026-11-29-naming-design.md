@@ -39,7 +39,12 @@ The owner's principles:
   edit.
 - **No geometry changes.** Naming draws on its own random streams, so existing cities generate the
   same roads, blocks and lots as before, and rerolling names never moves anything.
-- **Unique within a city:** no two districts, terrain regions or street routes share a name.
+- **No duplicate names, ever** (the owner: "there should never be more than one Smith Street").
+  Within a city no two terrain regions, no two districts and no two roads (arterial and street
+  routes together) share a full name. Guaranteed, not likely: a clash draws again, and after a
+  few tries falls back to a form that can't clash (a fresh stem). Smith Street and Smith Avenue may
+  both exist, but rarely (a stem already used by a road is avoided for other roads unless Familiarity
+  borrows it deliberately). Names typed by hand aren't checked: that's the owner's choice.
 
 ## Non-goals
 
@@ -80,7 +85,10 @@ The owner: "Definitely 1. That's the obvious choice."
   `doc.site.stems`; a city without them (older saves) draws them from its seed on demand.
 - **Word lists** live in source (`naming/words.ts`): hundreds of surnames, trees, birds, flowers and
   plants, minerals, landscape and describing words, ordinals and letters, plus the forms below. The
-  flavour is North American English (the owner's examples; Claude's call).
+  model is a North American city, and **surnames reflect North America's diversity**, not an
+  Anglo list (the owner): drawn across the range of common US and Canadian surnames: Hispanic,
+  African American, East, South and Southeast Asian, Irish, Italian, German, Polish, Jewish,
+  Scandinavian, French, Arabic, Armenian and more, roughly in proportion to how common they are.
 - **Drawing a stem** for a thing, in order of chance: borrow from a related thing (neighbour,
   container, destination), with probability rising with Familiarity; else one of the city's stems,
   less often; else **something unrelated**: a fresh word from a list or a describing word fitting the
@@ -120,8 +128,9 @@ The owner: "Definitely 1. That's the obvious choice."
   (pieces meeting end to end, or running straight on through a junction, turning under ~30°). A
   route is named after where it leads: the district or region at its far end from the main centre
   (Mitchell Road), with forms Road, Avenue, Boulevard, Highway, Pike, Turnpike, Old X Road. Routes
-  leaving the site may be numbered (Route 9, Highway 31). A name may change partway along a long
-  route (where it crosses a district border), as real ones do.
+  leaving the site may be numbered (Route 9, Highway 31). **A route keeps its name all the way
+  along** (the owner: the Mitchell Highway goes to Mitchell Flats and is still the Mitchell Highway
+  in Mitchell Flats).
 - **Streets** (blocks stage): one name per `route`. The suffix from the category: collectors
   Avenue, Boulevard, Parkway, Street; local roads Street, Lane, Way, Court, Place, Drive and Circle
   for curving ones, Terrace on slopes. The style from the type of the district holding most of the
