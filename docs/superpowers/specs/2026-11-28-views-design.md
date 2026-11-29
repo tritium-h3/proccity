@@ -190,3 +190,22 @@ the owner's eyes.
 - Arterial ribbons dropped in favour of painted strips (bridge decks stay).
 - Fly is the default view; map is north-up and orthographic.
 - Leaving walk drops you above and behind where you stood, in fly.
+
+## As built (2026-11-28)
+
+- **Cascade:** 1024² levels (the spec's 2048 was a starting point), innermost 0.1 m a pixel, 7
+  levels at 10 km and capped at 8. The innermost repaints in about 33 ms (Node, seed 1); packing
+  21,500 footprints for the worker takes 15 ms and indexing them 25 ms.
+- **Arterial strips are painted** at every tinted stage (the arterials stage too, at 4096 px rather
+  than 1024), and the ribbons are gone; bridge decks stay and give `BuiltView.surfaceAt` its heights.
+  A 30 km city wasn't generated to check far-off arterials: a 25 m road is about 3.4 pixels of the
+  4096 px texture there.
+- **Camera floor:** fly keeps above `BuiltView.floorAt`: ground, deck or water surface (water by a
+  512 px index raster). Zooming over water first dived to the riverbed.
+- **Dropping in** faces along the road the way with more room. Of 300 random drops on seed 1, 41
+  faced off a road's end and couldn't walk forward; none after. Drops land 0.25 m inside the edge.
+- **Frame rate** couldn't be measured meaningfully: headless Chrome renders in software (25 fps
+  in both fly and walk). For the owner's eyes on real hardware.
+- **Seen in testing:** at eye level the innermost level's 0.1 m pixels show as small stair-steps
+  along edges a few metres away. Anti-aliased painting, or a finer innermost level, would soften
+  them if the owner minds.
