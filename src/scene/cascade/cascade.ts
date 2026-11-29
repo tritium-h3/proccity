@@ -9,7 +9,7 @@ import type { UniformNode } from 'three/webgpu';
 import type { MultiPolygon } from '../../doc/types.js';
 import { pack, type Rgba } from '../paint/index.js';
 import type { PaintReply, PaintRequest } from '../paint/protocol.js';
-import { accepts, cascadeSizes, liveLevels, place, PX, type LevelPlace } from './layout.js';
+import { accepts, cascadeSizes, liveLevels, place, PX, SS, type LevelPlace } from './layout.js';
 
 export interface CascadeLevel {
   texture: THREE.DataTexture;
@@ -70,7 +70,7 @@ export class Cascade {
       const want = place(s.size, focus);
       if (s.shown && accepts(s.shown, want)) continue;
       s.pending = true;
-      const msg: PaintRequest = { type: 'paint', view: this.view, level: i, place: want, px: PX };
+      const msg: PaintRequest = { type: 'paint', view: this.view, level: i, place: want, px: PX, ss: SS };
       this.worker.postMessage(msg);
     }
   }

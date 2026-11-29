@@ -361,8 +361,11 @@ Lot sectioning comes next.
     `tintedTerrain` hands its footprints to it; the **paint worker** (`paint/worker.ts`, polygons
     indexed by box in `paint/index.ts`) repaints levels as the focus moves, newest view and placement
     win, and the ground shader layers levels coarse to fine, fading over each one's outer eighth.
-    The innermost repaints in about 33 ms at 10 km. Levels much finer than a screen pixel are skipped
-    in map and fly; walking paints them all.
+    Levels are painted **3×3 supersampled** (colours averaged by alpha, so edges blend without a dark
+    fringe and shared edges leave no seam): 0.1 m pixels showed as stair-steps at eye level. The
+    innermost repaints in about 90 ms at 10 km; `rasterise` fills spans as 32-bit words, which made
+    painting 3–6× faster. Levels much finer than a screen pixel are skipped in map and fly; walking
+    paints them all.
 
   `cityScene.ts` (renderer, cameras, modes, picking, outlines), `view.ts`
   (shows the site plus the current stage's regions; `groundHeightAt`; outlines drape over
