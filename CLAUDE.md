@@ -459,6 +459,11 @@ Lot sectioning comes next.
   `vite dev`:** after the 2026-11-22 cryptominer incident in pages (source, `/@fs/` and the
   transform pipeline were public), proccity serves a build. Design:
   `docs/superpowers/specs/2026-11-22-production-serving-design.md`.
+- `server/requestLog.ts`: one journal line per finished request, in the fixed format the
+  `telescreen` daily security review (`~/projects/telescreen`) parses:
+  `[req] <socket-ip> <METHOD> <status> <path> <bytes> <ms>`. No query string, control
+  characters escaped, path capped at 300 chars, successful `/assets/*` hits skipped. A
+  deliberate copy of pages' module; keep the format stable or update telescreen with it.
 
 ## Three.js notes
 

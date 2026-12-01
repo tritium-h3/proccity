@@ -8,6 +8,7 @@ import { corsOrigins, PORTS, TLS_PATHS } from './config.js';
 import { startHttpRedirect } from './server/redirect.js';
 import { loadTls } from './server/tls.js';
 import { createWebHandler } from './server/web.js';
+import { requestLogger } from './server/requestLog.js';
 
 // Express is the only thing facing the internet: the built frontend from dist/ plus /api.
 // After the 2026-11-22 cryptominer incident in pages, `vite dev` (source files, /@fs/, the
@@ -20,11 +21,9 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT) : PORTS.web;
 app.use(cors({ origin: corsOrigins(), credentials: true }));
 app.use(express.json());
 
-// API requests only: static asset hits from every page load would bury these.
-app.use('/api', (req: Request, _res: Response, next: NextFunction) => {
-  console.log(`${new Date().toISOString()} - ${req.method} ${req.originalUrl.split('?')[0]}`);
-  next();
-});
+// One compact line per finished request (static asset hits excepted), in the
+// fixed format telescreen parses for its daily review. See server/requestLog.ts.
+app.use(requestLogger());
 
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
