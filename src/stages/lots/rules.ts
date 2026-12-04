@@ -1,35 +1,54 @@
-// Lot sizes: a target frontage × depth per zone at density step 9, scaled on both sides as the
-// step falls (the owner: a sparser step means wider frontage and deeper lots, same buildings) and
-// by the Lot size setting. Big-lot zones (towers, strip malls, office parks) take a block-sized
-// target, so most of their blocks stay one lot. Starting values: Claude's, for the owner's eyes.
-// Design: docs/superpowers/specs/2026-11-27-lots-design.md
+// Lot sizes: a target frontage × depth by zone. The zone carries the density (the owner,
+// 2026-12-04: tight town cores, large suburban lots, very large rural ones), so H, M and U lots are
+// the same at any step; only the L zones grow steeply with the step, since LR turns up in town
+// cores (step 5), suburbs (4–2) and rural land (1) alike. Big-lot zones (towers, strip malls,
+// office parks) take a block-sized target, so most of their blocks stay one lot. All × Lot size.
+// Design: docs/superpowers/specs/2026-11-27-lots-design.md,
+// docs/superpowers/specs/2026-12-04-density-contrast-design.md
 
-import type { Zone } from '../blocks/rules.js';
-import { lotFactor } from '../subdistricts/rules.js';
+import type { Developed, Zone } from '../blocks/rules.js';
 
 type Size = { frontage: number; depth: number };
 
 export const BIG_LOT = new Set<Zone>(['MC', 'MO', 'UO', 'UCO', 'UCOR']);
 
-// At step 9; frontages × 1.2 on the first values (the owner, 2026-11-27: "a tiny bit" wider, on
-// top of the depth-to-frontage cap in cut.ts). Big lots: the blocks stage's densest default block (another stage's settings aren't
-// visible here).
-const AT_9: Record<Zone, Size> = {
-  LR: { frontage: 14.4, depth: 24 }, LC: { frontage: 24, depth: 30 }, LO: { frontage: 24, depth: 30 },
-  HR: { frontage: 12, depth: 25 }, HC: { frontage: 12, depth: 25 }, HO: { frontage: 12, depth: 25 }, HCR: { frontage: 12, depth: 25 }, HCO: { frontage: 12, depth: 25 },
-  MR: { frontage: 30, depth: 30 }, MCR: { frontage: 30, depth: 30 },
-  UR: { frontage: 36, depth: 30 }, UCR: { frontage: 36, depth: 30 },
-  MC: { frontage: 160, depth: 70 }, MO: { frontage: 160, depth: 70 }, UO: { frontage: 160, depth: 70 }, UCO: { frontage: 160, depth: 70 }, UCOR: { frontage: 160, depth: 70 },
+// LR by step; steps above 5 (no LR there) take step 5's.
+const LR: Record<number, Size> = {
+  5: { frontage: 15, depth: 30 },
+  4: { frontage: 24, depth: 40 },
+  3: { frontage: 40, depth: 60 },
+  2: { frontage: 50, depth: 70 },
+  1: { frontage: 90, depth: 130 },
 };
+// Low-density shops and offices: LR's lot, wider (room for parking).
+const LOW_WIDER = 1.5;
+
+// 8–12 storefronts on a town-core block.
+const FIXED: Partial<Record<Zone, Size>> = {
+  HR: { frontage: 14, depth: 30 }, HC: { frontage: 16, depth: 30 }, HO: { frontage: 16, depth: 30 }, HCR: { frontage: 16, depth: 30 }, HCO: { frontage: 16, depth: 30 },
+  MR: { frontage: 30, depth: 35 }, MCR: { frontage: 30, depth: 35 },
+  UR: { frontage: 36, depth: 35 }, UCR: { frontage: 36, depth: 35 },
+};
+// Big lots: about a dense block (another stage's settings aren't visible here).
+const BIG: Size = { frontage: 160, depth: 70 };
 // The least a block must hold of a big-lot zone: an urban-core lot, not a whole block.
 const BIG_MIN: Size = { frontage: 30, depth: 30 };
 
-const scaled = (s: Size, step: number, scale: number): Size => {
-  const k = lotFactor(step) * scale;
-  return { frontage: s.frontage * k, depth: s.depth * k };
-};
+function base(zone: Zone, step: number): Size {
+  if (BIG_LOT.has(zone)) return BIG;
+  const fixed = FIXED[zone];
+  if (fixed) return fixed;
+  const lr = LR[Math.min(5, Math.max(1, Math.round(step)))];
+  return zone === 'LR' ? lr : { frontage: lr.frontage * LOW_WIDER, depth: lr.depth };
+}
 
-export const lotTarget = (zone: Zone, step: number, scale = 1): Size => scaled(AT_9[zone], step, scale);
+const times = (s: Size, k: number): Size => ({ frontage: s.frontage * k, depth: s.depth * k });
+
+export const lotTarget = (zone: Zone, step: number, scale = 1): Size => times(base(zone, step), scale);
 
 /** The smallest lot a block of this zone must hold. */
-export const minLot = (zone: Zone, step: number, scale = 1): Size => scaled(BIG_LOT.has(zone) ? BIG_MIN : AT_9[zone], step, scale);
+export const minLot = (zone: Zone, step: number, scale = 1): Size => times(BIG_LOT.has(zone) ? BIG_MIN : base(zone, step), scale);
+
+/** How many lot depths from an allowed road lots reach before the rest of a block is open ground:
+ *  one in rural land, so its blocks keep fields behind the roadside lots. */
+export const openReach = (t: Developed | undefined) => (t === 'rural' ? 1 : 2);

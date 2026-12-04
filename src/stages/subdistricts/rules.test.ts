@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TYPES } from '../districts/rules.js';
 import type { Developed } from '../blocks/rules.js';
-import { allowed, clampStep, codeOf, labelOf, lotFactor, nominal, spacing, STEPS } from './rules.js';
+import { allowed, clampStep, codeOf, labelOf, nominal, spacing, STEP_BLOCKS, STEPS } from './rules.js';
 
-const S = { densestDepth: 70, densestLength: 160, densestCollectors: 400, sparsestDepth: 150, sparsestLength: 500, sparsestCollectors: 900 };
 const DEV = TYPES.filter(t => t !== 'undeveloped') as Developed[];
 
 describe('density ladder', () => {
@@ -42,11 +41,13 @@ describe('density ladder', () => {
       expect(gap, `${a}–${b}`).toBeLessThanOrEqual(1);
     }
   });
-  it('spaces streets from densest to sparsest', () => {
-    expect(spacing(9, S)).toEqual({ depth: 70, length: 160, collectors: 400 });
-    expect(spacing(1, S).depth).toBeCloseTo(150);
-    for (let k = 2; k <= 9; k++) expect(spacing(k, S).length).toBeLessThan(spacing(k - 1, S).length);
-    expect(lotFactor(9)).toBe(1);
-    expect(lotFactor(1)).toBeCloseTo(2);
+  it('spaces streets by the step table, its settings and Block size', () => {
+    expect(spacing(9)).toEqual(STEP_BLOCKS[9]);
+    expect(spacing(5, { depth5: 80 }).depth).toBe(80);
+    expect(spacing(5, { blockSize: 2 }).length).toBe(2 * STEP_BLOCKS[5].length);
+  });
+  it('gives town cores the tightest blocks and rural land the largest', () => {
+    for (let k = 1; k <= 9; k++) expect(spacing(5).depth * spacing(5).length).toBeLessThanOrEqual(spacing(k).depth * spacing(k).length);
+    for (let k = 2; k <= 4; k++) expect(spacing(k).length).toBeLessThan(spacing(k - 1).length);
   });
 });

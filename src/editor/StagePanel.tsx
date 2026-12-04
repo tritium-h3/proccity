@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { STAGES } from '../stages/index.js';
+import type { SettingField as Field } from '../stages/types.js';
 import { DEFAULT_SITE_SIZE } from '../doc/create.js';
 import { drawStems } from '../naming/namer.js';
 import { DEFAULT_FAMILIARITY, siteNaming } from '../naming/site.js';
@@ -75,6 +76,10 @@ export function StagePanel({ editor }: { editor: CityEditor }) {
       {STAGES.map((stage, i) => {
         const generated = i <= doc.generatedThrough;
         const state = doc.stages.find(s => s.id === stage.id);
+        const field = (f: Field) => (
+          <SettingField key={f.key} field={f} value={state?.settings[f.key]}
+            onChange={(v, k) => actions.setStageSetting(i, f.key, v, k ? `${stage.id}.${k}` : undefined)} />
+        );
         return (
           <div key={stage.id}>
             <button
@@ -86,9 +91,12 @@ export function StagePanel({ editor }: { editor: CityEditor }) {
             </button>
             {currentStage === i && generated && (
               <div className={styles.stageBody}>
-                {stage.settings.map(f => (
-                  <SettingField key={f.key} field={f} value={state?.settings[f.key]}
-                    onChange={(v, k) => actions.setStageSetting(i, f.key, v, k ? `${stage.id}.${k}` : undefined)} />
+                {stage.settings.filter(f => !f.group).map(field)}
+                {[...new Set(stage.settings.flatMap(f => (f.group ? [f.group] : [])))].map(g => (
+                  <details key={g} className={styles.group}>
+                    <summary>{g}</summary>
+                    {stage.settings.filter(f => f.group === g).map(field)}
+                  </details>
                 ))}
                 <div className={styles.row}>
                   <button className={styles.small} onClick={() => actions.reroll(i)}>Reroll</button>
