@@ -18,6 +18,8 @@ export interface LotCtx {
   /** the order of the road at an allowed outline point, higher first (the owner: lots favour the
    *  same road, larger always beating lesser); square-to-street cuts try its runs in this order */
   rank?: (p: Point2) => number;
+  /** lot depths from an allowed road before the rest is open ground (default 2) */
+  reach?: number;
 }
 
 const SLACK = 1.4; // cut while a side exceeds this many targets, as blocks do
@@ -115,14 +117,14 @@ export function cutBlock(block: MultiPolygon, ctxIn: LotCtx): { lots: MultiPolyg
   let refused = 0, open: MultiPolygon | null = null;
   let start: MultiPolygon[] = [block];
 
-  // Open ground: lots stretch to the middle up to twice their depth from an allowed road; land
+  // Open ground: lots stretch to the middle up to `reach` (twice) their depth from an allowed road; land
   // beyond that is left open (the owner chose this over rear lots with access strips). Measured
   // from allowed roads, not every edge: a block's far side on a road its zone can't face (or none)
   // otherwise became a lot with no frontage.
   const runs = frontage(block, ctx.allowed);
   if (runs.length) {
     // Runs are 2 m samples: simplified first, or offsetting them dominated the stage.
-    const band = union(runs.flatMap(r => offsetPolyline(simplifyLine(r.points.map(x => x.p), 0.5), 2 * d, 'round')), []);
+    const band = union(runs.flatMap(r => offsetPolyline(simplifyLine(r.points.map(x => x.p), 0.5), (ctx.reach ?? 2) * d, 'round')), []);
     const rest = difference(block, band);
     if (area(rest) >= f * d) {
       const land = difference(block, rest).map(poly => [poly] as MultiPolygon);

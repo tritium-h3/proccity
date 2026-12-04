@@ -1,6 +1,6 @@
 // Lots: the blocks view (zone colours, streets and arterials in their shades), with each lot's
 // zone colour nudged lighter or darker, stable per lot, so neighbouring lots read apart, and open
-// ground in a muted green. Tinted into the ground at 4096 px (2.4 m a pixel at 10 km: a 9 m lot is
+// ground in a muted green, vacant lots in a paler field green. Tinted into the ground at 4096 px (2.4 m a pixel at 10 km: a 9 m lot is
 // four pixels), so lots add no triangles.
 
 import { walk } from '../../doc/tree.js';
@@ -11,7 +11,7 @@ import { ZONE_COLOUR } from './blocks.js';
 import type { StageRenderer } from './index.js';
 import { rgbaOf, tintedTerrain, type Rgba } from './tint.js';
 
-const ARTERIAL = '#1c1c1e', COLLECTOR = '#4c4c52', LOCAL = '#a8a8ac', OPEN = '#9aa67e', UNZONED = '#d8d4c8';
+const ARTERIAL = '#1c1c1e', COLLECTOR = '#4c4c52', LOCAL = '#a8a8ac', OPEN = '#9aa67e', VACANT = '#b9c290', UNZONED = '#d8d4c8';
 const ALPHA = 0.9;
 const JITTER = 0.06;
 
@@ -38,6 +38,7 @@ export const renderLots: StageRenderer = (nodes, ctx) => {
   for (const n of nodes) {
     if (n.kind === 'open') { polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(OPEN, ALPHA) }); continue; }
     if (n.kind !== 'lot') continue;
+    if (n.attrs.vacant) { polys.push({ footprint: n.geometry.footprint, rgba: nudge(rgbaOf(VACANT, ALPHA), JITTER * jitterOf(n.id)) }); continue; }
     const zone = byId.get(n.id.slice(0, n.id.lastIndexOf('/')))?.attrs.zone as Zone | undefined;
     polys.push({ footprint: n.geometry.footprint, rgba: nudge(rgbaOf(ZONE_COLOUR[zone!] ?? UNZONED, ALPHA), JITTER * jitterOf(n.id)) });
   }

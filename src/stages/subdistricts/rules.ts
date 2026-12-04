@@ -46,21 +46,40 @@ export function clampStep(t: Developed, f: number): number {
   return Math.min(r[0], Math.max(r[r.length - 1], Math.round(f)));
 }
 
-export interface SpacingSettings {
-  densestDepth: number; densestLength: number; densestCollectors: number;
-  sparsestDepth: number; sparsestLength: number; sparsestCollectors: number;
+export interface BlockSpacing { depth: number; length: number; collectors: number }
+
+// Block depth, block length and collector spacing at each step (the owner, 2026-12-04: tight town
+// cores, large suburban lots, sparse rural land). Not monotonic: town cores (steps 4–5) have the
+// smallest blocks, 8–12 storefronts each; steps 7–9 keep their sizes from before (urban and
+// financial weren't too dense). Suburban blocks are
+// short so each holds few large lots; rural blocks are large fields with lots along their roads.
+// Design: docs/superpowers/specs/2026-12-04-density-contrast-design.md
+export const STEP_BLOCKS: Record<number, BlockSpacing> = {
+  9: { depth: 70, length: 160, collectors: 400 },
+  8: { depth: 75, length: 185, collectors: 450 },
+  7: { depth: 85, length: 210, collectors: 500 },
+  6: { depth: 70, length: 130, collectors: 450 },
+  5: { depth: 60, length: 110, collectors: 400 },
+  4: { depth: 65, length: 120, collectors: 450 },
+  3: { depth: 130, length: 240, collectors: 700 },
+  2: { depth: 150, length: 300, collectors: 900 },
+  1: { depth: 300, length: 700, collectors: 1800 },
+};
+
+/** The blocks stage's settings that size blocks: Block size × and each step's three numbers
+ *  (`depth5`, `length5`, `collectors5`), which default to `STEP_BLOCKS`. */
+export type SpacingSettings = { blockSize?: number } & { [key: string]: unknown };
+
+const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+
+/** Block depth, block length and collector spacing at a step: its settings (else the table) ×
+ *  Block size. */
+export function spacing(step: number, s: SpacingSettings = {}): BlockSpacing {
+  const t = STEP_BLOCKS[Math.min(9, Math.max(1, Math.round(step)))];
+  const k = num(s.blockSize, 1);
+  return {
+    depth: num(s[`depth${step}`], t.depth) * k,
+    length: num(s[`length${step}`], t.length) * k,
+    collectors: num(s[`collectors${step}`], t.collectors) * k,
+  };
 }
-
-// Geometric between the ends: each step is the same ratio, as sizes are felt.
-const between = (dense: number, sparse: number, step: number) => dense * (sparse / dense) ** ((9 - step) / 8);
-
-/** Block depth, block length and collector spacing at a step. */
-export const spacing = (step: number, s: SpacingSettings) => ({
-  depth: between(s.densestDepth, s.sparsestDepth, step),
-  length: between(s.densestLength, s.sparsestLength, step),
-  collectors: between(s.densestCollectors, s.sparsestCollectors, step),
-});
-
-/** Interim: how much bigger the smallest lot is (each side) at a step. The lots stage will define
- *  lot size from zone and density together. */
-export const lotFactor = (step: number) => 2 ** ((9 - step) / 8);

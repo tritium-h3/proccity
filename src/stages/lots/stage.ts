@@ -9,11 +9,11 @@ import { NAME_FIELD } from '../../naming/fields.js';
 import { addressing } from './address.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { RoadIndex, type RoadLine } from '../blocks/roads.js';
-import { FACES, type Category, type Zone } from '../blocks/rules.js';
+import { FACES, type Category, type Developed, type Zone } from '../blocks/rules.js';
 import type { Stage } from '../types.js';
 import { cutBlock } from './cut.js';
 import { edgesOf, frontOf } from './faces.js';
-import { lotTarget } from './rules.js';
+import { lotTarget, openReach } from './rules.js';
 
 const ORDER: Category[] = ['A', 'C', 'L'];
 
@@ -22,13 +22,17 @@ export const lots: Stage = {
   title: 'Lots',
   settings: [
     { key: 'lotSize', label: 'Lot size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every zone’s target lot' },
+    { key: 'ruralVacancy', label: 'Rural vacancy', type: 'number', min: 0, max: 0.9, step: 0.05, default: 0.4, help: 'Share of rural lots left empty' },
+    { key: 'suburbanVacancy', label: 'Suburban vacancy', type: 'number', min: 0, max: 0.5, step: 0.01, default: 0.08, help: 'Share of suburban lots left empty' },
   ],
   // A lot's name sits alongside its address, never replacing it (The Berkowitz Building, 123 Main St).
   overridable: { lot: [{ ...NAME_FIELD, help: 'Shown with the address, never instead of it' }] },
 
-  run({ tree, leaves, settings, attr }) {
+  run({ tree, leaves, settings, attr, rng }) {
     const t0 = performance.now();
-    const scale = (settings as Settings & { lotSize: number }).lotSize;
+    const { lotSize: scale, ruralVacancy, suburbanVacancy } = settings as Settings & { lotSize: number; ruralVacancy: number; suburbanVacancy: number };
+    // Empty lots within a block (the owner): each lot's chance, by its district's type.
+    const vacancy = (t: Developed | undefined) => (t === 'rural' ? ruralVacancy : t === 'suburban' ? suburbanVacancy : 0);
     const children = new Map<string, RegionNode[]>();
 
     let arterialHalf = 12.5;
@@ -51,11 +55,13 @@ export const lots: Stage = {
     const stats: Record<string, number> = { blocks: 0, lots: 0, openGround: 0, openHa: 0, refused: 0 };
     for (const block of leaves.filter(n => n.kind === 'block' && typeof n.attrs.zone === 'string').sort((a, b) => a.id.localeCompare(b.id))) {
       const zone = block.attrs.zone as Zone, step = Number(attr(block, 'step') ?? 9);
+      const type = attr(block, 'type') as Developed | undefined;
       const allowedCats = FACES[zone];
       const out = cutBlock(block.geometry.footprint, {
         target: lotTarget(zone, step, scale),
         allowed: p => { const r = roads.at(p); return !!r && allowedCats.includes(r.category); },
         rank: p => { const r = roads.at(p); return r ? rankOf(r) : 0; },
+        reach: openReach(type),
       });
       const minRun = 0.5 * lotTarget(zone, step, scale).frontage;
       stats.blocks++;
@@ -77,6 +83,8 @@ export const lots: Stage = {
         if (front) { attrs.front = front.category; stats[`front:${front.category}`] = (stats[`front:${front.category}`] ?? 0) + 1; } else stats.unfronted = (stats.unfronted ?? 0) + 1;
         const address = front?.road ? addressOf(front.road, centroid(fp)) : null;
         if (address) attrs.address = address; else stats.unaddressed = (stats.unaddressed ?? 0) + 1;
+        // Drawn for every lot, so one type's share never moves another's.
+        if (rng() < vacancy(type)) { attrs.vacant = true; stats.vacant = (stats.vacant ?? 0) + 1; }
         kids.push(node(`lot:${i}`, 'lot', fp, attrs));
       });
       if (out.open) {

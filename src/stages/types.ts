@@ -8,6 +8,8 @@ interface FieldBase {
   key: string; label: string; help?: string;
   /** shown, never generated from: changing it regenerates nothing (renames) */
   display?: boolean;
+  /** fields sharing a group are shown together, folded away in the panel */
+  group?: string;
 }
 
 export type SettingField =

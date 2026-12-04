@@ -13,7 +13,8 @@ import { area, bounds, containsPoint } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { TYPE_LABEL, type DistrictType } from '../districts/rules.js';
 import { createRng } from '../../pipeline/seeds.js';
-import type { Stage } from '../types.js';
+import type { SettingField, Stage } from '../types.js';
+import { STEP_BLOCKS, STEPS } from '../subdistricts/rules.js';
 import { divideAll, HARD_GRADE, type BlockSettings, type DivideCtx, type Item, type Street } from './divide.js';
 import { Junctions } from './junctions.js';
 import { classifyBoundary, runsOf } from './edges.js';
@@ -23,6 +24,22 @@ import { extend, offsetPath } from './geometry.js';
 import { RoadIndex } from './roads.js';
 import { DISTRICT_ZONES, FACES, familyOf, smallestLot, ZONES, type Category, type Developed, type Zone } from './rules.js';
 import { facesOf, pickZone, zoneFits } from './zones.js';
+
+/** Each density step's block depth, length and collector spacing, densest first, grouped per step
+ *  (the panel folds each group away). Defaults: `STEP_BLOCKS`. */
+function stepFields(): SettingField[] {
+  const out: SettingField[] = [];
+  for (let k = 9; k >= 1; k--) {
+    const types = (Object.keys(STEPS) as Developed[]).filter(t => STEPS[t].includes(k)).map(t => TYPE_LABEL[t]);
+    const group = `Step ${k} · ${types.join(' / ')}`, d = STEP_BLOCKS[k];
+    out.push(
+      { key: `depth${k}`, group, label: 'Block depth', type: 'number', min: 30, max: 600, step: 5, default: d.depth, unit: 'm' },
+      { key: `length${k}`, group, label: 'Block length', type: 'number', min: 50, max: 1500, step: 10, default: d.length, unit: 'm' },
+      { key: `collectors${k}`, group, label: 'Collector spacing', type: 'number', min: 200, max: 4000, step: 25, default: d.collectors, unit: 'm' },
+    );
+  }
+  return out;
+}
 
 const PROBE = 2; // m beyond an outline edge, to see what's on the other side
 const CRUMB = 100; // m²
@@ -35,13 +52,9 @@ export const blocks: Stage = {
   settings: [
     { key: 'collectorWidth', label: 'Collector width', type: 'number', min: 12, max: 30, step: 1, default: 18, unit: 'm', help: 'Including verges' },
     { key: 'localWidth', label: 'Local road width', type: 'number', min: 8, max: 20, step: 1, default: 12, unit: 'm', help: 'Including verges' },
-    { key: 'densestDepth', label: 'Densest block depth', type: 'number', min: 40, max: 200, step: 5, default: 70, unit: 'm', help: 'At density step 9; steps between are interpolated' },
-    { key: 'densestLength', label: 'Densest block length', type: 'number', min: 50, max: 400, step: 10, default: 160, unit: 'm' },
-    { key: 'densestCollectors', label: 'Densest collector spacing', type: 'number', min: 200, max: 1000, step: 25, default: 400, unit: 'm' },
-    { key: 'sparsestDepth', label: 'Sparsest block depth', type: 'number', min: 60, max: 400, step: 5, default: 150, unit: 'm', help: 'At density step 1' },
-    { key: 'sparsestLength', label: 'Sparsest block length', type: 'number', min: 80, max: 1500, step: 10, default: 500, unit: 'm' },
-    { key: 'sparsestCollectors', label: 'Sparsest collector spacing', type: 'number', min: 300, max: 3000, step: 50, default: 900, unit: 'm' },
+    { key: 'blockSize', label: 'Block size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every step’s block depth, length and collector spacing' },
     { key: 'localGrade', label: 'Max grade', type: 'number', min: 4, max: 20, step: 1, default: 10, unit: '%', help: 'For collectors and local roads' },
+    ...stepFields(),
   ],
 
   overridable: {
