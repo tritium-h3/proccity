@@ -280,8 +280,11 @@ Lot sectioning comes next.
     no other way and is over two target blocks or two target lengths (`ARTERIAL_FALLBACK`,
     `ARTERIAL_LONG`: long strips between arterials stayed kilometre-long blocks; the owner's notes disfavour
     but allow it). Block depth, length and
-    collector spacing come from the step, geometric between the Densest (step 9) and Sparsest
-    (step 1) settings (`spacing`); a block must hold one lot of its district's smallest zone (`smallestLot`, from the lots stage's table).
+    collector spacing come from a table per step (`STEP_BLOCKS`, `subdistricts/rules.ts`;
+    `2026-12-04-density-contrast-design.md`), each step's numbers also settings (`depth5`…, folded
+    per step in the panel by the field's `group`), all × Block size (`spacing`). Town cores (steps
+    4–5) get the smallest blocks (8–12 storefronts), suburbs short blocks of few large lots, rural
+    land ~12 ha blocks; a block must hold one lot of its district's smallest zone (`smallestLot`, from the lots stage's table).
     The family (sparse: Suburban and Rural) only decides how cuts follow the terrain. A collector while the piece is longer than the
     collector spacing and both halves hold two rows of blocks, else a local road. A road meets a
     road at one end at least; the other may end on open land. Candidates: each planned line (every
@@ -305,9 +308,11 @@ Lot sectioning comes next.
     where the generator could have chosen them.
   - Site data: `streets` (centrelines) and `blockStats` (its own key: the arterials own `stats`).
 - **`stages/lots/`:** every zoned block is cut into lots (and open ground), each lot facing at
-  least one road its zone allows; other sides may face anything. Lot size comes from zone and
-  density step together (`rules.ts`: a target frontage × depth per zone at step 9, × `lotFactor`;
-  big-lot zones MC MO UO UCO UCOR take a block-sized target, so most of their blocks stay one lot).
+  least one road its zone allows; other sides may face anything. Lot size comes from the zone
+  (`rules.ts`: H zones 14–16 m storefronts, M and U fixed); only the L zones grow with the step,
+  from 15 × 30 m at the town core's edge to 90 × 130 m in rural land (the owner, 2026-12-04: tight
+  town cores, large suburban lots, very large rural ones). Big-lot zones MC MO UO UCO UCOR take a
+  block-sized target, so most of their blocks stay one lot.
   The blocks stage's `smallestLot` reads the same table.
   - **Roads have a total order** (`2026-11-29-lot-fronts-design.md`; the owner: lots favour fronting
     the same road, larger always beating lesser): category, then the longer route, then the route
@@ -322,7 +327,8 @@ Lot sectioning comes next.
     stretch to 1–2 frontages rather than narrow, and none is more than 2.5 times deeper than its
     frontage (`ASPECT`: deep lots get wider). Every cut leaves each piece on an allowed road, a minimum lot, and squareness as
     blocks. Cuts are straight, a hair-thin kerf merged into one side (exact partition). **Open
-    ground** is the land more than twice the lot depth from an allowed road (the owner chose this
+    ground** is the land more than twice the lot depth (once in rural land, `openReach`, so rural
+    blocks keep fields behind the roadside lots) from an allowed road (the owner chose this
     over rear lots with access strips); measured from every edge, far sides on roads the zone
     can't face became lots with no frontage. The allowed test and the rank are precomputed per block
     as an index of the outline's allowed stretches (the road index per sample was two thirds of the
@@ -331,7 +337,11 @@ Lot sectioning comes next.
     land), for buildings to read; `front` (and the address's road), the highest-ranked allowed road
     the lot runs along for half its zone's target frontage, else the one it runs along furthest,
     sampled along the whole outline. Stats count fronts by category (`front:A`…).
-  - Site data `lotStats`. About 16–22k lots in a 10 km city and 8–11 MB saved: the owner's call
+  - **Vacant lots** (the owner: empty lots within a block): each lot is `vacant: true` with its
+    type's chance (Rural vacancy 0.4, Suburban vacancy 0.08, else 0), drawn per lot from the stage's
+    stream. Still a lot (address, front); painted field green; buildings skip them.
+  - `scripts/density-report.ts` measures blocks and lots by type and step (`npx tsx`).
+  - Site data `lotStats`. About 17–29k lots in a 10 km city and 10–17 MB saved: the owner's call
     to store them resolved for now ("a question for future us").
 - **`naming/`: names** (`docs/superpowers/specs/2026-11-29-naming-design.md`). Each stage names
   its own output from a **separate random stream** (`StageInput.naming`, `namingRng`), so naming

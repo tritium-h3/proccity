@@ -72,3 +72,19 @@ These are checked with `scripts/density-report.ts` over seeds 1–3:
 - Suburban: lots of about 0.2–0.3 ha, about 6–12 lots per block.
 - Rural: lots of about 1 ha or more, with open ground and vacant lots visibly part of each block.
 - Generation stays about as fast; the total lot count is expected to fall.
+
+## Result (seeds 1–3, 10 km)
+
+| District (step) | Block | Lots per block | Typical lot | Lots per ha | Open / vacant |
+|---|---|---|---|---|---|
+| Town core (4–5) | 0.47–0.58 ha | 8–9 | 500–520 m² | 15–16 | 5% / – |
+| Town business (5–6) | 0.48–0.69 ha | 6–9 | 520 m² | 12 | 2% / – |
+| Suburban 3 (most) | 2.4 ha | 6 | 3,000 m² | 2.6 | 2% / 8% |
+| Suburban 4 | 0.59 ha | 4 | 1,200 m² | 6.9 | 1% / 8% |
+| Rural (1) | 12.4 ha | 6 | 12,900 m² | 0.5 | 23% / 39% |
+
+Lots per hectare now range about 30× from town core to rural (60× counting only built lots),
+against 2.5× before. Urban and financial are about as before. Step 4 is shared by town cores and
+suburbs, so Suburban High gets small blocks, set apart by its larger LR lots. Lots per city went
+from 16–23k to 17–29k (more town lots), saves from 9–12 to 10–17 MB, and generation is 15–20%
+slower (the blocks stage, with about 4× the town-core blocks).
