@@ -361,7 +361,8 @@ Lot sectioning comes next.
     through turns; `arterials/names.ts` names each after where it leads, one name end to end) →
     `data.roads[].route/name`, strips' `roadName`; streets (the blocks stage chains a cut's carried-on
     segments plus streets lined up across a junction, up to an arterial plus a local road's width
-    apart, jogging up to a local road's width: crossroad favouritism lines them up but cuts them
+    apart, turning up to 60° and jogging up to 25 m, a lot's width, or turning a lone corner at any angle (the owner, 2026-12-04: names go as long as possible;
+    `scripts/name-breaks.ts` counts where they still stop): crossroad favouritism lines them up but cuts them
     separately, and names stopped there; `blocks/names.ts`, one name per `route`, numbered or lettered series in dense districts) → `data.streets[].name`,
     strips' `roadName`; lots (`lots/address.ts` with `naming/addresses.ts`) → `address` on the route
     the lot fronts (`frontOf` returns it): up from the end nearer the main centre, odd left, even
