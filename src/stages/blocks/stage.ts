@@ -43,6 +43,8 @@ function stepFields(): SettingField[] {
 
 const PROBE = 2; // m beyond an outline edge, to see what's on the other side
 const CRUMB = 100; // m²
+const STREET_TURN = 60; // degrees: a street carries its name on across a junction turning this much
+const STREET_JOG = 25; // m: or jogging this far sideways across a road
 
 export interface StreetData { id: string; points: Point2[]; category: 'C' | 'L'; width: number; route?: string; name?: string }
 
@@ -249,8 +251,10 @@ export const blocks: Stage = {
     }
     // Routes for names and addresses: a cut's carried-on segments, plus streets lined up across a
     // junction (crossroad favouritism lines them up, but they were cut separately) or meeting end to
-    // end in line. A route is known by its first recorded segment.
-    const chained = chainRoutes(streets, { maxTurn: 40, maxGap: 2 * arterialHalf + s.localWidth, lateral: s.localWidth, group: id => streets[Number(id.slice(3))].route });
+    // end. A route is known by its first recorded segment. Names go as far as they can (the owner,
+    // 2026-12-04): a street turning up to 60° across a road, or jogging up to a lot's width (25 m)
+    // sideways, or turning a lone corner at any angle, keeps its name.
+    const chained = chainRoutes(streets, { maxTurn: STREET_TURN, maxGap: 2 * arterialHalf + s.localWidth, lateral: STREET_JOG, corners: true, group: id => streets[Number(id.slice(3))].route });
     const merged = new Map<string, string>();
     for (const c of chained) if (c.ids.length > 1) {
       const first = c.ids.reduce((a, b) => (Number(a.slice(3)) <= Number(b.slice(3)) ? a : b));
