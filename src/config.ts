@@ -12,6 +12,14 @@ export const PORTS = {
   web: 5281,
 } as const;
 
+/** External ports the router maps onto `PORTS`, following pages' pattern (443 -> its web
+ *  port, 80 -> its redirect) on the next numbers up, since pages owns 443 and 80. The public
+ *  URL is https://samarkand.hopto.org:444. */
+export const PUBLIC_PORTS = {
+  https: 444, // -> PORTS.web
+  http: 81, // -> PORTS.httpRedirect
+} as const;
+
 /** TLS material for samarkand.hopto.org: the same files as pages (its
  *  src/platform/config.ts TLS_PATHS). Swapping certs means replacing these files in place
  *  and restarting both services. */
@@ -27,6 +35,7 @@ export function corsOrigins(): string[] {
     for (const scheme of ['http', 'https']) {
       origins.push(`${scheme}://${host}`);
       origins.push(`${scheme}://${host}:${PORTS.web}`);
+      origins.push(`${scheme}://${host}:${PUBLIC_PORTS.https}`);
     }
   }
   return origins;

@@ -1,11 +1,11 @@
 // Ported from pages (src/platform/server/redirect.ts), with one difference: pages drops the
-// port because the router maps external 443 to it; nothing maps to proccity, so its public
-// URL keeps the HTTPS port.
+// port because the router maps external 443 to it; proccity's public HTTPS port is 444
+// (config.ts PUBLIC_PORTS, mapped to PORTS.web), so its URL names that port.
 import http from 'node:http';
 
 const DEFAULT_HOST = 'samarkand.hopto.org';
 
-/** Where a plain-HTTP request should be sent: the same host and path on the HTTPS port. */
+/** Where a plain-HTTP request should be sent: the same host and path on the public HTTPS port. */
 export function redirectLocation(hostHeader: string | undefined, url: string | undefined, httpsPort: number): string {
   const host = hostHeader?.replace(/:\d+$/, '') || DEFAULT_HOST;
   return `https://${host}:${httpsPort}${url || '/'}`;
