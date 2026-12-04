@@ -4,7 +4,7 @@ import cors from 'cors';
 import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
-import { corsOrigins, PORTS, TLS_PATHS } from './config.js';
+import { corsOrigins, PORTS, PUBLIC_PORTS, TLS_PATHS } from './config.js';
 import { startHttpRedirect } from './server/redirect.js';
 import { loadTls } from './server/tls.js';
 import { createWebHandler } from './server/web.js';
@@ -50,7 +50,7 @@ server.on('error', (error: NodeJS.ErrnoException) => {
   console.error(`[host] server error (${error.code ?? 'unknown'}):`, error.message);
 });
 try {
-  startHttpRedirect(PORTS.httpRedirect, PORT);
+  startHttpRedirect(PORTS.httpRedirect, PUBLIC_PORTS.https);
 } catch (error) {
   console.error('[host] could not start http redirect:', error);
 }

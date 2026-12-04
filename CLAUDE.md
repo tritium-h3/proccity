@@ -453,7 +453,7 @@ Lot sectioning comes next.
   frame of a drag made moving the camera crawl at 30 km.
 - `server.ts`: **the only listener.** Express serves the built frontend from `dist/`
   (`server/web.ts`: dotfiles ignored, nothing outside `dist/`, a 503 "Building…" page while
-  `index.html` is missing) plus the placeholder `/api/health`, over HTTPS (`server/tls.ts`;
+  `index.html` is missing) plus the placeholder `/api/health`, over HTTPS (`server/tls.ts`, pages' cert and key;
   a bad cert falls back to plain HTTP rather than a crash loop), with a 301 redirect from
   HTTP (`server/redirect.ts`). `config.ts`: hosts, ports and TLS paths. **Never expose
   `vite dev`:** after the 2026-11-22 cryptominer incident in pages (source, `/@fs/` and the
@@ -493,7 +493,9 @@ Lot sectioning comes next.
 
 Runs as the systemd user service **`proccity`**. `npm run dev` runs `vite build --watch` and
 `tsx watch ./src/server.ts` via `concurrently`:
-- HTTPS (app + API) **5281**, HTTP→HTTPS redirect **5280**. 5282 is retired but stays
+- HTTPS (app + API) **5281**, HTTP→HTTPS redirect **5280**. The router maps external **444 → 5281**
+  and **81 → 5280** (`PUBLIC_PORTS`, pages' 443/80 pattern one up), so the public URL is
+  `https://samarkand.hopto.org:444` and the redirect points there. 5282 is retired but stays
   reserved.
 - `npm run dev:restart`, `systemctl --user status proccity`, `journalctl --user -u proccity -f`
 - `npm test`, `npm run typecheck` (TypeScript 7), `npm run lint` (**oxlint**:
