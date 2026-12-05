@@ -39,7 +39,8 @@ function doors(role: SideRole, L: number): number[] {
 
 export const gableHouse: Template = {
   id: 'gable-house',
-  version: 1,
+  // 2: the rear slope's overhang at the gable ends pointed inwards in 1
+  version: 2,
   title: 'Gable house',
   category: 'building',
   params: [
@@ -90,8 +91,10 @@ export const gableHouse: Template = {
       if (n[1] < 0) n = [-n[0], -n[1], -n[2]];
       m.hexa(bottom, bottom.map(p => add(p, n, SLAB)), roof);
     };
+    // Corners in the same order along the ridge for both slopes (A and D at the M3 end), or the
+    // overhang pulls one slope's gable ends inwards.
     slab(t[0], t[1], M1, M3);
-    slab(t[2], t[3], M3, M1);
+    slab(t[3], t[2], M1, M3);
     // A ridge cap closes the notch where the slabs meet.
     const R0 = add(M3, r, -o), ridgeLen = Math.hypot(M1[0] - M3[0], M1[2] - M3[2]) + 2 * o;
     const capW = SLAB * Math.sin(pitch) + 0.05;
