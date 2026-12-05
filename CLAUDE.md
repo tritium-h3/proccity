@@ -394,6 +394,8 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
   **closed shells with outward faces** (directed edges matched, positive volume per piece), bounds
   (footprint + `reach`, `height`), and **fingerprints** (`fingerprints.ts`): output that changes for
   the same parameters needs a new `version` (`PRINT_FINGERPRINTS=1 npx vitest run src/templates`).
+  Each declares `size(params)`, the rectangles it builds on (the bench's width and depth sliders
+  follow it; the gable house's span under the ridge is 3–24 m, so its range turns with the ridge).
   Templates: `massing` (box; draws every structure type until it has a model), `gable-house`,
   `barrier` (fence or hedge on a thin strip whose width is clearance).
 - **`bench/`: the template bench**, a **dev tool** (the owner, 2026-12-05): `bench.html`, deliberately

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkParams, templateById } from '../templates/registry.js';
-import { decode, encode, footprintOf, initialState, variants } from './state.js';
+import { decode, encode, fit, footprintOf, initialState, variants } from './state.js';
 
 describe('bench state', () => {
   it('round-trips through the URL', () => {
@@ -31,5 +31,20 @@ describe('bench state', () => {
       expect(t.validate?.(p, fp, s.sides) ?? null).toBeNull();
     }
     expect(variants(t, fp, s.sides, 4)).not.toEqual(a);
+  });
+});
+
+describe('fitting the footprint', () => {
+  it('keeps the footprint within the template, following its parameters', () => {
+    const t = templateById('gable-house')!;
+    const s = { ...initialState(t), width: 28, depth: 20 }; // fine with the ridge along the front
+    expect(fit(s)).toBe(s);
+    const turned = fit({ ...s, params: { ...s.params, ridge: 'across' } });
+    expect(turned.width).toBe(t.size(turned.params).width[1]); // 28 m wide is now the span
+    expect(turned.depth).toBe(20);
+  });
+
+  it('fits a footprint from the URL', () => {
+    expect(decode('?t=gable-house&d=80').depth).toBe(templateById('gable-house')!.size({ ridge: 'along' }).depth[1]);
   });
 });

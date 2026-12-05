@@ -11,7 +11,9 @@ import type { Settings } from '../doc/types.js';
 const WALLS: Record<string, number> = { white: 0xece8df, cream: 0xe6d9b8, sage: 0xa9b59a, blue: 0x8fa3b3, red: 0xa65446, grey: 0x9a9c99 };
 const ROOFS: Record<string, number> = { charcoal: 0x45474b, brown: 0x6e5444, slate: 0x56636d, red: 0x8e4637, green: 0x4f6450 };
 const SLAB = 0.18; // roof thickness
-const MAX_HALF_SPAN = 8;
+// The widest span under the ridge: about the deepest a real gable house gets (the owner raised it
+// from 16 m, 2026-12-05). Over 24 m at 35° the roof alone is 8.4 m tall.
+const MAX_SPAN = 24, MIN_SPAN = 3, MAX_RIDGE = 30;
 const STOOP = 1.2; // the most a front stoop reaches out
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -53,12 +55,21 @@ export const gableHouse: Template = {
     { key: 'roof', label: 'Roof', type: 'choice', default: 'charcoal', options: choices(ROOFS) },
   ],
   sample: { width: 12, depth: 9 },
+  // The span's least is a little over MIN_SPAN: across a skewed footprint it's narrower than the
+  // width by cos(skew).
+  size: params => params.ridge === 'across'
+    ? { width: [MIN_SPAN + 0.1, MAX_SPAN], depth: [4, MAX_RIDGE] }
+    : { width: [4, MAX_RIDGE], depth: [MIN_SPAN + 0.1, MAX_SPAN] },
   validate(params, fp, sides) {
     const bad = checkSides(sides);
     if (bad) return bad;
-    const { halfSpan } = layout(params, fp, sides);
-    if (halfSpan > MAX_HALF_SPAN) return `too wide for one gable roof (${(halfSpan * 2).toFixed(1)} m under the ridge, at most ${MAX_HALF_SPAN * 2})`;
-    if (halfSpan < 1.5) return 'too narrow for a gable roof (under 3 m under the ridge)';
+    // The span square to the eaves (between the midpoints, a skewed footprint measured a little
+    // more than its depth, and refused the slider's own maximum).
+    const { c } = layout(params, fp, sides);
+    const dx = c[1][0] - c[0][0], dz = c[1][1] - c[0][1], L = Math.hypot(dx, dz);
+    const span = (Math.abs((c[2][0] - c[0][0]) * dz - (c[2][1] - c[0][1]) * dx) + Math.abs((c[3][0] - c[0][0]) * dz - (c[3][1] - c[0][1]) * dx)) / (2 * L);
+    if (span > MAX_SPAN + 1e-6) return `too wide for one gable roof (${span.toFixed(1)} m under the ridge, at most ${MAX_SPAN})`;
+    if (span < MIN_SPAN - 1e-6) return `too narrow for a gable roof (under ${MIN_SPAN} m under the ridge)`;
     return null;
   },
   reach: params => Math.max(Number(params.overhang) + SLAB + 0.05, STOOP),

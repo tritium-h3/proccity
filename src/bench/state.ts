@@ -46,6 +46,22 @@ export function initialState(t: Template = TEMPLATES[0]): BenchState {
 
 export const footprintOf = (s: BenchState): Footprint => sampleFootprint(s.width, s.depth, s.skew);
 
+/** The footprint fields, their width and depth ranges the template's. */
+export function footprintFields(t: Template, params: Settings): SettingsSchema {
+  const size = t.size(params);
+  return FOOTPRINT_FIELDS.map(f => f.type === 'number' && (f.key === 'width' || f.key === 'depth')
+    ? { ...f, min: size[f.key][0], max: size[f.key][1] } : f);
+}
+
+/** The state with its footprint pulled inside what its template can be built on. */
+export function fit(s: BenchState): BenchState {
+  const t = templateById(s.template);
+  if (!t) return s;
+  const size = t.size(s.params);
+  const width = clamp(s.width, ...size.width), depth = clamp(s.depth, ...size.depth);
+  return width === s.width && depth === s.depth ? s : { ...s, width, depth };
+}
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 function parseValue(schema: SettingsSchema, key: string, raw: string): Settings[string] | undefined {
@@ -91,7 +107,7 @@ export function decode(search: string): BenchState {
   s.grid = q.get('grid') === '1';
   const draw = Number(q.get('draw'));
   if (Number.isInteger(draw) && draw > 0) s.draw = draw;
-  return s;
+  return fit(s);
 }
 
 function mulberry32(a: number) {
