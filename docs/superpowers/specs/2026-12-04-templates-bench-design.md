@@ -178,7 +178,9 @@ later decision; this spec only avoids closing it off.
 
 ## Resolved with the owner
 
-1. **The bench is linked from the city's toolbar.**
+1. **The bench is linked from the city's toolbar.** Reversed on 2026-12-05: the bench is a dev tool, so
+   it isn't linked from the city (still at `/bench.html`). The user's way of editing a structure will
+   be the inspector, showing only the values they may change.
 2. **`gable-house` is in step 1.** The owner: "a big fan of doing real stuff as MVP."
 
 **Order back in the city** (the owner): structure footprints first (steps 2–3, every type drawn with

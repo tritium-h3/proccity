@@ -396,7 +396,8 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
   the same parameters needs a new `version` (`PRINT_FINGERPRINTS=1 npx vitest run src/templates`).
   Templates: `massing` (box; draws every structure type until it has a model), `gable-house`,
   `barrier` (fence or hedge on a thin strip whose width is clearance).
-- **`bench/`: the template bench** (`bench.html`, linked from the toolbar). One template on a sample
+- **`bench/`: the template bench**, a **dev tool** (the owner, 2026-12-05): `bench.html`, deliberately
+  not linked from the city (the user's editor will be the inspector, showing only what they may change). One template on a sample
   lot (roads along front and approach sides), its parameters, footprint (width, depth, skew, plinth)
   and side roles in panels built from schemas, a grid of 12 variants (the bench's own random draws;
   templates never see randomness), triangle count and build time. **All state is in the URL**: use it
