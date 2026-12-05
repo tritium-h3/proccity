@@ -75,7 +75,6 @@ export function Toolbar({ editor, backend, exaggeration, onExaggeration, mode, o
         <input type="range" min={1} max={4} step={0.5} value={heightLocked ? 1 : exaggeration} disabled={heightLocked} onChange={e => onExaggeration(Number(e.target.value))} />
       </label>
       {backend && <span className={styles.backend}>{backend}</span>}
-      <a className={styles.small} href="bench.html" target="_blank" rel="noopener" title="See building templates on their own" style={{ textDecoration: 'none' }}>Bench</a>
       <button className={styles.small} onClick={actions.download} disabled={!doc}>Download</button>
       <button className={styles.small} onClick={() => fileRef.current?.click()}>Open</button>
       <input ref={fileRef} type="file" accept=".json,application/json" hidden
