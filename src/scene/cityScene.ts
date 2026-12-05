@@ -11,12 +11,16 @@ import { FlyControls } from './controls/fly.js';
 import { MapControls } from './controls/map.js';
 import { headingAlong, WalkControls } from './controls/walk.js';
 import { RoadNetwork, roadFootprints } from './walk/network.js';
+import { locator, type WalkPlace } from './walk/locate.js';
+import { LabelOverlay } from './labels/overlay.js';
+import { labelSources } from './labels/sources.js';
 import { color, mix, positionWorldDirection } from 'three/tsl';
 import { buildView, groundHeightAt, outline, type BuiltView, type ViewState } from './view.js';
 
 export type Backend = 'WebGPU' | 'WebGL 2';
 export type ViewMode = 'map' | 'fly' | 'walk';
 export type { ViewState } from './view.js';
+export type { WalkPlace } from './walk/locate.js';
 
 export interface PickHit { nodeId: string; point: Point2 }
 
@@ -31,6 +35,8 @@ export interface CityScene {
   onModeChange(fn: (m: ViewMode) => void): void;
   /** whether the walker has been dropped in (walk mode waits for a click first) */
   onWalking(fn: (walking: boolean) => void): void;
+  /** where the walker is, as it changes; null when not walking */
+  onPlace(fn: (place: WalkPlace | null) => void): void;
   dispose(): void;
 }
 
@@ -51,6 +57,8 @@ export function createCityScene(container: HTMLElement): CityScene {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   container.appendChild(renderer.domElement);
   const dom = renderer.domElement;
+  // Map labels, drawn over the 3D view (after it, so they sit on top).
+  const labels = new LabelOverlay(container);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
@@ -76,6 +84,19 @@ export function createCityScene(container: HTMLElement): CityScene {
   const skyNode = mix(color(HORIZON), color(ZENITH), positionWorldDirection.y.max(0).pow(0.6));
   let networkFor: RegionNode | null = null, network: RoadNetwork | null = null;
   let walkingFn: ((w: boolean) => void) | null = null;
+  let placeFn: ((p: WalkPlace | null) => void) | null = null;
+  // The walker's place, looked up as they move (indexed once per city view).
+  let locate: ((p: Point2) => WalkPlace) | null = null, locatedAt: Point2 | null = null, placeShown = '';
+  function updatePlace() {
+    if (!view || !placeFn) return;
+    const p = walker.pos;
+    if (locatedAt && Math.hypot(p[0] - locatedAt[0], p[1] - locatedAt[1]) < 1) return;
+    locatedAt = [p[0], p[1]];
+    locate ??= locator(view.tree, view.names);
+    const place = locate(p), k = JSON.stringify(place);
+    if (k !== placeShown) { placeShown = k; placeFn(place); }
+  }
+  function clearPlace() { locatedAt = null; placeShown = ''; placeFn?.(null); }
   walker.onLeave = () => { setMode('fly'); modeFn?.('fly'); };
 
   scene.add(new THREE.HemisphereLight(0xdfe9f3, 0x4a4238, 1.2));
@@ -200,6 +221,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     clearOutline(hover); hover = null; hoverId = null;
     clearOutline(selection); selection = null;
     walkingFn?.(true);
+    locatedAt = null;
   }
 
   /** Back to `to` from walking, placed to look at where the walker stood. */
@@ -211,6 +233,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     dom.style.cursor = '';
     scene.backgroundNode = null;
     walkingFn?.(false);
+    clearPlace();
     if (wasPicking) return;
     const [x, z] = walker.pos, g = built?.floorAt?.(x, z) ?? 0;
     if (to === 'map') { map.centre.set(x, z); map.width = 300; }
@@ -218,6 +241,13 @@ export function createCityScene(container: HTMLElement): CityScene {
   }
 
   function setView(v: ViewState) {
+    // Labels and the walker's place follow the city, its names and the stage shown; a new
+    // selection or height alone doesn't change them.
+    if (!view || view.tree !== v.tree || view.names !== v.names || view.currentStage !== v.currentStage || view.generatedThrough !== v.generatedThrough) {
+      const shown = new Set(v.stages.slice(0, Math.min(v.currentStage, v.generatedThrough) + 1).map(s => s.id));
+      labels.setSources(labelSources(v.tree, v.names, shown));
+      locate = null; locatedAt = null;
+    }
     view = v;
     if (built) { scene.remove(built.group); built.dispose(); }
     const b = v.tree.geometry.footprint[0]?.[0];
@@ -319,12 +349,14 @@ export function createCityScene(container: HTMLElement): CityScene {
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       updateHover(); // at most one hover raycast per frame
-      if (mode === 'walk' && !picking) walker.update(dt);
-      else if (mode === 'map' || picking === 'map') map.update();
+      const onMap = mode === 'map' || picking === 'map';
+      if (mode === 'walk' && !picking) { walker.update(dt); updatePlace(); }
+      else if (onMap) map.update();
       else fly.update(dt);
       updateCascade();
       if (performance.now() < shadowUntil) sun.shadow.needsUpdate = true;
       renderer.render(scene, camera());
+      labels.draw(onMap ? { cx: map.centre.x, cz: map.centre.y, gpp: map.width / (dom.clientWidth || 1), w: dom.clientWidth, h: dom.clientHeight } : null);
     });
     const backend = renderer.backend as { isWebGPUBackend?: boolean };
     return backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
@@ -337,6 +369,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     onPick(fn) { pickFn = fn; },
     onModeChange(fn) { modeFn = fn; },
     onWalking(fn) { walkingFn = fn; },
+    onPlace(fn) { placeFn = fn; },
     dispose() {
       disposed = true;
       observer.disconnect();
@@ -347,6 +380,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       fly.dispose();
       walker.dispose();
       map.dispose();
+      labels.dispose();
       built?.dispose();
       cascade?.dispose();
       clearOutline(selection);

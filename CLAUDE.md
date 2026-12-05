@@ -373,8 +373,9 @@ Lot sectioning comes next.
     never spreads (cascading is deferred). A road rename covers its route (`renameFor`, and
     `overrideScope` by route); `overrideScope` takes the override's keys, so a split flat's pieces
     share a level but not a name. **A lot's name sits alongside its address.** The inspector shows the
-    name (or the lot's name above its address) and the rename field. Map labels and walking names come
-    later.
+    name (or the lot's name above its address) and the rename field. **Anything else showing names reads
+    them through `naming/display.ts`** (`displayNames(doc)`, passed in `ViewState.names`): renames applied,
+    a road's to its whole route and to addresses on it.
   - Saves of older cities stay unnamed until regenerated. Naming adds 2–4% to generation and about
     0.6 MB to a 10 km save.
 - **`pipeline/`:** `generate.ts` prunes from `fromStage` and re-runs through
@@ -406,7 +407,17 @@ Lot sectioning comes next.
     sky gradient (`scene.backgroundNode`) and fog to 3 km in the horizon's colour. Changing the city
     or stage while walking returns to fly. **Where you may walk is `walk/network.ts`** (road strips
     and bridges), kept apart from movement so it can be loosened later (paths, open ground): `move`
-    slides along a road's edge, `nearest`, `room`. No picking or hover while walking.
+    slides along a road's edge, `nearest`, `room`. No picking or hover while walking. A place card shows
+    where you are like an address (`walk/locate.ts`): the nearest lot fronting the road underfoot (its
+    number counts as you walk; else the road's name), then district and city.
+  - **Map labels** (`labels/`), styled after a modern map app (the owner: a guide, not a clone): a 2D
+    canvas over the map view. `sources.ts` gathers, per city view, district names (at a point well inside
+    each) and road names along their centrelines by route, only for stages up to the one shown.
+    `layout.ts` places them each frame the map moves: road classes appear as you zoom in (`SHOW_BELOW`:
+    arterials under 8 m/px, collectors 2.2, locals 1), along the road and upright, repeated along long
+    roads, only where the road is straight enough, never overlapping (rotated boxes). Districts lead
+    zoomed out, streets zoomed in. Candidates are spaced in ground metres, so labels hold still while
+    panning. Under 3 ms a frame at 10 km.
   - **The cascade** (`cascade/`): painted stages are sharp from far off down to eye level. Up to 8
     textures of 1024² centred on the camera's ground focus, the innermost 0.1 m a pixel, each twice
     the one inside it, snapped to an eighth of their size; the site-wide texture stays outermost.

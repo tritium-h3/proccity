@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Inspector } from './editor/Inspector.js';
 import { StagePanel } from './editor/StagePanel.js';
 import { Toasts } from './editor/Toasts.js';
 import { Toolbar, type ViewMode } from './editor/Toolbar.js';
 import { useCityEditor } from './editor/useCityEditor.js';
-import { createCityScene, type CityScene } from './scene/cityScene.js';
+import { createCityScene, type CityScene, type WalkPlace } from './scene/cityScene.js';
+import { displayNames } from './naming/display.js';
 import { STAGES } from './stages/index.js';
 import styles from './App.module.css';
 
@@ -19,6 +20,9 @@ export default function App() {
   useEffect(() => { localStorage.setItem('proccity.exaggeration', String(exaggeration)); }, [exaggeration]);
   const [mode, setMode] = useState<ViewMode>('fly');
   const [walking, setWalking] = useState(false);
+  const [place, setPlace] = useState<WalkPlace | null>(null);
+  // Names as shown (renames applied): map labels and the walking address read them.
+  const names = useMemo(() => (doc ? displayNames(doc) : undefined), [doc]);
   useEffect(() => { sceneRef.current?.setMode(mode); }, [mode]);
   // Walking is for a finished city: one generated through the last stage.
   // Walking is at true heights: doubled hills look wrong from eye level.
@@ -40,6 +44,7 @@ export default function App() {
     // Registered here: an earlier effect ran before the scene existed, and the hint never changed.
     scene.onModeChange(setMode);
     scene.onWalking(setWalking);
+    scene.onPlace(setPlace);
     scene.ready.then(setBackend, (err: Error) => { if (err.message !== 'disposed') setBackend('renderer failed'); });
     return () => { scene.dispose(); sceneRef.current = null; };
   }, []);
@@ -52,9 +57,9 @@ export default function App() {
     if (!doc) return;
     sceneRef.current?.setView({
       tree: doc.tree, stages: STAGES, generatedThrough: doc.generatedThrough, currentStage, selectedId,
-      exaggeration: shownHeight,
+      exaggeration: shownHeight, names,
     });
-  }, [doc, currentStage, selectedId, shownHeight]);
+  }, [doc, currentStage, selectedId, shownHeight, names]);
 
   return (
     <div className={styles.app}>
@@ -64,6 +69,13 @@ export default function App() {
       <div className={styles.viewWrap}>
         <div ref={containerRef} className={styles.viewport} />
         <Toasts editor={editor} />
+        {mode === 'walk' && walking && place && (place.street || place.district) && (
+          // Where you are, like an address: the street line first, then district and city.
+          <div className={styles.place} aria-live="polite">
+            <div className={styles.placeStreet}>{place.street ?? place.district}</div>
+            <div className={styles.placeArea}>{[place.street ? place.district : null, place.city].filter(Boolean).join(', ')}</div>
+          </div>
+        )}
         {mode === 'walk' && (
           <div className={styles.hint}>
             {walking ? 'WASD to walk · Shift to run · click to look around (Esc frees the mouse) · F to fly'
