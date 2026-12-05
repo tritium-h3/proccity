@@ -71,6 +71,8 @@ export function Bench() {
     sceneRef.current = scene;
     void scene.ready.then(setBackend);
     return () => { scene.dispose(); sceneRef.current = null; };
+    // once, on mount: later views come from the buttons
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The camera stays where the user put it while parameters and the footprint change; it's
