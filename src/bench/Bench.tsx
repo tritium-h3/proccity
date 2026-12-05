@@ -1,15 +1,17 @@
-// The template bench: one template on a sample lot, its parameters, footprint and side roles
-// in a panel built from schemas, and a grid of variants. Everything is in the URL.
+// The template bench: one template on a sample lot, its parameters, footprint and context in a
+// panel, its derivation (hover a rule to outline its shapes), and a grid of variants.
+// Everything is in the URL.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { SettingValue, Settings } from '../doc/types.js';
 import { SettingField } from '../editor/SettingField.js';
 import editor from '../editor/editor.module.css';
-import { checkFootprint, checkSides } from '../templates/footprint.js';
+import { build, derive, nodes, type DerivationNode } from '../templates/derive.js';
+import { checkContext, checkFootprint, sideLength } from '../templates/footprint.js';
 import { checkParams, defaultParams, templateById, TEMPLATES } from '../templates/registry.js';
-import type { Model, Sides, Template } from '../templates/types.js';
+import { ENTRANCE_KINDS, OUTSIDE_FACINGS, type Context, type Entrance, type Model, type Template } from '../templates/types.js';
 import { createBenchScene, type BenchItem, type BenchScene } from './benchScene.js';
-import { decode, encode, fit, footprintFields, footprintOf, initialState, SIDE_FIELDS, variants, VIEWS, type BenchState } from './state.js';
+import { decode, encode, fit, footprintFields, footprintOf, initialState, PRESETS, variants, VIEWS, type BenchState } from './state.js';
 import styles from './bench.module.css';
 
 const label = (t: Template, p: Settings) =>
@@ -29,36 +31,48 @@ export function Bench() {
 
   // Build: the one model, or the variants. Problems are shown, not thrown.
   const built = useMemo(() => {
-    const problem = checkParams(t.params, s.params) ?? checkFootprint(fp) ?? checkSides(s.sides) ?? t.validate?.(s.params, fp, s.sides) ?? null;
+    const ctx = s.context;
+    const problem = checkParams(t.params, s.params) ?? checkFootprint(fp) ?? checkContext(ctx, fp) ?? t.validate?.(s.params, fp, ctx) ?? null;
+    const input = (params: Settings) => ({ footprint: fp, context: ctx, params, plinth: s.plinth });
     if (s.grid) {
-      const { params, skipped } = variants(t, fp, s.sides, s.draw);
+      const { params, skipped } = variants(t, fp, ctx, s.draw);
       const span = Math.max(s.width, s.depth) + 24, cols = 4;
       const items = params.map((p, i): Omit<BenchItem, 'label'> & { params: Settings } => ({
-        params: p, model: t.build({ footprint: fp, sides: s.sides, params: p, plinth: s.plinth }), footprint: fp, sides: s.sides, plinth: s.plinth,
+        params: p, model: build(t, input(p)), footprint: fp, context: ctx, plinth: s.plinth,
         at: [((i % cols) - (cols - 1) / 2) * span, (Math.floor(i / cols) - 1) * span],
       }));
-      return { problem: params.length ? null : problem ?? 'no variant can be built on this footprint', items, skipped, ms: 0, triangles: items.reduce((n, it) => n + it.model.colours.length, 0) };
+      return { problem: params.length ? null : problem ?? 'no variant can be built on this footprint', items, skipped, ms: 0, triangles: items.reduce((n, it) => n + it.model.colours.length, 0), tree: null };
     }
     // Refused: still show the lot and the footprint, with the reason over the view.
     const empty: Model = { positions: new Float32Array(0), colours: new Uint32Array(0), materials: new Uint8Array(0) };
-    if (problem) return { problem, items: [{ params: s.params, model: empty, footprint: fp, sides: s.sides, plinth: s.plinth, at: [0, 0] as [number, number] }], skipped: 0, ms: 0, triangles: 0 };
+    if (problem) return { problem, items: [{ params: s.params, model: empty, footprint: fp, context: ctx, plinth: s.plinth, at: [0, 0] as [number, number] }], skipped: 0, ms: 0, triangles: 0, tree: null };
     const t0 = performance.now();
-    let model: Model = t.build({ footprint: fp, sides: s.sides, params: s.params, plinth: s.plinth });
+    let d = derive(t, input(s.params));
     const reps = Math.max(1, Math.min(200, Math.floor(20 / Math.max(0.01, performance.now() - t0))));
     const t1 = performance.now();
-    for (let i = 0; i < reps; i++) model = t.build({ footprint: fp, sides: s.sides, params: s.params, plinth: s.plinth });
+    for (let i = 0; i < reps; i++) d = derive(t, input(s.params));
     const ms = (performance.now() - t1) / reps;
-    return { problem: null, items: [{ params: s.params, model, footprint: fp, sides: s.sides, plinth: s.plinth, at: [0, 0] as [number, number] }], skipped: 0, ms, triangles: model.colours.length };
+    return { problem: null, items: [{ params: s.params, model: d.model, footprint: fp, context: ctx, plinth: s.plinth, at: [0, 0] as [number, number] }], skipped: 0, ms, triangles: d.model.colours.length, tree: d.tree };
     // fp derives from s
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.template, s.params, s.width, s.depth, s.skew, s.sides, s.plinth, s.grid, s.draw]);
+  }, [s.template, s.params, s.width, s.depth, s.skew, s.context, s.plinth, s.grid, s.draw]);
+
+  // The derivation's rules in the order they first appear, with how many shapes each made.
+  const rules = useMemo(() => {
+    const out = new Map<string, DerivationNode[]>();
+    if (built.tree) for (const n of nodes(built.tree)) out.set(n.rule, [...(out.get(n.rule) ?? []), n]);
+    return [...out];
+  }, [built]);
 
   useEffect(() => {
     if (!viewRef.current) return;
     const scene = createBenchScene(viewRef.current);
+    scene.setView(s.view); // the URL's view, for the first framing
     sceneRef.current = scene;
     void scene.ready.then(setBackend);
     return () => { scene.dispose(); sceneRef.current = null; };
+    // once, on mount: later views come from the buttons
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The camera stays where the user put it while parameters and the footprint change; it's
@@ -77,11 +91,22 @@ export function Bench() {
 
   const chooseTemplate = (id: string) => {
     const nt = templateById(id);
-    if (nt) setS(x => ({ ...initialState(nt), sides: x.sides, plinth: x.plinth, view: x.view }));
+    if (nt) setS(x => ({ ...initialState(nt), context: x.context, plinth: x.plinth, view: x.view }));
   };
   const setParam = (k: string, v: SettingValue) => setS(x => ({ ...x, params: { ...x.params, [k]: v } }));
   const setFootprint = (k: string, v: SettingValue) => setS(x => ({ ...x, [k]: Number(v) }));
-  const setSide = (i: number, v: SettingValue) => setS(x => { const sides = [...x.sides] as Sides; sides[i] = v as Sides[number]; return { ...x, sides }; });
+  const setContext = (f: (c: Context) => Context) => setS(x => ({ ...x, context: f(x.context) }));
+  const setSide = (i: number, change: Partial<Context['sides'][number]>) =>
+    setContext(c => ({ ...c, sides: c.sides.map((x, k) => (k === i ? { ...x, ...change } : x)) }));
+  const setEntrance = (i: number, change: Partial<Entrance>) =>
+    setContext(c => ({ ...c, entrances: c.entrances.map((x, k) => (k === i ? { ...x, ...change } : x)) }));
+  const addEntrance = () => setContext(c => {
+    const L = sideLength(fp, 0), left = Math.max(0, Math.round((L / 2 - 0.5) * 100) / 100);
+    return { ...c, entrances: [...c.entrances, { side: 0, left, right: Math.min(L, left + 1), low: 0, high: 2.1, kind: 'pedestrian', main: false }] };
+  });
+  const numIn = (value: number, onChange: (v: number) => void, step = 0.1, min = 0) => (
+    <input type="number" className={styles.num} value={value} step={step} min={min} onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) onChange(v); }} />
+  );
 
   return (
     <div className={styles.bench}>
@@ -108,7 +133,48 @@ export function Bench() {
 
         <h2 className={styles.h2}>Footprint</h2>
         {footprintFields(t, s.params).map(f => <SettingField key={f.key} field={f} value={s[f.key as 'width']} onChange={v => setFootprint(f.key, v)} />)}
-        {SIDE_FIELDS.map((f, i) => <SettingField key={f.key} field={f} value={s.sides[i]} onChange={v => setSide(i, v)} />)}
+
+        <h2 className={styles.h2}>Context</h2>
+        <div className={editor.row}>
+          {PRESETS.map(p => <button key={p.id} className={editor.small} onClick={() => setS(x => ({ ...x, context: p.make(footprintOf(x)) }))}>{p.label}</button>)}
+        </div>
+        <div className={styles.grid}>
+          <span className={styles.gh}>Side</span><span className={styles.gh}>Faces</span><span className={styles.gh}>At (m)</span>
+          {s.context.sides.map((x, i) => (
+            <Fragment key={i}>
+              <span className={styles.gl}>{i + 1}</span>
+              <select value={x.facing} onChange={e => setSide(i, { facing: e.target.value as typeof x.facing })}>
+                {OUTSIDE_FACINGS.map(f => <option key={f} value={f}>{f}</option>)}
+              </select>
+              {numIn(x.distance, v => setSide(i, { distance: v }), 0.5)}
+            </Fragment>
+          ))}
+        </div>
+        <p className={styles.meta}>Side 1 runs along the width; a party wall is a neighbor at 0.</p>
+        {s.context.entrances.map((e, i) => (
+          <div key={i} className={styles.entrance}>
+            <div className={styles.entranceHead}>
+              <span className={styles.gl}>Entrance {i + 1}</span>
+              <button className={editor.small} title="Remove" onClick={() => setContext(c => ({ ...c, entrances: c.entrances.filter((_, k) => k !== i) }))}>×</button>
+            </div>
+            <div className={editor.row}>
+              <select value={e.side} onChange={ev => setEntrance(i, { side: Number(ev.target.value) })}>
+                {[0, 1, 2, 3].map(k => <option key={k} value={k}>side {k + 1}</option>)}
+              </select>
+              <select value={e.kind} onChange={ev => setEntrance(i, { kind: ev.target.value as Entrance['kind'] })}>
+                {ENTRANCE_KINDS.map(k => <option key={k} value={k}>{k}</option>)}
+              </select>
+              <label className={styles.check}><input type="checkbox" checked={e.main} onChange={ev => setEntrance(i, { main: ev.target.checked })} />main</label>
+            </div>
+            <div className={styles.pairs}>
+              <span className={styles.gl}>left</span>{numIn(e.left, v => setEntrance(i, { left: v }))}
+              <span className={styles.gl}>right</span>{numIn(e.right, v => setEntrance(i, { right: v }))}
+              <span className={styles.gl}>low</span>{numIn(e.low, v => setEntrance(i, { low: v }))}
+              <span className={styles.gl}>high</span>{numIn(e.high, v => setEntrance(i, { high: v }))}
+            </div>
+          </div>
+        ))}
+        <div className={editor.row}><button className={editor.small} onClick={addEntrance}>+ Entrance</button></div>
 
         <h2 className={styles.h2}>View</h2>
         <div className={editor.row}>
@@ -129,6 +195,18 @@ export function Bench() {
               : <p>{built.triangles.toLocaleString()} triangles · built in {built.ms < 0.1 ? built.ms.toFixed(3) : built.ms.toFixed(2)} ms</p>}
           {backend && <p className={styles.meta}>{backend}</p>}
         </div>
+        {rules.length > 0 && (
+          <>
+            <h2 className={styles.h2}>Derivation</h2>
+            <ul className={styles.rules} onMouseLeave={() => sceneRef.current?.highlight(null)}>
+              {rules.map(([rule, ns]) => (
+                <li key={rule} onMouseEnter={() => sceneRef.current?.highlight(ns.map(n => n.shape))}>
+                  <span>{rule}</span><span className={styles.meta}>{ns.length}{ns[0].children.length ? '' : ` · ${ns.reduce((t, n) => t + n.tris[1] - n.tris[0], 0)} ▲`}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         {s.grid && built.items.length > 0 && (
           <ol className={styles.variants}>
             {built.items.map((it, i) => (

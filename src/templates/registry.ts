@@ -3,10 +3,11 @@
 import type { Settings } from '../doc/types.js';
 import type { SettingsSchema } from '../stages/types.js';
 import { barrier } from './barrier.js';
-import { checkFootprint, checkSides } from './footprint.js';
+import { build } from './derive.js';
+import { checkContext, checkFootprint } from './footprint.js';
 import { gableHouse } from './gableHouse.js';
 import { massing } from './massing.js';
-import type { Description, Footprint, Model, Sides, Template } from './types.js';
+import type { Context, Description, Footprint, Model, Template } from './types.js';
 
 export const TEMPLATES: Template[] = [massing, gableHouse, barrier];
 const BY_ID = new Map(TEMPLATES.map(t => [t.id, t]));
@@ -52,13 +53,13 @@ export function checkDescription(d: unknown): string | null {
   const t = typeof x.template === 'string' ? templateById(x.template) : undefined;
   if (!t) return `unknown template ${JSON.stringify(x.template)}`;
   if (x.version !== t.version) return `${t.id} has no version ${JSON.stringify(x.version)} (current: ${t.version})`;
-  return checkParams(t.params, x.params) ?? checkFootprint(x.footprint) ?? checkSides(x.sides)
-    ?? t.validate?.(x.params as Settings, x.footprint as Footprint, x.sides as Sides) ?? null;
+  return checkParams(t.params, x.params) ?? checkFootprint(x.footprint) ?? checkContext(x.context, x.footprint as Footprint)
+    ?? t.validate?.(x.params as Settings, x.footprint as Footprint, x.context as Context) ?? null;
 }
 
 /** Builds a description that passed checkDescription. */
 export function buildDescription(d: Description, plinth = 0): Model {
   const t = templateById(d.template);
   if (!t) throw new Error(`unknown template ${d.template}`);
-  return t.build({ footprint: d.footprint, sides: d.sides, params: d.params, plinth });
+  return build(t, { footprint: d.footprint, context: d.context, params: d.params, plinth });
 }
