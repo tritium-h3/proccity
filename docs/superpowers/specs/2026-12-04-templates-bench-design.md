@@ -176,9 +176,10 @@ the lot itself. Then a lot can be laid out on demand and come out the same whene
 the save holds only what was generated or edited. Whether to do this, and for which stages, is a
 later decision; this spec only avoids closing it off.
 
-## Open questions for the owner
+## Resolved with the owner
 
-1. **Bench visibility:** link it from the city's toolbar, or leave it unlinked (reachable at
-   `/bench.html` on the public site either way)?
-2. **`gable-house` in step 1?** It goes beyond boxes, but one real roof on a skewed footprint tests
-   the contract. Without it, step 1 is `massing` and `barrier` only.
+1. **The bench is linked from the city's toolbar.**
+2. **`gable-house` is in step 1.** The owner: "a big fan of doing real stuff as MVP."
+
+**Order back in the city** (the owner): structure footprints first (steps 2–3, every type drawn with
+`massing`), then buildings (step 4).
