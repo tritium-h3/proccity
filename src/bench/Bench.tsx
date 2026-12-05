@@ -9,14 +9,16 @@ import { checkFootprint, checkSides } from '../templates/footprint.js';
 import { checkParams, defaultParams, templateById, TEMPLATES } from '../templates/registry.js';
 import type { Model, Sides, Template } from '../templates/types.js';
 import { createBenchScene, type BenchItem, type BenchScene } from './benchScene.js';
-import { decode, encode, FOOTPRINT_FIELDS, footprintOf, initialState, SIDE_FIELDS, variants, VIEWS, type BenchState } from './state.js';
+import { decode, encode, fit, footprintFields, footprintOf, initialState, SIDE_FIELDS, variants, VIEWS, type BenchState } from './state.js';
 import styles from './bench.module.css';
 
 const label = (t: Template, p: Settings) =>
   t.params.map(f => `${f.label.toLowerCase()} ${p[f.key]}${f.type === 'number' && f.unit ? f.unit : ''}`).join(' · ');
 
 export function Bench() {
-  const [s, setS] = useState<BenchState>(() => decode(window.location.search));
+  const [s, setRaw] = useState<BenchState>(() => decode(window.location.search));
+  // Every change keeps the footprint within what the template can be built on.
+  const setS = (f: (x: BenchState) => BenchState) => setRaw(x => fit(f(x)));
   const viewRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<BenchScene | null>(null);
   const [backend, setBackend] = useState('');
@@ -105,7 +107,7 @@ export function Bench() {
         </div>
 
         <h2 className={styles.h2}>Footprint</h2>
-        {FOOTPRINT_FIELDS.map(f => <SettingField key={f.key} field={f} value={s[f.key as 'width']} onChange={v => setFootprint(f.key, v)} />)}
+        {footprintFields(t, s.params).map(f => <SettingField key={f.key} field={f} value={s[f.key as 'width']} onChange={v => setFootprint(f.key, v)} />)}
         {SIDE_FIELDS.map((f, i) => <SettingField key={f.key} field={f} value={s.sides[i]} onChange={v => setSide(i, v)} />)}
 
         <h2 className={styles.h2}>View</h2>

@@ -18,6 +18,7 @@ export const massing: Template = {
     { key: 'colour', label: 'Colour', type: 'choice', default: 'grey', options: choices(COLOURS) },
   ],
   sample: { width: 14, depth: 10 },
+  size: () => ({ width: [2, 200], depth: [2, 200] }),
   reach: () => 0,
   height: p => Number(p.height),
   build({ footprint: fp, params, plinth }) {

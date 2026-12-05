@@ -57,6 +57,9 @@ export interface Template {
   params: SettingsSchema;
   /** a footprint to show it on, for the bench */
   sample: { width: number; depth: number };
+  /** the rectangles it can be built on, `width` along the front and `depth` back from it (the
+   *  bench's sliders follow it); `validate` may still refuse some combinations within */
+  size(params: Settings): { width: [number, number]; depth: [number, number] };
   /** why these parameters can't be built on this footprint, or null */
   validate?(params: Settings, footprint: Footprint, sides: Sides): string | null;
   build(input: BuildInput): Model;

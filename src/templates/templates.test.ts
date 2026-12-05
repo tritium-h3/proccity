@@ -128,7 +128,7 @@ describe('descriptions', () => {
     ['corners the wrong way round', { footprint: [...sampleFootprint(12, 9)].reverse() }, /wrong way/],
     ['no front', { sides: ['rear', 'interior', 'rear', 'interior'] }, /front/],
     ['two fronts', { sides: ['front', 'front', 'rear', 'interior'] }, /only one/],
-    ['too wide for the template', { footprint: sampleFootprint(30, 20) }, /too wide/],
+    ['too wide for the template', { footprint: sampleFootprint(12, 26) }, /too wide/],
   ])('refuses %s', (_name, change, why) => {
     expect(checkDescription({ ...ok, ...change })).toMatch(why);
   });
@@ -168,5 +168,25 @@ describe('gable-house roof', () => {
       for (const [x, z] of [[-w / 2 - 0.3, d * (k - 0.5)], [w / 2 + 0.3, d * (k - 0.5)], [w * (k - 0.5), -d / 2 - 0.3], [w * (k - 0.5), d / 2 + 0.3]])
         expect(topAt(m, x, z), `above (${x}, ${z})`).toBeGreaterThan(eave);
     }
+  });
+});
+
+describe('size ranges', () => {
+  it.each(TEMPLATES.map(t => [t.id, t] as const))('%s: its sample lies within its range', (_id, t) => {
+    const size = t.size(defaultParams(t.params));
+    expect(t.sample.width).toBeGreaterThanOrEqual(size.width[0]);
+    expect(t.sample.width).toBeLessThanOrEqual(size.width[1]);
+    expect(t.sample.depth).toBeGreaterThanOrEqual(size.depth[0]);
+    expect(t.sample.depth).toBeLessThanOrEqual(size.depth[1]);
+  });
+
+  it.each(['along', 'across'])('gable-house builds at every corner of its range, ridge %s, skewed or not', ridge => {
+    const t = TEMPLATES.find(x => x.id === 'gable-house')!, params: Settings = { ...defaultParams(t.params), ridge };
+    const { width, depth } = t.size(params);
+    for (const w of width) for (const d of depth) for (const skew of [-5, 0, 5])
+      expect(t.validate!(params, sampleFootprint(w, d, skew), PLAIN), `${w} × ${d}, skew ${skew}`).toBeNull();
+    // and refuses just past the span's end
+    const span = ridge === 'along' ? sampleFootprint(width[1], depth[1] + 0.5) : sampleFootprint(width[1] + 0.5, depth[1]);
+    expect(t.validate!(params, span, PLAIN)).toMatch(/too wide/);
   });
 });

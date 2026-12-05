@@ -30,6 +30,8 @@ export const barrier: Template = {
     { key: 'wood', label: 'Wood', type: 'choice', default: 'cedar', options: choices(WOODS), help: 'fences only' },
   ],
   sample: { width: 16, depth: 0.8 },
+  // long and thin: along the front, then its width (clearance included)
+  size: () => ({ width: [3, 60], depth: [0.2, 2] }),
   validate(_params, fp) {
     const { L, width } = strip(fp);
     if (L < 3 * width) return 'a barrier is a long thin strip (at least 3 times as long as it is wide)';
