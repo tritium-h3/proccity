@@ -36,7 +36,13 @@ settings. Physical things don't scale: road width, max grade, vertical tolerance
 width. Tests written at 2 km pass `SMALL_SCALE` (`stages/testing.ts`), and 30 km tests check
 that the structure holds. A saved city keeps its own settings and site size.
 
-Lot sectioning comes next.
+**Towards buildings (2026-12-04, five steps):** 1. templates and the bench
+(`docs/superpowers/specs/2026-12-04-templates-bench-design.md`, done); 2. lot layout for houses (LR)
+as boxes; 3. lot layout for the other zones as boxes; 4. the buildings stage (real models, detailed
+near the camera); 5. more templates. Back in the city: structure footprints first, then buildings.
+**A saved thing is a template plus its parameters, never a seed** (the owner); a city may store such a
+description instead of resolved geometry, as long as it rebuilds deterministically. Generating the
+city lazily, by area, is a door kept open: keep layout and building local to a lot.
 
 ## Architecture (`src/`)
 
@@ -378,6 +384,24 @@ Lot sectioning comes next.
     a road's to its whole route and to addresses on it.
   - Saves of older cities stay unnamed until regenerated. Naming adds 2–4% to generation and about
     0.6 MB to a 10 km save.
+- **`templates/`: building templates** (pure, no Three.js). A template is a pure function from a
+  description (`{template, version, params, footprint, sides}`) to a model (flat arrays: positions,
+  sRGB colour and material per triangle). Footprints are quads with 85–95° corners; each side has a
+  role (**front** (one), **approach** (another road: side door, driveway, finished facade),
+  **interior**, **rear**). `plinth` (how far the ground falls) is a build input, not stored. Parameter
+  schemas use the stages' `SettingField` format. Faces are emitted with an outward hint
+  (`mesh.ts`: `ModelBuilder`, side `frame`s, `fbox`, convex `shell`s). Tests check determinism,
+  **closed shells with outward faces** (directed edges matched, positive volume per piece), bounds
+  (footprint + `reach`, `height`), and **fingerprints** (`fingerprints.ts`): output that changes for
+  the same parameters needs a new `version` (`PRINT_FINGERPRINTS=1 npx vitest run src/templates`).
+  Templates: `massing` (box; draws every structure type until it has a model), `gable-house`,
+  `barrier` (fence or hedge on a thin strip whose width is clearance).
+- **`bench/`: the template bench** (`bench.html`, linked from the toolbar). One template on a sample
+  lot (roads along front and approach sides), its parameters, footprint (width, depth, skew, plinth)
+  and side roles in panels built from schemas, a grid of 12 variants (the bench's own random draws;
+  templates never see randomness), triangle count and build time. **All state is in the URL**: use it
+  to screenshot a template. `scene/look.ts` holds the lights and model materials the city and the
+  bench share.
 - **`pipeline/`:** `generate.ts` prunes from `fromStage` and re-runs through
   `generatedThrough`. Each stage gets its own seed (`stageSeed(citySeed, id, seedOffset)`),
   so regenerating stage k never disturbs earlier stages and undo is exact.
@@ -531,7 +555,12 @@ off there. Tests still cover the partition invariant. The source isn't served, s
 browser doesn't match the source, check the journal for a build error or compare
 `dist/assets` timestamps; `npm run dev:restart` rebuilds from scratch.
 
-**Screenshot check:** headless Chrome's capture is 87px taller than the page viewport, so
+**A change to `vite.config.ts` needs `npm run dev:restart`:** the watch build keeps the config it
+started with (a new page entry was dropped until the restart).
+
+**Screenshot check:** the bench renders blank under `--virtual-time-budget` (async GPU init); drive
+Chrome in real time over CDP instead (`Emulation.setDeviceMetricsOverride`, `Page.navigate`, wait,
+`Page.captureScreenshot`). Headless Chrome's capture is 87px taller than the page viewport, so
 a dark strip along the bottom is an artefact, not a layout bug. Pass a window height
 87px larger than the viewport you want:
 `google-chrome --headless=new --no-sandbox --ignore-certificate-errors --hide-scrollbars

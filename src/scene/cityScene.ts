@@ -5,6 +5,7 @@
 // panning had left that pivot (floating over valleys, buried under hills).
 
 import * as THREE from 'three/webgpu';
+import { addLights, SKY, TONE_MAPPING } from './look.js';
 import type { Point2, RegionNode } from '../doc/types.js';
 import { Cascade } from './cascade/cascade.js';
 import { FlyControls } from './controls/fly.js';
@@ -40,7 +41,6 @@ export interface CityScene {
   dispose(): void;
 }
 
-const SKY = 0xb9c8d6;
 // Walking: a sky gradient, hazy at the horizon, and fog in the horizon's colour so the ground
 // fades into the sky (and the site's edge is hidden from most of the city).
 const HORIZON = 0xc9d6e2, ZENITH = 0x6f9fd0;
@@ -54,7 +54,7 @@ export function createCityScene(container: HTMLElement): CityScene {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap was removed in r186
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = TONE_MAPPING;
   container.appendChild(renderer.domElement);
   const dom = renderer.domElement;
   // Map labels, drawn over the 3D view (after it, so they sit on top).
@@ -99,10 +99,7 @@ export function createCityScene(container: HTMLElement): CityScene {
   function clearPlace() { locatedAt = null; placeShown = ''; placeFn?.(null); }
   walker.onLeave = () => { setMode('fly'); modeFn?.('fly'); };
 
-  scene.add(new THREE.HemisphereLight(0xdfe9f3, 0x4a4238, 1.2));
-
-  const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
-  sun.castShadow = true;
+  const { sun } = addLights(scene);
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.6;
@@ -113,7 +110,6 @@ export function createCityScene(container: HTMLElement): CityScene {
   sun.shadow.autoUpdate = false;
   let shadowUntil = 0;
   const refreshShadows = () => { shadowUntil = performance.now() + 1000; };
-  scene.add(sun, sun.target);
 
   let selection: THREE.Group | null = null;
   let hover: THREE.Group | null = null;

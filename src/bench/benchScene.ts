@@ -1,0 +1,219 @@
+// The bench's 3D view: template models on sample lots, with roads along their front and
+// approach sides, under the city's light. OrbitControls suits one object (the city dropped it:
+// its pivot drifted off the ground; here the pivot stays on the model).
+
+import * as THREE from 'three/webgpu';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { addLights, modelMaterials, modelMeshes, SKY, TONE_MAPPING } from '../scene/look.js';
+import type { Footprint, Model, P2, Sides } from '../templates/types.js';
+import type { View } from './state.js';
+
+export interface BenchItem {
+  model: Model;
+  footprint: Footprint;
+  sides: Sides;
+  plinth: number;
+  /** where the footprint's origin goes (x, z) */
+  at: P2;
+  /** a clickable label over it (variants) */
+  label?: { text: string; onClick(): void };
+}
+
+export interface BenchScene {
+  show(items: BenchItem[]): void;
+  setView(v: View): void;
+  ready: Promise<string>;
+  dispose(): void;
+}
+
+// How far a sample lot reaches past the footprint, by the side's role; then a sidewalk and a
+// road along front and approach sides.
+const MARGIN = { front: 6, approach: 3, interior: 2.5, rear: 7 } as const;
+const SIDEWALK = 2, ROAD = 7;
+const COL = { ground: 0x9aa78a, lot: 0x86a064, walk: 0xc9c4b8, road: 0x3f4145, outline: 0x222222 };
+
+/** The footprint pushed out side by side (each side by its own distance), corners where the
+ *  moved sides meet. */
+function grow(fp: Footprint, by: (i: number) => number): Footprint {
+  const lines = fp.map((a, i) => {
+    const b = fp[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const d: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n: P2 = [-d[1], d[0]], k = by(i);
+    return { p: [a[0] + n[0] * k, a[1] + n[1] * k] as P2, d };
+  });
+  return fp.map((_, i) => {
+    const A = lines[(i + 3) % 4], B = lines[i];
+    const den = A.d[0] * B.d[1] - A.d[1] * B.d[0];
+    const t = ((B.p[0] - A.p[0]) * B.d[1] - (B.p[1] - A.p[1]) * B.d[0]) / den;
+    return [A.p[0] + A.d[0] * t, A.p[1] + A.d[1] * t] as P2;
+  }) as Footprint;
+}
+
+export function createBenchScene(container: HTMLElement): BenchScene {
+  const renderer = new THREE.WebGPURenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = TONE_MAPPING;
+  container.appendChild(renderer.domElement);
+  const labels = document.createElement('div');
+  labels.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden';
+  container.appendChild(labels);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(SKY);
+  const { sun } = addLights(scene);
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
+
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 5000);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.maxPolarAngle = Math.PI / 2 - 0.02;
+
+  const materials = modelMaterials();
+  const flat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  let group: THREE.Group | null = null;
+  let current: BenchItem[] = [];
+  let tags: { el: HTMLButtonElement; at: THREE.Vector3 }[] = [];
+  let bounds = new THREE.Box3(new THREE.Vector3(-5, 0, -5), new THREE.Vector3(5, 5, 5));
+  let view: View = 'corner';
+
+  /** Flat quads (the ground, lots, sidewalks, roads) as one mesh. */
+  function flats(quads: { pts: P2[]; y: number; colour: number }[]): THREE.Mesh {
+    const pos: number[] = [], col: number[] = [], c = new THREE.Color();
+    for (const q of quads) {
+      c.setHex(q.colour);
+      for (let [i, j, k] of [[0, 1, 2], [0, 2, 3]]) {
+        const [a, b, d] = [q.pts[i], q.pts[j], q.pts[k]];
+        // Face up: the normal's y is (bz - az)(dx - ax) - (bx - ax)(dz - az).
+        if ((b[1] - a[1]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[1] - a[1]) < 0) [j, k] = [k, j];
+        for (const v of [i, j, k]) { pos.push(q.pts[v][0], q.y, q.pts[v][1]); col.push(c.r, c.g, c.b); }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, flat);
+    m.receiveShadow = true;
+    return m;
+  }
+
+  function show(items: BenchItem[]) {
+    if (group) { scene.remove(group); group.traverse(o => { if (o instanceof THREE.Mesh || o instanceof THREE.Line) o.geometry.dispose(); }); }
+    labels.replaceChildren();
+    tags = [];
+    current = items;
+    group = new THREE.Group();
+    const quads: { pts: P2[]; y: number; colour: number }[] = [];
+    bounds = new THREE.Box3();
+    let lowest = 0;
+    for (const it of items) {
+      const shift = (p: P2): P2 => [p[0] + it.at[0], p[1] + it.at[1]];
+      const fp = it.footprint.map(shift) as Footprint, y0 = -it.plinth;
+      lowest = Math.min(lowest, y0);
+      const lot = grow(fp, i => MARGIN[it.sides[i]]);
+      quads.push({ pts: lot, y: y0 + 0.004, colour: COL.lot });
+      it.sides.forEach((role, i) => {
+        if (role !== 'front' && role !== 'approach') return;
+        const walk = grow(lot, k => (k === i ? SIDEWALK : 0)), road = grow(lot, k => (k === i ? SIDEWALK + ROAD : 0));
+        const strip = (outer: Footprint, inner: Footprint) => [inner[i], inner[(i + 1) % 4], outer[(i + 1) % 4], outer[i]];
+        quads.push({ pts: strip(walk, lot), y: y0 + 0.012, colour: COL.walk });
+        quads.push({ pts: strip(road, walk), y: y0 + 0.008, colour: COL.road });
+      });
+      const outline = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([...fp, fp[0]].map(p => new THREE.Vector3(p[0], y0 + 0.02, p[1]))),
+        new THREE.LineBasicMaterial({ color: COL.outline }));
+      group.add(outline);
+      const holder = new THREE.Group();
+      holder.position.set(it.at[0], 0, it.at[1]);
+      for (const mesh of modelMeshes(it.model, materials)) holder.add(mesh);
+      group.add(holder);
+      const box = new THREE.Box3().setFromObject(holder);
+      for (const p of lot) box.expandByPoint(new THREE.Vector3(p[0], y0, p[1]));
+      bounds.union(box);
+      if (it.label) {
+        const el = document.createElement('button');
+        el.textContent = it.label.text;
+        el.onclick = it.label.onClick;
+        el.style.cssText = 'position:absolute;transform:translate(-50%,-100%);pointer-events:auto;min-width:26px;padding:2px 7px;'
+          + 'font:600 12px/1.4 ui-monospace,monospace;color:#e6e8ee;background:rgba(13,15,20,.8);border:1px solid #2f3542;border-radius:12px;cursor:pointer';
+        labels.appendChild(el);
+        const c = box.getCenter(new THREE.Vector3());
+        tags.push({ el, at: new THREE.Vector3(c.x, box.max.y + 1, c.z) });
+      }
+    }
+    const size = bounds.getSize(new THREE.Vector3()), c = bounds.getCenter(new THREE.Vector3()), r = Math.max(size.x, size.z) * 10 + 2000;
+    quads.push({ pts: [[c.x - r, c.z + r], [c.x + r, c.z + r], [c.x + r, c.z - r], [c.x - r, c.z - r]], y: lowest - 0.01, colour: COL.ground });
+    group.add(flats(quads));
+    scene.add(group);
+    // A low sun off to the left of the default view, its shadow box fitted to everything shown.
+    const R = Math.max(size.x, size.y, size.z) * 0.75 + 5;
+    sun.position.set(c.x - R * 1.2, c.y + R * 1.5, c.z + R * 0.9);
+    sun.target.position.copy(c);
+    const sc = sun.shadow.camera;
+    sc.left = -R * 1.3; sc.right = R * 1.3; sc.top = R * 1.3; sc.bottom = -R * 1.3; sc.near = 0.5; sc.far = R * 5;
+    sc.updateProjectionMatrix();
+    setView(view);
+  }
+
+  function setView(v: View) {
+    view = v;
+    const it = current[0];
+    // The front's outward normal, and to its right: views follow the template's front.
+    let n: P2 = [0, 1];
+    if (it) {
+      const i = Math.max(0, it.sides.indexOf('front')), a = it.footprint[i], b = it.footprint[(i + 1) % 4];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
+    }
+    const right: P2 = [n[1], -n[0]];
+    const dir = {
+      corner: new THREE.Vector3(n[0] * 1.2 + right[0], 0.75, n[1] * 1.2 + right[1]),
+      front: new THREE.Vector3(n[0], 0.22, n[1]),
+      side: new THREE.Vector3(right[0], 0.22, right[1]),
+      top: new THREE.Vector3(n[0] * 0.001, 1, n[1] * 0.001),
+    }[v].normalize();
+    const c = bounds.getCenter(new THREE.Vector3()), size = bounds.getSize(new THREE.Vector3());
+    const radius = Math.max(size.length() / 2, 2);
+    const dist = (radius / Math.sin((camera.fov * Math.PI) / 360)) * 0.95;
+    controls.target.copy(c);
+    camera.position.copy(c).addScaledVector(dir, dist);
+    camera.near = Math.max(0.05, dist / 500); camera.far = dist * 20;
+    camera.updateProjectionMatrix();
+    controls.update();
+  }
+
+  const resize = () => {
+    const w = container.clientWidth, h = container.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    renderer.domElement.style.cssText = 'display:block;width:100%;height:100%';
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  };
+  const ro = new ResizeObserver(resize);
+  ro.observe(container);
+  resize();
+
+  const v = new THREE.Vector3();
+  renderer.setAnimationLoop(() => {
+    controls.update();
+    renderer.render(scene, camera);
+    const w = container.clientWidth, h = container.clientHeight;
+    for (const t of tags) {
+      v.copy(t.at).project(camera);
+      t.el.style.display = v.z > 1 ? 'none' : '';
+      t.el.style.left = `${((v.x + 1) / 2) * w}px`;
+      t.el.style.top = `${((1 - v.y) / 2) * h}px`;
+    }
+  });
+
+  const ready = renderer.init().then(() => ((renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2'));
+
+  return {
+    show, setView, ready,
+    dispose() { renderer.setAnimationLoop(null); ro.disconnect(); controls.dispose(); renderer.dispose(); container.replaceChildren(); },
+  };
+}
