@@ -138,3 +138,35 @@ describe('descriptions', () => {
     expect(checkFootprint(sampleFootprint(10, 10, -5))).toBeNull();
   });
 });
+
+/** The highest point of the model straight above (x, z), or -Infinity if nothing is. */
+function topAt(m: Model, x: number, z: number): number {
+  let best = -Infinity;
+  const p = m.positions;
+  for (let t = 0; t < p.length; t += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = p.subarray(t, t + 9);
+    const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(d) < 1e-12) continue; // vertical
+    const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
+    if (u < 0 || v < 0 || u + v > 1) continue;
+    best = Math.max(best, u * ay + v * by + (1 - u - v) * cy);
+  }
+  return best;
+}
+
+describe('gable-house roof', () => {
+  const t = TEMPLATES.find(x => x.id === 'gable-house')!;
+  const w = 12, d = 9, fp = sampleFootprint(w, d);
+
+  it.each(['along', 'across'])('overhangs every wall by the eaves, ridge %s', ridge => {
+    const params: Settings = { ...defaultParams(t.params), ridge, overhang: 0.6 };
+    const m = t.build({ footprint: fp, sides: PLAIN, params, plinth: 0 });
+    const eave = Number(params.storeys) * Number(params.storeyHeight) - 0.6; // well below the eaves line
+    // Half the eaves out from each wall, at a quarter and three quarters along it: both slopes at
+    // the gable ends, both ends of each eave.
+    for (const k of [0.25, 0.75]) {
+      for (const [x, z] of [[-w / 2 - 0.3, d * (k - 0.5)], [w / 2 + 0.3, d * (k - 0.5)], [w * (k - 0.5), -d / 2 - 0.3], [w * (k - 0.5), d / 2 + 0.3]])
+        expect(topAt(m, x, z), `above (${x}, ${z})`).toBeGreaterThan(eave);
+    }
+  });
+});
