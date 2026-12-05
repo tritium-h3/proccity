@@ -37,7 +37,9 @@ export function Bench() {
       }));
       return { problem: params.length ? null : problem ?? 'no variant can be built on this footprint', items, skipped, ms: 0, triangles: items.reduce((n, it) => n + it.model.colours.length, 0) };
     }
-    if (problem) return { problem, items: [], skipped: 0, ms: 0, triangles: 0 };
+    // Refused: still show the lot and the footprint, with the reason over the view.
+    const empty: Model = { positions: new Float32Array(0), colours: new Uint32Array(0), materials: new Uint8Array(0) };
+    if (problem) return { problem, items: [{ params: s.params, model: empty, footprint: fp, sides: s.sides, plinth: s.plinth, at: [0, 0] as [number, number] }], skipped: 0, ms: 0, triangles: 0 };
     const t0 = performance.now();
     let model: Model = t.build({ footprint: fp, sides: s.sides, params: s.params, plinth: s.plinth });
     const reps = Math.max(1, Math.min(200, Math.floor(20 / Math.max(0.01, performance.now() - t0))));
@@ -133,7 +135,10 @@ export function Bench() {
           </ol>
         )}
       </aside>
-      <div className={styles.view} ref={viewRef} />
+      <div className={styles.view}>
+        <div className={styles.canvas} ref={viewRef} />
+        {built.problem && <p className={styles.refused}>{t.title} can't be built here: {built.problem}</p>}
+      </div>
     </div>
   );
 }
