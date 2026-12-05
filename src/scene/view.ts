@@ -7,6 +7,7 @@ import { groundHeightAt } from '../doc/ground.js';
 import type { MultiPolygon, Point2, RegionNode } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
 import type { Stage } from '../stages/types.js';
+import type { DisplayNames } from '../naming/display.js';
 import type { Cascade } from './cascade/cascade.js';
 import { rasterise } from './rasterise.js';
 import { heightSampler } from './heightSampler.js';
@@ -22,6 +23,8 @@ export interface ViewState {
   /** vertical exaggeration of the ground (display only): structures keep their real heights
    *  and sit on the stretched ground */
   exaggeration: number;
+  /** names as shown (renames applied), for map labels and the walking address */
+  names?: DisplayNames;
 }
 
 export interface BuiltView {

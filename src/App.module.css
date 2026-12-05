@@ -17,3 +17,13 @@
   padding: var(--space-1) var(--space-3); border-radius: var(--radius);
   background: rgba(17, 21, 28, 0.75); color: var(--text); font-size: 0.8125rem; pointer-events: none; white-space: nowrap;
 }
+
+/* The walker's address: a white place card in the style of a map app. */
+.place {
+  position: absolute; left: var(--space-3); top: var(--space-3); max-width: min(420px, calc(100% - 2 * var(--space-3)));
+  padding: 10px 14px; border-radius: 8px; background: #fff; color: #202124; pointer-events: none;
+  box-shadow: 0 1px 2px rgba(60, 64, 67, 0.3), 0 2px 6px 2px rgba(60, 64, 67, 0.15);
+  font-family: Roboto, 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+.placeStreet { font-size: 1rem; font-weight: 500; line-height: 1.3; }
+.placeArea { font-size: 0.8125rem; color: #5f6368; line-height: 1.4; }
