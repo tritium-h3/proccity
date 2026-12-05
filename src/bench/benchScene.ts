@@ -72,15 +72,19 @@ export function createBenchScene(container: HTMLElement): BenchScene {
   controls.maxPolarAngle = Math.PI / 2 - 0.02;
 
   const materials = modelMaterials();
-  const flat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  // The ground layers are coplanar: they don't write depth, and draw in a fixed order before the
+  // models (renderOrder), so they never fight however far the camera is (millimetre offsets did).
+  const flat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, depthWrite: false });
+  const LAYERS = ['ground', 'lot', 'road', 'walk'] as const;
+  type Layer = typeof LAYERS[number];
   let group: THREE.Group | null = null;
   let current: BenchItem[] = [];
   let tags: { el: HTMLButtonElement; at: THREE.Vector3 }[] = [];
   let bounds = new THREE.Box3(new THREE.Vector3(-5, 0, -5), new THREE.Vector3(5, 5, 5));
   let view: View = 'corner';
 
-  /** Flat quads (the ground, lots, sidewalks, roads) as one mesh. */
-  function flats(quads: { pts: P2[]; y: number; colour: number }[]): THREE.Mesh {
+  /** Flat quads of one layer as one mesh, drawn in the layer's turn. */
+  function flats(quads: { pts: P2[]; y: number; colour: number }[], layer: Layer): THREE.Mesh {
     const pos: number[] = [], col: number[] = [], c = new THREE.Color();
     for (const q of quads) {
       c.setHex(q.colour);
@@ -97,6 +101,7 @@ export function createBenchScene(container: HTMLElement): BenchScene {
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, flat);
     m.receiveShadow = true;
+    m.renderOrder = LAYERS.indexOf(layer) - LAYERS.length;
     return m;
   }
 
@@ -106,7 +111,7 @@ export function createBenchScene(container: HTMLElement): BenchScene {
     tags = [];
     current = items;
     group = new THREE.Group();
-    const quads: { pts: P2[]; y: number; colour: number }[] = [];
+    const quads: { pts: P2[]; y: number; colour: number; layer: Layer }[] = [];
     bounds = new THREE.Box3();
     let lowest = 0;
     for (const it of items) {
@@ -114,13 +119,13 @@ export function createBenchScene(container: HTMLElement): BenchScene {
       const fp = it.footprint.map(shift) as Footprint, y0 = -it.plinth;
       lowest = Math.min(lowest, y0);
       const lot = grow(fp, i => MARGIN[it.sides[i]]);
-      quads.push({ pts: lot, y: y0 + 0.004, colour: COL.lot });
+      quads.push({ pts: lot, y: y0, colour: COL.lot, layer: 'lot' });
       it.sides.forEach((role, i) => {
         if (role !== 'front' && role !== 'approach') return;
         const walk = grow(lot, k => (k === i ? SIDEWALK : 0)), road = grow(lot, k => (k === i ? SIDEWALK + ROAD : 0));
         const strip = (outer: Footprint, inner: Footprint) => [inner[i], inner[(i + 1) % 4], outer[(i + 1) % 4], outer[i]];
-        quads.push({ pts: strip(walk, lot), y: y0 + 0.012, colour: COL.walk });
-        quads.push({ pts: strip(road, walk), y: y0 + 0.008, colour: COL.road });
+        quads.push({ pts: strip(walk, lot), y: y0, colour: COL.walk, layer: 'walk' });
+        quads.push({ pts: strip(road, walk), y: y0, colour: COL.road, layer: 'road' });
       });
       const outline = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([...fp, fp[0]].map(p => new THREE.Vector3(p[0], y0 + 0.02, p[1]))),
@@ -145,8 +150,8 @@ export function createBenchScene(container: HTMLElement): BenchScene {
       }
     }
     const size = bounds.getSize(new THREE.Vector3()), c = bounds.getCenter(new THREE.Vector3()), r = Math.max(size.x, size.z) * 10 + 2000;
-    quads.push({ pts: [[c.x - r, c.z + r], [c.x + r, c.z + r], [c.x + r, c.z - r], [c.x - r, c.z - r]], y: lowest - 0.01, colour: COL.ground });
-    group.add(flats(quads));
+    quads.push({ pts: [[c.x - r, c.z + r], [c.x + r, c.z + r], [c.x + r, c.z - r], [c.x - r, c.z - r]], y: lowest, colour: COL.ground, layer: 'ground' });
+    for (const layer of LAYERS) group.add(flats(quads.filter(q => q.layer === layer), layer));
     scene.add(group);
     // A low sun off to the left of the default view, its shadow box fitted to everything shown.
     const R = Math.max(size.x, size.y, size.z) * 0.75 + 5;
