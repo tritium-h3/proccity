@@ -1,6 +1,7 @@
 # Building grammar — design
 
-Agreed in outline with the owner on 2026-12-05. It replaces step 1's monolithic templates with a
+Agreed in outline with the owner on 2026-12-05, revised the same day (faces are volumes; one
+context, narrowed at every split; facings name the street category). It replaces step 1's monolithic templates with a
 shape grammar that carries the city's grammar on down, from a structure's footprint to its windows
 and doors. It's called step 1b, but the plan is a guide, not a contract (the owner: "a voyage of
 exploration").
@@ -27,7 +28,7 @@ a corner building or a tower with four streets around it needs no special case.
 - **City-State Metropolis** (demos): lots, then sub-lot footprints drawn by the user or generated,
   then the structures. It looks realistic.
 - **Placemaker** (Cities: Skylines 2): one shape grammar from houses to parks to whole
-  neighbourhoods.
+  neighborhoods.
 
 The lesson we take: **one grammar from the lot down, each rule dividing its shape and passing on
 the context its pieces need.** Footprints are a layer of their own between lot and building, one a
@@ -36,13 +37,19 @@ things by hand.
 
 ## Decisions (the owner, 2026-12-05)
 
-- **What a side faces, and how far, is one field.** "What am I facing and how far? Do I have a
-  party wall, a close neighbour, a street facing, or a yard?"
-- **Neighbours are known only by the lot line** (option 1 of three). A lot doesn't know where the
-  neighbour's building stands, so each lot stays independent and can be laid out on its own,
+- **Faces are subdivisions like any other, with volume.** A face is a piece of the structure's
+  volume, and its insets and extrusions stay inside it. Its context is a subset of the whole
+  structure's. That lets, for example, a ground-floor shop and the flats above be specified entirely
+  separately: split by height first, and each part gets its own rules and its own share of the
+  context.
+- **What a side faces, and how far, is one field**, its kind naming the street's category:
+  `open`, `neighbor`, `street-A`, `street-C`, `street-L`. **A party wall is a `neighbor` at
+  distance 0** (the owner: "never as fun as they sound").
+- **Neighbors are known only by the lot line** (option 1 of three). A lot doesn't know where the
+  neighbor's building stands, so each lot stays independent and can be laid out on its own,
   lazily if we choose. What lies beyond the line is implied by zoning: in a town core both sides
-  build to the line, so a side on the line is a party wall.
-- **Entrances are in absolute metres along their side, each with a left and a right edge.** Any
+  build to the line, so they're neighbors at 0.
+- **Entrances are in absolute meters along their side, each with a left and a right edge.** Any
   number may be main.
 - **No required front.** A building can face any number of streets. The main entrance(s) mark
   what a front used to mean, and the address belongs to the lot.
@@ -51,110 +58,123 @@ things by hand.
 
 ## Goals
 
-### Shapes
+### One kind of shape: the volume
 
-- **Volume:** a footprint quad (85–95° corners, as before) and a height range in metres above the
-  ground floor. It's a slab, like every region in the city.
-- **Face:** a rectangle on a vertical plane: a side frame (origin, direction along it; outwards is
-  derived, as now) with a span along it (`u0`–`u1`) and up it (`v0`–`v1`).
+Every shape is a **volume**: a quad (corners 85–95°, as before; a mitred end may be a trapezoid,
+below) and a height range in meters above the ground floor. It's a slab, like every region in the
+city. There is no separate face shape. A wall, a bay, a story, a shopfront and a roof are all
+volumes, told apart by the rule that made them.
 
-A roof isn't a shape here: roofs are terminal rules on a volume's top.
+**The footprint is the envelope: nothing is built outside it.** Eaves, bay windows, porches and
+balconies all stay within the footprint's volume. A template that wants room for them sets its wall
+line inside the footprint and builds out into the room it left. Lot layout can then treat a
+footprint as the structure's true extent, and step 1's `reach` goes away.
 
 ### Context
 
-Each side of a volume carries a **side context**:
+One type, carried by every volume:
 
 ```ts
-interface SideContext {
-  facing: {
-    kind: 'street' | 'neighbour' | 'party' | 'open';
-    /** m from the wall to what's faced: the street's edge, or the lot line */
-    distance: number;
-    /** the street's category, for kind 'street' */
-    street?: 'A' | 'C' | 'L';
-  };
-  /** in m along the side from its first corner, seen from outside: left < right */
-  entrances: { left: number; right: number; kind: 'pedestrian' | 'vehicle' | 'service'; main: boolean }[];
+type Facing = 'open' | 'neighbor' | 'street-A' | 'street-C' | 'street-L' | 'inside';
+
+interface Context {
+  /** per side of this volume (side i runs from corner i to i + 1): what it faces, and how far */
+  sides: { facing: Facing; distance: number }[];
+  /** entrances on this volume's sides: in m along the side from its first corner, seen from
+   *  outside; at a height range above the ground floor */
+  entrances: { side: number; left: number; right: number; low: number; high: number;
+    kind: 'pedestrian' | 'vehicle' | 'service'; main: boolean }[];
 }
 ```
 
-- **`street`**: a street lies beyond this side. `distance` is the front (or side) yard, and 0 means
+- **`street-*`**: a street of that category lies beyond. `distance` is the yard between, and 0 means
   built to the sidewalk.
-- **`neighbour`**: another lot. `distance` is to the lot line.
-- **`party`**: another lot, with this side on the line and a building assumed against it (the zone
-  builds lot line to lot line). It gets a blank wall.
+- **`neighbor`**: another lot, `distance` to the lot line. At 0 it's a party wall (a building
+  assumed against it): blank.
 - **`open`**: open ground, water or the site's edge.
-- **A yard is the distance, not a kind.** A house whose front faces a street across 6 m of lawn
-  faces `street` at 6. A back wall 15 m from the rear lot line faces `neighbour` at 15. What lies
+- **`inside`**: another part of the same structure. Only pieces made by splits have such sides:
+  the inner side of a wall, the end of a bay against the next.
+- **A yard is a distance, not a kind.** A house whose front faces a street across 6 m of lawn faces
+  `street-L` at 6. A back wall 15 m from the rear lot line faces `neighbor` at 15. What lies
   between is the lot's own ground, laid out by lot layout (step 2) as its own sections.
+- **Entrances have a height range,** so a split by height hands them only to the part they're in. A
+  shop door goes to the ground floor, and the flats above see none unless they have their own (an
+  outside stair's landing).
 
-Below the volume, context is passed on and narrowed:
-- **A face** gets its side's context, plus where it is in the building (which storey; ground, upper
-  or top).
-- **A piece of a face** gets only the entrances within its span, shifted by where it starts
-  (absolute metres make that a subtraction).
+**Every operation narrows the context for its pieces.** A piece inherits the facings of the sides
+it shares with its parent, faces `inside` where it meets a sibling, and keeps only the entrances
+on its own sides and within its span and height, shifted into its own measures (absolute meters
+make that a subtraction).
 
 ### Rules and the interpreter
 
-- **A rule** is a named function `(shape, context, params) →` either children (each a rule name, a
-  shape and a context) or terminal geometry.
+- **A rule** is a named function `(volume, context, params) →` either children (each a rule name,
+  a volume and a context) or terminal geometry.
 - **The interpreter** expands from the template's first rule until only terminals remain, emitting
   geometry through the existing mesh builder (`ModelBuilder`, frames, boxes).
-- **The derivation is kept:** a tree of which rule made which shape. The bench shows it, and tests
+- **The derivation is kept:** a tree of which rule made which volume. The bench shows it, and tests
   read it.
 
 ### Operations
 
-Pure helpers that rules call:
-- **`splitHeight(volume, sizes)`**: storeys and the like. Sizes are metres or relative weights, the
-  city grammar's `Size` (`'1r'`), sharing its `resolveSizes`.
-- **`faces(volume)`**: a volume's four side faces, each with its side's context, plus its top.
-- **`splitAlong(face, sizes, keep)`**: bays along a face. `keep` lists spans no split may cut
-  through, an entrance's left to right, so a door bay always holds its whole entrance.
-- **`splitUp(face, sizes)`**: bands up a face (a shopfront and the fascia above it).
-- **`inset(face, depth)`**: a recess, giving a face set back plus its reveals (window openings,
-  recessed balconies).
-- **`extrude(face, depth)`**: a volume standing out from a face (bay windows, porches). Its own
-  sides get context: the far side faces what the face faced, nearer by the depth.
-- **Roofs** (terminal): `gable(volume, ridge, pitch, overhang)` and `flat(volume, parapet)`.
+All of these divide a volume into pieces that tile it:
+- **`splitHeight(v, sizes)`**: stories, a podium and the floors above, a roof's space. Sizes are
+  meters or relative weights, the city grammar's `Size` (`'1r'`), sharing its `resolveSizes`.
+- **`splitAlong(v, side, sizes, keep)`**: pieces side by side along one of its sides (bays, units
+  of a row). `keep` lists spans no split may cut through, an entrance's left to right, so a door
+  bay always holds its whole entrance.
+- **`shell(v, depth)`**: a ring of four **wall volumes**, each `depth` deep along its side, around
+  an inner volume. The walls are mitred at the corners (trapezoids), so they tile with no overlap
+  and every corner belongs to both walls equally. Each wall's outer side faces what the parent's
+  side faced. Its inner side and ends face `inside`. This is what a face is: a wall volume, with the
+  side's context.
+- **`inset(v, side, depth)`**: the volume split into what's set back from a side and the space in
+  front of it. The space in front is left empty (a recess, a porch, a balcony's room) or given to
+  a rule.
+- **`extrude`** is the reverse, and needs no operation of its own: a rule makes the projecting part
+  out of room it inset first. A bay window is a wall volume inset to its wall line, with the bay
+  built into the space in front.
+- **Roofs** (terminal): `gable(v, ridge, pitch)` and `flat(v, parapet)`, each filling the volume it's
+  given, eaves included.
 
-**The subtractive invariant holds inside buildings:** a split's pieces tile what they came from
-(storeys the volume's height, bays the face's width). Tests check it on the derivation, as
-`checkPartition` does for the city.
+**The subtractive invariant holds inside buildings:** every operation's pieces tile what they came
+from. Tests check it on the derivation, as `checkPartition` does for the city. A terminal's geometry
+stays within its volume.
 
 ### Templates
 
 A template becomes a parameter schema, `size`, `validate`, its rules and its first rule. A stored
-description is `{ template, version, params, footprint, sides: SideContext[4] }`: still a template
-plus parameters, never a seed.
+description is `{ template, version, params, footprint, context }`: still a template plus
+parameters, never a seed.
 
 - **`gable-house`** (version 3), rebuilt as rules:
-  - house → foundation (the plinth) + storeys + roof;
-  - storey → its faces;
-  - wall face, by what it faces: `party` → blank; `neighbour` closer than about 2 m → few, small
-    windows; otherwise window bays, with door bays at its entrances (main entrances get a
-    surround; a vehicle entrance becomes a garage door);
-  - bay → window, door or plain wall;
-  - roof → gable.
+  - house → `splitHeight`: foundation (the plinth), stories, roof space;
+  - story → `shell`: its walls (and an inner volume, empty for now);
+  - wall, by what it faces: `neighbor` at 0 → blank; `neighbor` closer than about 2 m → few, small
+    windows; otherwise `splitAlong` into window bays, with door bays at its entrances (main ones get
+    a surround; a vehicle entrance becomes a garage door);
+  - bay → window, door or plain wall, each inset within the bay's volume;
+  - roof space → gable, its eaves within the footprint (the walls stand in from it by the overhang).
 - **`massing`** and **`barrier`** become one-rule grammars, their output unchanged where it can be.
 
 ### The bench
 
-- **A side editor** replaces the four role dropdowns: for each side, the facing kind, the distance,
-  the street's category, and a list of entrances (left, right, kind, main).
+- **A context editor** replaces the four role dropdowns: for each side, its facing and distance;
+  and a list of entrances (side, left, right, heights, kind, main).
 - **Presets** to set them up quickly: suburban house on a street, corner lot, town-core row
-  (party walls both sides), rural.
-- **Lot drawing follows the context:** a street drawn at its distance on street sides, a lot line on
-  neighbour sides, a neighbouring block against party walls, entrances marked on the ground.
-- **The derivation tree in the panel:** rule names and counts. Hovering one outlines its shapes
-  in the view.
+  (neighbors at 0 on both sides), rural.
+- **Lot drawing follows the context:** a street of its category at its distance on street sides, a
+  lot line on neighbor sides, a neighboring building against neighbors at 0, entrances marked on
+  the ground.
+- **The derivation tree in the panel:** rule names and counts. Hovering one outlines its volumes in
+  the view.
 - **Everything in the URL**, as before.
 
 ## Non-goals
 
 - Lot layout and the lot sections stage (next: they'll produce footprints with these contexts).
 - Anything in the city.
-- Neighbours' actual buildings (by decision).
+- Neighbors' actual buildings (by decision).
 - Footprints other than quads; roofs other than gable and flat.
 - Interiors.
 - LOD, instancing, the user's editor in the inspector.
@@ -170,13 +190,17 @@ plus parameters, never a seed.
 
 - **Everything step 1 tests, kept:** determinism, closed and outward shells, bounds, fingerprints,
   descriptions refused with a reason.
-- **Tiling:** every split in every derivation tiles its parent.
-- **Context:** entrances reach the bay that holds them, shifted correctly. Splits never cut an
-  entrance. A face facing `party` has no openings, and every entrance has an opening.
-- **The gable house's behaviour:** door bays where entrances are, none elsewhere; a corner lot
+- **Tiling:** every operation in every derivation tiles its parent, `shell`'s mitred walls
+  included. Every terminal's geometry stays within its volume, so a model stays within its
+  footprint (no more `reach`).
+- **Context:** entrances reach the piece that holds them, shifted correctly, and only the story
+  whose heights hold them. Splits never cut an entrance. Pieces face `inside` exactly where they
+  meet a sibling. A wall facing a neighbor at 0 has no openings, and every entrance has an
+  opening.
+- **The gable house's behavior:** door bays where entrances are, none elsewhere; a corner lot
   gives finished facades on both street sides; a town-core row has blank side walls.
-- **Descriptions:** side contexts are checked (an entrance outside its side or overlapping
-  another, a negative distance, a missing street category).
+- **Descriptions:** contexts are checked: four sides, none `inside` (that's only for pieces), no
+  negative distance, entrances within their side and height, none overlapping another.
 
 ## Looking ahead
 
@@ -186,5 +210,5 @@ plus parameters, never a seed.
   entrance, a path's end a pedestrian one.
 - **User-drawn footprints** (City-State's approach) would be overrides of those sections, as pins
   are today.
-- **Placemaker's reach** (parks, neighbourhoods) suggests the same rule machinery could serve lot
+- **Placemaker's reach** (parks, neighborhoods) suggests the same rule machinery could serve lot
   sections that aren't buildings at all.
