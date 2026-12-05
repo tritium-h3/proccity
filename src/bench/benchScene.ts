@@ -20,7 +20,8 @@ export interface BenchItem {
 }
 
 export interface BenchScene {
-  show(items: BenchItem[]): void;
+  /** `reframe`: point the camera at it all again (else the camera stays where the user put it) */
+  show(items: BenchItem[], reframe: boolean): void;
   setView(v: View): void;
   ready: Promise<string>;
   dispose(): void;
@@ -82,6 +83,7 @@ export function createBenchScene(container: HTMLElement): BenchScene {
   let tags: { el: HTMLButtonElement; at: THREE.Vector3 }[] = [];
   let bounds = new THREE.Box3(new THREE.Vector3(-5, 0, -5), new THREE.Vector3(5, 5, 5));
   let view: View = 'corner';
+  let framed = false;
 
   /** Flat quads of one layer as one mesh, drawn in the layer's turn. */
   function flats(quads: { pts: P2[]; y: number; colour: number }[], layer: Layer): THREE.Mesh {
@@ -105,7 +107,7 @@ export function createBenchScene(container: HTMLElement): BenchScene {
     return m;
   }
 
-  function show(items: BenchItem[]) {
+  function show(items: BenchItem[], reframe: boolean) {
     if (group) { scene.remove(group); group.traverse(o => { if (o instanceof THREE.Mesh || o instanceof THREE.Line) o.geometry.dispose(); }); }
     labels.replaceChildren();
     tags = [];
@@ -160,11 +162,12 @@ export function createBenchScene(container: HTMLElement): BenchScene {
     const sc = sun.shadow.camera;
     sc.left = -R * 1.3; sc.right = R * 1.3; sc.top = R * 1.3; sc.bottom = -R * 1.3; sc.near = 0.5; sc.far = R * 5;
     sc.updateProjectionMatrix();
-    setView(view);
+    if (reframe || !framed) setView(view);
   }
 
   function setView(v: View) {
     view = v;
+    framed = true;
     const it = current[0];
     // The front's outward normal, and to its right: views follow the template's front.
     let n: P2 = [0, 1];

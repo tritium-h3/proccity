@@ -57,16 +57,19 @@ export function Bench() {
     return () => { scene.dispose(); sceneRef.current = null; };
   }, []);
 
+  // The camera stays where the user put it while parameters and the footprint change; it's
+  // pointed at the scene again only when the scene is a different one (another template, the
+  // variants on or off) or a view button is pressed.
+  const shown = useRef('');
   useEffect(() => {
+    const scene = `${s.template}|${s.grid}`;
     sceneRef.current?.show(built.items.map((it, i) => ({
       ...it,
       label: s.grid ? { text: String(i + 1), onClick: () => setS(x => ({ ...x, params: it.params, grid: false })) } : undefined,
-    })));
-    // the view is set separately
+    })), shown.current !== scene);
+    shown.current = scene;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [built]);
-
-  useEffect(() => { sceneRef.current?.setView(s.view); }, [s.view]);
 
   const chooseTemplate = (id: string) => {
     const nt = templateById(id);
@@ -106,7 +109,7 @@ export function Bench() {
         <h2 className={styles.h2}>View</h2>
         <div className={editor.row}>
           {VIEWS.map(v => (
-            <button key={v} className={`${editor.small} ${s.view === v ? styles.on : ''}`} onClick={() => setS(x => ({ ...x, view: v }))}>{v[0].toUpperCase() + v.slice(1)}</button>
+            <button key={v} className={`${editor.small} ${s.view === v ? styles.on : ''}`} onClick={() => { setS(x => ({ ...x, view: v })); sceneRef.current?.setView(v); }}>{v[0].toUpperCase() + v.slice(1)}</button>
           ))}
         </div>
         <div className={editor.row} style={{ marginTop: 8 }}>
