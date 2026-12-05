@@ -36,10 +36,13 @@ settings. Physical things don't scale: road width, max grade, vertical tolerance
 width. Tests written at 2 km pass `SMALL_SCALE` (`stages/testing.ts`), and 30 km tests check
 that the structure holds. A saved city keeps its own settings and site size.
 
-**Towards buildings (2026-12-04, five steps):** 1. templates and the bench
-(`docs/superpowers/specs/2026-12-04-templates-bench-design.md`, done); 2. lot layout for houses (LR)
-as boxes; 3. lot layout for the other zones as boxes; 4. the buildings stage (real models, detailed
-near the camera); 5. more templates. Back in the city: structure footprints first, then buildings.
+**Towards buildings (2026-12-04; a guide, not a contract: "a voyage of exploration"):** 1. templates
+and the bench (`docs/superpowers/specs/2026-12-04-templates-bench-design.md`, done); 1b. the
+**building grammar** (`docs/superpowers/specs/2026-12-05-building-grammar-design.md`): templates
+become rule sets that subdivide a structure, passing each side's context (what it faces and how far;
+entrances in metres) down to storeys, faces and bays; 2. lot layout as the same grammar one level up
+(main structure, outbuildings, yard, decorations), as boxes; 3. other zones; 4. the buildings stage
+in the city; 5. more templates. Back in the city: structure footprints first, then buildings.
 **A saved thing is a template plus its parameters, never a seed** (the owner); a city may store such a
 description instead of resolved geometry, as long as it rebuilds deterministically. Generating the
 city lazily, by area, is a door kept open: keep layout and building local to a lot.
