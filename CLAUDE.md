@@ -549,7 +549,9 @@ Runs as the systemd user service **`proccity`**. `npm run dev` runs `vite build 
   `npm run build` (the ~1 MB chunk warning is Three.js and expected).
 
 **Save, then refresh.** There's no hot reload. A save rebuilds `dist/` in well under a second
-(`[web] built in …` in the journal). The service runs a **production** build, so the
+(`[web] built in …` in the journal). The service runs a **production** build (`npm run dev` sets
+`NODE_ENV=production` on `vite build --watch`: the unit's environment says development, and `--mode`
+alone doesn't change React's build or `import.meta.env.DEV`), so the
 `import.meta.env.DEV` aids (the worker's partition check, the terrain mesh timing log) are
 off there. Tests still cover the partition invariant. The source isn't served, so if the
 browser doesn't match the source, check the journal for a build error or compare
