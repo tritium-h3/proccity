@@ -38,9 +38,9 @@ that the structure holds. A saved city keeps its own settings and site size.
 
 **Towards buildings (2026-12-04; a guide, not a contract: "a voyage of exploration"):** 1. templates
 and the bench (`docs/superpowers/specs/2026-12-04-templates-bench-design.md`, done); 1b. the
-**building grammar** (`docs/superpowers/specs/2026-12-05-building-grammar-design.md`): templates
-become rule sets that subdivide a structure, passing each side's context (what it faces and how far;
-entrances in metres) down to storeys, faces and bays; 2. lot layout as the same grammar one level up
+**building grammar** (`docs/superpowers/specs/2026-12-05-building-grammar-design.md`, done): templates
+are rule sets that subdivide a structure's volume, each piece narrowing the context (what each side
+faces and how far; entrances in meters) down to stories, walls and bays; 2. lot layout as the same grammar one level up
 (main structure, outbuildings, yard, decorations), as boxes; 3. other zones; 4. the buildings stage
 in the city; 5. more templates. Back in the city: structure footprints first, then buildings.
 **A saved thing is a template plus its parameters, never a seed** (the owner); a city may store such a
@@ -387,25 +387,45 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
     a road's to its whole route and to addresses on it.
   - Saves of older cities stay unnamed until regenerated. Naming adds 2–4% to generation and about
     0.6 MB to a 10 km save.
-- **`templates/`: building templates** (pure, no Three.js). A template is a pure function from a
-  description (`{template, version, params, footprint, sides}`) to a model (flat arrays: positions,
-  sRGB colour and material per triangle). Footprints are quads with 85–95° corners; each side has a
-  role (**front** (one), **approach** (another road: side door, driveway, finished facade),
-  **interior**, **rear**). `plinth` (how far the ground falls) is a build input, not stored. Parameter
-  schemas use the stages' `SettingField` format. Faces are emitted with an outward hint
-  (`mesh.ts`: `ModelBuilder`, side `frame`s, `fbox`, convex `shell`s). Tests check determinism,
-  **closed shells with outward faces** (directed edges matched, positive volume per piece), bounds
-  (footprint + `reach`, `height`), and **fingerprints** (`fingerprints.ts`): output that changes for
-  the same parameters needs a new `version` (`PRINT_FINGERPRINTS=1 npx vitest run src/templates`).
-  Each declares `size(params)`, the rectangles it builds on (the bench's width and depth sliders
-  follow it; the gable house's span under the ridge is 3–24 m, so its range turns with the ridge).
-  Templates: `massing` (box; draws every structure type until it has a model), `gable-house`,
-  `barrier` (fence or hedge on a thin strip whose width is clearance).
+- **`templates/`: building templates** (pure, no Three.js), a **shape grammar** (step 1b). A
+  description is `{template, version, params, footprint, context}`; footprints are quads with 85–95°
+  corners and are the structure's **envelope** (nothing outside, eaves and steps included). The
+  **context** gives each side a facing (`open`, `neighbor`, `street-A`/`-C`/`-L`; a party wall is a
+  `neighbor` at distance 0) and a distance, and lists **entrances** (side, left and right in meters
+  along it, low and high, kind pedestrian/vehicle/service, main or not; any number may be main; no
+  required front). `plinth` (how far the ground falls) is a build input, not stored.
+  - `types.ts`: a **`Shape`** is a convex polygon, a height range and a `Side` per edge (facing,
+    distance, its entrances in the side's own meters; `inside` where it meets a sibling). A template
+    has `rules`, a `start` rule and `height(input)` (the start volume's top). A **rule** gets its
+    shape and a kit: it either `add`s children (rule name, shape, numeric `args`, as CGA's `Roof(h)`)
+    or draws into `m`, never both; `void` is the empty piece.
+  - `shape.ts`: the operations, each tiling its input and narrowing the context: `splitHeight`
+    (a piece keeps entrances starting in it, **and those starting at its top**: reached across it,
+    which is how a foundation knows where steps go), `splitAlong` (square to a side; a cut never falls
+    inside an entrance), `shell` (mitered walls round an `inside` core), `setback` (the same ring, but
+    the core keeps the facings, farther, with entrances carried across), `inset`, `clip` (the
+    edge-tagging Sutherland–Hodgman under them all), `prism`, `overlap`.
+  - `derive.ts`: the interpreter; keeps the **derivation tree** (rule, shape, args, triangle range).
+  - Tests check determinism, **closed shells with outward faces** (directed edges matched, positive
+    volume per piece), everything within the footprint and `height`, **tiling** of every node's
+    children, **every terminal drawing within its own shape**, and **fingerprints**
+    (`fingerprints.ts`): output that changes for the same parameters needs a new `version`
+    (`PRINT_FINGERPRINTS=1 npx vitest run src/templates`). Each declares `size(params)`, the rectangles
+    it builds on (the bench's sliders follow it).
+  - Templates: `massing` (one rule; draws every structure type until it has a model), `gable-house`
+    (v3: house → base/body/roof by height; body sets back by the eaves, or by steps on sides with a
+    ground-floor door on falling ground, and not at all against a party wall; story → `shell`; wall →
+    bays by facing (no windows within 1 m of a neighbor, half within 2.5 m) with door bays at its
+    entrances; the roof fills its space to the footprint), `barrier` (one rule; fence or hedge on a
+    thin strip whose width is clearance).
 - **`bench/`: the template bench**, a **dev tool** (the owner, 2026-12-05): `bench.html`, deliberately
   not linked from the city (the user's editor will be the inspector, showing only what they may change). One template on a sample
-  lot (roads along front and approach sides), its parameters, footprint (width, depth, skew, plinth)
-  and side roles in panels built from schemas, a grid of 12 variants (the bench's own random draws;
-  templates never see randomness), triangle count and build time. **All state is in the URL**: use it
+  lot drawn from its context (streets of their category at their distance, lot lines, a neighbor's
+  block against a party wall, entrances marked on the ground), its parameters, footprint (width,
+  depth, skew, plinth), a **context editor** (facing and distance per side, entrances) with presets
+  (suburban, corner lot, town-core row, rural), the **derivation** (rules with counts and triangles;
+  hovering one outlines its shapes), a grid of 12 variants (the bench's own random draws; templates
+  never see randomness), triangle count and build time. **All state is in the URL**: use it
   to screenshot a template. `scene/look.ts` holds the lights and model materials the city and the
   bench share.
 - **`pipeline/`:** `generate.ts` prunes from `fromStage` and re-runs through

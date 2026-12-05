@@ -202,6 +202,29 @@ parameters, never a seed.
 - **Descriptions:** contexts are checked: four sides, none `inside` (that's only for pieces), no
   negative distance, entrances within their side and height, none overlapping another.
 
+## As built (2026-12-05)
+
+Where the implementation went its own way, and why:
+
+- **Shapes are convex polygons, not quads.** A cut square to a wall's side near a mitered corner
+  leaves a triangle or a pentagon. Footprints are still quads.
+- **Rules take numeric arguments** (`add(rule, shape, args)`, like CGA's `Roof(h)`). The roof
+  needs to know how far the walls stand in, and the walls' context alone can't tell it.
+- **`setback`** joins `shell`: the same mitered ring, but the core keeps the parent's facings
+  (farther by the depth) and its entrances, carried straight across. The gable house sets back from
+  its footprint by the eaves' room, or by its steps on a side with a ground-floor door when the
+  ground falls. Against a party wall it doesn't set back, and nothing overhangs.
+- **A height piece also keeps the entrances that start at its top**, because they're reached
+  across it. That's how the foundation knows where the steps go.
+- **No windows within 1 m of a neighbor, half as many within 2.5 m.** A party wall is the 0 m
+  case. It needs a range rather than a test for 0, because the walls stand a little in from the
+  lot line.
+- **Walls have a thin air layer in front** (6 cm) that trims, glass and doors stand out into, so
+  they stay inside their bay.
+- **Known limits:** a garage door on falling ground stands above the ground (a driveway or ramp
+  belongs to lot layout). Bays are separate closed prisms, so faint seams can show where they meet,
+  and the coincident inner faces cost triangles. Merging the opposed faces would fix both.
+
 ## Looking ahead
 
 - **Lot layout (step 2) becomes the same grammar one level up:** a lot divided into sections (the

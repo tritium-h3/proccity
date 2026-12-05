@@ -1,8 +1,7 @@
-// massing: the footprint extruded to a height, flat roofed. Every structure type can be drawn
+// massing: the footprint extruded to a height, flat roofed. A one-rule grammar. Every structure type can be drawn
 // with it before it has a model of its own (steps 2–3 draw the city's footprints with it).
 
 import { at } from './footprint.js';
-import { ModelBuilder } from './mesh.js';
 import { choices, FOUNDATION } from './palette.js';
 import type { Template } from './types.js';
 
@@ -19,12 +18,13 @@ export const massing: Template = {
   ],
   sample: { width: 14, depth: 10 },
   size: () => ({ width: [2, 200], depth: [2, 200] }),
-  reach: () => 0,
-  height: p => Number(p.height),
-  build({ footprint: fp, params, plinth }) {
-    const m = new ModelBuilder(), h = Number(params.height);
-    if (plinth > 0) m.hexa(fp.map(p => at(p, -plinth)), fp.map(p => at(p, 0)), FOUNDATION);
-    m.hexa(fp.map(p => at(p, 0)), fp.map(p => at(p, h)), COLOURS[String(params.colour)] ?? COLOURS.grey);
-    return m.build();
+  height: ({ params }) => Number(params.height),
+  start: 'massing',
+  rules: {
+    // One rule, drawing its whole volume: a foundation below the ground floor, the box above.
+    massing({ poly, high }, { m, params, plinth }) {
+      if (plinth > 0) m.hexa(poly.map(p => at(p, -plinth)), poly.map(p => at(p, 0)), FOUNDATION);
+      m.hexa(poly.map(p => at(p, 0)), poly.map(p => at(p, high)), COLOURS[String(params.colour)] ?? COLOURS.grey);
+    },
   },
 };

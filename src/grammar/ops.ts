@@ -13,7 +13,7 @@ const isRel = (s: Size): s is `${number}r` => typeof s === 'string';
 const weight = (s: `${number}r`) => Number(s.slice(0, -1));
 
 /** Piece lengths along an extent. With no relative sizes, the last piece absorbs any slack. */
-function resolveSizes(extent: number, sizes: Size[]): number[] {
+export function resolveSizes(extent: number, sizes: Size[]): number[] {
   const abs = sizes.reduce<number>((t, s) => t + (isRel(s) ? 0 : s), 0);
   if (abs > extent + 1e-9) throw new Error(`split: absolute sizes (${abs}) exceed extent (${extent})`);
   const rel = sizes.filter(isRel);
