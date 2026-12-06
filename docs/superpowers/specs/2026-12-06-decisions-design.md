@@ -201,6 +201,27 @@ below. What has to match is decided at the lowest piece containing both parts, a
 wall line, the structural grid, where the stairs come up. That is the same rule that put overhang at
 the house.
 
+### Decisions from above (the owner, 2026-12-06)
+
+> I really like the decisions we've made here, and I think it'd make sense to extend them to the rest
+> of the shape grammar. For example, a dense town lot will decide whether the lots in it are townhomes,
+> and if so, what the setback, building height, roof type and pitch are.
+>
+> I think we need to make the principle that a decision can be made at any level higher than it's
+> needed, and that will always override decisions computed lower down. This will also allow us to have
+> things like (e.g.) a suburban subdivision with a mandated house style.
+
+**The principle: a decision is made at the lowest level that needs it by default, but any level above
+may make it instead, and a decision made above always wins.** The lower rule still proposes its
+candidates, but when an ancestor has decided the key, the ancestor's value is used, not a draw and not
+a stored lower value. This holds across the whole grammar, from blocks and lot layout down to the
+bays. To settle when lot layout (step 2) is designed:
+- **Shared names.** Decisions are keyed `rule.key` within one template today. A block that mandates a
+  style or a roof pitch needs names the templates below recognize, such as `style` or `roof.pitch`.
+- **A mandate that doesn't fit.** Should the piece refuse, or adjust to the nearest candidate as a
+  stored value does? A mandate is stronger than a stored value, so refusing (and the level above
+  choosing again) may be the right answer.
+
 ## As built (2026-12-06)
 
 - `types.ts`: `Candidates` (a weighted list, or `{min, max, step, fallback}`), `Decisions`,
