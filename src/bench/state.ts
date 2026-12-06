@@ -2,9 +2,9 @@
 // headless screenshot can check a structure). Pure.
 
 import type { SettingsSchema } from '../stages/types.js';
-import { derive, isName, nodes, Refusal, type DerivationNode } from '../levels/derive.js';
+import { derive, isName, levelOf, nodes, Refusal, type DerivationNode } from '../levels/derive.js';
 import { checkContext, sampleFootprint, sideLength } from '../levels/footprint.js';
-import { startOf, STARTS } from '../levels/library.js';
+import { LEVELS, startOf, STARTS } from '../levels/library.js';
 import { ENTRANCE_KINDS, type Context, type Decisions, type Entrance, type EntranceKind, type Footprint, type Start } from '../levels/types.js';
 
 export type View = 'corner' | 'front' | 'side' | 'top';
@@ -27,6 +27,8 @@ export interface BenchState {
   plinth: number;
   /** decisions stored (by name, level.value); the rest take their fallbacks */
   decisions: Decisions;
+  /** decisions made above the structure, as the city would give them (a sub-district's style) */
+  given: Decisions;
   view: View;
   /** show variants instead of the one */
   grid: boolean;
@@ -82,7 +84,7 @@ export const PRESETS: { id: string; label: string; make(fp: Footprint): Context 
 
 export function initialState(t: Start = STARTS[0]): BenchState {
   const fp = sampleFootprint(t.sample.width, t.sample.depth);
-  return { start: t.level, width: t.sample.width, depth: t.sample.depth, skew: 0, height: t.sample.height, context: PRESETS[0].make(fp), plinth: 0, decisions: {}, view: 'corner', grid: false, draw: 1, node: LOT, vary: '' };
+  return { start: t.level, width: t.sample.width, depth: t.sample.depth, skew: 0, height: t.sample.height, context: PRESETS[0].make(fp), plinth: 0, decisions: {}, given: {}, view: 'corner', grid: false, draw: 1, node: LOT, vary: '' };
 }
 
 export const footprintOf = (s: BenchState): Footprint => sampleFootprint(s.width, s.depth, s.skew);
@@ -117,7 +119,9 @@ function parseNumber(schema: SettingsSchema, key: string, raw: string): number |
 export function encode(s: BenchState): string {
   const q = new URLSearchParams();
   q.set('start', s.start);
-  if (Object.keys(s.decisions).length) q.set('dec', Object.entries(s.decisions).map(([k, v]) => `${k}:${v}`).join(','));
+  const pairs = (d: Decisions) => Object.entries(d).map(([k, v]) => `${k}:${v}`).join(',');
+  if (Object.keys(s.decisions).length) q.set('dec', pairs(s.decisions));
+  if (Object.keys(s.given).length) q.set('given', pairs(s.given));
   q.set('w', String(s.width)); q.set('d', String(s.depth)); q.set('h', String(s.height)); q.set('skew', String(s.skew));
   q.set('f', s.context.sides.map(x => `${x.facing}:${x.distance}`).join(','));
   q.set('e', s.context.entrances.map(e => [e.side, e.left, e.right, e.low, e.high, e.kind[0], e.main ? 1 : 0].join(':')).join(','));
@@ -133,12 +137,17 @@ export function decode(search: string): BenchState {
   const q = new URLSearchParams(search);
   const t = startOf(q.get('start') ?? '') ?? STARTS[0];
   const s = initialState(t);
-  // Decisions are taken as given: the build replaces any that no longer fit.
-  for (const pair of (q.get('dec') ?? '').split(',')) {
-    const i = pair.indexOf(':'), key = pair.slice(0, i), raw = pair.slice(i + 1);
-    if (i < 0 || !isName(key)) continue;
-    s.decisions[key] = raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : raw;
-  }
+  // Decisions are taken as they are: the build replaces stored ones that no longer fit, and refuses
+  // given ones it can't take.
+  const read = (param: string, into: Decisions, known: (name: string) => boolean) => {
+    for (const pair of (q.get(param) ?? '').split(',')) {
+      const i = pair.indexOf(':'), key = pair.slice(0, i), raw = pair.slice(i + 1);
+      if (i < 0 || !known(key)) continue;
+      into[key] = raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : raw;
+    }
+  };
+  read('dec', s.decisions, isName);
+  read('given', s.given, k => isName(k) && levelOf(k) in LEVELS);
   const fields = footprintFields(t);
   const num = (key: string, field: string, fallback: number) => {
     const v = q.get(key);
@@ -190,7 +199,7 @@ export function decisionsBelow(n: DerivationNode): Set<string> {
 
 const without = (d: Decisions, keys?: Set<string>): Decisions => (keys ? Object.fromEntries(Object.entries(d).filter(([k]) => !keys.has(k))) : {});
 
-export interface Lot { footprint: Footprint; context: Context; height: number; plinth: number }
+export interface Lot { footprint: Footprint; context: Context; height: number; plinth: number; given: Decisions }
 
 /** Decisions drawn afresh (the bench's randomness): all of them, or only `keys`, keeping the rest
  *  of `base`. What the derivation recorded, or null if it was refused. */

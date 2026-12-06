@@ -6,9 +6,9 @@ import { Fragment, useState } from 'react';
 import { SettingField } from '../editor/SettingField.js';
 import editor from '../editor/editor.module.css';
 import { LEVELS } from '../levels/library.js';
-import { makerOf, type Decided, type DerivationNode } from '../levels/derive.js';
+import { makerOf, nodes, type Decided, type DerivationNode } from '../levels/derive.js';
 import { area, sideAxes } from '../levels/shape.js';
-import type { AttrValue, Decision } from '../levels/types.js';
+import type { AttrValue, Candidates, Decision, Decisions } from '../levels/types.js';
 import styles from './bench.module.css';
 import { LOT } from './state.js';
 
@@ -176,6 +176,39 @@ export function NodePanel({ node, path, onDecide, onDrawAgain, onVary, onSelect 
           </tbody>
         </table>
       ) : <p className={styles.meta}>none</p>}
+    </>
+  );
+}
+
+/** The decisions given from above, as the city would: each removable, and any decision the
+ *  derivation reached may be added, among its candidates there. */
+export function GivenEditor({ given, tree, onChange }: { given: Decisions; tree: DerivationNode | null; onChange(given: Decisions): void }) {
+  // Every decision the tree reached, with its candidates where it was made (or checked).
+  const reached = new Map<string, Candidates>();
+  if (tree) for (const n of nodes(tree)) for (const d of n.decided) if (!reached.has(d.name)) reached.set(d.name, d.candidates);
+  const [name, setName] = useState('');
+  const c = reached.get(name);
+  const [value, setValue] = useState('');
+  const options = c ? ('values' in c ? c.values.map(x => String(x.value)) : null) : [];
+  const parse = (v: string): Decision => (v !== '' && Number.isFinite(Number(v)) ? Number(v) : v);
+  return (
+    <>
+      {Object.entries(given).map(([k, v]) => (
+        <div key={k} className={editor.row}>
+          <span className={styles.meta}>{k} <b>{String(v)}</b></span>
+          <button className={editor.small} title="Remove" onClick={() => onChange(Object.fromEntries(Object.entries(given).filter(([x]) => x !== k)))}>×</button>
+        </div>
+      ))}
+      <div className={editor.row}>
+        <select value={name} onChange={e => { setName(e.target.value); setValue(''); }}>
+          <option value="">decision…</option>
+          {[...reached.keys()].filter(k => !(k in given)).sort().map(k => <option key={k} value={k}>{k}</option>)}
+        </select>
+        {name && (options
+          ? <select value={value} onChange={e => setValue(e.target.value)}><option value="">value…</option>{options.map(o => <option key={o} value={o}>{o}</option>)}</select>
+          : <input className={styles.num} type="number" value={value} placeholder={c && !('values' in c) ? `${c.min}–${c.max}` : ''} onChange={e => setValue(e.target.value)} />)}
+        {name && value !== '' && <button className={editor.small} onClick={() => { onChange({ ...given, [name]: parse(value) }); setName(''); setValue(''); }}>Give</button>}
+      </div>
     </>
   );
 }

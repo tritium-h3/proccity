@@ -60,6 +60,13 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
 
 ## Architecture (`src/`)
 
+**`docs/architecture.md` is the overall architecture**: the principles the city and its structures
+share (everything divides; one channel; decisions named `level.value`, made where their pieces must
+agree or mandated from above; refuse and retry; descriptions, not seeds), how the two halves stand
+against them, and **where the code still departs**. The owner (2026-12-06): get there by
+rearchitecting as we go, not by a rewrite. When you rework a stage, move it towards the principles and
+update the document's list of departures.
+
 - **`doc/`: the city document.** `CityDoc` (format `'proccity/1'`) holds a tree of
   `RegionNode`s with **resolved geometry**, so a saved city never needs the generator to
   be reproduced. Every region is a **slab**: a footprint multipolygon plus a height range in
@@ -465,6 +472,12 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
     on purpose (`PRINT_FINGERPRINTS=1 npx vitest run src/levels`). **Replay**: generating with a stream
     and rebuilding from the recorded decisions give the same model. Mandates and retries are tested on
     small made-up libraries (a subdivision mandating `house.style`, a block mandating `roof.pitch`).
+  - **The bridge** from the city: `BuildInput.given`, decisions made above the structure, held like any
+    made above (not stored in the description: the city provides them, as the ground the plinth).
+    `givenFrom(ancestry)` (`given.ts`) takes every attribute named `level.value` for a known level from
+    a lot and its ancestors, the nearest holding: a sub-district carrying `house.style` mandates its
+    houses' style. City attributes aren't `level.value` yet (`type`, `step`, `zone`): renamed as each
+    stage is reworked.
   - Levels by file: `massing.ts` (`massing`, decides `massing.color`; draws every structure type until it
     has its own levels), `house.ts` (`house` decides `house.style` (colonial, craftsman, second empire,
     southwestern; only those that fit the volume) and `house.overhang`, → `base`/`body`; **the body holds
@@ -488,7 +501,8 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
   (suburban, corner lot, town-core row, rural). On the right the **derivation tree** (`Derivation.tsx`:
   every node, collapsible, choices marked with what they chose, subtree triangles; hover outlines a
   shape, click selects it), hung under a **lot** row. On the left, the selection: the lot is the
-  top-level context and a table of every decision (where it was made, if not at the level it's named
+  top-level context, **Made above** (decisions given as the city would, among the candidates the tree
+  reached; URL `given`) and a table of every decision (where it was made, if not at the level it's named
   for; a click goes to the piece that made it; Draw everything, Fallbacks); any node, the root
   included, shows its piece, sides and entrances, attributes (set here or inherited from which level)
   and **the decisions it made**, each editable among its candidates (a stored value that no longer fits

@@ -4,12 +4,13 @@ import { checkContext } from '../levels/footprint.js';
 import { startOf } from '../levels/library.js';
 import { decisionsBelow, decode, encode, fit, footprintOf, initialState, LOT, PRESETS, variants, type BenchState } from './state.js';
 
-const lotOf = (s: BenchState) => ({ footprint: footprintOf(s), context: s.context, height: s.height, plinth: s.plinth });
+const lotOf = (s: BenchState) => ({ footprint: footprintOf(s), context: s.context, height: s.height, plinth: s.plinth, given: s.given });
 
 describe('bench state', () => {
   it('round-trips through the URL', () => {
     const s = { ...initialState(startOf('house')), width: 14.5, skew: -3, height: 11.5, plinth: 1.2, view: 'top' as const, grid: true, draw: 7, node: '1.2', vary: '1' };
-    s.decisions = { 'house.style': 'second-empire', 'body.stories': 3, 'mansard.lower': 72 };
+    s.decisions = { 'house.style': 'second-empire', 'body.stories': 3, 'roof.lower-pitch': 72 };
+    s.given = { 'roof.color': 'slate', 'body.stories': 2 };
     s.context = PRESETS.find(x => x.id === 'corner')!.make(footprintOf(s));
     expect(decode(encode(s))).toEqual(s);
   });
@@ -19,6 +20,15 @@ describe('bench state', () => {
     expect(s.node).toBe(LOT);
     expect(decode(encode(s)).node).toBe(LOT);
     expect(decode(encode({ ...s, node: '' })).node).toBe('');
+  });
+
+  it('keeps only given decisions named for a known level', () => {
+    expect(decode('?start=house&given=house.style:craftsman,castle.moat:wide,roof.pitch:30').given).toEqual({ 'house.style': 'craftsman', 'roof.pitch': 30 });
+  });
+
+  it('variants keep the given decisions', () => {
+    const t = startOf('house')!, s = { ...initialState(t), given: { 'house.style': 'craftsman' } };
+    for (const d of variants(t, lotOf(s), 5).decisions) expect(['sage', 'brown', 'cream']).toContain(d['wall.color']);
   });
 
   it('falls back to defaults for anything missing or invalid', () => {

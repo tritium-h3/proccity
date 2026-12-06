@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { build, derive, isName, levelOf, makerOf, MAX_ATTEMPTS, nodes, Refusal, type DerivationNode } from './derive.js';
 import { checkDescription } from './descriptions.js';
+import { givenFrom } from './given.js';
 import { LEVELS, STARTS } from './library.js';
 import { checkFootprint, sampleFootprint, sideLength } from './footprint.js';
 import { FINGERPRINTS } from './fingerprints.js';
@@ -523,5 +524,36 @@ describe('decisions made above', () => {
       if (r.decisions['roof.form'] !== 'mansard') expect(r.decisions['house.style'], `seed ${seed}`).toBe('colonial');
       else expect(r.decisions['house.style'], `seed ${seed}`).toBe('second-empire');
     }
+  });
+});
+
+describe('the bridge: decisions given from the city', () => {
+  const fp = sampleFootprint(12, 9);
+  const lot = (given: Decisions, rng?: () => number): BuildInput => ({ footprint: fp, context: plain(fp), height: 10, plinth: 0, given, rng });
+
+  it('takes a lot\'s ancestry\'s level.value attributes, the nearest holding', () => {
+    const ancestry = [
+      { attrs: { type: 'Suburban', 'house.style': 'colonial' } },
+      { attrs: { step: '3', 'house.style': 'craftsman', 'castle.moat': 'wide', 'roof.color': 2, 'wall.color': [1] } },
+      { attrs: { zone: 'LR' } },
+    ];
+    expect(givenFrom(ancestry)).toEqual({ 'house.style': 'craftsman', 'roof.color': 2 });
+  });
+
+  it('holds a given decision as made above, storing it nowhere', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const r = derive('house', lot({ 'house.style': 'southwestern' }, stream(seed)));
+      expect(r.tree.decided.find(d => d.name === 'house.style')).toMatchObject({ value: 'southwestern', above: true });
+      expect(r.decisions['house.style']).toBeUndefined();
+      expect(['adobe', 'sand', 'terracotta']).toContain(r.decisions['wall.color']);
+    }
+  });
+
+  it('refuses a structure the given decisions leave no way to build', () => {
+    expect(() => derive('house', lot({ 'house.style': 'second-empire', 'roof.form': 'gable' }))).toThrow(Refusal);
+  });
+
+  it('refuses names that aren\'t level.value for a known level', () => {
+    expect(() => derive('house', lot({ 'castle.moat': 'wide' }))).toThrow(/known level/);
   });
 });
