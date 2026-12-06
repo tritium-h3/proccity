@@ -1,6 +1,6 @@
 # Decisions: one channel, made at the lowest level — design
 
-Draft, 2026-12-06, for the owner's review. It revises the building grammar
+Approved by the owner 2026-12-06 ("Perfect. Go for it!": the four styles, and overhang at the house). It revises the building grammar
 (`2026-12-05-building-grammar-design.md`) and replaces the parameter tree of
 `2026-12-06-grammar-refinements-design.md`. Choice rules, attributes and the derivation bench stay.
 
