@@ -45,6 +45,11 @@ are rule sets that subdivide a structure's volume, each piece narrowing the cont
 faces and how far; entrances in meters) down to stories, walls and bays; 2. lot layout as the same grammar one level up
 (main structure, outbuildings, yard, decorations), as boxes; 3. other zones; 4. the buildings stage
 in the city; 5. more templates. Back in the city: structure footprints first, then buildings.
+**Decisions extend to the whole grammar** (the owner, 2026-12-06): a decision is made by default at the
+lowest level that needs it, but **any level above may make it instead, and a decision made above always
+overrides** the one computed lower down. A dense block decides that its lots are townhomes, with their
+setback, height, roof form and pitch; a suburban subdivision mandates a house style. Shared decision
+names and what happens when a mandate doesn't fit are open (`2026-12-06-decisions-design.md`).
 **A saved thing is a template plus its parameters, never a seed** (the owner); a city may store such a
 description instead of resolved geometry, as long as it rebuilds deterministically. Generating the
 city lazily, by area, is a door kept open: keep layout and building local to a lot.
