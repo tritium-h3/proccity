@@ -211,7 +211,9 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
     }
   };
 
-  const tree = expand(start, shape0, {}, null);
+  const given = input.given ?? {};
+  for (const name of Object.keys(given)) if (!isName(name) || !(levelOf(name) in levels)) throw new Error(`a decision given from above is named level.value, for a known level: ${JSON.stringify(name)}`);
+  const tree = expand(start, shape0, { ...given }, null);
   return { model: toModel(compact(m.faces)), raw: m.build(), tree, decisions: made };
 }
 

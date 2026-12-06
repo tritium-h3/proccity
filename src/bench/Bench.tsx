@@ -13,7 +13,7 @@ import { checkContext, checkFootprint, sideLength } from '../levels/footprint.js
 import { startOf, STARTS } from '../levels/library.js';
 import { ENTRANCE_KINDS, OUTSIDE_FACINGS, type Context, type Decision, type Decisions, type Entrance, type Model } from '../levels/types.js';
 import { createBenchScene, type BenchItem, type BenchScene } from './benchScene.js';
-import { firstMaking, NodePanel, TreeView, nodeAt } from './Derivation.js';
+import { firstMaking, GivenEditor, NodePanel, TreeView, nodeAt } from './Derivation.js';
 import { benchRng, decisionsBelow, decode, encode, fit, footprintFields, footprintOf, initialState, LOT, PRESETS, redraw, variants, VIEWS, type BenchState, type Lot } from './state.js';
 import styles from './bench.module.css';
 
@@ -30,7 +30,7 @@ export function Bench() {
   const [backend, setBackend] = useState('');
   const t = startOf(s.start) ?? STARTS[0];
   const fp = footprintOf(s);
-  const lot: Lot = { footprint: fp, context: s.context, height: s.height, plinth: s.plinth };
+  const lot: Lot = { footprint: fp, context: s.context, height: s.height, plinth: s.plinth, given: s.given };
 
   useEffect(() => { window.history.replaceState(null, '', encode(s)); }, [s]);
 
@@ -65,7 +65,7 @@ export function Bench() {
     return { problem: null, items: [{ ...one(d.model), decisions: d.decisions }], skipped: 0, ms, triangles: d.model.colours.length, raw: d.raw.colours.length, d };
     // fp and lot derive from s
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.start, s.width, s.depth, s.skew, s.height, s.context, s.plinth, s.decisions, s.grid, s.draw, s.vary]);
+  }, [s.start, s.width, s.depth, s.skew, s.height, s.context, s.plinth, s.decisions, s.given, s.grid, s.draw, s.vary]);
 
   const tree = built.d?.tree ?? null;
   const selected = tree && s.node !== LOT ? nodeAt(tree, s.node) : null;
@@ -191,6 +191,10 @@ export function Bench() {
               </div>
             ))}
             <div className={editor.row}><button className={editor.small} onClick={addEntrance}>+ Entrance</button></div>
+
+        <h2 className={styles.h2}>Made above</h2>
+        <p className={styles.meta}>Decisions the city would give this structure (a sub-district's house style): they win over the structure's own, and it refuses what it can't take.</p>
+        <GivenEditor given={s.given} tree={tree} onChange={given => setS(x => ({ ...x, given }))} />
 
         <h2 className={styles.h2}>Decisions</h2>
         <p className={styles.meta}>Named for the level that uses them; click one to change it where it was made. Stored ones are marked •.</p>
