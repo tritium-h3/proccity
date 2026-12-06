@@ -1,4 +1,4 @@
-// Compacting a model. A template draws closed pieces (every bay, every story a solid), so most of
+// Compacting a model. Levels draw closed pieces (every bay, every story a solid), so most of
 // its faces are hidden, back to back with a neighbor's, and the rest come cut into many small
 // faces lying in one plane. This keeps what can be seen and nothing else:
 //

@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { build, derive, nodes, Refusal, type DerivationNode } from './derive.js';
+import { build, derive, isName, levelOf, makerOf, MAX_ATTEMPTS, nodes, Refusal, type DerivationNode } from './derive.js';
+import { checkDescription } from './descriptions.js';
+import { LEVELS, STARTS } from './library.js';
 import { checkFootprint, sampleFootprint, sideLength } from './footprint.js';
 import { FINGERPRINTS } from './fingerprints.js';
-import { checkDescription, TEMPLATES } from './registry.js';
 import { area, overlap, sideAxes, volume } from './shape.js';
-import type { BuildInput, Context, Decisions, Description, Entrance, Footprint, Model, Template } from './types.js';
+import type { BuildInput, Context, Decisions, Description, Entrance, Footprint, Level, Model, Start } from './types.js';
 
 const door = (fp: Footprint, side: number, at: number, w: number, kind: Entrance['kind'] = 'pedestrian', main = false): Entrance[] => {
   const L = sideLength(fp, side);
@@ -29,9 +30,9 @@ const row = (fp: Footprint): Context => ({
 /** A seeded stream, for drawing decisions as a generator would. */
 const stream = (seed: number) => () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32);
 
-/** Inputs per template: its fallbacks on plain, corner and row lots (flat, skewed, on a plinth),
+/** Inputs per starting level: its fallbacks on plain, corner and row lots (flat, skewed, on a plinth),
  *  stored decisions that pick each style, and generated draws. The first four are fingerprinted. */
-function cases(t: Template): { name: string; input: BuildInput }[] {
+function cases(t: Start): { name: string; input: BuildInput }[] {
   const fp = sampleFootprint(t.sample.width, t.sample.depth), skewed = sampleFootprint(t.sample.width, t.sample.depth, 5), H = t.sample.height;
   const on = (footprint: Footprint, context: Context, plinth = 0, decisions: Decisions = {}, rng?: () => number): BuildInput =>
     ({ footprint, context, height: H, plinth, decisions, rng });
@@ -42,7 +43,7 @@ function cases(t: Template): { name: string; input: BuildInput }[] {
     { name: 'second empire', input: on(fp, plain(fp), 0, { 'house.style': 'second-empire' }) },
     { name: 'town-core row, skewed, on a plinth', input: on(skewed, row(skewed), 0.4) },
     { name: 'steep ground', input: on(skewed, corner(skewed), 2.5) },
-    { name: 'craftsman hip, ridge across', input: on(skewed, corner(skewed), 0.3, { 'house.style': 'craftsman', 'roof.form': 'hip', 'body.ridge': 'across' }) },
+    { name: 'craftsman hip, ridge across', input: on(skewed, corner(skewed), 0.3, { 'house.style': 'craftsman', 'roof.form': 'hip', 'roof.ridge': 'across' }) },
     { name: 'southwestern', input: on(fp, plain(fp), 0, { 'house.style': 'southwestern' }) },
   ];
   for (let seed = 1; seed <= 12; seed++) {
@@ -184,19 +185,19 @@ function tJunctions(m: Model): number {
   return n;
 }
 
-describe.each(TEMPLATES.map(t => [t.id, t] as const))('%s', (_id, t) => {
+describe.each(STARTS.map(t => [t.level, t] as const))('%s', (_id, t) => {
   // fresh each time: a case's stream is used up by a build
   const fresh = () => cases(t);
   let cs = fresh();
   beforeEach(() => { cs = fresh(); });
 
   it('has cases that build', () => {
-    for (const c of cs) expect(() => derive(t, c.input), c.name).not.toThrow();
+    for (const c of cs) expect(() => derive(t.level, c.input), c.name).not.toThrow();
   });
 
   it('rebuilds the same from the decisions it recorded', () => {
     for (const c of cs) {
-      const first = derive(t, c.input), again = derive(t, { ...c.input, rng: undefined, decisions: first.decisions });
+      const first = derive(t.level, c.input), again = derive(t.level, { ...c.input, rng: undefined, decisions: first.decisions });
       expect(fingerprint(again.model), c.name).toBe(fingerprint(first.model));
       expect(again.decisions, c.name).toEqual(first.decisions);
     }
@@ -205,13 +206,13 @@ describe.each(TEMPLATES.map(t => [t.id, t] as const))('%s', (_id, t) => {
   it('is deterministic', () => {
     for (const c of cs) {
       const again = { ...c.input, rng: c.input.rng && stream(Number(c.name.split(' ')[1])) };
-      expect(fingerprint(build(t, c.input)), c.name).toBe(fingerprint(build(t, again)));
+      expect(fingerprint(build(t.level, c.input)), c.name).toBe(fingerprint(build(t.level, again)));
     }
   });
 
   it('builds closed shells with faces pointing outwards', () => {
     for (const c of cs) {
-      const { raw } = derive(t, c.input);
+      const { raw } = derive(t.level, c.input);
       expect(raw.colours.length, c.name).toBeGreaterThan(0);
       expect(closedAndOutward(raw), c.name).toBeNull();
     }
@@ -219,7 +220,7 @@ describe.each(TEMPLATES.map(t => [t.id, t] as const))('%s', (_id, t) => {
 
   it('stays within its footprint and height', () => {
     for (const { name, input } of cs) {
-      const m = build(t, input), fp = input.footprint, reach = 0, top = input.height;
+      const m = build(t.level, input), fp = input.footprint, reach = 0, top = input.height;
       for (let i = 0; i < m.positions.length; i += 3) {
         const x = m.positions[i], y = m.positions[i + 1], z = m.positions[i + 2];
         expect(y, name).toBeGreaterThanOrEqual(-input.plinth - 1e-4);
@@ -235,7 +236,7 @@ describe.each(TEMPLATES.map(t => [t.id, t] as const))('%s', (_id, t) => {
 
   it('derives by tiling: each rule\'s pieces tile its shape, each terminal draws within its own', () => {
     for (const { name, input } of cs) {
-      const { raw, tree } = derive(t, input);
+      const { raw, tree } = derive(t.level, input);
       expect(tiling(tree), name).toBeNull();
       expect(drawsWithin(tree, raw), name).toBeNull();
     }
@@ -243,36 +244,34 @@ describe.each(TEMPLATES.map(t => [t.id, t] as const))('%s', (_id, t) => {
 
   it('compacts to a model that looks the same, with fewer triangles and no new cracks', () => {
     for (const { name, input } of cs.slice(0, 7)) {
-      const { model, raw } = derive(t, input);
+      const { model, raw } = derive(t.level, input);
       expect(model.colours.length, name).toBeLessThanOrEqual(raw.colours.length);
       expect(looksDifferent(raw, model), name).toBeLessThan(0.002);
       expect(tJunctions(model), name).toBeLessThanOrEqual(tJunctions(raw));
     }
   });
 
-  it('matches its fingerprints (a changed model needs a new version)', () => {
-    const got = cs.slice(0, 4).map(c => [`${t.id}@${t.version}/${c.name}`, fingerprint(build(t, c.input))]);
-    // PRINT_FINGERPRINTS=1 npx vitest run src/templates prints the lines to record.
+  it('matches its fingerprints (a changed model is recorded on purpose)', () => {
+    const got = cs.slice(0, 4).map(c => [`${t.level}/${c.name}`, fingerprint(build(t.level, c.input))]);
+    // PRINT_FINGERPRINTS=1 npx vitest run src/levels prints the lines to record.
     if ((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PRINT_FINGERPRINTS) console.log(got.map(([k, f]) => `  '${k}': '${f}',`).join('\n'));
-    for (const [k, f] of got) expect(f, `${k}: record it in fingerprints.ts with a new version`).toBe(FINGERPRINTS[k]);
+    for (const [k, f] of got) expect(f, `${k}: if the change is meant, record it in fingerprints.ts`).toBe(FINGERPRINTS[k]);
   });
 });
 
 describe('descriptions', () => {
-  const t = TEMPLATES[1];
   const fp = sampleFootprint(12, 9, 3);
-  const ok: Description = { template: t.id, version: t.version, footprint: fp, context: corner(fp), height: 10, decisions: { 'house.style': 'craftsman', 'body.stories': 2 } };
+  const ok: Description = { start: 'house', footprint: fp, context: corner(fp), height: 10, decisions: { 'house.style': 'craftsman', 'body.stories': 2 } };
   const withSide = (i: number, side: object) => ({ context: { ...ok.context, sides: ok.context.sides.map((x, k) => (k === i ? { ...x, ...side } : x)) } });
   const withEntrance = (e: object) => ({ context: { ...ok.context, entrances: [{ ...ok.context.entrances[0], ...e }] } });
 
   it('accepts a complete description', () => expect(checkDescription(ok)).toBeNull());
 
   it.each<[string, Partial<Description> | Record<string, unknown>, RegExp]>([
-    ['an unknown template', { template: 'castle' }, /unknown template/],
-    ['another version', { version: 99 }, /no version 99/],
+    ['an unknown level', { start: 'castle' }, /unknown level/],
     ['no height', { height: undefined }, /height/],
     ['no decisions', { decisions: undefined }, /decisions/],
-    ['a decision not named rule.key', { decisions: { stories: 2 } }, /rule\.key/],
+    ['a decision not named level.value', { decisions: { stories: 2 } }, /level\.value/],
     ['a decision that is neither text nor a number', { decisions: { 'body.stories': [2] } }, /text or a number/],
     ['a corner past 95°', { footprint: sampleFootprint(12, 9, 8) }, /corner 0/],
     ['corners the wrong way round', { footprint: [...sampleFootprint(12, 9)].reverse() }, /wrong way/],
@@ -312,13 +311,13 @@ function topAt(m: Model, x: number, z: number): number {
 }
 
 describe('house roofs', () => {
-  const t = TEMPLATES.find(x => x.id === 'house')!;
+  const t = STARTS.find(x => x.level === 'house')!;
   const w = 12, d = 9, fp = sampleFootprint(w, d);
 
   it.each([['craftsman', 'gable'], ['craftsman', 'hip'], ['second-empire', 'mansard']].flatMap(([style, form]) => ['along', 'across'].map(ridge => [style, form, ridge])))('%s %s overhangs every wall by the eaves, ridge %s', (style, form, ridge) => {
-    const r = derive(t, { footprint: fp, context: plain(fp), height: 11, plinth: 0, decisions: { 'house.style': style, 'roof.form': form, 'body.ridge': ridge } });
+    const r = derive(t.level, { footprint: fp, context: plain(fp), height: 11, plinth: 0, decisions: { 'house.style': style, 'roof.form': form, 'roof.ridge': ridge } });
     expect(r.decisions['roof.form']).toBe(form);
-    const o = Number(r.decisions['house.overhang']), eave = Number(r.decisions['body.stories']) * Number(r.decisions['body.storyHeight']);
+    const o = Number(r.decisions['house.overhang']), eave = Number(r.decisions['body.stories']) * Number(r.decisions['body.story-height']);
     // The walls' faces stand in from the footprint by the overhang plus the slab (and a little).
     // Half the overhang out from each wall, at a quarter and three quarters along it.
     const out = o + 0.18 + 0.02 - o / 2, x0 = w / 2 - out, z0 = d / 2 - out;
@@ -328,17 +327,17 @@ describe('house roofs', () => {
     }
   });
 
-  it('stores only the decisions it reached: a hip has no gable pitch', () => {
-    const r = derive(t, { footprint: fp, context: plain(fp), height: 10, plinth: 0, decisions: { 'house.style': 'craftsman', 'roof.form': 'hip' } });
-    expect(r.decisions['hip.pitch']).toBeDefined();
-    expect(r.decisions['gable.pitch']).toBeUndefined();
+  it('stores only the decisions it reached: a hip has no mansard pitches', () => {
+    const r = derive(t.level, { footprint: fp, context: plain(fp), height: 10, plinth: 0, decisions: { 'house.style': 'craftsman', 'roof.form': 'hip' } });
+    expect(r.decisions['roof.pitch']).toBeDefined();
+    expect(r.decisions['roof.lower-pitch']).toBeUndefined();
   });
 });
 
 describe('decisions', () => {
-  const t = TEMPLATES.find(x => x.id === 'house')!, fp = sampleFootprint(12, 9);
-  const at = (height: number, decisions: Decisions = {}, rng?: () => number) => derive(t, { footprint: fp, context: plain(fp), height, plinth: 0, decisions, rng });
-  const decided = (n: DerivationNode, key: string) => [...nodes(n)].flatMap(x => x.decided).find(d => d.key === key)!;
+  const t = STARTS.find(x => x.level === 'house')!, fp = sampleFootprint(12, 9);
+  const at = (height: number, decisions: Decisions = {}, rng?: () => number) => derive(t.level, { footprint: fp, context: plain(fp), height, plinth: 0, decisions, rng });
+  const decided = (n: DerivationNode, key: string) => [...nodes(n)].flatMap(x => x.decided).find(d => d.name === key)!;
 
   it('a style is refined lower down: walls, roofs and pitches from its table', () => {
     const walls: Record<string, string[]> = { colonial: ['white', 'cream', 'blue', 'gray'], craftsman: ['sage', 'brown', 'cream'], 'second-empire': ['gray', 'cream', 'red'], southwestern: ['adobe', 'sand', 'terracotta'] };
@@ -346,9 +345,9 @@ describe('decisions', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const r = at(10, {}, stream(seed)), style = String(r.decisions['house.style']);
       seen.add(style);
-      expect(walls[style], `seed ${seed}`).toContain(r.decisions['body.wall']);
+      expect(walls[style], `seed ${seed}`).toContain(r.decisions['wall.color']);
       if (style === 'second-empire') expect(r.decisions['roof.form']).toBe('mansard');
-      if (style === 'southwestern' && r.decisions['roof.form'] !== 'mansard') expect(Number(r.decisions[`${r.decisions['roof.form']}.pitch`])).toBeLessThanOrEqual(20);
+      if (style === 'southwestern' && r.decisions['roof.form'] !== 'mansard') expect(Number(r.decisions['roof.pitch'])).toBeLessThanOrEqual(20);
     }
     expect(seen.size).toBe(4);
   });
@@ -357,8 +356,8 @@ describe('decisions', () => {
     // Colonial fits in 9 m, but 3 stories don't: the nearest that does is 2
     const r = at(9, { 'house.style': 'colonial', 'body.stories': 3 });
     expect(r.decisions['body.stories']).toBe(2);
-    expect(decided(r.tree, 'stories').adjusted).toBe(true);
-    expect(decided(r.tree, 'style').adjusted).toBe(false);
+    expect(decided(r.tree, 'body.stories').adjusted).toBe(true);
+    expect(decided(r.tree, 'house.style').adjusted).toBe(false);
   });
 
   it('a low volume leaves only the styles that fit; one too low refuses, naming the rule', () => {
@@ -369,7 +368,7 @@ describe('decisions', () => {
 
   it('every story is 2.6–3.6 m, filling the body\'s share of the height', () => {
     for (let seed = 1; seed <= 30; seed++) {
-      const r = at(6 + (seed % 10), {}, stream(seed)), h = Number(r.decisions['body.storyHeight']);
+      const r = at(6 + (seed % 10), {}, stream(seed)), h = Number(r.decisions['body.story-height']);
       expect(h).toBeGreaterThanOrEqual(2.6);
       expect(h).toBeLessThanOrEqual(3.6);
     }
@@ -377,7 +376,7 @@ describe('decisions', () => {
 });
 
 describe('ranges', () => {
-  it.each(TEMPLATES.map(t => [t.id, t] as const))('%s: its sample lies within its ranges', (_id, t) => {
+  it.each(STARTS.map(t => [t.level, t] as const))('%s: its sample lies within its ranges', (_id, t) => {
     for (const k of ['width', 'depth', 'height'] as const) {
       expect(t.sample[k]).toBeGreaterThanOrEqual(t.ranges[k][0]);
       expect(t.sample[k]).toBeLessThanOrEqual(t.ranges[k][1]);
@@ -385,18 +384,18 @@ describe('ranges', () => {
   });
 
   it('a house builds at every corner of its footprint ranges, skewed or not, given the height', () => {
-    const t = TEMPLATES.find(x => x.id === 'house')!, { width, depth } = t.ranges;
+    const t = STARTS.find(x => x.level === 'house')!, { width, depth } = t.ranges;
     for (const w of width) for (const d of depth) for (const skew of [-5, 0, 5]) {
       const fp = sampleFootprint(w, d, skew);
-      expect(() => derive(t, { footprint: fp, context: plain(fp), height: t.ranges.height[1], plinth: 0 }), `${w} × ${d}, skew ${skew}`).not.toThrow();
+      expect(() => derive(t.level, { footprint: fp, context: plain(fp), height: t.ranges.height[1], plinth: 0 }), `${w} × ${d}, skew ${skew}`).not.toThrow();
     }
   });
 });
 
 describe('house reads its context', () => {
-  const t = TEMPLATES.find(x => x.id === 'house')!;
+  const t = STARTS.find(x => x.level === 'house')!;
   const fp = sampleFootprint(12, 9, 3);
-  const tree = (context: Context, plinth = 0) => derive(t, { footprint: fp, context, height: 10, plinth, decisions: { 'body.stories': 2, 'body.storyHeight': 3 } }).tree;
+  const tree = (context: Context, plinth = 0) => derive(t.level, { footprint: fp, context, height: 10, plinth, decisions: { 'body.stories': 2, 'body.story-height': 3 } }).tree;
   const all = (n: DerivationNode, rule: string) => [...nodes(n)].filter(x => x.rule === rule);
   const facingOf = (n: DerivationNode) => n.shape.sides.find(s => s.facing !== 'inside')!;
   const wallsFacing = (n: DerivationNode, facing: string, distance?: number) =>
@@ -449,5 +448,80 @@ describe('house reads its context', () => {
     expect(all(flat, 'steps')).toHaveLength(0);
     const steps = all(steep, 'steps').filter(s => s.tris[1] > s.tris[0]);
     expect(steps).toHaveLength(2); // the front door and the back door, not the garage
+  });
+});
+
+describe('names', () => {
+  it('every decision is named level.value, for a level in the library', () => {
+    for (const t of STARTS) for (const { name, input } of cases(t)) {
+      const { tree } = derive(t.level, input);
+      for (const n of nodes(tree)) for (const d of n.decided) {
+        expect(isName(d.name), `${name}: ${d.name}`).toBe(true);
+        expect(LEVELS[levelOf(d.name)], `${name}: ${d.name}`).toBeDefined();
+      }
+    }
+  });
+});
+
+describe('decisions made above', () => {
+  const fp = sampleFootprint(12, 9);
+  const lot = (decisions: Decisions = {}, rng?: () => number): BuildInput => ({ footprint: fp, context: plain(fp), height: 10, plinth: 0, decisions, rng });
+  const roof: Level = (_s, k) => { k.decide('roof.pitch', { min: 20, max: 40, step: 1, fallback: 25 }); };
+  const mandating = (values: number[]): Record<string, Level> => ({
+    block(s, k) { k.decide('roof.pitch', { values: values.map((value, i) => ({ value, weight: values.length - i })) }); k.add('roof', s); },
+    roof,
+  });
+  const roofNode = (tree: DerivationNode) => [...nodes(tree)].find(n => n.rule === 'roof')!;
+
+  it('win over the level\'s own choice and its stored value', () => {
+    expect(derive('roof', lot(), { roof }).decisions['roof.pitch']).toBe(25);
+    const r = derive('block', lot({ 'roof.pitch': 22 }), mandating([30]));
+    const d = roofNode(r.tree).decided[0];
+    expect(d).toMatchObject({ name: 'roof.pitch', value: 30, above: true });
+    expect(makerOf(roofNode(r.tree), 'roof.pitch')).toBe(r.tree);
+    expect(r.decisions).toEqual({ 'roof.pitch': 30 }); // stored once, by its maker
+  });
+
+  it('one that doesn\'t fit makes the piece refuse, and its maker tries again', () => {
+    const r = derive('block', lot(), mandating([50, 30]));
+    expect(r.tree.attempts).toBe(2);
+    expect(r.decisions['roof.pitch']).toBe(30);
+  });
+
+  it('refusals climb until a level finds a configuration that works', () => {
+    const levels: Record<string, Level> = {
+      site(s, k) { k.decide('site.plan', { values: [{ value: 'steep', weight: 2 }, { value: 'low', weight: 1 }] }); k.add('block', s); },
+      block(s, k) { k.decide('roof.pitch', { values: (k.attr('site.plan') === 'steep' ? [50, 60] : [30]).map(value => ({ value })) }); k.add('roof', s); },
+      roof,
+    };
+    const r = derive('site', lot(), levels);
+    expect(r.decisions).toEqual({ 'site.plan': 'low', 'roof.pitch': 30 });
+    expect(r.tree.attempts).toBe(2);
+  });
+
+  it('with no configuration that works the derivation refuses, after a bounded number of tries', () => {
+    let tries = 0;
+    const levels: Record<string, Level> = {
+      block(s, k) { k.decide('block.n', { values: [...Array(40).keys()].map(value => ({ value })) }); k.add('roof', s); },
+      roof(_s, k) { tries++; k.refuse('never'); },
+    };
+    expect(() => derive('block', lot(), levels)).toThrow(Refusal);
+    expect(tries).toBe(MAX_ATTEMPTS);
+  });
+
+  it('a subdivision can mandate a house style', () => {
+    const levels = { ...LEVELS, subdivision: ((s, k) => { k.decide('house.style', { values: [{ value: 'craftsman' }] }); k.add('house', s); }) as Level };
+    for (let seed = 1; seed <= 10; seed++) expect(derive('subdivision', lot({}, stream(seed)), levels).decisions['house.style']).toBe('craftsman');
+  });
+
+  it('a pitch mandated above leads the house to a style whose roof allows it', () => {
+    const levels = { ...LEVELS, block: ((s, k) => { k.decide('roof.pitch', { values: [{ value: 40 }] }); k.add('house', s); }) as Level };
+    for (let seed = 1; seed <= 6; seed++) {
+      const r = derive('block', lot({}, stream(seed)), levels);
+      expect(r.decisions['roof.pitch']).toBe(40);
+      // a mansard has no roof.pitch, so it's free of the mandate; a gable or a hip at 40° is colonial
+      if (r.decisions['roof.form'] !== 'mansard') expect(r.decisions['house.style'], `seed ${seed}`).toBe('colonial');
+      else expect(r.decisions['house.style'], `seed ${seed}`).toBe('second-empire');
+    }
   });
 });

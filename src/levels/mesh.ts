@@ -1,4 +1,4 @@
-// The model builder templates share. Every face is given an outward hint and reordered to face
+// The model builder the levels share. Every face is given an outward hint and reordered to face
 // it, so faces pointing the wrong way are designed out rather than fixed afterwards.
 
 import { MATERIALS, type Material, type Model, type V3 } from './types.js';
@@ -67,6 +67,10 @@ export class ModelBuilder {
   }
 
   get triangles() { return this.count; }
+
+  /** Where the drawing is now, to go back to when an attempt is abandoned. */
+  mark(): [number, number] { return [this.faces.length, this.count]; }
+  rollback([faces, count]: [number, number]) { this.faces.length = faces; this.count = count; }
 
   /** Every face as drawn, a fan of triangles each. */
   build(): Model { return toModel(this.faces); }

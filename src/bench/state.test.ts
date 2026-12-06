@@ -1,49 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { derive, nodes } from '../templates/derive.js';
-import { checkContext } from '../templates/footprint.js';
-import { templateById } from '../templates/registry.js';
+import { derive, nodes } from '../levels/derive.js';
+import { checkContext } from '../levels/footprint.js';
+import { startOf } from '../levels/library.js';
 import { decisionsBelow, decode, encode, fit, footprintOf, initialState, LOT, PRESETS, variants, type BenchState } from './state.js';
 
 const lotOf = (s: BenchState) => ({ footprint: footprintOf(s), context: s.context, height: s.height, plinth: s.plinth });
 
 describe('bench state', () => {
   it('round-trips through the URL', () => {
-    const s = { ...initialState(templateById('house')), width: 14.5, skew: -3, height: 11.5, plinth: 1.2, view: 'top' as const, grid: true, draw: 7, node: '1.2', vary: '1' };
+    const s = { ...initialState(startOf('house')), width: 14.5, skew: -3, height: 11.5, plinth: 1.2, view: 'top' as const, grid: true, draw: 7, node: '1.2', vary: '1' };
     s.decisions = { 'house.style': 'second-empire', 'body.stories': 3, 'mansard.lower': 72 };
     s.context = PRESETS.find(x => x.id === 'corner')!.make(footprintOf(s));
     expect(decode(encode(s))).toEqual(s);
   });
 
   it('tells the lot from the root node in the URL', () => {
-    const s = initialState(templateById('house'));
+    const s = initialState(startOf('house'));
     expect(s.node).toBe(LOT);
     expect(decode(encode(s)).node).toBe(LOT);
     expect(decode(encode({ ...s, node: '' })).node).toBe('');
   });
 
   it('falls back to defaults for anything missing or invalid', () => {
-    const s = decode('?t=castle&w=abc&skew=40&f=street-L:6,inside:0,open:1,open:1&view=sideways&dec=stories:9,body.wall:sage');
+    const s = decode('?start=castle&w=abc&skew=40&f=street-L:6,inside:0,open:1,open:1&view=sideways&dec=stories:9,wall.color:sage');
     const d = initialState();
-    expect(s.template).toBe(d.template);
+    expect(s.start).toBe(d.start);
     expect(s.width).toBe(d.width);
     expect(s.skew).toBe(5); // clamped
     expect(s.context).toEqual(d.context);
     expect(s.view).toBe('corner');
-    expect(s.decisions).toEqual({ 'body.wall': 'sage' }); // a name that isn't rule.key is dropped
+    expect(s.decisions).toEqual({ 'wall.color': 'sage' }); // a name that isn't level.value is dropped
   });
 
   it('draws variants that build, the same for the same draw', () => {
-    const t = templateById('house')!, s = initialState(t), lot = lotOf(s);
+    const t = startOf('house')!, s = initialState(t), lot = lotOf(s);
     const a = variants(t, lot, 3), b = variants(t, lot, 3);
     expect(a).toEqual(b);
     expect(a.decisions).toHaveLength(12);
-    for (const d of a.decisions) expect(() => derive(t, { ...lot, decisions: d })).not.toThrow();
+    for (const d of a.decisions) expect(() => derive(t.level, { ...lot, decisions: d })).not.toThrow();
     expect(variants(t, lot, 4)).not.toEqual(a);
   });
 
   it('can vary one node and what is below it, keeping the rest', () => {
-    const t = templateById('house')!, s = initialState(t), lot = lotOf(s);
-    const base = derive(t, { ...lot, decisions: { 'house.style': 'craftsman' } });
+    const t = startOf('house')!, s = initialState(t), lot = lotOf(s);
+    const base = derive(t.level, { ...lot, decisions: { 'house.style': 'craftsman' } });
     const roof = [...nodes(base.tree)].find(n => n.rule === 'roof')!, keys = decisionsBelow(roof);
     expect(keys.has('roof.form')).toBe(true);
     const { decisions } = variants(t, lot, 2, 12, base.decisions, keys);
@@ -56,27 +56,27 @@ describe('bench state', () => {
 });
 
 describe('fitting the lot', () => {
-  it('keeps the footprint and height within the template\'s ranges', () => {
-    const t = templateById('house')!;
+  it('keeps the footprint and height within the starting level\'s ranges', () => {
+    const t = startOf('house')!;
     const s = fit({ ...initialState(t), width: 80, depth: 1, height: 99 });
     expect([s.width, s.depth, s.height]).toEqual([t.ranges.width[1], t.ranges.depth[0], t.ranges.height[1]]);
   });
 
   it('fits a footprint from the URL', () => {
-    expect(decode('?t=house&d=80').depth).toBe(templateById('house')!.ranges.depth[1]);
+    expect(decode('?start=house&d=80').depth).toBe(startOf('house')!.ranges.depth[1]);
   });
 });
 
 describe('contexts', () => {
-  it('every preset is a valid context on every template\'s sample', () => {
+  it('every preset is a valid context on every starting level\'s sample', () => {
     for (const p of PRESETS) for (const id of ['massing', 'house', 'barrier']) {
-      const s = initialState(templateById(id)), fp = footprintOf(s);
+      const s = initialState(startOf(id)), fp = footprintOf(s);
       expect(checkContext(p.make(fp), fp), `${p.id} on ${id}`).toBeNull();
     }
   });
 
   it('moves entrances along a side that shrinks, and drops those that no longer fit', () => {
-    const t = templateById('house')!, s = { ...initialState(t), width: 20 };
+    const t = startOf('house')!, s = { ...initialState(t), width: 20 };
     s.context = { ...s.context, entrances: [{ side: 0, left: 17, right: 18, low: 0, high: 2.1, kind: 'pedestrian', main: true }, { side: 0, left: 1, right: 6, low: 0, high: 2.3, kind: 'vehicle', main: false }] };
     const f = fit({ ...s, width: 4.5 });
     expect(f.context.entrances).toHaveLength(1);

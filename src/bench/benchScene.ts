@@ -1,4 +1,4 @@
-// The bench's 3D view: template models on sample lots drawn from their context (streets of their
+// The bench's 3D view: structures on sample lots drawn from their context (streets of their
 // category at their distance, lot lines, neighbors' buildings against party walls, entrances
 // marked on the ground), under the city's light. OrbitControls suits one object (the city dropped it:
 // its pivot drifted off the ground; here the pivot stays on the model).
@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { addLights, modelMaterials, modelMeshes, SKY, TONE_MAPPING } from '../scene/look.js';
-import type { Context, Footprint, Model, P2, Shape } from '../templates/types.js';
+import type { Context, Footprint, Model, P2, Shape } from '../levels/types.js';
 import type { View } from './state.js';
 
 export interface BenchItem {

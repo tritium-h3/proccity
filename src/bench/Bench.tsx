@@ -1,4 +1,4 @@
-// The template bench: one template on a sample lot. On the right, its derivation as a tree (hover
+// The bench: one structure, from its starting level, on a sample lot. On the right, its derivation as a tree (hover
 // a node to outline its shape, click to select it), under the lot it's given; on the left, the
 // selection: the lot (the top-level context: building type, footprint, height, sides, entrances),
 // else that piece's context and the decisions its rule made, each editable among its candidates. A grid of variants
@@ -8,10 +8,10 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { SettingValue } from '../doc/types.js';
 import { SettingField } from '../editor/SettingField.js';
 import editor from '../editor/editor.module.css';
-import { build, derive, Refusal, type Derivation, type DerivationNode } from '../templates/derive.js';
-import { checkContext, checkFootprint, sideLength } from '../templates/footprint.js';
-import { templateById, TEMPLATES } from '../templates/registry.js';
-import { ENTRANCE_KINDS, OUTSIDE_FACINGS, type Context, type Decision, type Decisions, type Entrance, type Model } from '../templates/types.js';
+import { build, derive, Refusal, type Derivation, type DerivationNode } from '../levels/derive.js';
+import { checkContext, checkFootprint, sideLength } from '../levels/footprint.js';
+import { startOf, STARTS } from '../levels/library.js';
+import { ENTRANCE_KINDS, OUTSIDE_FACINGS, type Context, type Decision, type Decisions, type Entrance, type Model } from '../levels/types.js';
 import { createBenchScene, type BenchItem, type BenchScene } from './benchScene.js';
 import { firstMaking, NodePanel, TreeView, nodeAt } from './Derivation.js';
 import { benchRng, decisionsBelow, decode, encode, fit, footprintFields, footprintOf, initialState, LOT, PRESETS, redraw, variants, VIEWS, type BenchState, type Lot } from './state.js';
@@ -23,12 +23,12 @@ const freshSeed = () => Math.floor(Math.random() * 1e9);
 
 export function Bench() {
   const [s, setRaw] = useState<BenchState>(() => decode(window.location.search));
-  // Every change keeps the footprint within the template's ranges.
+  // Every change keeps the footprint within the starting level's ranges.
   const setS = (f: (x: BenchState) => BenchState) => setRaw(x => fit(f(x)));
   const viewRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<BenchScene | null>(null);
   const [backend, setBackend] = useState('');
-  const t = templateById(s.template) ?? TEMPLATES[0];
+  const t = startOf(s.start) ?? STARTS[0];
   const fp = footprintOf(s);
   const lot: Lot = { footprint: fp, context: s.context, height: s.height, plinth: s.plinth };
 
@@ -44,8 +44,8 @@ export function Bench() {
     if (problem) return fail(problem);
     const t0 = performance.now();
     let d: Derivation;
-    try { d = derive(t, { ...lot, decisions: s.decisions }); } catch (e) {
-      if (e instanceof Refusal) return fail(`the ${e.rule} rule refused: ${e.reason}`);
+    try { d = derive(t.level, { ...lot, decisions: s.decisions }); } catch (e) {
+      if (e instanceof Refusal) return fail(`refused at ${e.rule}: ${e.reason}`);
       throw e;
     }
     if (s.grid) {
@@ -53,22 +53,27 @@ export function Bench() {
       const { decisions, skipped } = variants(t, lot, s.draw, 12, d.decisions, base ? decisionsBelow(base) : undefined);
       const span = Math.max(s.width, s.depth) + 24, cols = 4;
       const items = decisions.map((dec, i) => ({
-        decisions: dec, model: build(t, { ...lot, decisions: dec }), footprint: fp, context: ctx, plinth: s.plinth,
+        decisions: dec, model: build(t.level, { ...lot, decisions: dec }), footprint: fp, context: ctx, plinth: s.plinth,
         at: [((i % cols) - (cols - 1) / 2) * span, (Math.floor(i / cols) - 1) * span] as [number, number],
       }));
       return { problem: items.length ? null : 'no variant can be built here', items, skipped, ms: 0, triangles: items.reduce((n, it) => n + it.model.colours.length, 0), raw: 0, d };
     }
     const reps = Math.max(1, Math.min(200, Math.floor(20 / Math.max(0.01, performance.now() - t0))));
     const t1 = performance.now();
-    for (let i = 0; i < reps; i++) d = derive(t, { ...lot, decisions: s.decisions });
+    for (let i = 0; i < reps; i++) d = derive(t.level, { ...lot, decisions: s.decisions });
     const ms = (performance.now() - t1) / reps;
     return { problem: null, items: [{ ...one(d.model), decisions: d.decisions }], skipped: 0, ms, triangles: d.model.colours.length, raw: d.raw.colours.length, d };
     // fp and lot derive from s
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.template, s.width, s.depth, s.skew, s.height, s.context, s.plinth, s.decisions, s.grid, s.draw, s.vary]);
+  }, [s.start, s.width, s.depth, s.skew, s.height, s.context, s.plinth, s.decisions, s.grid, s.draw, s.vary]);
 
   const tree = built.d?.tree ?? null;
   const selected = tree && s.node !== LOT ? nodeAt(tree, s.node) : null;
+  /** The level that made a decision, where it isn't the level it's named for. */
+  const madeAt = (name: string) => {
+    const p = tree ? firstMaking(tree, name) : null, by = p !== null && tree ? nodeAt(tree, p)?.rule : undefined;
+    return by && by !== name.slice(0, name.indexOf('.')) ? `at ${by}` : '';
+  };
   const showSelected = () => sceneRef.current?.highlight(selected && selected !== tree && !s.grid ? [selected.shape] : null);
   useEffect(showSelected); // after every render: the scene may have been rebuilt
 
@@ -84,11 +89,11 @@ export function Bench() {
   }, []);
 
   // The camera stays where the user put it while the lot and decisions change; it's pointed at the
-  // scene again only when the scene is a different one (another template, the variants on or off)
+  // scene again only when the scene is a different one (another starting level, the variants on or off)
   // or a view button is pressed.
   const shown = useRef('');
   useEffect(() => {
-    const scene = `${s.template}|${s.grid}`;
+    const scene = `${s.start}|${s.grid}`;
     sceneRef.current?.show(built.items.map((it, i) => ({
       ...it,
       label: s.grid ? { text: String(i + 1), onClick: () => setS(x => ({ ...x, decisions: it.decisions, grid: false })) } : undefined,
@@ -97,8 +102,8 @@ export function Bench() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [built]);
 
-  const chooseTemplate = (id: string) => {
-    const nt = templateById(id);
+  const chooseStart = (level: string) => {
+    const nt = startOf(level);
     if (nt) setS(x => ({ ...initialState(nt), context: x.context, plinth: x.plinth, view: x.view }));
   };
   const setDecision = (key: string, v: Decision) => setS(x => ({ ...x, decisions: { ...x.decisions, [key]: v } }));
@@ -130,16 +135,16 @@ export function Bench() {
         </header>
 
         <label className={editor.field}>
-          <span className={editor.fieldLabel}>Template</span>
-          <select value={s.template} onChange={e => chooseTemplate(e.target.value)}>
-            {TEMPLATES.map(x => <option key={x.id} value={x.id}>{x.title}</option>)}
+          <span className={editor.fieldLabel}>Start</span>
+          <select value={s.start} onChange={e => chooseStart(e.target.value)}>
+            {STARTS.map(x => <option key={x.level} value={x.level}>{x.title}</option>)}
           </select>
         </label>
-        <p className={styles.meta}>{t.id} · version {t.version} · {t.category}</p>
+        <p className={styles.meta}>level {t.level} · {t.category}</p>
         {s.grid && <p className={styles.note}>Showing variants{s.vary && selected ? ` of ${selected.rule} and below` : ''}: click a label to keep one.</p>}
 
         {selected && !s.grid ? (
-          <NodePanel node={selected} path={s.node} template={t} onDecide={setDecision} onDrawAgain={() => drawAgain(selected)}
+          <NodePanel node={selected} path={s.node} onDecide={setDecision} onDrawAgain={() => drawAgain(selected)}
             onVary={() => setS(x => ({ ...x, grid: true, vary: x.node }))} onSelect={node => setS(x => ({ ...x, node }))} />
         ) : (<>
         <h2 className={styles.h2}>Lot</h2>
@@ -188,13 +193,13 @@ export function Bench() {
             <div className={editor.row}><button className={editor.small} onClick={addEntrance}>+ Entrance</button></div>
 
         <h2 className={styles.h2}>Decisions</h2>
-        <p className={styles.meta}>Made by the rules; click one to change it at the piece that made it. Stored ones are marked •.</p>
+        <p className={styles.meta}>Named for the level that uses them; click one to change it where it was made. Stored ones are marked •.</p>
         {built.d && (
           <table className={styles.sides}>
             <tbody>
               {Object.entries(built.d.decisions).map(([k, v]) => (
                 <tr key={k} className={`${styles.link} ${k in s.decisions ? '' : styles.idle}`} onClick={() => { const p = tree && firstMaking(tree, k); if (p !== null) setS(x => ({ ...x, node: p })); }}>
-                  <td>{k in s.decisions ? '•' : ''}</td><td>{k}</td><td>{String(v)}</td>
+                  <td>{k in s.decisions ? '•' : ''}</td><td>{k}</td><td>{String(v)}</td><td>{madeAt(k)}</td>
                 </tr>
               ))}
             </tbody>
@@ -241,7 +246,7 @@ export function Bench() {
       <aside className={styles.tree}>
         <h2 className={styles.h2}>Derivation</h2>
         {tree ? (<>
-          <TreeView root={tree} template={t} selected={s.node} onSelect={node => setS(x => ({ ...x, node }))}
+          <TreeView root={tree} selected={s.node} onSelect={node => setS(x => ({ ...x, node }))}
             onHover={n => (n ? sceneRef.current?.highlight([n.shape]) : showSelected())} />
         </>) : (<>
           <ul className={styles.treeList}><li className={`${styles.node} ${styles.picked}`}><span className={styles.twist} />lot</li></ul>
