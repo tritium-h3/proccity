@@ -3,6 +3,7 @@ import type { Settings } from '../doc/types.js';
 import { build, derive, nodes, type DerivationNode } from './derive.js';
 import { checkFootprint, sampleFootprint, sideLength } from './footprint.js';
 import { FINGERPRINTS } from './fingerprints.js';
+import { allParams, normalize } from './params.js';
 import { checkDescription, defaultParams, TEMPLATES } from './registry.js';
 import { area, overlap, sideAxes, volume } from './shape.js';
 import type { BuildInput, Context, Description, Entrance, Footprint, Model, Template } from './types.js';
@@ -30,8 +31,8 @@ const row = (fp: Footprint): Context => ({
 /** Fixed inputs per template: defaults, the ranges' ends, and a skewed corner lot on a plinth. */
 function cases(t: Template): { name: string; input: BuildInput }[] {
   const d = defaultParams(t.params);
-  const ends = (pick: 'min' | 'max'): Settings => Object.fromEntries(t.params.map(f => [f.key,
-    f.type === 'number' ? f[pick] : f.type === 'choice' ? f.options[pick === 'min' ? 0 : f.options.length - 1].value : f.default]));
+  const ends = (pick: 'min' | 'max'): Settings => normalize(t.params, Object.fromEntries(allParams(t.params).map(f => [f.key,
+    f.type === 'number' ? f[pick] : f.type === 'choice' ? f.options[pick === 'min' ? 0 : f.options.length - 1].value : f.default])));
   const fp = sampleFootprint(t.sample.width, t.sample.depth), skewed = sampleFootprint(t.sample.width, t.sample.depth, 5);
   const all: { name: string; input: BuildInput }[] = [
     { name: 'defaults', input: { footprint: fp, context: plain(fp), params: d, plinth: 0 } },
@@ -43,8 +44,16 @@ function cases(t: Template): { name: string; input: BuildInput }[] {
     { name: 'steep ground', input: { footprint: skewed, context: corner(skewed), params: d, plinth: 2.5 } },
   ];
   // Every choice value, at defaults otherwise.
-  for (const f of t.params) if (f.type === 'choice') for (const o of f.options)
-    all.push({ name: `${f.key}=${o.value}`, input: { footprint: skewed, context: corner(skewed), params: { ...d, [f.key]: o.value }, plinth: 0.3 } });
+  for (const f of allParams(t.params)) if (f.type === 'choice') for (const o of f.options) {
+    const params = normalize(t.params, { ...d, [f.key]: o.value });
+    all.push({ name: `${f.key}=${o.value}`, input: { footprint: skewed, context: corner(skewed), params, plinth: 0.3 } });
+    // An alternative with parameters of its own: on a row, and at its ranges' ends.
+    if (o.params?.length) {
+      all.push({ name: `${f.key}=${o.value}, town-core row`, input: { footprint: fp, context: row(fp), params: { ...params, ridge: 'across' }, plinth: 0.5 } });
+      for (const pick of ['min', 'max'] as const)
+        all.push({ name: `${f.key}=${o.value}, ${pick}`, input: { footprint: fp, context: plain(fp), params: normalize(t.params, { ...ends(pick), [f.key]: o.value }), plinth: 0 } });
+    }
+  }
   return all.filter(c => !t.validate?.(c.input.params, c.input.footprint, c.input.context));
 }
 
@@ -255,7 +264,7 @@ describe('descriptions', () => {
     ['another version', { version: 99 }, /no version 99/],
     ['an unknown parameter', { params: { ...ok.params, turrets: 4 } }, /unknown parameter/],
     ['a missing parameter', { params: { ...ok.params, pitch: undefined } }, /missing parameter pitch/],
-    ['a value out of range', { params: { ...ok.params, storeys: 9 } }, /outside/],
+    ['a value out of range', { params: { ...ok.params, stories: 9 } }, /outside/],
     ['a bad choice', { params: { ...ok.params, ridge: 'diagonal' } }, /can't be/],
     ['a corner past 95°', { footprint: sampleFootprint(12, 9, 8) }, /corner 0/],
     ['corners the wrong way round', { footprint: [...sampleFootprint(12, 9)].reverse() }, /wrong way/],
@@ -295,14 +304,14 @@ function topAt(m: Model, x: number, z: number): number {
   return best;
 }
 
-describe('gable-house roof', () => {
-  const t = TEMPLATES.find(x => x.id === 'gable-house')!;
+describe('house roofs', () => {
+  const t = TEMPLATES.find(x => x.id === 'house')!;
   const w = 12, d = 9, fp = sampleFootprint(w, d);
 
-  it.each(['along', 'across'])('overhangs every wall by the eaves, ridge %s', ridge => {
-    const params: Settings = { ...defaultParams(t.params), ridge, overhang: 0.6 };
+  it.each(['gable', 'hip', 'mansard'].flatMap(roof => ['along', 'across'].map(ridge => [roof, ridge])))('%s overhangs every wall by the eaves, ridge %s', (roof, ridge) => {
+    const params: Settings = normalize(t.params, { ...defaultParams(t.params), roof, ridge, overhang: 0.6 });
     const m = build(t, { footprint: fp, context: plain(fp), params, plinth: 0 });
-    const eave = Number(params.storeys) * Number(params.storeyHeight); // the body's top
+    const eave = Number(params.stories) * Number(params.storyHeight); // the body's top
     // The walls' faces stand in from the footprint by the overhang plus the slab (and a little).
     // Half the overhang out from each wall, at a quarter and three quarters along it: both slopes
     // at the gable ends, both ends of each eave.
@@ -323,8 +332,8 @@ describe('size ranges', () => {
     expect(t.sample.depth).toBeLessThanOrEqual(size.depth[1]);
   });
 
-  it.each(['along', 'across'])('gable-house builds at every corner of its range, ridge %s, skewed or not', ridge => {
-    const t = TEMPLATES.find(x => x.id === 'gable-house')!, params: Settings = { ...defaultParams(t.params), ridge };
+  it.each(['along', 'across'])('house builds at every corner of its range, ridge %s, skewed or not', ridge => {
+    const t = TEMPLATES.find(x => x.id === 'house')!, params: Settings = { ...defaultParams(t.params), ridge };
     const { width, depth } = t.size(params);
     for (const w of width) for (const d of depth) for (const skew of [-5, 0, 5])
       expect(t.validate!(params, sampleFootprint(w, d, skew), plain(sampleFootprint(w, d, skew))), `${w} × ${d}, skew ${skew}`).toBeNull();
@@ -334,8 +343,8 @@ describe('size ranges', () => {
   });
 });
 
-describe('gable-house reads its context', () => {
-  const t = TEMPLATES.find(x => x.id === 'gable-house')!, params = defaultParams(t.params);
+describe('house reads its context', () => {
+  const t = TEMPLATES.find(x => x.id === 'house')!, params = defaultParams(t.params);
   const fp = sampleFootprint(12, 9, 3);
   const tree = (context: Context, plinth = 0) => derive(t, { footprint: fp, context, params, plinth }).tree;
   const all = (n: DerivationNode, rule: string) => [...nodes(n)].filter(x => x.rule === rule);

@@ -121,3 +121,24 @@ layout, or go first on the bench.
    gable ends)?
 3. Wings now, on the bench, or as part of lot layout (step 2)?
 4. Cross-gables interpenetrating first, as proposed, or exact valleys from the start?
+
+## As built (2026-12-06)
+
+- **Attributes** are set with `add(rule, shape, attrs)` and read with `attr(key)` (own, ancestors,
+  then the parameter). The house sets `setback` on its base and body, and `wallLine` and
+  `overhangs` on its roof space.
+- **Choice rules** are declared, `{ choose: 'roof' }`, not written as functions, so the bench knows
+  them. The chosen rule gets the same shape.
+- **The parameter tree** is the stages' field format, with a choice's options carrying `weight` and
+  `params`. Keys are unique across the tree, so a description stays a flat map of the active ones.
+- **`house` 1** is `gable-house` 4 with its roof a choice: weights gable 3, hip 2, mansard 1. The
+  gable is unchanged: same fingerprint at defaults. Hip and mansard are closed solids from the eaves
+  (soffit, fascia, slopes). On a party side they don't overhang. The mansard's break is lowered where
+  the house is too narrow to leave an upper roof. `storeys` became `stories`, and the roof's color is
+  `roofColor`, since `roof` is now the choice.
+- **The bench:** the derivation tree on the right, the selected node on the left. The root is the
+  description; any other node shows its piece, sides, entrances, attributes (set here or inherited)
+  and its rule's parameters. Choice nodes have Draw again and Variants of this. The URL keeps the
+  node (`n`) and the varied choice (`vary`).
+- **Not built:** showing which entrances a parent added (attributes are shown; entrances are listed
+  per side).

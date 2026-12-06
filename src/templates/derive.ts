@@ -5,13 +5,15 @@
 import { compact } from './compact.js';
 import { ModelBuilder, toModel } from './mesh.js';
 import { isEmpty, startShape } from './shape.js';
-import type { BuildInput, Model, Shape, Template } from './types.js';
+import type { AttrValue, Attrs, BuildInput, Model, Shape, Template } from './types.js';
 
 export interface DerivationNode {
   rule: string;
   shape: Shape;
-  args: number[];
+  /** the attributes its parent set on it (the rest it inherits) */
+  attrs: Attrs;
   children: DerivationNode[];
+  parent: DerivationNode | null;
   /** the triangles this terminal drew: [first, end) */
   tris: [number, number];
 }
@@ -26,21 +28,34 @@ export function derive(t: Template, input: BuildInput): { model: Model; raw: Mod
   const m = new ModelBuilder();
   const start = startShape(input.footprint, input.context, -input.plinth, t.height(input));
   let count = 0;
-  const expand = (rule: string, shape: Shape, args: number[]): DerivationNode => {
+  const expand = (rule: string, shape: Shape, attrs: Attrs, parent: DerivationNode | null): DerivationNode => {
     if (++count > MAX_NODES) throw new Error(`${t.id}: derivation over ${MAX_NODES} shapes`);
-    const node: DerivationNode = { rule, shape, args, children: [], tris: [m.triangles, m.triangles] };
+    const node: DerivationNode = { rule, shape, attrs, children: [], parent, tris: [m.triangles, m.triangles] };
     if (rule === VOID) return node;
     const fn = t.rules[rule];
     if (!fn) throw new Error(`${t.id}: no rule ${JSON.stringify(rule)}`);
-    const pending: [string, Shape, number[]][] = [];
-    fn(shape, { params: input.params, plinth: input.plinth, args, add: (r, s, a = []) => { if (!isEmpty(s)) pending.push([r, s, a]); }, m });
+    const pending: [string, Shape, Attrs][] = [];
+    if (typeof fn === 'function') {
+      fn(shape, { params: input.params, plinth: input.plinth, attr: k => attrOf(node, k, input.params), add: (r, s, a = {}) => { if (!isEmpty(s)) pending.push([r, s, a]); }, m });
+    } else {
+      const chosen = input.params[fn.choose];
+      if (typeof chosen !== 'string') throw new Error(`${t.id}: rule ${rule} chooses by ${fn.choose}, which has no value`);
+      pending.push([chosen, shape, {}]);
+    }
     node.tris = [node.tris[0], m.triangles];
     if (pending.length && node.tris[1] > node.tris[0]) throw new Error(`${t.id}: rule ${rule} both drew and made children`);
-    node.children = pending.map(([r, s, a]) => expand(r, s, a));
+    node.children = pending.map(([r, s, a]) => expand(r, s, a, node));
     return node;
   };
-  const tree = expand(t.start, start, []);
+  const tree = expand(t.start, start, {}, null);
   return { model: toModel(compact(m.faces)), raw: m.build(), tree };
+}
+
+/** An attribute as a rule sees it: its own, an ancestor's, else the parameter. */
+export function attrOf(n: DerivationNode, key: string, params: Record<string, unknown>): AttrValue | undefined {
+  for (let x: DerivationNode | null = n; x; x = x.parent) if (key in x.attrs) return x.attrs[key];
+  const p = params[key];
+  return typeof p === 'number' || typeof p === 'string' || typeof p === 'boolean' ? p : undefined;
 }
 
 export const build = (t: Template, input: BuildInput): Model => derive(t, input).model;
