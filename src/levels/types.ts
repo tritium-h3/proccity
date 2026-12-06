@@ -1,10 +1,12 @@
-// The template contract (docs/superpowers/specs/2026-12-05-building-grammar-design.md, revised by
-// 2026-12-06-decisions-design.md). A template is a shape grammar: rules that divide a fixed volume
-// into pieces, each carrying the context it needs, down to terminals that emit triangles. Each rule
-// decides how to divide what it's given, among candidates computed from its context; decisions are
-// attributes, passed down (one channel), general ones high and refined lower. What a city stores is
-// the description (template, version, the top-level context, the decisions made), never a seed.
-// Pure: no DOM, no Three.js.
+// The grammar's contract (docs/superpowers/specs/2026-12-06-levels-design.md). There are no
+// templates: one library of levels (house, body, wall, roof, ...), each a rule that divides a fixed
+// volume into pieces handed to other levels, down to terminals that draw. Rules decide how to
+// divide what they're given, among candidates computed from their context. A decision is named for
+// the level that uses it (`roof.pitch`), made by default at the lowest level whose pieces must agree
+// on it, and any level above may make it instead: a decision made above always wins. A piece that
+// can't be built refuses, and its parent reconsiders. What a city stores is the description (the
+// starting level, the top-level context, the decisions made), never a seed. Pure: no DOM, no
+// Three.js.
 
 import type { ModelBuilder } from './mesh.js';
 
@@ -86,10 +88,11 @@ export type Candidates =
   | { values: { value: Decision; weight?: number }[] }
   | { min: number; max: number; step: number; fallback?: number };
 
-/** The decisions a description stores, by rule and name (`body.stories`). */
+/** The decisions a description stores, by name: `level.value`, the level that uses it and what it
+ *  means there (`roof.pitch`, `body.story-height`). */
 export type Decisions = Record<string, Decision>;
 
-/** The top-level context, which is all a template is given (the owner: "an effective parameter
+/** The top-level context, which is all a structure is given (the owner: "an effective parameter
  *  list"), and how to make its decisions. */
 export interface BuildInput {
   footprint: Footprint;
@@ -97,7 +100,7 @@ export interface BuildInput {
   /** the total volume's height: ground floor to the top of the envelope, m */
   height: number;
   /** how far (m, ≥ 0) the ground falls below the ground floor at the footprint's lowest corner;
-   *  the template fills it. It comes from the ground, so it isn't part of the description. */
+   *  the levels fill it. It comes from the ground, so it isn't part of the description. */
   plinth: number;
   /** decisions already made: used where they still fit */
   decisions?: Decisions;
@@ -118,10 +121,11 @@ export interface RuleKit {
   /** an attribute: set on this piece (its decisions included), else on the nearest ancestor
    *  that set it */
   attr(key: string): AttrValue | undefined;
-  /** make a decision among candidates computed from the context: the stored value if it still
-   *  fits, else drawn, else the fallback. It becomes an attribute of this piece. No candidate:
-   *  the rule refuses. */
-  decide(key: string, candidates: Candidates): Decision;
+  /** make the decision `level.value` among candidates computed from the context: one made above
+   *  if there is one (refusing if it isn't a candidate), else the stored value if it still fits
+   *  (else the nearest), else drawn, else the fallback. It becomes an attribute of this piece. No
+   *  candidate: the piece refuses. When a piece below refuses, this piece tries its decisions again. */
+  decide(name: string, candidates: Candidates): Decision;
   /** this piece can't be built: why */
   refuse(reason: string): never;
   /** hand a piece to a rule (`void` draws nothing), setting attributes on it */
@@ -130,32 +134,32 @@ export interface RuleKit {
   m: ModelBuilder;
 }
 export type Rule = (shape: Shape, kit: RuleKit) => void;
-/** A choice: the rule decides `form` among other rules (its candidates computed from the context)
- *  and the shape goes, unchanged, to the one chosen. */
-export interface ChoiceRule { choose: (shape: Shape, kit: RuleKit) => { values: { value: string; weight?: number }[] } }
+/** A level with forms: it decides `<level>.form` among them (its candidates computed from the
+ *  context), and the chosen form's rule divides the shape as the level's own. The forms' decisions
+ *  are the level's (`roof.pitch` whichever roof). */
+export interface ChoiceLevel {
+  choose: (shape: Shape, kit: RuleKit) => { values: { value: string; weight?: number }[] };
+  forms: Record<string, Rule>;
+}
+export type Level = Rule | ChoiceLevel;
 
 export type Category = 'building' | 'barrier' | 'surface';
 
-export interface Template {
-  /** stable; stored in descriptions */
-  id: string;
-  /** goes up whenever the output for the same context and decisions changes (the fingerprints) */
-  version: number;
+/** A level a structure may start from, until lot layout hands them out: what the bench offers. */
+export interface Start {
+  level: string;
   title: string;
   category: Category;
   /** a lot to show it on, for the bench, and the ranges of its sliders (width along side 0, depth
    *  across it, height of the volume) */
   sample: { width: number; depth: number; height: number };
   ranges: { width: [number, number]; depth: [number, number]; height: [number, number] };
-  /** the rule the derivation starts from, given the whole volume */
-  start: string;
-  rules: Record<string, Rule | ChoiceRule>;
 }
 
-/** What a later stage stores: the top-level context and the decisions made, nothing random. */
+/** What a later stage stores: the starting level, the top-level context and the decisions made,
+ *  nothing random. */
 export interface Description {
-  template: string;
-  version: number;
+  start: string;
   footprint: Footprint;
   context: Context;
   height: number;

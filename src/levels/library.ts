@@ -1,0 +1,24 @@
+// The library: every level by name, one grammar for every structure. A tree uses whichever levels
+// its rules reach (a house never reaches a storefront). Levels are named once across the library:
+// a decision's name starts with the level that uses it.
+
+import { barrierLevels, barrierStart } from './barrier.js';
+import { houseLevels, houseStart } from './house.js';
+import { massingLevels, massingStart } from './massing.js';
+import type { Level, Start } from './types.js';
+
+function merge(...groups: Record<string, Level>[]): Record<string, Level> {
+  const out: Record<string, Level> = {};
+  for (const g of groups) for (const [name, level] of Object.entries(g)) {
+    if (name in out || name === 'void') throw new Error(`level ${JSON.stringify(name)} is defined twice`);
+    out[name] = level;
+  }
+  return out;
+}
+
+export const LEVELS: Record<string, Level> = merge(massingLevels, houseLevels, barrierLevels);
+
+/** The levels a structure may start from (the bench's menu), until lot layout hands them out. */
+export const STARTS: Start[] = [massingStart, houseStart, barrierStart];
+const BY_LEVEL = new Map(STARTS.map(s => [s.level, s]));
+export const startOf = (level: string): Start | undefined => BY_LEVEL.get(level);

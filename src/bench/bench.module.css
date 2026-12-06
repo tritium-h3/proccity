@@ -62,3 +62,4 @@
 .sides th { text-align: left; font-weight: normal; color: var(--text-muted); }
 .sides td, .sides th { padding: 1px 4px 1px 0; vertical-align: top; }
 .sub td { color: var(--text-muted); font-size: 0.6875rem; }
+.inline { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }

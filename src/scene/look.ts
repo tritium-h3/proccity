@@ -1,7 +1,7 @@
-// The city's light and materials, shared with the bench so a template looks the same in both.
+// The city's light and materials, shared with the bench so a structure looks the same in both.
 
 import * as THREE from 'three/webgpu';
-import { MATERIALS, type Model } from '../templates/types.js';
+import { MATERIALS, type Model } from '../levels/types.js';
 
 export const SKY = 0xb9c8d6;
 export const TONE_MAPPING = THREE.ACESFilmicToneMapping;
@@ -15,7 +15,7 @@ export function addLights(scene: THREE.Scene): { sun: THREE.DirectionalLight } {
   return { sun };
 }
 
-/** One material per template material: vertex coloured, flat shaded by the geometry. */
+/** One material per model material: vertex coloured, flat shaded by the geometry. */
 export function modelMaterials(): Record<typeof MATERIALS[number], THREE.Material> {
   return {
     solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }),
@@ -24,7 +24,7 @@ export function modelMaterials(): Record<typeof MATERIALS[number], THREE.Materia
   };
 }
 
-/** A template model as one mesh per material it uses. */
+/** A structure's model as one mesh per material it uses. */
 export function modelMeshes(m: Model, materials: Record<typeof MATERIALS[number], THREE.Material>): THREE.Mesh[] {
   const colour = new THREE.Color();
   return MATERIALS.flatMap((name, k) => {

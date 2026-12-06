@@ -1,6 +1,6 @@
 # Levels, not templates: one grammar of design decisions — design
 
-Draft, 2026-12-06. It revises `2026-12-06-decisions-design.md` (decisions stay, templates go) and
+Approved by the owner 2026-12-06 ("Let's do this now"). It revises `2026-12-06-decisions-design.md` (decisions stay, templates go) and
 settles the two questions that spec left open about decisions made from above.
 
 ## Why
@@ -87,9 +87,9 @@ library of levels, and a tree uses whichever levels its rules reach.
 
 ### What a description is
 
-`{start, footprint, context, height, decisions, versions}`. `start` is the starting level, and
-`decisions` are keyed by full name. `versions` holds the version of each level the derivation reached
-(see the questions).
+`{start, footprint, context, height, decisions}`. `start` is the starting level, and `decisions` are
+keyed by full name. There are no versions. While the grammar is explored, saved data isn't kept
+compatible: cities are regenerated.
 
 **One value per name per tree, for now.** The owner's mixed-use building (a commercial body below and
 a residential one above, each with its own `wall.color`) would need two makers of one name, so names
@@ -125,7 +125,7 @@ where it's used, and it works through the same channel.
 - `derive.ts`: `derive(start, input)`. `decide` with the order above. Retry on a child's refusal,
   bounded. `Refusal` records the level and the reason, and the bench shows the refusal that reached the
   top (or the empty lot).
-- Fingerprints per start level as now. A changed level bumps its own version.
+- Fingerprints per start level, as a check that output changes only on purpose.
 - The bench: "Template" becomes "Start". A decision made above shows in the using piece's panel,
   read-only, with "made by …" and a link to its maker. The lot's table lists name, value and maker.
 
@@ -138,11 +138,39 @@ where it's used, and it works through the same channel.
   configuration the derivation ends empty, without throwing. Retries are bounded (count the attempts).
 - Replay, determinism, tiling, shells, envelope, compaction and fingerprints as now.
 
-## Questions for the owner
+## Questions for the owner (answered)
 
-1. **Versions without templates.** Each level gets a version, and a description records the versions
-   of the levels it reached. When a level has changed since the save, should the piece be rebuilt from
-   its stored decisions as closely as they still fit (adjusted ones marked), or regenerated? I
-   recommend rebuilding as closely as possible: that is what the nearest-candidate rule is for.
-2. **Order.** I recommend this restructure first, on today's house, and lot layout (step 2) after it,
-   built as levels from the start.
+1. Versions: none. The owner: "We're currently exploring. Remember that we do *NOT* need to prioritize
+   existing data, we can change anything and everything without worrying about existing data. We can
+   regenerate everything, it's fine."
+2. Order: the restructure now, on today's house, and lot layout after it.
+
+## As built (2026-12-06)
+
+- `src/templates/` became `src/levels/`:
+  - `library.ts`: `LEVELS`, merged from each file's levels (a name defined twice throws), and `STARTS`;
+  - `descriptions.ts`: `checkDescription`, `buildDescription`;
+  - `house.ts`, `massing.ts`, `barrier.ts`: each exports its levels and its start.
+- `derive(start, input, levels = LEVELS)`:
+  - `decide` checks the name (`level.value`, a known level), then takes a decision made above (or
+    refuses), the value made by a sibling of the same level, the stored value (nearest if it no longer
+    fits), a draw, or the fallback.
+  - A piece's options for each decision are fixed on its first attempt, keyed by call index, name,
+    candidates and stored value: the first option, then the rest (by weight, or drawn without repeats;
+    a range at up to 6 values).
+  - A refusal from below rolls back the drawing, the decisions and the shape count. The piece then
+    takes the next configuration (an odometer with the first decision fastest), up to `MAX_ATTEMPTS` =
+    12, and otherwise rethrows the refusal. `MAX_WORK` caps the shapes expanded overall.
+  - Nodes record `attempts`. `makerOf(node, name)` finds where a decision made above was made.
+- The house's decisions were renamed as in the table, with its computed attributes `house.setback`,
+  `house.wall-line` and `house.overhangs`. Gable, hip and mansard are the `roof` level's forms. The
+  models are unchanged: the fingerprints match the old house 2, massing 3 and barrier 3.
+- Tests cover names, mandates over stored values and draws, a mandate that doesn't fit, retries,
+  refusals climbing two levels, the attempt bound, a subdivision mandating `house.style`, and a block
+  mandating `roof.pitch` (a mansard, having no `roof.pitch`, is free of it; a gable or a hip at 40°
+  leads to colonial).
+- The bench: "Start" instead of "Template", and `start` in the URL.
+  - The lot's table says where each decision was made when that isn't its own level (`roof.ridge`,
+    `wall.color` and `wall.window-style` at body).
+  - A node shows decisions made above with a link to their maker, and how many configurations it
+    tried (also `↻n` in the tree).

@@ -1,20 +1,21 @@
 // The bench's state, all of it in the URL so a link reproduces what was on screen (and a
-// headless screenshot can check a template). Pure.
+// headless screenshot can check a structure). Pure.
 
 import type { SettingsSchema } from '../stages/types.js';
-import { derive, nodes, qualified, Refusal, type DerivationNode } from '../templates/derive.js';
-import { checkContext, sampleFootprint, sideLength } from '../templates/footprint.js';
-import { templateById, TEMPLATES } from '../templates/registry.js';
-import { ENTRANCE_KINDS, type Context, type Decisions, type Entrance, type EntranceKind, type Footprint, type Template } from '../templates/types.js';
+import { derive, isName, nodes, Refusal, type DerivationNode } from '../levels/derive.js';
+import { checkContext, sampleFootprint, sideLength } from '../levels/footprint.js';
+import { startOf, STARTS } from '../levels/library.js';
+import { ENTRANCE_KINDS, type Context, type Decisions, type Entrance, type EntranceKind, type Footprint, type Start } from '../levels/types.js';
 
 export type View = 'corner' | 'front' | 'side' | 'top';
 export const VIEWS: View[] = ['corner', 'front', 'side', 'top'];
 
-/** The panel's selection for the lot: the top-level context the template is given. */
+/** The panel's selection for the lot: the top-level context the structure is given. */
 export const LOT = 'lot';
 
 export interface BenchState {
-  template: string;
+  /** the level the structure starts from */
+  start: string;
   width: number;
   depth: number;
   /** degrees off square, ±5 */
@@ -24,7 +25,7 @@ export interface BenchState {
   /** what each side faces, and the entrances */
   context: Context;
   plinth: number;
-  /** decisions stored (by rule and name); the rest take their fallbacks */
+  /** decisions stored (by name, level.value); the rest take their fallbacks */
   decisions: Decisions;
   view: View;
   /** show variants instead of the one */
@@ -39,8 +40,8 @@ export interface BenchState {
 }
 
 /** The top-level context's own controls, in the stages' settings format so the panel builds
- *  them; width, depth and height take the template's ranges. */
-export function footprintFields(t: Template): SettingsSchema {
+ *  them; width, depth and height take the starting level's ranges. */
+export function footprintFields(t: Start): SettingsSchema {
   const r = t.ranges;
   return [
     { key: 'width', label: 'Width (along side 1)', type: 'number', min: r.width[0], max: r.width[1], step: 0.1, default: t.sample.width, unit: 'm' },
@@ -79,17 +80,17 @@ export const PRESETS: { id: string; label: string; make(fp: Footprint): Context 
   }) },
 ];
 
-export function initialState(t: Template = TEMPLATES[0]): BenchState {
+export function initialState(t: Start = STARTS[0]): BenchState {
   const fp = sampleFootprint(t.sample.width, t.sample.depth);
-  return { template: t.id, width: t.sample.width, depth: t.sample.depth, skew: 0, height: t.sample.height, context: PRESETS[0].make(fp), plinth: 0, decisions: {}, view: 'corner', grid: false, draw: 1, node: LOT, vary: '' };
+  return { start: t.level, width: t.sample.width, depth: t.sample.depth, skew: 0, height: t.sample.height, context: PRESETS[0].make(fp), plinth: 0, decisions: {}, view: 'corner', grid: false, draw: 1, node: LOT, vary: '' };
 }
 
 export const footprintOf = (s: BenchState): Footprint => sampleFootprint(s.width, s.depth, s.skew);
 
-/** The state with its footprint pulled inside what its template can be built on, and its
+/** The state with its footprint pulled inside what its starting level can be built on, and its
  *  entrances inside their sides (moved along, or dropped if the side's too short). */
 export function fit(s: BenchState): BenchState {
-  const t = templateById(s.template);
+  const t = startOf(s.start);
   if (!t) return s;
   const r = t.ranges, width = clamp(s.width, ...r.width), depth = clamp(s.depth, ...r.depth), height = clamp(s.height, ...r.height);
   const fp = sampleFootprint(width, depth, s.skew);
@@ -115,7 +116,7 @@ function parseNumber(schema: SettingsSchema, key: string, raw: string): number |
 
 export function encode(s: BenchState): string {
   const q = new URLSearchParams();
-  q.set('t', s.template);
+  q.set('start', s.start);
   if (Object.keys(s.decisions).length) q.set('dec', Object.entries(s.decisions).map(([k, v]) => `${k}:${v}`).join(','));
   q.set('w', String(s.width)); q.set('d', String(s.depth)); q.set('h', String(s.height)); q.set('skew', String(s.skew));
   q.set('f', s.context.sides.map(x => `${x.facing}:${x.distance}`).join(','));
@@ -127,15 +128,15 @@ export function encode(s: BenchState): string {
   return `?${q.toString()}`;
 }
 
-/** Anything missing or invalid falls back to the template's defaults. */
+/** Anything missing or invalid falls back to the starting level's defaults. */
 export function decode(search: string): BenchState {
   const q = new URLSearchParams(search);
-  const t = templateById(q.get('t') ?? '') ?? TEMPLATES[0];
+  const t = startOf(q.get('start') ?? '') ?? STARTS[0];
   const s = initialState(t);
   // Decisions are taken as given: the build replaces any that no longer fit.
   for (const pair of (q.get('dec') ?? '').split(',')) {
     const i = pair.indexOf(':'), key = pair.slice(0, i), raw = pair.slice(i + 1);
-    if (i < 0 || !/^[\w-]+\.[\w-]+$/.test(key)) continue;
+    if (i < 0 || !isName(key)) continue;
     s.decisions[key] = raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : raw;
   }
   const fields = footprintFields(t);
@@ -180,10 +181,10 @@ function mulberry32(a: number) {
 
 export const benchRng = (seed: number) => mulberry32(seed * 7919 + 17);
 
-/** The decisions made at a node and below it, by rule and name. */
+/** The decisions made at a node and below it (not those only checked there, made above). */
 export function decisionsBelow(n: DerivationNode): Set<string> {
   const out = new Set<string>();
-  for (const x of nodes(n)) for (const d of x.decided) out.add(qualified(x.rule, d.key));
+  for (const x of nodes(n)) for (const d of x.decided) if (!d.above) out.add(d.name);
   return out;
 }
 
@@ -192,14 +193,14 @@ const without = (d: Decisions, keys?: Set<string>): Decisions => (keys ? Object.
 export interface Lot { footprint: Footprint; context: Context; height: number; plinth: number }
 
 /** Decisions drawn afresh (the bench's randomness): all of them, or only `keys`, keeping the rest
- *  of `base`. What the derivation recorded, or null if a rule refused. */
-export function redraw(t: Template, lot: Lot, rng: () => number, base: Decisions, keys?: Set<string>): Decisions | null {
-  try { return derive(t, { ...lot, decisions: without(base, keys), rng }).decisions; } catch (e) { if (e instanceof Refusal) return null; throw e; }
+ *  of `base`. What the derivation recorded, or null if it was refused. */
+export function redraw(t: Start, lot: Lot, rng: () => number, base: Decisions, keys?: Set<string>): Decisions | null {
+  try { return derive(t.level, { ...lot, decisions: without(base, keys), rng }).decisions; } catch (e) { if (e instanceof Refusal) return null; throw e; }
 }
 
 /** Twelve (or `count`) sets of decisions for this lot, drawn by the candidates' weights: of
  *  everything, or of `keys` only. */
-export function variants(t: Template, lot: Lot, draw: number, count = 12, base: Decisions = {}, keys?: Set<string>): { decisions: Decisions[]; skipped: number } {
+export function variants(t: Start, lot: Lot, draw: number, count = 12, base: Decisions = {}, keys?: Set<string>): { decisions: Decisions[]; skipped: number } {
   const rng = benchRng(draw), out: Decisions[] = [];
   let skipped = 0;
   for (let tries = 0; out.length < count && tries < count * 20; tries++) {

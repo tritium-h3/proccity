@@ -1,4 +1,4 @@
-// Colours templates share (sRGB). Choice parameters name colours; templates map the names.
+// Colours the levels share (sRGB). Decisions name colours; levels map the names.
 
 export const FOUNDATION = 0x9a968f;
 export const GLASS = 0x5a7d96;
