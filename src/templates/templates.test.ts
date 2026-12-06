@@ -123,6 +123,63 @@ function drawsWithin(tree: DerivationNode, m: Model): string | null {
   return null;
 }
 
+/** What a ray from outside sees first, as a renderer culling back faces would: the distance and
+ *  colour of the nearest triangle facing it, or null. */
+function firstHit(m: Model, o: number[], d: number[]): [number, number] | null {
+  const p = m.positions;
+  let best: [number, number] | null = null;
+  for (let t = 0; t < m.colours.length; t++) {
+    const k = t * 9;
+    const e1 = [p[k + 3] - p[k], p[k + 4] - p[k + 1], p[k + 5] - p[k + 2]], e2 = [p[k + 6] - p[k], p[k + 7] - p[k + 1], p[k + 8] - p[k + 2]];
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    if (n[0] * d[0] + n[1] * d[1] + n[2] * d[2] >= 0) continue; // back face
+    const q = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]];
+    const det = e1[0] * q[0] + e1[1] * q[1] + e1[2] * q[2], s = [o[0] - p[k], o[1] - p[k + 1], o[2] - p[k + 2]];
+    const u = (s[0] * q[0] + s[1] * q[1] + s[2] * q[2]) / det;
+    if (u < 0 || u > 1) continue;
+    const r = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]];
+    const v = (d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / det;
+    if (v < 0 || u + v > 1) continue;
+    const dist = (e2[0] * r[0] + e2[1] * r[1] + e2[2] * r[2]) / det;
+    if (dist > 0 && (!best || dist < best[0])) best = [dist, m.colours[t]];
+  }
+  return best;
+}
+
+/** The share of rays, from all round, that see something different in the two models. */
+function looksDifferent(a: Model, b: Model, rays = 1500): number {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < a.positions.length; i++) { lo[i % 3] = Math.min(lo[i % 3], a.positions[i]); hi[i % 3] = Math.max(hi[i % 3], a.positions[i]); }
+  const c = lo.map((x, i) => (x + hi[i]) / 2), R = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+  let seed = 12345, differ = 0;
+  const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32);
+  for (let i = 0; i < rays; i++) {
+    const z = rnd() * 2 - 1, th = rnd() * Math.PI * 2, rr = Math.sqrt(1 - z * z);
+    const o = [c[0] + R * rr * Math.cos(th), c[1] + R * z, c[2] + R * rr * Math.sin(th)];
+    const target = lo.map((x, k) => x + rnd() * (hi[k] - x)), d0 = target.map((x, k) => x - o[k]), L = Math.hypot(d0[0], d0[1], d0[2]);
+    const d = d0.map(x => x / L), ha = firstHit(a, o, d), hb = firstHit(b, o, d);
+    if (!ha !== !hb || (ha && hb && (Math.abs(ha[0] - hb[0]) > 1e-3 || ha[1] !== hb[1]))) differ++;
+  }
+  return differ / rays;
+}
+
+/** Corners lying inside another triangle's edge (where a crack can open). */
+function tJunctions(m: Model): number {
+  const p = m.positions, pts = new Map<string, number[]>();
+  for (let i = 0; i < p.length; i += 3) pts.set(`${p[i].toFixed(4)},${p[i + 1].toFixed(4)},${p[i + 2].toFixed(4)}`, [p[i], p[i + 1], p[i + 2]]);
+  const all = [...pts.values()];
+  let n = 0;
+  for (let t = 0; t < m.colours.length; t++) for (let e = 0; e < 3; e++) {
+    const a = t * 9 + e * 3, b = t * 9 + ((e + 1) % 3) * 3, d = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]], L2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
+    for (const q of all) {
+      const w = [q[0] - p[a], q[1] - p[a + 1], q[2] - p[a + 2]], s = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / L2;
+      if (s <= 1e-4 || s >= 1 - 1e-4) continue;
+      if (Math.hypot(w[0] - s * d[0], w[1] - s * d[1], w[2] - s * d[2]) < 1e-4) n++;
+    }
+  }
+  return n;
+}
+
 describe.each(TEMPLATES.map(t => [t.id, t] as const))('%s', (_id, t) => {
   const cs = cases(t);
 
@@ -137,9 +194,9 @@ describe.each(TEMPLATES.map(t => [t.id, t] as const))('%s', (_id, t) => {
 
   it('builds closed shells with faces pointing outwards', () => {
     for (const c of cs) {
-      const m = build(t, c.input);
-      expect(m.colours.length, c.name).toBeGreaterThan(0);
-      expect(closedAndOutward(m), c.name).toBeNull();
+      const { raw } = derive(t, c.input);
+      expect(raw.colours.length, c.name).toBeGreaterThan(0);
+      expect(closedAndOutward(raw), c.name).toBeNull();
     }
   });
 
@@ -161,9 +218,18 @@ describe.each(TEMPLATES.map(t => [t.id, t] as const))('%s', (_id, t) => {
 
   it('derives by tiling: each rule\'s pieces tile its shape, each terminal draws within its own', () => {
     for (const { name, input } of cs) {
-      const { model, tree } = derive(t, input);
+      const { raw, tree } = derive(t, input);
       expect(tiling(tree), name).toBeNull();
-      expect(drawsWithin(tree, model), name).toBeNull();
+      expect(drawsWithin(tree, raw), name).toBeNull();
+    }
+  });
+
+  it('compacts to a model that looks the same, with fewer triangles and no new cracks', () => {
+    for (const { name, input } of cs.slice(0, 7)) {
+      const { model, raw } = derive(t, input);
+      expect(model.colours.length, name).toBeLessThanOrEqual(raw.colours.length);
+      expect(looksDifferent(raw, model), name).toBeLessThan(0.002);
+      expect(tJunctions(model), name).toBeLessThanOrEqual(tJunctions(raw));
     }
   });
 

@@ -92,7 +92,8 @@ export const gableHouse: Template = {
   id: 'gable-house',
   // 2: the rear slope's overhang at the gable ends pointed inwards in 1.
   // 3: a grammar reading each side's context; everything within the footprint.
-  version: 3,
+  // 4: compacted (hidden faces dropped, flat runs merged); it looks the same.
+  version: 4,
   title: 'Gable house',
   category: 'building',
   params: [

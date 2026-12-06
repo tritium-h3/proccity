@@ -22,7 +22,8 @@ function strip(fp: Footprint) {
 
 export const barrier: Template = {
   id: 'barrier',
-  version: 1,
+  // 2: compacted (hidden faces dropped, flat runs merged); it looks the same.
+  version: 2,
   title: 'Fence or hedge',
   category: 'barrier',
   params: [

@@ -9,7 +9,8 @@ const COLOURS: Record<string, number> = { grey: 0xb8b6b0, white: 0xe8e5de, sand:
 
 export const massing: Template = {
   id: 'massing',
-  version: 1,
+  // 2: compacted (hidden faces dropped, flat runs merged); it looks the same.
+  version: 2,
   title: 'Massing box',
   category: 'building',
   params: [
