@@ -1,5 +1,7 @@
-// The template bench: one template on a sample lot, its parameters, footprint and context in a
-// panel, its derivation (hover a rule to outline its shapes), and a grid of variants.
+// The template bench: one template on a sample lot. On the right, its derivation as a tree (hover
+// a node to outline its shape, click to select it); on the left, the selected piece: the whole
+// description (parameters, footprint, context) at the root, else that piece's context and the
+// parameters its rule reads. A grid of variants draws every parameter, or one choice only.
 // Everything is in the URL.
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -8,14 +10,16 @@ import { SettingField } from '../editor/SettingField.js';
 import editor from '../editor/editor.module.css';
 import { build, derive, nodes, type DerivationNode } from '../templates/derive.js';
 import { checkContext, checkFootprint, sideLength } from '../templates/footprint.js';
-import { checkParams, defaultParams, templateById, TEMPLATES } from '../templates/registry.js';
+import { activeParams, checkParams, defaultParams, drawParams } from '../templates/params.js';
+import { templateById, TEMPLATES } from '../templates/registry.js';
 import { ENTRANCE_KINDS, OUTSIDE_FACINGS, type Context, type Entrance, type Model, type Template } from '../templates/types.js';
 import { createBenchScene, type BenchItem, type BenchScene } from './benchScene.js';
-import { decode, encode, fit, footprintFields, footprintOf, initialState, PRESETS, variants, VIEWS, type BenchState } from './state.js';
+import { benchRng, decode, encode, fit, footprintFields, footprintOf, initialState, PRESETS, variants, VIEWS, type BenchState } from './state.js';
+import { NodePanel, ParamFields, TreeView, nodeAt } from './Derivation.js';
 import styles from './bench.module.css';
 
 const label = (t: Template, p: Settings) =>
-  t.params.map(f => `${f.label.toLowerCase()} ${p[f.key]}${f.type === 'number' && f.unit ? f.unit : ''}`).join(' · ');
+  activeParams(t.params, p).map(f => `${f.label.toLowerCase()} ${p[f.key]}${f.type === 'number' && f.unit ? f.unit : ''}`).join(' · ');
 
 export function Bench() {
   const [s, setRaw] = useState<BenchState>(() => decode(window.location.search));
@@ -35,7 +39,7 @@ export function Bench() {
     const problem = checkParams(t.params, s.params) ?? checkFootprint(fp) ?? checkContext(ctx, fp) ?? t.validate?.(s.params, fp, ctx) ?? null;
     const input = (params: Settings) => ({ footprint: fp, context: ctx, params, plinth: s.plinth });
     if (s.grid) {
-      const { params, skipped } = variants(t, fp, ctx, s.draw);
+      const { params, skipped } = variants(t, fp, ctx, s.draw, 12, s.params, s.vary);
       const span = Math.max(s.width, s.depth) + 24, cols = 4;
       const items = params.map((p, i): Omit<BenchItem, 'label'> & { params: Settings } => ({
         params: p, model: build(t, input(p)), footprint: fp, context: ctx, plinth: s.plinth,
@@ -55,14 +59,17 @@ export function Bench() {
     return { problem: null, items: [{ params: s.params, model: d.model, footprint: fp, context: ctx, plinth: s.plinth, at: [0, 0] as [number, number] }], skipped: 0, ms, triangles: d.model.colours.length, raw: d.raw.colours.length, tree: d.tree };
     // fp derives from s
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.template, s.params, s.width, s.depth, s.skew, s.context, s.plinth, s.grid, s.draw]);
+  }, [s.template, s.params, s.width, s.depth, s.skew, s.context, s.plinth, s.grid, s.draw, s.vary]);
 
-  // The derivation's rules in the order they first appear, with how many shapes each made.
+  // The rules in the order they first appear, with the shapes each made.
   const rules = useMemo(() => {
     const out = new Map<string, DerivationNode[]>();
     if (built.tree) for (const n of nodes(built.tree)) out.set(n.rule, [...(out.get(n.rule) ?? []), n]);
     return [...out];
   }, [built]);
+  const selected = built.tree ? nodeAt(built.tree, s.node) : null;
+  const showSelected = () => sceneRef.current?.highlight(selected && selected !== built.tree ? [selected.shape] : null);
+  useEffect(showSelected); // after every render: the scene may have been rebuilt
 
   useEffect(() => {
     if (!viewRef.current) return;
@@ -94,6 +101,7 @@ export function Bench() {
     if (nt) setS(x => ({ ...initialState(nt), context: x.context, plinth: x.plinth, view: x.view }));
   };
   const setParam = (k: string, v: SettingValue) => setS(x => ({ ...x, params: { ...x.params, [k]: v } }));
+  const redraw = (key: string) => setS(x => ({ ...x, params: drawParams(t.params, benchRng(Math.floor(Math.random() * 1e9)), x.params, new Set([key])) }));
   const setFootprint = (k: string, v: SettingValue) => setS(x => ({ ...x, [k]: Number(v) }));
   const setContext = (f: (c: Context) => Context) => setS(x => ({ ...x, context: f(x.context) }));
   const setSide = (i: number, change: Partial<Context['sides'][number]>) =>
@@ -124,9 +132,13 @@ export function Bench() {
         </label>
         <p className={styles.meta}>{t.id} · version {t.version} · {t.category}</p>
 
+        {selected && selected !== built.tree && !s.grid ? (
+          <NodePanel node={selected} template={t} params={s.params} onParam={setParam} onRedraw={redraw}
+            onVary={key => setS(x => ({ ...x, grid: true, vary: key }))} onSelect={node => setS(x => ({ ...x, node }))} path={s.node} />
+        ) : (<>
         <h2 className={styles.h2}>Parameters</h2>
-        {s.grid && <p className={styles.note}>Showing variants: click a label to edit it.</p>}
-        {t.params.map(f => <SettingField key={`${t.id}.${f.key}`} field={f} value={s.params[f.key]} onChange={v => setParam(f.key, v)} />)}
+        {s.grid && <p className={styles.note}>Showing variants{s.vary ? ` of ${s.vary} only` : ''}: click a label to edit it.</p>}
+        <ParamFields schema={t.params} values={s.params} onChange={setParam} />
         <div className={editor.row}>
           <button className={editor.small} onClick={() => setS(x => ({ ...x, params: defaultParams(t.params) }))}>Defaults</button>
         </div>
@@ -175,6 +187,7 @@ export function Bench() {
           </div>
         ))}
         <div className={editor.row}><button className={editor.small} onClick={addEntrance}>+ Entrance</button></div>
+        </>)}
 
         <h2 className={styles.h2}>View</h2>
         <div className={editor.row}>
@@ -183,8 +196,9 @@ export function Bench() {
           ))}
         </div>
         <div className={editor.row} style={{ marginTop: 8 }}>
-          <button className={`${editor.small} ${s.grid ? styles.on : ''}`} onClick={() => setS(x => ({ ...x, grid: !x.grid }))}>Variants</button>
+          <button className={`${editor.small} ${s.grid ? styles.on : ''}`} onClick={() => setS(x => ({ ...x, grid: !x.grid, vary: '' }))}>Variants</button>
           {s.grid && <button className={editor.small} onClick={() => setS(x => ({ ...x, draw: x.draw + 1 }))}>New draw</button>}
+          {s.grid && s.vary && <button className={editor.small} onClick={() => setS(x => ({ ...x, vary: '' }))}>Vary everything</button>}
         </div>
 
         <div className={styles.stats}>
@@ -195,18 +209,6 @@ export function Bench() {
               : <p>{built.triangles.toLocaleString()} triangles ({built.raw.toLocaleString()} as derived) · built in {built.ms < 0.1 ? built.ms.toFixed(3) : built.ms.toFixed(2)} ms</p>}
           {backend && <p className={styles.meta}>{backend}</p>}
         </div>
-        {rules.length > 0 && (
-          <>
-            <h2 className={styles.h2}>Derivation</h2>
-            <ul className={styles.rules} onMouseLeave={() => sceneRef.current?.highlight(null)}>
-              {rules.map(([rule, ns]) => (
-                <li key={rule} onMouseEnter={() => sceneRef.current?.highlight(ns.map(n => n.shape))}>
-                  <span>{rule}</span><span className={styles.meta}>{ns.length}{ns[0].children.length ? '' : ` · ${ns.reduce((t, n) => t + n.tris[1] - n.tris[0], 0)} ▲`}</span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
         {s.grid && built.items.length > 0 && (
           <ol className={styles.variants}>
             {built.items.map((it, i) => (
@@ -219,6 +221,22 @@ export function Bench() {
         <div className={styles.canvas} ref={viewRef} />
         {built.problem && <p className={styles.refused}>{t.title} can't be built here: {built.problem}</p>}
       </div>
+      <aside className={styles.tree}>
+        <h2 className={styles.h2}>Derivation</h2>
+        {built.tree ? (<>
+          <TreeView root={built.tree} template={t} params={s.params} selected={s.node} onSelect={node => setS(x => ({ ...x, node }))}
+            onHover={n => (n ? sceneRef.current?.highlight([n.shape]) : showSelected())} />
+          <h2 className={styles.h2}>Rules</h2>
+          <ul className={styles.rules} onMouseLeave={showSelected}>
+            {rules.map(([rule, ns]) => (
+              <li key={rule} onMouseEnter={() => sceneRef.current?.highlight(ns.map(n => n.shape))}>
+                <span>{rule}</span><span className={styles.meta}>{ns.length}{ns[0].children.length ? '' : ` · ${ns.reduce((n, x) => n + x.tris[1] - x.tris[0], 0)} ▲`}</span>
+              </li>
+            ))}
+          </ul>
+        </>) : <p className={styles.meta}>{s.grid ? 'Pick a variant to see its derivation.' : 'Nothing derived.'}</p>}
+      </aside>
     </div>
   );
 }
+

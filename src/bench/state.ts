@@ -4,7 +4,8 @@
 import type { Settings } from '../doc/types.js';
 import type { SettingsSchema } from '../stages/types.js';
 import { checkContext, sampleFootprint, sideLength } from '../templates/footprint.js';
-import { checkParams, defaultParams, templateById, TEMPLATES } from '../templates/registry.js';
+import { allParams, checkParams, defaultParams, drawParams, normalize } from '../templates/params.js';
+import { templateById, TEMPLATES } from '../templates/registry.js';
 import { ENTRANCE_KINDS, type Context, type Entrance, type EntranceKind, type Footprint, type Template } from '../templates/types.js';
 
 export type View = 'corner' | 'front' | 'side' | 'top';
@@ -25,6 +26,10 @@ export interface BenchState {
   grid: boolean;
   /** which set of variants: the bench's own random stream, never a template's */
   draw: number;
+  /** the derivation node shown in the panel: child indices from the root, '' for the root */
+  node: string;
+  /** the choice the variants vary (keeping every other parameter), or '' for all of them */
+  vary: string;
 }
 
 /** The footprint's own controls, in the stages' settings format so the panel builds them. */
@@ -65,7 +70,7 @@ export const PRESETS: { id: string; label: string; make(fp: Footprint): Context 
 
 export function initialState(t: Template = TEMPLATES[0]): BenchState {
   const fp = sampleFootprint(t.sample.width, t.sample.depth);
-  return { template: t.id, params: defaultParams(t.params), width: t.sample.width, depth: t.sample.depth, skew: 0, context: PRESETS[0].make(fp), plinth: 0, view: 'corner', grid: false, draw: 1 };
+  return { template: t.id, params: defaultParams(t.params), width: t.sample.width, depth: t.sample.depth, skew: 0, context: PRESETS[0].make(fp), plinth: 0, view: 'corner', grid: false, draw: 1, node: '', vary: '' };
 }
 
 export const footprintOf = (s: BenchState): Footprint => sampleFootprint(s.width, s.depth, s.skew);
@@ -82,6 +87,10 @@ export function footprintFields(t: Template, params: Settings): SettingsSchema {
 export function fit(s: BenchState): BenchState {
   const t = templateById(s.template);
   if (!t) return s;
+  // A change of choice brings in its alternative's parameters and drops the old one's.
+  const params = normalize(t.params, s.params);
+  if (JSON.stringify(params) !== JSON.stringify(s.params)) s = { ...s, params };
+  if (s.vary && !allParams(t.params).some(f => f.key === s.vary && f.type === 'choice')) s = { ...s, vary: '' };
   const size = t.size(s.params);
   const width = clamp(s.width, ...size.width), depth = clamp(s.depth, ...size.depth);
   const fp = sampleFootprint(width, depth, s.skew);
@@ -101,7 +110,7 @@ export function fit(s: BenchState): BenchState {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 function parseValue(schema: SettingsSchema, key: string, raw: string): Settings[string] | undefined {
-  const f = schema.find(x => x.key === key);
+  const f = allParams(schema).find(x => x.key === key);
   if (!f) return undefined;
   if (f.type === 'number') { const n = Number(raw); return Number.isFinite(n) ? clamp(n, f.min, f.max) : undefined; }
   if (f.type === 'boolean') return raw === 'true';
@@ -118,6 +127,8 @@ export function encode(s: BenchState): string {
   q.set('e', s.context.entrances.map(e => [e.side, e.left, e.right, e.low, e.high, e.kind[0], e.main ? 1 : 0].join(':')).join(','));
   q.set('plinth', String(s.plinth)); q.set('view', s.view);
   if (s.grid) { q.set('grid', '1'); q.set('draw', String(s.draw)); }
+  if (s.grid && s.vary) q.set('vary', s.vary);
+  if (s.node) q.set('n', s.node);
   return `?${q.toString()}`;
 }
 
@@ -155,6 +166,9 @@ export function decode(search: string): BenchState {
   s.grid = q.get('grid') === '1';
   const draw = Number(q.get('draw'));
   if (Number.isInteger(draw) && draw > 0) s.draw = draw;
+  s.vary = q.get('vary') ?? '';
+  const node = q.get('n') ?? '';
+  if (/^\d+(\.\d+)*$/.test(node)) s.node = node;
   return fit(s);
 }
 
@@ -167,19 +181,16 @@ function mulberry32(a: number) {
   };
 }
 
-/** Random parameter sets from a template's ranges, keeping those it can build on this
- *  footprint. The bench's randomness: templates never see it. */
-export function variants(t: Template, fp: Footprint, context: Context, draw: number, count = 12): { params: Settings[]; skipped: number } {
-  const rng = mulberry32(draw * 7919 + 17), out: Settings[] = [];
+export const benchRng = (seed: number) => mulberry32(seed * 7919 + 17);
+
+/** Random parameter sets drawn by the choices' weights, keeping those it can build on this
+ *  footprint: all of them, or only one choice and what hangs under it (`vary`, the rest from
+ *  `base`). The bench's randomness: templates never see it. */
+export function variants(t: Template, fp: Footprint, context: Context, draw: number, count = 12, base: Settings = {}, vary = ''): { params: Settings[]; skipped: number } {
+  const rng = benchRng(draw), out: Settings[] = [];
   let skipped = 0;
   for (let tries = 0; out.length < count && tries < count * 20; tries++) {
-    const p: Settings = {};
-    for (const f of t.params) {
-      if (f.type === 'number') p[f.key] = Number((f.min + f.step * Math.floor(rng() * (Math.round((f.max - f.min) / f.step) + 1))).toFixed(6));
-      else if (f.type === 'choice') p[f.key] = f.options[Math.floor(rng() * f.options.length)].value;
-      else if (f.type === 'boolean') p[f.key] = rng() < 0.5;
-      else p[f.key] = f.default;
-    }
+    const p = drawParams(t.params, rng, base, vary ? new Set([vary]) : undefined);
     if (checkParams(t.params, p) || t.validate?.(p, fp, context)) { skipped++; continue; }
     out.push(p);
   }

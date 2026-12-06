@@ -1,6 +1,7 @@
 // Fingerprints of each template version at fixed inputs (templates.test.ts). A change that alters
 // one needs the template's version raised and the new fingerprints recorded here; old versions
-// stay listed with theirs (gable-house 1 and 2 took side roles, which descriptions no longer have). PRINT_FINGERPRINTS=1 npx vitest run src/templates prints them.
+// stay listed with theirs (gable-house 1 and 2 took side roles, which descriptions no longer have;
+// gable-house became house, its roof a choice). PRINT_FINGERPRINTS=1 npx vitest run src/templates prints them.
 
 export const FINGERPRINTS: Record<string, string> = {
   'massing@1/defaults': '910038dd',
@@ -27,6 +28,10 @@ export const FINGERPRINTS: Record<string, string> = {
   'gable-house@4/min': '62dc5700',
   'gable-house@4/max': 'a7990fa9',
   'gable-house@4/skewed corner on a plinth': '7af49df0',
+  'house@1/defaults': '858dc559',
+  'house@1/min': '62dc5700',
+  'house@1/max': '67477aec',
+  'house@1/skewed corner on a plinth': '7af49df0',
   'barrier@1/defaults': 'c4f3e46d',
   'barrier@1/min': '21a153ed',
   'barrier@1/max': 'b519b4fd',

@@ -5,19 +5,20 @@
 // version, parameters, footprint, context), never a seed. Pure: no DOM, no Three.js.
 
 import type { Settings } from '../doc/types.js';
-import type { SettingsSchema } from '../stages/types.js';
 import type { ModelBuilder } from './mesh.js';
+import type { Param } from './params.js';
 
 /** x, z in meters, in the lot's local plane */
 export type P2 = [number, number];
 /** x, y (up), z in meters; y = 0 is the ground floor */
 export type V3 = [number, number, number];
 
-/** Four corners in order round the outside, such that the side from corner i to i + 1, with
- *  direction (dx, dz), faces outwards along (-dz, dx): a side at +z runs towards +x.
- *  Corners are 85–95° (rectangular-ish). The footprint is the structure's envelope: nothing is
- *  built outside it. */
-export type Footprint = [P2, P2, P2, P2];
+/** Corners in order round the outside, such that the side from corner i to i + 1, with
+ *  direction (dx, dz), faces outwards along (-dz, dx): a side at +z runs towards +x. The
+ *  footprint is the structure's envelope: nothing is built outside it. Nothing in the grammar
+ *  assumes four sides; for now `checkFootprint` asks for four corners of 85–95° (wings, L and T
+ *  shapes are parked: 2026-12-06-grammar-refinements-design.md). */
+export type Footprint = P2[];
 
 /** What lies beyond a side. `street-*` names the street's category; a party wall is a
  *  `neighbor` at distance 0; `inside` is another piece of the same structure (only pieces made
@@ -41,7 +42,7 @@ export interface Entrance extends Opening {
   side: number;
 }
 
-/** A description's context: what each of its four sides faces and how far, and its entrances. */
+/** A description's context: what each side of its footprint faces and how far, and its entrances. */
 export interface Context {
   sides: { facing: Facing; distance: number }[];
   entrances: Entrance[];
@@ -85,19 +86,28 @@ export interface BuildInput {
   plinth: number;
 }
 
+/** A value a rule hands down the derivation. Per-side values are arrays as long as the shape's
+ *  sides. */
+export type AttrValue = number | string | boolean | number[];
+export type Attrs = Record<string, AttrValue>;
+
 /** What a rule is given: its shape's inputs, and a way to make children or draw. A rule either
  *  adds children (pieces that tile its shape) or draws within its shape, never both. */
 export interface RuleKit {
+  /** the description's parameters (the active ones) */
   params: Settings;
   plinth: number;
-  /** what the parent rule passed with the shape (a parameterized rule, as `Roof(h)` in CGA) */
-  args: number[];
-  /** hand a piece to a rule (`void` draws nothing), with arguments */
-  add(rule: string, shape: Shape, args?: number[]): void;
+  /** an attribute: set on this piece, else on the nearest ancestor that set it, else the
+   *  parameter of that name (the city's resolveAttr order) */
+  attr(key: string): AttrValue | undefined;
+  /** hand a piece to a rule (`void` draws nothing), setting attributes on it */
+  add(rule: string, shape: Shape, attrs?: Attrs): void;
   /** draw a terminal's geometry, within the shape */
   m: ModelBuilder;
 }
 export type Rule = (shape: Shape, kit: RuleKit) => void;
+/** A choice: the shape goes, unchanged, to the rule a choice parameter names. */
+export interface ChoiceRule { choose: string }
 
 export type Category = 'building' | 'barrier' | 'surface';
 
@@ -108,7 +118,8 @@ export interface Template {
   version: number;
   title: string;
   category: Category;
-  params: SettingsSchema;
+  /** a tree: a choice's alternatives are rules, with parameters of their own */
+  params: Param[];
   /** a footprint to show it on, for the bench */
   sample: { width: number; depth: number };
   /** the rectangles it can be built on, `width` along side 0 and `depth` across it (the
@@ -120,7 +131,7 @@ export interface Template {
   height(input: BuildInput): number;
   /** the rule the derivation starts from, given the whole volume */
   start: string;
-  rules: Record<string, Rule>;
+  rules: Record<string, Rule | ChoiceRule>;
 }
 
 /** What a later stage stores: everything needed to rebuild the thing, nothing random. */

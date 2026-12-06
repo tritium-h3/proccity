@@ -38,7 +38,8 @@ that the structure holds. A saved city keeps its own settings and site size.
 
 **Towards buildings (2026-12-04; a guide, not a contract: "a voyage of exploration"):** 1. templates
 and the bench (`docs/superpowers/specs/2026-12-04-templates-bench-design.md`, done); 1b. the
-**building grammar** (`docs/superpowers/specs/2026-12-05-building-grammar-design.md`, done): templates
+**building grammar** (`docs/superpowers/specs/2026-12-05-building-grammar-design.md`, done; refined
+by `2026-12-06-grammar-refinements-design.md`: attributes, choices, the derivation bench, done): templates
 are rule sets that subdivide a structure's volume, each piece narrowing the context (what each side
 faces and how far; entrances in meters) down to stories, walls and bays; 2. lot layout as the same grammar one level up
 (main structure, outbuildings, yard, decorations), as boxes; 3. other zones; 4. the buildings stage
@@ -397,20 +398,33 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
   - `types.ts`: a **`Shape`** is a convex polygon, a height range and a `Side` per edge (facing,
     distance, its entrances in the side's own meters; `inside` where it meets a sibling). A template
     has `rules`, a `start` rule and `height(input)` (the start volume's top). A **rule** gets its
-    shape and a kit: it either `add`s children (rule name, shape, numeric `args`, as CGA's `Roof(h)`)
-    or draws into `m`, never both; `void` is the empty piece.
+    shape and a kit: it either `add`s children (rule name, shape, **attributes** it sets on them) or
+    draws into `m`, never both; `void` is the empty piece. `attr(key)` reads an attribute: set on the
+    piece, else the nearest ancestor's, else the parameter (`resolveAttr`'s order). A rule may also be
+    a **choice**, `{ choose: paramKey }`: the shape goes unchanged to the rule the parameter names.
+    **Context is handed down, not only narrowed**: a rule may add to its pieces' context what it
+    decides (an inside entrance; two pieces that must match agree through their parent). Geometry
+    still tiles. **Nothing assumes four sides** (the owner, 2026-12-06: structures will have wings
+    and flat corners): per-side values are arrays as long as the shape's sides, a footprint is a list
+    of corners, and only `checkFootprint` still asks for four (wings are parked,
+    `2026-12-06-grammar-refinements-design.md`).
+  - `params.ts`: **parameters are a tree** of any depth and arity: a choice's alternatives are rules,
+    each with a `weight` and parameters of its own (further choices included). A description holds
+    only the **active** parameters (`normalize`, `checkParams`); keys are unique across the tree.
+    Choices apply per rule, not per node (the owner). Weights are for whoever draws (`drawParams`:
+    everything, or one choice and what hangs under it); templates never draw.
   - `shape.ts`: the operations, each tiling its input and narrowing the context: `splitHeight`
     (a piece keeps entrances starting in it, **and those starting at its top**: reached across it,
     which is how a foundation knows where steps go), `splitAlong` (square to a side; a cut never falls
     inside an entrance), `shell` (mitered walls round an `inside` core), `setback` (the same ring, but
     the core keeps the facings, farther, with entrances carried across), `inset`, `clip` (the
     edge-tagging Sutherland–Hodgman under them all), `prism`, `overlap`.
-  - `derive.ts`: the interpreter; keeps the **derivation tree** (rule, shape, args, triangle range).
+  - `derive.ts`: the interpreter; keeps the **derivation tree** (rule, shape, attributes set, parent, triangle range).
   - `compact.ts`: what's drawn. Terminals draw closed pieces, so most faces are hidden: a face lying
     on opposite opaque faces in its plane is dropped, the rest merge by plane, way, colour and
     material into their outline, and a corner goes only where every face using it runs straight
     (no new T-junctions; earcut drops collinear corners, so simple outlines use our own ear
-    clipping). A default gable house: 1,168 triangles derived, 520 drawn (windows are 400 of them),
+    clipping). A default house: 1,168 triangles derived, 520 drawn (windows are 400 of them),
     about 2.5 ms. `derive` returns `model` (compacted) and `raw` (what the tree's ranges index; the
     shell tests run on it); a test casts rays at both and they must look the same.
   - Tests check determinism, **closed shells with outward faces** (directed edges matched, positive
@@ -419,20 +433,27 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
     (`fingerprints.ts`): output that changes for the same parameters needs a new `version`
     (`PRINT_FINGERPRINTS=1 npx vitest run src/templates`). Each declares `size(params)`, the rectangles
     it builds on (the bench's sliders follow it).
-  - Templates: `massing` (one rule; draws every structure type until it has a model), `gable-house`
-    (v3: house → base/body/roof by height; body sets back by the eaves, or by steps on sides with a
-    ground-floor door on falling ground, and not at all against a party wall; story → `shell`; wall →
-    bays by facing (no windows within 1 m of a neighbor, half within 2.5 m) with door bays at its
-    entrances; the roof fills its space to the footprint), `barrier` (one rule; fence or hedge on a
-    thin strip whose width is clearance).
+  - Templates: `massing` (one rule; draws every structure type until it has a model), `house`
+    (v1, was `gable-house`: house → base/body/roof by height; body sets back by the eaves, or by steps
+    on sides with a ground-floor door on falling ground, and not at all against a party wall; story →
+    `shell`; wall → bays by facing (no windows within 1 m of a neighbor, half within 2.5 m) with door
+    bays at its entrances; **roof a choice**: gable (slabs, knee walls, gable ends), hip or mansard
+    (closed solids from the eaves: soffit, fascia, slopes; a mansard's break kept low enough to leave
+    an upper roof), all within the footprint), `barrier` (one rule; fence or hedge on a thin strip
+    whose width is clearance).
 - **`bench/`: the template bench**, a **dev tool** (the owner, 2026-12-05): `bench.html`, deliberately
   not linked from the city (the user's editor will be the inspector, showing only what they may change). One template on a sample
   lot drawn from its context (streets of their category at their distance, lot lines, a neighbor's
   block against a party wall, entrances marked on the ground), its parameters, footprint (width,
   depth, skew, plinth), a **context editor** (facing and distance per side, entrances) with presets
-  (suburban, corner lot, town-core row, rural), the **derivation** (rules with counts and triangles;
-  hovering one outlines its shapes), a grid of 12 variants (the bench's own random draws; templates
-  never see randomness), triangle count and build time. **All state is in the URL**: use it
+  (suburban, corner lot, town-core row, rural). On the right the **derivation tree** (`Derivation.tsx`:
+  every node, collapsible, choices marked with what they chose, subtree triangles; hover outlines a
+  shape, click selects it) and the rules with counts. On the left, the selected node: the root is the
+  description (the parameter tree, indented under each choice, footprint, context); any other node
+  shows its piece, sides and entrances, attributes (set here or inherited from which rule) and its
+  rule's parameters; a choice node has **Draw again** and **Variants of this**. A grid of 12 variants
+  (the bench's own random draws by the choices' weights, of everything or one choice; templates never
+  see randomness), triangle count and build time. **All state is in the URL**: use it
   to screenshot a template. `scene/look.ts` holds the lights and model materials the city and the
   bench share.
 - **`pipeline/`:** `generate.ts` prunes from `fromStage` and re-runs through
