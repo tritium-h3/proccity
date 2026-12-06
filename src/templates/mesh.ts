@@ -16,33 +16,47 @@ export const UP: V3 = [0, 1, 0];
 export const DOWN: V3 = [0, -1, 0];
 export const neg = (a: V3): V3 => [-a[0], -a[1], -a[2]];
 
-export class ModelBuilder {
-  private pos: number[] = [];
-  private col: number[] = [];
-  private mat: number[] = [];
+/** A convex polygon face as drawn: its corners in order, turned (`flip`) if they wind against
+ *  the outward hint. Triangulated as a fan from its first corner. */
+export interface Face {
+  pts: V3[];
+  flip: boolean;
+  colour: number;
+  material: Material;
+}
 
-  /** A triangle facing along `hint` (reordered if it doesn't). */
-  tri(a: V3, b: V3, c: V3, colour: number, material: Material, hint: V3) {
-    if (dot(cross(sub(b, a), sub(c, a)), hint) < 0) [b, c] = [c, b];
-    this.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-    this.col.push(colour);
-    this.mat.push(MATERIALS.indexOf(material));
+export class ModelBuilder {
+  readonly faces: Face[] = [];
+  private count = 0;
+
+  /** A convex polygon facing along `hint`. */
+  face(pts: V3[], colour: number, material: Material, hint: V3) {
+    // Newell's normal, robust to collinear corners
+    const n: V3 = [0, 0, 0];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    this.faces.push({ pts, flip: dot(n, hint) < 0, colour, material });
+    this.count += pts.length - 2;
   }
 
-  /** A quad (a, b, c, d in order round it), as two triangles facing along `hint`. */
+  /** A triangle facing along `hint`. */
+  tri(a: V3, b: V3, c: V3, colour: number, material: Material, hint: V3) {
+    this.faces.push({ pts: [a, b, c], flip: dot(cross(sub(b, a), sub(c, a)), hint) < 0, colour, material });
+    this.count++;
+  }
+
+  /** A quad (a, b, c, d in order round it), facing along `hint`. */
   quad(a: V3, b: V3, c: V3, d: V3, colour: number, material: Material, hint: V3) {
-    this.tri(a, b, c, colour, material, hint);
-    this.tri(a, c, d, colour, material, hint);
+    this.face([a, b, c, d], colour, material, hint);
   }
 
   /** A closed convex shell from its faces (each a convex polygon in order round it), every
    *  face turned away from the shell's centre. */
   shell(faces: V3[][], colour: number | number[], material: Material = 'solid') {
     const c = centroid(faces.flat());
-    faces.forEach((f, i) => {
-      const hint = sub(centroid(f), c), k = Array.isArray(colour) ? colour[i] : colour;
-      for (let j = 1; j < f.length - 1; j++) this.tri(f[0], f[j], f[j + 1], k, material, hint);
-    });
+    faces.forEach((f, i) => this.face(f, Array.isArray(colour) ? colour[i] : colour, material, sub(centroid(f), c)));
   }
 
   /** A hexahedron from its bottom and top rings (corresponding corners, in order round). */
@@ -52,11 +66,27 @@ export class ModelBuilder {
     this.shell(faces, colour, material);
   }
 
-  get triangles() { return this.col.length; }
+  get triangles() { return this.count; }
 
-  build(): Model {
-    return { positions: new Float32Array(this.pos), colours: new Uint32Array(this.col), materials: new Uint8Array(this.mat) };
+  /** Every face as drawn, a fan of triangles each. */
+  build(): Model { return toModel(this.faces); }
+}
+
+/** Faces as a model: each a fan from its first corner (turned where it's flipped). */
+export function toModel(faces: Face[]): Model {
+  let n = 0;
+  for (const f of faces) n += f.pts.length - 2;
+  const positions = new Float32Array(n * 9), colours = new Uint32Array(n), materials = new Uint8Array(n);
+  let t = 0;
+  for (const f of faces) {
+    const k = MATERIALS.indexOf(f.material);
+    for (let j = 1; j < f.pts.length - 1; j++, t++) {
+      const [a, b, c] = f.flip ? [f.pts[0], f.pts[j + 1], f.pts[j]] : [f.pts[0], f.pts[j], f.pts[j + 1]];
+      positions.set(a, t * 9); positions.set(b, t * 9 + 3); positions.set(c, t * 9 + 6);
+      colours[t] = f.colour; materials[t] = k;
+    }
   }
+  return { positions, colours, materials };
 }
 
 /** A side frame: u along the side (left to right seen from outside), v up (absolute height),

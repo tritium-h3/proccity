@@ -406,6 +406,13 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
     the core keeps the facings, farther, with entrances carried across), `inset`, `clip` (the
     edge-tagging Sutherland–Hodgman under them all), `prism`, `overlap`.
   - `derive.ts`: the interpreter; keeps the **derivation tree** (rule, shape, args, triangle range).
+  - `compact.ts`: what's drawn. Terminals draw closed pieces, so most faces are hidden: a face lying
+    on opposite opaque faces in its plane is dropped, the rest merge by plane, way, colour and
+    material into their outline, and a corner goes only where every face using it runs straight
+    (no new T-junctions; earcut drops collinear corners, so simple outlines use our own ear
+    clipping). A default gable house: 1,168 triangles derived, 520 drawn (windows are 400 of them),
+    about 2.5 ms. `derive` returns `model` (compacted) and `raw` (what the tree's ranges index; the
+    shell tests run on it); a test casts rays at both and they must look the same.
   - Tests check determinism, **closed shells with outward faces** (directed edges matched, positive
     volume per piece), everything within the footprint and `height`, **tiling** of every node's
     children, **every terminal drawing within its own shape**, and **fingerprints**

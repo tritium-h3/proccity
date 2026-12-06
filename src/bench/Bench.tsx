@@ -41,18 +41,18 @@ export function Bench() {
         params: p, model: build(t, input(p)), footprint: fp, context: ctx, plinth: s.plinth,
         at: [((i % cols) - (cols - 1) / 2) * span, (Math.floor(i / cols) - 1) * span],
       }));
-      return { problem: params.length ? null : problem ?? 'no variant can be built on this footprint', items, skipped, ms: 0, triangles: items.reduce((n, it) => n + it.model.colours.length, 0), tree: null };
+      return { problem: params.length ? null : problem ?? 'no variant can be built on this footprint', items, skipped, ms: 0, triangles: items.reduce((n, it) => n + it.model.colours.length, 0), raw: 0, tree: null };
     }
     // Refused: still show the lot and the footprint, with the reason over the view.
     const empty: Model = { positions: new Float32Array(0), colours: new Uint32Array(0), materials: new Uint8Array(0) };
-    if (problem) return { problem, items: [{ params: s.params, model: empty, footprint: fp, context: ctx, plinth: s.plinth, at: [0, 0] as [number, number] }], skipped: 0, ms: 0, triangles: 0, tree: null };
+    if (problem) return { problem, items: [{ params: s.params, model: empty, footprint: fp, context: ctx, plinth: s.plinth, at: [0, 0] as [number, number] }], skipped: 0, ms: 0, triangles: 0, raw: 0, tree: null };
     const t0 = performance.now();
     let d = derive(t, input(s.params));
     const reps = Math.max(1, Math.min(200, Math.floor(20 / Math.max(0.01, performance.now() - t0))));
     const t1 = performance.now();
     for (let i = 0; i < reps; i++) d = derive(t, input(s.params));
     const ms = (performance.now() - t1) / reps;
-    return { problem: null, items: [{ params: s.params, model: d.model, footprint: fp, context: ctx, plinth: s.plinth, at: [0, 0] as [number, number] }], skipped: 0, ms, triangles: d.model.colours.length, tree: d.tree };
+    return { problem: null, items: [{ params: s.params, model: d.model, footprint: fp, context: ctx, plinth: s.plinth, at: [0, 0] as [number, number] }], skipped: 0, ms, triangles: d.model.colours.length, raw: d.raw.colours.length, tree: d.tree };
     // fp derives from s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.template, s.params, s.width, s.depth, s.skew, s.context, s.plinth, s.grid, s.draw]);
@@ -192,7 +192,7 @@ export function Bench() {
             ? <p className={styles.problem}>Can't build: {built.problem}</p>
             : s.grid
               ? <p>{built.items.length} variants · {built.triangles.toLocaleString()} triangles{built.skipped ? ` · ${built.skipped} draws couldn't be built` : ''} · draw {s.draw}</p>
-              : <p>{built.triangles.toLocaleString()} triangles · built in {built.ms < 0.1 ? built.ms.toFixed(3) : built.ms.toFixed(2)} ms</p>}
+              : <p>{built.triangles.toLocaleString()} triangles ({built.raw.toLocaleString()} as derived) · built in {built.ms < 0.1 ? built.ms.toFixed(3) : built.ms.toFixed(2)} ms</p>}
           {backend && <p className={styles.meta}>{backend}</p>}
         </div>
         {rules.length > 0 && (

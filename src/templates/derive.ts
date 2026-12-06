@@ -2,7 +2,8 @@
 // terminals remain. It keeps the derivation (which rule made which shape, and the triangles each
 // terminal drew), for the bench to show and the tests to check.
 
-import { ModelBuilder } from './mesh.js';
+import { compact } from './compact.js';
+import { ModelBuilder, toModel } from './mesh.js';
 import { isEmpty, startShape } from './shape.js';
 import type { BuildInput, Model, Shape, Template } from './types.js';
 
@@ -19,7 +20,9 @@ export interface DerivationNode {
 export const VOID = 'void';
 const MAX_NODES = 100_000;
 
-export function derive(t: Template, input: BuildInput): { model: Model; tree: DerivationNode } {
+/** `model` is what to draw: `raw` (every terminal's closed pieces as drawn, which the tree's
+ *  triangle ranges index) with its hidden faces dropped and its flat runs merged. */
+export function derive(t: Template, input: BuildInput): { model: Model; raw: Model; tree: DerivationNode } {
   const m = new ModelBuilder();
   const start = startShape(input.footprint, input.context, -input.plinth, t.height(input));
   let count = 0;
@@ -37,7 +40,7 @@ export function derive(t: Template, input: BuildInput): { model: Model; tree: De
     return node;
   };
   const tree = expand(t.start, start, []);
-  return { model: m.build(), tree };
+  return { model: toModel(compact(m.faces)), raw: m.build(), tree };
 }
 
 export const build = (t: Template, input: BuildInput): Model => derive(t, input).model;
