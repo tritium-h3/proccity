@@ -66,7 +66,25 @@ decision, limited only by fitting within the space. The envelope is a ceiling, n
   setback, the roof space's wall line). A computation that involves no choice is never stored: a
   wall's window count follows from its length, its facing and the window style.
 
-### Decisions are computed from context, then stored
+### General decisions high, refined lower down
+
+The owner (2026-12-06):
+
+> I want general decisions to be made at high level, and refined at lower levels. For example, maybe
+> at the house level we decide "southwestern style" and that gets refined lower down. At the body
+> level that might choose from a range of wall colors, and at the roof level that might choose from a
+> range of roof types.
+
+- **A general decision doesn't pick the detail. It narrows what the rules below choose from.** The
+  house decides a style. The style gives the body a range of wall colors and the roof a few roof forms
+  and a range of pitches. Each of those rules still decides for itself, among fewer candidates or with
+  different weights.
+- It's the same channel: the style is an attribute, and a lower rule computes its candidates from its
+  inherited attributes as from the rest of its context. A **style table** (data in the template, like
+  the districts' neighbor table) says what each style allows each decision below it.
+- Refinement can go on down. A roof form narrows its pitches, and a window style narrows the trim.
+
+
 
 - **A rule proposes candidates** from its piece's context and what it inherited, each with a weight:
   a list of values, or a range on steps. For a 7.2 m body, one story would be 7.2 m and three
@@ -99,32 +117,47 @@ decision, limited only by fitting within the space. The envelope is a ceiling, n
 ## The house, rule by rule
 
 The input: footprint, sides, entrances, height `H` (ground floor to the top of the envelope), plinth.
+The house now splits into base and body only. **The body is everything above the plinth, roof space
+included,** so that everything painted the wall color (the walls and the gable ends) is under the
+body, which decides it.
 
-- **`house`** decides what the whole structure shares:
-  - `ridge`, along or across side 1: candidates from the context. A ridge parallel to the
-    street-facing side and along the longer side weighs more. Party walls must be gable ends, so with
-    a party wall the ridge runs across it.
-  - `overhang`, 0–0.8 m (0 where a side is built to the sidewalk).
-  - `wall`, the wall color (the walls and the gable ends).
-  - `body`, the body's height: candidates are heights the body can divide into 1–3 stories of
-    2.6–3.6 m, leaving the roof space at least the lowest roof it allows.
+- **`house`** makes the general decision, and what the base and the body must share:
+  - `style`, weighted by the context (later by the district and the zone). The MVP's styles, with what
+    each allows below:
 
-  Then it computes the setback (eaves and steps, none against a party wall). It splits by height into
-  base (plinth), body and roof space, handing the setback to base and body, and the wall line and
-  overhangs to the roof space.
+    | style | walls | roof forms | pitch | overhang | stories |
+    |---|---|---|---|---|---|
+    | colonial | white, cream, blue, gray | gable (hip) | 35–45° | 0.2–0.4 m | 2–3 |
+    | craftsman | sage, brown, cream | gable, hip | 25–35° | 0.5–0.8 m | 1–2 |
+    | second empire | gray, cream, red | mansard | per the mansard | 0.2–0.4 m | 2–3 |
+    | southwestern | adobe, sand, terracotta | hip (gable), low | 12–20° | 0.1–0.3 m | 1–2 |
+
+    Southwestern really wants a flat roof with a parapet. That would be a fourth roof form, after the
+    MVP.
+  - `overhang`, within the style's range (0 where a side is built to the sidewalk). It sets how far
+    the walls stand in, which both the base (the foundation under the walls, the steps) and the body
+    need, so the house decides it. The house computes the setback from it and the context (steps,
+    party walls), and hands it to base and body.
 - **`base`**: foundation and steps, as now. Nothing to decide.
-- **`body`** decides `stories` (the counts whose story height falls within 2.6–3.6 m: 24 ft gives 3 × 8
-  or 2 × 12) and `windows`, the window style every wall uses (MVP: narrow or wide, with its width and
-  spacing). Story height follows: body height ÷ stories, an attribute. It sets back, then splits into
-  stories.
+- **`body`** (everything above the plinth) decides what all its walls and its roof share:
+  - `stories`, 1–3 as the style allows, and how much of its height they take. Each story is
+    2.6–3.6 m (24 ft gives 3 × 8 or 2 × 12), leaving the roof space at least the lowest roof the style
+    allows;
+  - `wall`, the wall color, from the style's range;
+  - `windows`, the window style every wall uses (MVP: narrow or wide, with its width and spacing);
+  - `ridge`, along or across side 1. A ridge parallel to the street-facing side and along the longer
+    side weighs more. Party walls must be gable ends, so with a party wall the ridge runs across it.
+
+  It sets back, then splits by height into its stories (story height an attribute) and the roof
+  space.
 - **`story`**: shell into walls, as now.
 - **`wall`**: computes its bays from its length, facing, entrances and the inherited window style.
   Nothing stored.
-- **`roof`** (the roof space) decides `form`: gable, hip or mansard, by weight, among those that fit.
-  Any party wall leaves only gable, and a space too low for a mansard's break leaves it out. It also
-  decides `color`, which all the roof's parts share.
-- **`gable`**, **`hip`**: decide `pitch`, 15–50° (hip 15–40°), capped so the ridge stays within the
-  space. Above that, the space is left void.
+- **`roof`** (the roof space) decides `form` from the style's roof forms, among those that fit. Any
+  party wall leaves only gable, and a space too low for a mansard's break leaves it out. It also decides
+  `color`, which all the roof's parts share.
+- **`gable`**, **`hip`**: decide `pitch` within the style's range, capped so the ridge stays within
+  the space. Above that, the space is left void. The gable's end walls take the body's wall color.
 - **`mansard`**: decides `break` (1.6–3.4 m), `lower` (55–80°) and `upper` (10–35°), each capped by
   what fits.
 
@@ -150,7 +183,9 @@ The input: footprint, sides, entrances, height `H` (ground floor to the top of t
 
 ## Questions for the owner
 
-1. The house's shared decisions (ridge, overhang, wall color, the body's height). Are those the right
-   things to decide at the top of the house, or should some sit lower?
-2. Is "nearest candidate, marked adjusted" right for a stored value that no longer fits? The other
-   way would be to refuse until the user fixes it.
+1. The four styles and their ranges in the table: a fair MVP, or other styles?
+2. Overhang stays at the house, because the base's foundation and steps follow the walls' line too. Is
+   that acceptable, or should the base follow the body (decided after it)?
+
+Answered: a stored value that no longer fits falls back to the nearest candidate, marked adjusted
+(the owner, 2026-12-06).
