@@ -1,6 +1,6 @@
 # Building grammar refinements: attributes, choices, the derivation bench, wings — design
 
-Draft, 2026-12-06, for the owner's review. Follows the building grammar
+Approved by the owner 2026-12-06, with wings parked (see Decisions). Follows the building grammar
 (`2026-12-05-building-grammar-design.md`). The owner, on seeing it built:
 
 > I think this is way better, and much more what I had in mind. A couple of refinements:
@@ -15,6 +15,21 @@ Draft, 2026-12-06, for the owner's review. Follows the building grammar
 > 3. Eventually I'd like to go beyond just a rectangular structure. I could imagine, for example,
 >    the lot placement subdivision rules creating a T-shaped footprint, and the building stage
 >    producing a cross-gable.
+
+## Decisions (the owner, 2026-12-06)
+
+- **Choices per rule**, "given the natural top-down structure".
+- **Three roofs** (gable, hip, mansard): "we're doing MVP right now, so three is fine."
+- **Wings and cross-gables are parked:** rectangular buildings for now. But look ahead: "structures
+  are not necessarily going to be four-sided sheds; they'll have wings and flat corners, etc. … we
+  shouldn't enforce a particular layout of parameters, and have a tree with an arbitrary arity."
+  So, without building wings:
+  - nothing in the grammar assumes four sides. Per-side values are arrays as long as the shape's
+    sides, and a shape is any convex polygon (it already is). A footprint is a list of corners;
+    only its check still asks for four, for now;
+  - the parameter schema is a tree of any depth and arity: a choice has any number of
+    alternatives, each with any parameters, including further choices;
+  - the derivation tree has any arity, and the bench shows it whole.
 
 ## 1. Geometry divides; context is handed down
 
@@ -99,7 +114,7 @@ are in the city: far off, a window is paint on the wall, not a box.
 1 and 2 change the template contract, so they come first. 3 is built on them. 4 can wait for lot
 layout, or go first on the bench.
 
-## Open questions for the owner
+## Questions (answered above)
 
 1. Choices per rule, as proposed, or per node from the start?
 2. The first roofs: gable, hip and mansard? Also flat, or a gambrel (a mansard's double pitch on
