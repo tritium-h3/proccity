@@ -84,7 +84,7 @@ The owner (2026-12-06):
   the districts' neighbor table) says what each style allows each decision below it.
 - Refinement can go on down. A roof form narrows its pitches, and a window style narrows the trim.
 
-
+### Candidates, and who picks
 
 - **A rule proposes candidates** from its piece's context and what it inherited, each with a weight:
   a list of values, or a range on steps. For a 7.2 m body, one story would be 7.2 m and three
@@ -181,11 +181,56 @@ body, which decides it.
 - Tiling, closed shells, drawing within each piece, the envelope (nothing outside the footprint or
   above `H`), compaction and fingerprints as now. Fingerprints pin the rebuild from fixed decisions.
 
-## Questions for the owner
+## Questions for the owner (answered)
 
-1. The four styles and their ranges in the table: a fair MVP, or other styles?
-2. Overhang stays at the house, because the base's foundation and steps follow the walls' line too. Is
-   that acceptable, or should the base follow the body (decided after it)?
+1. The four styles and their ranges in the table: accepted for the MVP.
+2. Overhang stays at the house: accepted.
+3. A stored value that no longer fits falls back to the nearest candidate and is marked adjusted.
 
-Answered: a stored value that no longer fits falls back to the nearest candidate, marked adjusted
-(the owner, 2026-12-06).
+## Looking ahead
+
+The owner (2026-12-06):
+
+> In the future, this will lead to other subdivisions. Like we can have a split between the commercial
+> and residential parts of a multi-use buildings, and we can have different styles above and below,
+> while still ensuring that they fit. But that's a future problem.
+
+The model already allows for this. A mixed-use building's top rule splits by height into a commercial
+part and a residential part, and each part decides its own style, so the styles can differ above and
+below. What has to match is decided at the lowest piece containing both parts, and both read it: the
+wall line, the structural grid, where the stairs come up. That is the same rule that put overhang at
+the house.
+
+## As built (2026-12-06)
+
+- `types.ts`: `Candidates` (a weighted list, or `{min, max, step, fallback}`), `Decisions`,
+  `BuildInput` (footprint, context, `height`, plinth, `decisions`, optional `rng`). The kit has
+  `decide` and `refuse` and no `params`. A choice rule is `{ choose(shape, kit) }`, which returns
+  the candidates for its `form`. A `Description` is `{template, version, footprint, context, height,
+  decisions}`.
+- `derive.ts`: `decide` takes the value already made for `rule.key` in this derivation, else the
+  stored value. A value that fits is kept. One that doesn't becomes the nearest candidate (adjusted).
+  With nothing stored, the value is drawn from `rng`, else it's the fallback (the heaviest value, or
+  the range's `fallback`, or its middle step). `Refusal(rule, reason)`. The derivation returns the
+  decisions it actually made.
+- `params.ts` is gone, along with each template's `params`, `height()`, `size()` and `validate()`.
+  Templates declare a `sample` size and fixed `ranges` for the bench.
+- `house` v2:
+  - house → base and body. The house decides `style` among the styles that stand in the volume, then
+    `overhang`.
+  - body decides `ridge`, `stories`, `storyHeight` (2.6–3.6 m on 0.1 m steps, fitting the room left
+    above the lowest roof), `wall` and `windows`.
+  - roof (a choice) decides `color` and `form`. gable and hip decide `pitch`; mansard decides
+    `lower`, `break` and `upper`.
+  - Candidates are filtered by what fits. A low or wide volume picks a style that fits rather than
+    refusing. Two adjacent party walls refuse.
+  - The `STYLES` table is at the top of `house.ts`.
+- `massing` v3 decides `color`. `barrier` v3 decides `kind`, `height` and `wood`, and refuses
+  anything that isn't a long, thin strip.
+- Bench:
+  - the root shows the lot and the context, a table of every decision, Draw everything and
+    Fallbacks;
+  - a node shows its decisions, each editable among its candidates, with Draw again and Variants of
+    this (twelve draws of that subtree);
+  - a refusal shows the rule and its reason;
+  - the URL carries `dec`, `h`, `n` and `vary`.

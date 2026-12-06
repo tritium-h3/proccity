@@ -1,85 +1,109 @@
-// house: stories of walls under a roof, as a grammar. The house divides by height (foundation,
-// body, roof space); the body sets back from the footprint to leave room for the eaves and any
-// steps; each story is a shell of walls; each wall, by what it faces and the entrances on it,
-// divides into bays of window, door or plain wall. The roof is a choice: gable, hip or mansard.
-// Every piece stays within the footprint, eaves and steps included.
+// house: stories of walls under a roof, as a grammar of decisions
+// (docs/superpowers/specs/2026-12-06-decisions-design.md). It's given its top-level context (the
+// footprint, sides and entrances, the volume's height, how far the ground falls) and divides that
+// fixed volume. General decisions are made high and refined lower: the house decides a style and
+// the overhang; the body (everything above the plinth) its stories, wall color, window style and
+// ridge; the roof its form and color; each form its pitches. A decision's candidates come from the
+// piece's context and what it inherited, the style's table among them. Every piece stays within the
+// footprint and the height, eaves and steps included; a roof may leave its space partly void.
 
 import { at, mid } from './footprint.js';
 import { fbox, frame } from './mesh.js';
-import { choices, DOOR, FOUNDATION, GLASS, TRIM } from './palette.js';
+import { DOOR, FOUNDATION, GLASS, TRIM } from './palette.js';
 import { inset, outerSide, prism, setback, shapeFrame, sideAxes, shell, splitAlong, splitHeight } from './shape.js';
-import type { BuildInput, Footprint, Opening, P2, RuleKit, Shape, Template, V3 } from './types.js';
-import type { Settings } from '../doc/types.js';
-import type { Size } from '../grammar/ops.js';
+import type { Candidates, Opening, P2, RuleKit, Shape, Side, Template, V3 } from './types.js';
 
-const WALLS: Record<string, number> = { white: 0xece8df, cream: 0xe6d9b8, sage: 0xa9b59a, blue: 0x8fa3b3, red: 0xa65446, gray: 0x9a9c99 };
+const WALLS: Record<string, number> = {
+  white: 0xece8df, cream: 0xe6d9b8, sage: 0xa9b59a, blue: 0x8fa3b3, red: 0xa65446, gray: 0x9a9c99,
+  brown: 0x8a6a4f, adobe: 0xc9a27e, sand: 0xdcc7a0, terracotta: 0xb8664a,
+};
 const ROOFS: Record<string, number> = { charcoal: 0x45474b, brown: 0x6e5444, slate: 0x56636d, red: 0x8e4637, green: 0x4f6450 };
 const GARAGE = 0xdedcd6, SERVICE = 0x6b6f75;
 const SLAB = 0.18; // roof thickness (a gable's slabs; a hip's or mansard's fascia)
 // The widest span under the ridge: about the deepest a real gable house gets (the owner raised it
-// from 16 m, 2026-12-05). Over 24 m at 35° the roof alone is 8.4 m tall.
-const MAX_SPAN = 24, MIN_SPAN = 3, MAX_RIDGE = 30;
+// from 16 m, 2026-12-05).
+const MAX_SPAN = 24, MIN_SPAN = 3;
 /** the layer in front of a wall's face that trims, glass and doors stand out into */
 const AIR = 0.06;
 const WALL = 0.2;
 const RISE = 0.18, RUN = 0.28, MAX_STEPS = 4;
-const WINDOW_BAY = 1.5, DOOR_MARGIN = 0.25;
+const DOOR_MARGIN = 0.25;
+const STORY: [number, number] = [2.6, 3.6];
+const HIP_MAX = 40;
+const MANSARD = { lower: [55, 80], break: [1.6, 3.4], upper: [10, 35] } as const;
+
+type Weights = Record<string, number>;
+/** A style: what it allows each decision below the house (the owner's example, 2026-12-06:
+ *  "southwestern style" refined into a range of wall colors and of roof types). */
+interface Style { weight: number; walls: Weights; roofs: Weights; roofColors: Weights; windows: Weights; pitch: [number, number]; overhang: [number, number]; stories: number[] }
+const STYLES: Record<string, Style> = {
+  colonial: { weight: 3, walls: { white: 3, cream: 2, blue: 1, gray: 1 }, roofs: { gable: 4, hip: 1 }, roofColors: { charcoal: 2, slate: 2 }, windows: { narrow: 3, wide: 1 }, pitch: [35, 45], overhang: [0.2, 0.4], stories: [2, 3] },
+  craftsman: { weight: 3, walls: { sage: 2, brown: 1, cream: 1 }, roofs: { gable: 2, hip: 1 }, roofColors: { brown: 2, green: 1, charcoal: 1 }, windows: { wide: 2, narrow: 1 }, pitch: [25, 35], overhang: [0.5, 0.8], stories: [1, 2] },
+  'second-empire': { weight: 1, walls: { gray: 1, cream: 1, red: 1 }, roofs: { mansard: 1 }, roofColors: { slate: 2, charcoal: 1 }, windows: { narrow: 1 }, pitch: [25, 35], overhang: [0.2, 0.4], stories: [2, 3] },
+  // It really wants a flat roof with a parapet: a fourth form, after the MVP.
+  southwestern: { weight: 2, walls: { adobe: 2, sand: 2, terracotta: 1 }, roofs: { hip: 3, gable: 1 }, roofColors: { red: 3, brown: 1 }, windows: { narrow: 1, wide: 1 }, pitch: [12, 20], overhang: [0.1, 0.3], stories: [1, 2] },
+};
+/** Window styles: the bay's width, the glass's, and the spacing along a wall. */
+const WINDOWS: Record<string, { bay: number; glass: number; spacing: number }> = {
+  narrow: { bay: 1.5, glass: 1.1, spacing: 2.6 },
+  wide: { bay: 2.1, glass: 1.7, spacing: 3.4 },
+};
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const num = (p: Settings, k: string) => Number(p[k]);
+const dist = (a: P2, b: P2) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+const rad = (deg: number) => (deg * Math.PI) / 180;
+const deg = (r: number) => (r * 180) / Math.PI;
+const choices = (w: Weights, keep: (v: string) => boolean = () => true): Candidates =>
+  ({ values: Object.entries(w).filter(([v]) => keep(v)).map(([value, weight]) => ({ value, weight })) });
+const range = (min: number, max: number, step: number, fallback?: number): Candidates => ({ min, max: Number(max.toFixed(6)), step, fallback });
 
 /** Steps up to a ground-floor entrance, if the ground falls far enough to need them. */
 const steps = (plinth: number) => (plinth > 0.05 ? Math.min(MAX_STEPS, Math.max(1, Math.ceil(plinth / RISE))) : 0);
 const stepped = (e: Opening) => e.kind !== 'vehicle' && e.low < 0.05;
-
 const party = (s: { facing: string; distance: number }) => s.facing === 'neighbor' && s.distance < 0.01;
-/** Which of the footprint's sides are eaves under a gable (the others are its ends). */
-const eaveSide = (params: Settings, i: number) => i % 2 === (params.ridge === 'across' ? 1 : 0);
-const gable = (params: Settings) => params.roof === 'gable';
+const hasParty = (sides: Side[]) => sides.some(party);
 
-/** How far the walls' line stands in from each side of the footprint: room for the eaves, or
- *  for steps where the side has a ground-floor entrance and the ground falls. Against a party
- *  wall the house is built to the line: a gable end there has no overhang at all, an eave just
- *  room for the slab's edge. */
-function margins(sides: { facing: string; distance: number; entrances: Opening[] }[], params: Settings, plinth: number): number[] {
-  // A gable's slabs reach past the overhang by their thickness; a hipped roof's edge is the
-  // overhang (every side of it is an eave).
-  const o = num(params, 'overhang'), eaves = Math.max(0, gable(params) ? o + SLAB + 0.02 - AIR : o - AIR), n = steps(plinth);
-  return sides.map((s, i) => party(s)
-    ? (gable(params) && eaveSide(params, i) ? Math.max(0, SLAB + 0.02 - AIR) : 0)
-    : Math.max(eaves, n && s.entrances.some(stepped) ? n * RUN : 0));
+/** How far the walls' line stands in from each side of the footprint: room for the eaves (a
+ *  gable's slabs reach past the overhang by their thickness; a hip's edge leaves that as void), or
+ *  for steps where the side has a ground-floor entrance and the ground falls. Against a party wall
+ *  (always a gable end) the house is built to the line. */
+function margins(sides: Side[], overhang: number, plinth: number): number[] {
+  const eaves = Math.max(0, overhang + SLAB + 0.02 - AIR), n = steps(plinth);
+  return sides.map(s => (party(s) ? 0 : Math.max(eaves, n && s.entrances.some(stepped) ? n * RUN : 0)));
 }
 /** The overhang over each side: none over a party wall. */
-const overhangs = (sides: { facing: string; distance: number }[], params: Settings) => sides.map(s => (party(s) ? 0 : num(params, 'overhang')));
+const overhangs = (sides: Side[], o: number) => sides.map(s => (party(s) ? 0 : o));
 
-/** The gable's layout over the walls' faces `W`: corners rotated so side 0 (c0 → c1) is an eave. */
-function layout(W: P2[], params: Settings, low: number) {
-  const e = params.ridge === 'across' ? 1 : 0;
-  const c = [0, 1, 2, 3].map(k => W[(e + k) % 4]);
-  const m1 = mid(c[0], c[1]), m2 = mid(c[2], c[3]), halfSpan = Math.hypot(m1[0] - m2[0], m1[1] - m2[1]) / 2;
-  const pitch = (num(params, 'pitch') * Math.PI) / 180, o = num(params, 'overhang');
-  // The eaves line sits at the top of the body; the walls rise a little above it (a knee) so the
-  // roof's underside meets them.
-  const knee = o * Math.tan(pitch), plate = low + knee, Hr = plate + halfSpan * Math.tan(pitch);
-  return { c, pitch, o, plate, Hr, top: Hr + SLAB / Math.cos(pitch) + 0.04 };
-}
-
-const bodyHeight = (p: Settings) => num(p, 'stories') * num(p, 'storyHeight');
 /** A polygon moved in by a depth per side. */
 const faces = (poly: P2[], ins: number | number[]) => setback({ poly, low: 0, high: 1, sides: poly.map(() => ({ facing: 'inside' as const, distance: 0, entrances: [] })) }, ins).core.poly;
+/** The corners turned so side 0 runs along the ridge (`across`: side 1 does). */
+const turned = (q: P2[], ridge: string) => [0, 1, 2, 3].map(k => q[((ridge === 'across' ? 1 : 0) + k) % 4]);
+const halfSpan = (q: P2[], ridge: string) => { const c = turned(q, ridge); return dist(mid(c[0], c[1]), mid(c[2], c[3])) / 2; };
 
-const dist = (a: P2, b: P2) => Math.hypot(b[0] - a[0], b[1] - a[1]);
-const rad = (deg: number) => (deg * Math.PI) / 180;
+/** The gable's layout over the walls' faces `W`. The eaves line sits at the top of the walls; the
+ *  walls rise a little above it (a knee) so the roof's underside meets them. */
+function layout(W: P2[], ridge: string, pitchDeg: number, o: number, low: number) {
+  const c = turned(W, ridge), pitch = rad(pitchDeg), half = halfSpan(W, ridge);
+  const knee = o * Math.tan(pitch), plate = low + knee, Hr = plate + half * Math.tan(pitch);
+  return { c, pitch, plate, Hr, top: Hr + SLAB / Math.cos(pitch) + 0.04 };
+}
 
-/** A hipped roof over a quad from height y: corners rotated so side 0 is along the ridge, and
- *  the ridge's ends (one apex when it's no longer than it is wide). Every slope is at `pitch`. */
-function hipped(E: P2[], params: Settings, pitch: number, y: number) {
-  const e = params.ridge === 'across' ? 1 : 0, c = [0, 1, 2, 3].map(k => E[(e + k) % 4]);
-  const half = dist(mid(c[0], c[1]), mid(c[2], c[3])) / 2, m3 = mid(c[3], c[0]), m1 = mid(c[1], c[2]), L = dist(m3, m1);
-  const H = y + half * Math.tan(pitch), apex = L <= 2 * half + 1e-3;
+/** The steepest pitch (degrees) whose top stays within `room` above the walls, by bisection. */
+function steepest(rise: (pitchDeg: number) => number, room: number): number {
+  let lo = 0, hi = 89;
+  if (rise(hi) <= room) return hi;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (rise(m) <= room) lo = m; else hi = m; }
+  return lo;
+}
+
+/** A hipped roof over a quad from height y: corners turned so side 0 is along the ridge, and the
+ *  ridge's ends (one apex when it's no longer than it is wide). Every slope is at `pitch`. */
+function hipped(E: P2[], ridge: string, pitchDeg: number, y: number) {
+  const c = turned(E, ridge), half = halfSpan(E, ridge), m3 = mid(c[3], c[0]), m1 = mid(c[1], c[2]), L = dist(m3, m1);
+  const H = y + half * Math.tan(rad(pitchDeg)), apex = L <= 2 * half + 1e-3;
   const along = (p: P2, k: number): V3 => [p[0] + ((m1[0] - m3[0]) / L) * k, H, p[1] + ((m1[1] - m3[1]) / L) * k];
   const R3 = apex ? at(mid(m3, m1), H) : along(m3, half), R1 = apex ? R3 : along(m1, -half);
   return { c, R1, R3, H, apex };
@@ -93,96 +117,94 @@ function hipFaces(h: ReturnType<typeof hipped>, y: number): V3[][] {
     : [[t[0], t[1], R1, R3], [t[1], t[2], R1], [t[2], t[3], R3, R1], [t[3], t[0], R3]];
 }
 
-/** How far a mansard's lower slopes rise and reach in: its break height, kept low enough to leave
- *  some upper roof on a narrow house. */
-function mansardBreak(E: P2[], params: Settings) {
-  const lower = rad(num(params, 'lowerPitch')), least = Math.min(dist(mid(E[0], E[1]), mid(E[2], E[3])), dist(mid(E[1], E[2]), mid(E[3], E[0]))) / 2;
-  const rise = Math.min(num(params, 'breakHeight'), 0.7 * least * Math.tan(lower));
-  return { rise, reach: rise / Math.tan(lower) };
-}
-
 /** The eaves outline of a hip or mansard roof: the walls' faces out by each side's overhang. */
-const eavesOf = (poly: P2[], wallLine: number[], overhangs: number[]) => faces(poly, wallLine.map((w, i) => w - overhangs[i]));
+const eavesOf = (poly: P2[], wallLine: number[], oh: number[]) => faces(poly, wallLine.map((w, i) => w - oh[i]));
+const least = (E: P2[]) => Math.min(dist(mid(E[0], E[1]), mid(E[2], E[3])), dist(mid(E[1], E[2]), mid(E[3], E[0]))) / 2;
 
-/** The top of the roof over the footprint, for the chosen form. */
-function roofTop({ footprint, context, params, plinth }: BuildInput) {
-  const sides = context.sides.map((x, i) => ({ ...x, entrances: context.entrances.filter(e => e.side === i) }));
-  const wallLine = margins(sides, params, plinth).map(m => m + AIR), low = bodyHeight(params);
-  if (gable(params)) return layout(faces(footprint, wallLine), params, low).top;
-  const E = eavesOf(footprint, wallLine, overhangs(context.sides, params)), y = low + SLAB;
-  if (params.roof === 'hip') return hipped(E, params, rad(num(params, 'hipPitch')), y).H;
-  const { rise, reach } = mansardBreak(E, params);
-  return hipped(faces(E, reach), params, rad(num(params, 'upperPitch')), y + rise).H;
+/** The highest a mansard's break may be at a lower pitch, leaving room above it in `room` for the
+ *  upper roof at its least pitch (and an upper roof at all on a narrow house). */
+function highestBreak(E: P2[], ridge: string, lowerDeg: number, room: number): number {
+  const reach = (b: number) => b / Math.tan(rad(lowerDeg));
+  const fitsAt = (b: number) => b <= 0.7 * least(E) * Math.tan(rad(lowerDeg)) && SLAB + b + halfSpan(faces(E, reach(b)), ridge) * Math.tan(rad(MANSARD.upper[0])) <= room;
+  let lo = 0, hi: number = MANSARD.break[1];
+  if (fitsAt(hi)) return hi;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (fitsAt(m)) lo = m; else hi = m; }
+  return lo;
 }
 
-/** The span square to the eaves, for side 0's ridge choice. */
-function span(params: Settings, fp: Footprint) {
-  const e = params.ridge === 'across' ? 1 : 0, c = [0, 1, 2, 3].map(k => fp[(e + k) % 4]);
-  const dx = c[1][0] - c[0][0], dz = c[1][1] - c[0][1], L = Math.hypot(dx, dz);
-  return (Math.abs((c[2][0] - c[0][0]) * dz - (c[2][1] - c[0][1]) * dx) + Math.abs((c[3][0] - c[0][0]) * dz - (c[3][1] - c[0][1]) * dx)) / (2 * L);
+/** The least height each roof form needs over the walls, at the style's least pitch. */
+function roofNeeds(form: string, poly: P2[], wallLine: number[], oh: number[], ridge: string, style: Style): number {
+  const o = Math.max(...oh);
+  if (form === 'gable') return layout(faces(poly, wallLine), ridge, style.pitch[0], o, 0).top;
+  const E = eavesOf(poly, wallLine, oh);
+  if (form === 'hip') return SLAB + halfSpan(E, ridge) * Math.tan(rad(style.pitch[0]));
+  const b = MANSARD.break[0], B = faces(E, b / Math.tan(rad(MANSARD.lower[1])));
+  return b <= 0.7 * least(E) * Math.tan(rad(MANSARD.lower[1])) ? SLAB + b + halfSpan(B, ridge) * Math.tan(rad(MANSARD.upper[0])) : Infinity;
 }
 
-const wallColor = (p: Settings) => WALLS[String(p.wall)] ?? WALLS.white;
-const roofColor = (p: Settings) => ROOFS[String(p.roofColor)] ?? ROOFS.charcoal;
+/** The roof forms a roof space allows: the style's, but only a gable against a party wall. */
+const formsFor = (style: Style, sides: Side[]) => Object.keys(style.roofs).filter(f => f === 'gable' || !hasParty(sides));
+
+/** The ridges a body allows: gable ends on its party walls, and a span a gable can cover. */
+function ridgesFor(sides: Side[], W: P2[]): string[] {
+  return ['along', 'across'].filter(r => {
+    const e = r === 'across' ? 1 : 0, span = 2 * halfSpan(W, r);
+    return !party(sides[e]) && !party(sides[e + 2]) && span >= MIN_SPAN && span <= MAX_SPAN;
+  });
+}
+
+/** The lowest roof a style can put over these walls with this ridge (Infinity: none). */
+const lowestRoof = (style: Style, sides: Side[], poly: P2[], wallLine: number[], oh: number[], ridge: string) =>
+  Math.min(...formsFor(style, sides).map(f => roofNeeds(f, poly, wallLine, oh, ridge, style)));
+
+/** Whether a style can stand in this volume: its least overhang, a ridge, its fewest stories at the
+ *  least story height and its lowest roof, within `height`. */
+function standsIn(style: Style, sides: Side[], poly: P2[], height: number, plinth: number): boolean {
+  if (sides.some(party) && !('gable' in style.roofs)) return false;
+  const o = style.overhang[0], wallLine = margins(sides, o, plinth).map(m => m + AIR), oh = overhangs(sides, o);
+  const W = faces(poly, wallLine), walls = Math.min(...style.stories) * STORY[0];
+  return ridgesFor(sides, W).some(r => walls + lowestRoof(style, sides, poly, wallLine, oh, r) <= height + 1e-9);
+}
+
+const styleOf = (k: RuleKit) => STYLES[String(k.attr('style'))] ?? STYLES.colonial;
+const wallColor = (k: RuleKit) => WALLS[String(k.attr('wall'))] ?? WALLS.white;
+const roofColor = (k: RuleKit) => ROOFS[String(k.attr('color'))] ?? ROOFS.charcoal;
+const nums = (k: RuleKit, key: string) => k.attr(key) as number[];
 
 /** The solid part of a bay behind its air layer. */
 function body(s: Shape, k: RuleKit) {
-  prism(k.m, inset(s, outerSide(s), AIR).back, wallColor(k.params));
+  prism(k.m, inset(s, outerSide(s), AIR).back, wallColor(k));
 }
 
 export const house: Template = {
   id: 'house',
   // 1: gable-house 4 with its roof a choice (gable, hip, mansard).
-  version: 1,
+  // 2: decisions made by the rules, from the context: a style, refined lower down.
+  version: 2,
   title: 'House',
   category: 'building',
-  params: [
-    { key: 'stories', label: 'Stories', type: 'number', min: 1, max: 3, step: 1, default: 2 },
-    { key: 'storyHeight', label: 'Story height', type: 'number', min: 2.6, max: 3.6, step: 0.1, default: 3, unit: 'm' },
-    { key: 'wall', label: 'Walls', type: 'choice', default: 'white', options: choices(WALLS) },
-    { key: 'roof', label: 'Roof', type: 'choice', default: 'gable', options: [
-      { value: 'gable', label: 'Gable', weight: 3, params: [
-        { key: 'pitch', label: 'Pitch', type: 'number', min: 15, max: 50, step: 1, default: 35, unit: '°' },
-      ] },
-      { value: 'hip', label: 'Hip', weight: 2, params: [
-        { key: 'hipPitch', label: 'Pitch', type: 'number', min: 15, max: 40, step: 1, default: 28, unit: '°' },
-      ] },
-      { value: 'mansard', label: 'Mansard', weight: 1, params: [
-        { key: 'lowerPitch', label: 'Lower pitch', type: 'number', min: 55, max: 80, step: 1, default: 70, unit: '°' },
-        { key: 'upperPitch', label: 'Upper pitch', type: 'number', min: 10, max: 35, step: 1, default: 20, unit: '°' },
-        { key: 'breakHeight', label: 'Break height', type: 'number', min: 1.6, max: 3.4, step: 0.1, default: 2.6, unit: 'm', help: 'how high the steep lower slopes rise' },
-      ] },
-    ] },
-    { key: 'ridge', label: 'Ridge', type: 'choice', default: 'along', options: [{ value: 'along', label: 'Along side 1' }, { value: 'across', label: 'Across side 1' }] },
-    { key: 'overhang', label: 'Roof overhang', type: 'number', min: 0, max: 0.8, step: 0.05, default: 0.4, unit: 'm' },
-    { key: 'roofColor', label: 'Roof color', type: 'choice', default: 'charcoal', options: choices(ROOFS) },
-  ],
-  sample: { width: 12, depth: 9 },
-  // The span's least is a little over MIN_SPAN: across a skewed footprint it's narrower than the
-  // width by cos(skew).
-  size: params => params.ridge === 'across'
-    ? { width: [MIN_SPAN + 0.1, MAX_SPAN], depth: [4, MAX_RIDGE] }
-    : { width: [4, MAX_RIDGE], depth: [MIN_SPAN + 0.1, MAX_SPAN] },
-  validate(params, fp) {
-    const s = span(params, fp);
-    if (s > MAX_SPAN + 1e-6) return `too wide for one gable roof (${s.toFixed(1)} m under the ridge, at most ${MAX_SPAN})`;
-    if (s < MIN_SPAN - 1e-6) return `too narrow for a gable roof (under ${MIN_SPAN} m under the ridge)`;
-    return null;
-  },
-  height: roofTop,
+  sample: { width: 12, depth: 9, height: 10 },
+  ranges: { width: [4.2, 30], depth: [4.2, 25], height: [4, 20] },
   start: 'house',
   rules: {
+    // The general decision (a style), and what base and body share: how far the walls stand in.
     house(s, k) {
-      const H = bodyHeight(k.params), ms = margins(s.sides, k.params, k.plinth);
-      const sizes: Size[] = k.plinth > 0 ? [k.plinth, H, '1r'] : [H, '1r'];
-      const pieces = splitHeight(s, sizes);
+      const p = s.sides.map(party);
+      if (p.some((x, i) => x && p[(i + 1) % p.length])) k.refuse('party walls on two adjacent sides leave no way to set a ridge');
+      // The styles that can stand here: a gable against a party wall, a story and a roof within the
+      // volume (a low one leaves the low-pitched styles).
+      const fit = Object.entries(STYLES).filter(([, st]) => standsIn(st, s.sides, s.poly, s.high, k.plinth));
+      if (!fit.length) k.refuse(`no style fits a story and a roof in ${s.high.toFixed(1)} m on this footprint`);
+      const style = String(k.decide('style', { values: fit.map(([value, st]) => ({ value, weight: st.weight })) }));
+      const [o0, o1] = STYLES[style].overhang, o = Number(k.decide('overhang', range(o0, o1, 0.05)));
+      const ms = margins(s.sides, o, k.plinth);
+      const pieces = splitHeight(s, k.plinth > 0 ? [k.plinth, '1r'] : ['1r']);
       if (k.plinth > 0) k.add('base', pieces.shift()!, { setback: ms });
-      k.add('body', pieces[0], { setback: ms });
-      k.add('roof', pieces[1], { wallLine: ms.map(m => m + AIR), overhangs: overhangs(s.sides, k.params) });
+      k.add('body', pieces[0], { setback: ms, wallLine: ms.map(m => m + AIR), overhangs: overhangs(s.sides, o) });
     },
     // Below the ground floor: a foundation under the walls, and steps up to the entrances.
     base(s, k) {
-      const { ring, core } = setback(s, k.attr('setback') as number[]);
+      const { ring, core } = setback(s, nums(k, 'setback'));
       ring.forEach(r => k.add('steps', r));
       k.add('foundation', core);
     },
@@ -199,12 +221,33 @@ export const house: Template = {
         for (let j = 0; j < n; j++) fbox(k.m, F, u0, u1, s.low, s.low + ((s.high - s.low) * (n - j)) / n, -depth + j * run, -depth + (j + 1) * run, FOUNDATION);
       }
     },
-    // The walls' line, set back from the footprint; then the stories.
+    // Everything above the plinth: what all its walls and its roof share, then the stories and the
+    // roof space over them.
     body(s, k) {
-      const { ring, core } = setback(s, k.attr('setback') as number[]);
+      const style = styleOf(k), wallLine = nums(k, 'wallLine'), oh = nums(k, 'overhangs');
+      const W = faces(s.poly, wallLine);
+      // The ridge: party walls must be gable ends; a span a gable can cover; eaves facing a street,
+      // and along the longer side, weigh more.
+      const least = Math.min(...style.stories) * STORY[0];
+      const ridges = ridgesFor(s.sides, W).filter(r => least + lowestRoof(style, s.sides, s.poly, wallLine, oh, r) <= s.high - s.low + 1e-9).map(r => {
+        const e = r === 'across' ? 1 : 0, street = [s.sides[e], s.sides[e + 2]].some(x => x.facing.startsWith('street'));
+        const longer = sideAxes(s.poly, e).L >= sideAxes(s.poly, e + 1).L;
+        return { value: r, weight: 1 + (street ? 2 : 0) + (longer ? 1 : 0) };
+      });
+      if (!ridges.length) k.refuse(`no ridge has a span of ${MIN_SPAN}–${MAX_SPAN} m, gable ends on the party walls, and room for a story and a roof`);
+      const ridge = String(k.decide('ridge', { values: ridges }));
+      // Stories: as many as the style allows whose height leaves the roof space room for the
+      // lowest roof the style can make here.
+      const room = s.high - s.low - lowestRoof(style, s.sides, s.poly, wallLine, oh, ridge);
+      const n = Number(k.decide('stories', { values: style.stories.filter(c => c * STORY[0] <= room + 1e-9).map(value => ({ value })) }));
+      const h = Number(k.decide('storyHeight', range(STORY[0], Math.min(STORY[1], room / n), 0.1, 3)));
+      k.decide('wall', choices(style.walls));
+      k.decide('windows', choices(style.windows));
+      const [walls, space] = splitHeight(s, [n * h, '1r']);
+      const { ring, core } = setback(walls, nums(k, 'setback'));
       ring.forEach(r => k.add('void', r));
-      const n = num(k.params, 'stories');
-      splitHeight(core, Array(n).fill(num(k.params, 'storyHeight'))).forEach(st => k.add('story', st));
+      splitHeight(core, Array(n).fill(h)).forEach(st => k.add('story', st));
+      k.add('roof', space);
     },
     story(s, k) {
       const { walls, inner } = shell(s, AIR + WALL);
@@ -218,7 +261,8 @@ export const house: Template = {
       const side = s.sides[0], L = sideAxes(s.poly, 0).L;
       // No windows within a meter of a neighbor (a party wall), half as many within 2.5 m.
       const near = side.facing === 'neighbor' ? side.distance : Infinity;
-      let n = near < 1 ? 0 : Math.max(0, Math.floor((L - 0.8) / 2.6));
+      const win = WINDOWS[String(k.attr('windows'))] ?? WINDOWS.narrow;
+      let n = near < 1 ? 0 : Math.max(0, Math.floor((L - 0.8) / win.spacing));
       if (near < 2.5) n = Math.floor(n / 2);
       const doors = side.entrances.filter(e => e.low >= s.low - 1e-6 && e.low < s.high - 1e-6)
         .map(e => [Math.max(0, e.left - DOOR_MARGIN), Math.min(L, e.right + DOOR_MARGIN)] as [number, number]);
@@ -229,7 +273,7 @@ export const house: Template = {
         else features.push({ span, rule: 'door-bay' });
       }
       for (let j = 0; j < n; j++) {
-        const c = (L * (j + 0.5)) / n, span: [number, number] = [c - WINDOW_BAY / 2, c + WINDOW_BAY / 2];
+        const c = (L * (j + 0.5)) / n, span: [number, number] = [c - win.bay / 2, c + win.bay / 2];
         if (span[0] < 0 || span[1] > L || doors.some(([l, r]) => span[0] < r && l < span[1])) continue;
         features.push({ span, rule: 'window-bay' });
       }
@@ -247,9 +291,9 @@ export const house: Template = {
     'plain-bay': body,
     'window-bay'(s, k) {
       body(s, k);
-      const { F, L } = shapeFrame(s, outerSide(s)), c = L / 2, v = s.low + 0.9;
-      fbox(k.m, F, c - 0.62, c + 0.62, v - 0.07, v + 1.37, -AIR, -AIR + 0.03, TRIM);
-      fbox(k.m, F, c - 0.55, c + 0.55, v, v + 1.3, -AIR, -AIR + 0.05, GLASS, 'glass');
+      const { F, L } = shapeFrame(s, outerSide(s)), c = L / 2, v = s.low + 0.9, g = (WINDOWS[String(k.attr('windows'))] ?? WINDOWS.narrow).glass / 2;
+      fbox(k.m, F, c - g - 0.07, c + g + 0.07, v - 0.07, v + 1.37, -AIR, -AIR + 0.03, TRIM);
+      fbox(k.m, F, c - g, c + g, v, v + 1.3, -AIR, -AIR + 0.05, GLASS, 'glass');
     },
     // Each entrance's door, by kind: a main entrance gets a wider surround and a transom.
     'door-bay'(s, k) {
@@ -265,14 +309,24 @@ export const house: Template = {
           fbox(k.m, F, e.left, e.right, top + w + 0.04, top + w + 0.36, -AIR, -AIR + 0.05, GLASS, 'glass');
       }
     },
-    // The roof space goes to the roof the description chose.
-    roof: { choose: 'roof' },
-    // Walls rising to the gable ends, the roof planes, and slabs out over the eaves: all within
-    // the roof's space, which reaches to the footprint.
+    // The roof space: a form among the style's that fit (only a gable against a party wall), and a
+    // color all its parts share.
+    roof: {
+      choose(s, k) {
+        const style = styleOf(k), wallLine = nums(k, 'wallLine'), oh = nums(k, 'overhangs'), ridge = String(k.attr('ridge'));
+        k.decide('color', choices(style.roofColors));
+        return { values: formsFor(style, s.sides).filter(f => roofNeeds(f, s.poly, wallLine, oh, ridge, style) <= s.high - s.low + 1e-9).map(value => ({ value, weight: style.roofs[value] })) };
+      },
+    },
+    // Walls rising to the gable ends, the roof planes, and slabs out over the eaves: within the roof
+    // space, which reaches to the footprint; above the ridge it's left void.
     gable(s, k) {
-      const ins = k.attr('wallLine') as number[], oh = k.attr('overhangs') as number[], e = k.params.ridge === 'across' ? 1 : 0;
-      const { c, pitch, plate, Hr } = layout(faces(s.poly, ins), k.params, s.low);
-      const wall = wallColor(k.params), roof = roofColor(k.params), m = k.m;
+      const ins = nums(k, 'wallLine'), oh = nums(k, 'overhangs'), ridge = String(k.attr('ridge')), e = ridge === 'across' ? 1 : 0;
+      const W = faces(s.poly, ins), o = Math.max(...oh), style = styleOf(k);
+      const most = steepest(p => layout(W, ridge, p, o, 0).top, s.high - s.low);
+      const pitchDeg = Number(k.decide('pitch', range(style.pitch[0], Math.min(style.pitch[1], Math.floor(most)), 1)));
+      const { c, pitch, plate, Hr } = layout(W, ridge, pitchDeg, o, s.low);
+      const wall = wallColor(k), roof = roofColor(k), m = k.m;
       const M1 = at(mid(c[1], c[2]), Hr), M3 = at(mid(c[3], c[0]), Hr);
       const g = c.map(p => at(p, s.low)), t = c.map(p => at(p, plate));
       // With no overhang there's no knee: the gable ends rise straight from the body.
@@ -302,19 +356,25 @@ export const house: Template = {
     // One closed solid out to the eaves: a soffit, a fascia SLAB deep, and four slopes at one
     // pitch meeting in a ridge (or an apex).
     hip(s, k) {
-      const E = eavesOf(s.poly, k.attr('wallLine') as number[], k.attr('overhangs') as number[]), y = s.low + SLAB;
-      const h = hipped(E, k.params, rad(num(k.params, 'hipPitch')), y);
-      k.m.shell([...fascia(h.c, s.low, y), ...hipFaces(h, y)], roofColor(k.params));
+      const E = eavesOf(s.poly, nums(k, 'wallLine'), nums(k, 'overhangs')), y = s.low + SLAB, ridge = String(k.attr('ridge')), style = styleOf(k);
+      const most = deg(Math.atan((s.high - y) / halfSpan(E, ridge)));
+      const pitch = Number(k.decide('pitch', range(style.pitch[0], Math.min(style.pitch[1], HIP_MAX, Math.floor(most)), 1)));
+      const h = hipped(E, ridge, pitch, y);
+      k.m.shell([...fascia(h.c, s.low, y), ...hipFaces(h, y)], roofColor(k));
     },
     // The same, with steep lower slopes up to the break, and a shallow hip above.
     mansard(s, k) {
-      const E = eavesOf(s.poly, k.attr('wallLine') as number[], k.attr('overhangs') as number[]), y = s.low + SLAB;
-      const { rise, reach } = mansardBreak(E, k.params), B = faces(E, reach);
-      const h = hipped(B, k.params, rad(num(k.params, 'upperPitch')), y + rise);
+      const E = eavesOf(s.poly, nums(k, 'wallLine'), nums(k, 'overhangs')), y = s.low + SLAB, ridge = String(k.attr('ridge')), room = s.high - s.low;
+      const lower = Number(k.decide('lower', range(MANSARD.lower[0], MANSARD.lower[1], 1, 70)));
+      const rise = Number(k.decide('break', range(MANSARD.break[0], Math.min(MANSARD.break[1], Math.floor(highestBreak(E, ridge, lower, room) * 10) / 10), 0.1, 2.6)));
+      const B = faces(E, rise / Math.tan(rad(lower)));
+      const most = deg(Math.atan((s.high - y - rise) / halfSpan(B, ridge)));
+      const upper = Number(k.decide('upper', range(MANSARD.upper[0], Math.min(MANSARD.upper[1], Math.floor(most)), 1, 20)));
+      const h = hipped(B, ridge, upper, y + rise);
       // the eaves in the same rotation as the upper hip's corners
-      const e = k.params.ridge === 'across' ? 1 : 0, c = [0, 1, 2, 3].map(j => at(E[(e + j) % 4], y)), b = h.c.map(p => at(p, y + rise));
-      const lower = c.map((p, i) => [p, c[(i + 1) % 4], b[(i + 1) % 4], b[i]]);
-      k.m.shell([...fascia(h.c.map((_, j) => E[(e + j) % 4]), s.low, y), ...lower, ...hipFaces(h, y + rise)], roofColor(k.params));
+      const c = turned(E, ridge), ce = c.map(p => at(p, y)), b = h.c.map(p => at(p, y + rise));
+      const lowerFaces = ce.map((p, i) => [p, ce[(i + 1) % 4], b[(i + 1) % 4], b[i]]);
+      k.m.shell([...fascia(c, s.low, y), ...lowerFaces, ...hipFaces(h, y + rise)], roofColor(k));
     },
   },
 };

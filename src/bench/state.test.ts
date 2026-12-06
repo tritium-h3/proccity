@@ -1,61 +1,62 @@
 import { describe, expect, it } from 'vitest';
-import { checkParams, templateById } from '../templates/registry.js';
+import { derive, nodes } from '../templates/derive.js';
 import { checkContext } from '../templates/footprint.js';
-import { decode, encode, fit, footprintOf, initialState, PRESETS, variants } from './state.js';
+import { templateById } from '../templates/registry.js';
+import { decisionsBelow, decode, encode, fit, footprintOf, initialState, PRESETS, variants, type BenchState } from './state.js';
+
+const lotOf = (s: BenchState) => ({ footprint: footprintOf(s), context: s.context, height: s.height, plinth: s.plinth });
 
 describe('bench state', () => {
   it('round-trips through the URL', () => {
-    const s = { ...initialState(templateById('house')), width: 14.5, skew: -3, plinth: 1.2, view: 'top' as const, grid: true, draw: 7 };
-    s.params = { ...s.params, stories: 3, ridge: 'across', roof: 'mansard', lowerPitch: 70, upperPitch: 20, breakHeight: 2.6 };
-    delete s.params.pitch;
-    s.node = '0.1.2'; s.vary = 'roof';
+    const s = { ...initialState(templateById('house')), width: 14.5, skew: -3, height: 11.5, plinth: 1.2, view: 'top' as const, grid: true, draw: 7, node: '1.2', vary: '1' };
+    s.decisions = { 'house.style': 'second-empire', 'body.stories': 3, 'mansard.lower': 72 };
     s.context = PRESETS.find(x => x.id === 'corner')!.make(footprintOf(s));
     expect(decode(encode(s))).toEqual(s);
   });
 
   it('falls back to defaults for anything missing or invalid', () => {
-    const s = decode('?t=castle&w=abc&skew=40&f=street-L:6,inside:0,open:1,open:1&view=sideways&p=stories:9,turrets:4');
+    const s = decode('?t=castle&w=abc&skew=40&f=street-L:6,inside:0,open:1,open:1&view=sideways&dec=stories:9,body.wall:sage');
     const d = initialState();
     expect(s.template).toBe(d.template);
     expect(s.width).toBe(d.width);
     expect(s.skew).toBe(5); // clamped
     expect(s.context).toEqual(d.context);
     expect(s.view).toBe('corner');
-    expect(Object.keys(s.params)).toEqual(Object.keys(d.params));
+    expect(s.decisions).toEqual({ 'body.wall': 'sage' }); // a name that isn't rule.key is dropped
   });
 
-  it('draws valid variants, the same for the same draw', () => {
-    const t = templateById('house')!, s = initialState(t), fp = footprintOf(s);
-    const a = variants(t, fp, s.context, 3), b = variants(t, fp, s.context, 3);
+  it('draws variants that build, the same for the same draw', () => {
+    const t = templateById('house')!, s = initialState(t), lot = lotOf(s);
+    const a = variants(t, lot, 3), b = variants(t, lot, 3);
     expect(a).toEqual(b);
-    expect(a.params).toHaveLength(12);
-    for (const p of a.params) {
-      expect(checkParams(t.params, p)).toBeNull();
-      expect(t.validate?.(p, fp, s.context) ?? null).toBeNull();
-    }
-    expect(variants(t, fp, s.context, 4)).not.toEqual(a);
+    expect(a.decisions).toHaveLength(12);
+    for (const d of a.decisions) expect(() => derive(t, { ...lot, decisions: d })).not.toThrow();
+    expect(variants(t, lot, 4)).not.toEqual(a);
   });
 
-  it('can vary one choice, keeping the rest', () => {
-    const t = templateById('house')!, s = initialState(t), fp = footprintOf(s);
-    const { params } = variants(t, fp, s.context, 2, 12, { ...s.params, stories: 3 }, 'roof');
-    expect(new Set(params.map(p => p.roof)).size).toBeGreaterThan(1);
-    for (const p of params) expect(p.stories).toBe(3);
+  it('can vary one node and what is below it, keeping the rest', () => {
+    const t = templateById('house')!, s = initialState(t), lot = lotOf(s);
+    const base = derive(t, { ...lot, decisions: { 'house.style': 'craftsman' } });
+    const roof = [...nodes(base.tree)].find(n => n.rule === 'roof')!, keys = decisionsBelow(roof);
+    expect(keys.has('roof.form')).toBe(true);
+    const { decisions } = variants(t, lot, 2, 12, base.decisions, keys);
+    expect(new Set(decisions.map(d => d['roof.form'])).size).toBeGreaterThan(1);
+    for (const d of decisions) {
+      expect(d['house.style']).toBe('craftsman');
+      expect(d['body.stories']).toBe(base.decisions['body.stories']);
+    }
   });
 });
 
-describe('fitting the footprint', () => {
-  it('keeps the footprint within the template, following its parameters', () => {
+describe('fitting the lot', () => {
+  it('keeps the footprint and height within the template\'s ranges', () => {
     const t = templateById('house')!;
-    const s = { ...initialState(t), width: 28, depth: 20 }; // fine with the ridge along the front
-    expect(fit(s)).toBe(s);
-    const turned = fit({ ...s, params: { ...s.params, ridge: 'across' } });
-    expect(turned.width).toBe(t.size(turned.params).width[1]); // 28 m wide is now the span
-    expect(turned.depth).toBe(20);
+    const s = fit({ ...initialState(t), width: 80, depth: 1, height: 99 });
+    expect([s.width, s.depth, s.height]).toEqual([t.ranges.width[1], t.ranges.depth[0], t.ranges.height[1]]);
   });
 
   it('fits a footprint from the URL', () => {
-    expect(decode('?t=house&d=80').depth).toBe(templateById('house')!.size({ ridge: 'along' }).depth[1]);
+    expect(decode('?t=house&d=80').depth).toBe(templateById('house')!.ranges.depth[1]);
   });
 });
 

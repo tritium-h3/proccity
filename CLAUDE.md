@@ -39,7 +39,8 @@ that the structure holds. A saved city keeps its own settings and site size.
 **Towards buildings (2026-12-04; a guide, not a contract: "a voyage of exploration"):** 1. templates
 and the bench (`docs/superpowers/specs/2026-12-04-templates-bench-design.md`, done); 1b. the
 **building grammar** (`docs/superpowers/specs/2026-12-05-building-grammar-design.md`, done; refined
-by `2026-12-06-grammar-refinements-design.md`: attributes, choices, the derivation bench, done): templates
+by `2026-12-06-grammar-refinements-design.md`: attributes, choices, the derivation bench, done; and by
+`2026-12-06-decisions-design.md`: one channel, decisions made at the lowest level, done): templates
 are rule sets that subdivide a structure's volume, each piece narrowing the context (what each side
 faces and how far; entrances in meters) down to stories, walls and bays; 2. lot layout as the same grammar one level up
 (main structure, outbuildings, yard, decorations), as boxes; 3. other zones; 4. the buildings stage
@@ -389,7 +390,9 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
   - Saves of older cities stay unnamed until regenerated. Naming adds 2–4% to generation and about
     0.6 MB to a 10 km save.
 - **`templates/`: building templates** (pure, no Three.js), a **shape grammar** (step 1b). A
-  description is `{template, version, params, footprint, context}`; footprints are quads with 85–95°
+  description is `{template, version, footprint, context, height, decisions}`: the **top-level
+  context** (what lot layout and above decided: type, footprint, total volume, sides) plus the
+  decisions the derivation made, never a seed. Footprints are quads with 85–95°
   corners and are the structure's **envelope** (nothing outside, eaves and steps included). The
   **context** gives each side a facing (`open`, `neighbor`, `street-A`/`-C`/`-L`; a party wall is a
   `neighbor` at distance 0) and a distance, and lists **entrances** (side, left and right in meters
@@ -397,29 +400,37 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
   required front). `plinth` (how far the ground falls) is a build input, not stored.
   - `types.ts`: a **`Shape`** is a convex polygon, a height range and a `Side` per edge (facing,
     distance, its entrances in the side's own meters; `inside` where it meets a sibling). A template
-    has `rules`, a `start` rule and `height(input)` (the start volume's top). A **rule** gets its
+    has `rules`, a `start` rule, a `sample` size and fixed `ranges` (the bench's sliders); the volume
+    (`height`) is an input, and **every rule divides the fixed volume it's given** (it may leave voids:
+    a roof needn't fill its space). A **rule** gets its
     shape and a kit: it either `add`s children (rule name, shape, **attributes** it sets on them) or
     draws into `m`, never both; `void` is the empty piece. `attr(key)` reads an attribute: set on the
-    piece, else the nearest ancestor's, else the parameter (`resolveAttr`'s order). A rule may also be
-    a **choice**, `{ choose: paramKey }`: the shape goes unchanged to the rule the parameter names.
+    piece, else the nearest ancestor's. **One channel** (the owner, 2026-12-06): no global parameters;
+    **a decision is an attribute**, made at the lowest piece containing everything that uses it
+    (window style at the body, overhang at the house). `kit.decide(key, candidates)`: the rule proposes
+    candidates computed from its context (a weighted list, or a range on steps) and **never picks**;
+    `kit.refuse(reason)` throws a `Refusal` naming the rule. A rule may also be a **choice**,
+    `{ choose(shape, kit) }`: it returns the candidates for its `form`, and the shape goes unchanged to
+    the rule chosen.
     **Context is handed down, not only narrowed**: a rule may add to its pieces' context what it
     decides (an inside entrance; two pieces that must match agree through their parent). Geometry
     still tiles. **Nothing assumes four sides** (the owner, 2026-12-06: structures will have wings
     and flat corners): per-side values are arrays as long as the shape's sides, a footprint is a list
     of corners, and only `checkFootprint` still asks for four (wings are parked,
     `2026-12-06-grammar-refinements-design.md`).
-  - `params.ts`: **parameters are a tree** of any depth and arity: a choice's alternatives are rules,
-    each with a `weight` and parameters of its own (further choices included). A description holds
-    only the **active** parameters (`normalize`, `checkParams`); keys are unique across the tree.
-    Choices apply per rule, not per node (the owner). Weights are for whoever draws (`drawParams`:
-    everything, or one choice and what hangs under it); templates never draw.
   - `shape.ts`: the operations, each tiling its input and narrowing the context: `splitHeight`
     (a piece keeps entrances starting in it, **and those starting at its top**: reached across it,
     which is how a foundation knows where steps go), `splitAlong` (square to a side; a cut never falls
     inside an entrance), `shell` (mitered walls round an `inside` core), `setback` (the same ring, but
     the core keeps the facings, farther, with entrances carried across), `inset`, `clip` (the
     edge-tagging Sutherland–Hodgman under them all), `prism`, `overlap`.
-  - `derive.ts`: the interpreter; keeps the **derivation tree** (rule, shape, attributes set, parent, triangle range).
+  - `derive.ts`: the interpreter; keeps the **derivation tree** (rule, shape, attributes set, decisions
+    made, parent, triangle range). A decision is stored **per rule** as `rule.key` (`body.stories`):
+    the stored value if it fits, else the **nearest candidate** (marked adjusted), else a draw from
+    `input.rng` (the caller's stream), else the fallback (heaviest, or the range's `fallback`/middle).
+    Only decisions actually reached are returned and stored (a hip roof stores no gable pitch).
+    **General decisions high, refined lower** (the owner): the house's `style` narrows the candidates
+    of everything below it through a **style table** (`STYLES` in `house.ts`).
   - `compact.ts`: what's drawn. Terminals draw closed pieces, so most faces are hidden: a face lying
     on opposite opaque faces in its plane is dropped, the rest merge by plane, way, colour and
     material into their outline, and a corner goes only where every face using it runs straight
@@ -430,30 +441,37 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
   - Tests check determinism, **closed shells with outward faces** (directed edges matched, positive
     volume per piece), everything within the footprint and `height`, **tiling** of every node's
     children, **every terminal drawing within its own shape**, and **fingerprints**
-    (`fingerprints.ts`): output that changes for the same parameters needs a new `version`
-    (`PRINT_FINGERPRINTS=1 npx vitest run src/templates`). Each declares `size(params)`, the rectangles
-    it builds on (the bench's sliders follow it).
-  - Templates: `massing` (one rule; draws every structure type until it has a model), `house`
-    (v1, was `gable-house`: house → base/body/roof by height; body sets back by the eaves, or by steps
-    on sides with a ground-floor door on falling ground, and not at all against a party wall; story →
+    (`fingerprints.ts`): output that changes for the same decisions needs a new `version`
+    (`PRINT_FINGERPRINTS=1 npx vitest run src/templates`). **Replay**: generating with a stream and
+    rebuilding from the recorded decisions give the same model.
+  - Templates: `massing` (one rule, decides `color`; draws every structure type until it has a model),
+    `house` (v2: house decides `style` (colonial, craftsman, second empire, southwestern; only those
+    that fit the volume) and `overhang`, → base/body; **the body holds the roof space** (so the gable
+    ends take its wall color) and decides `ridge` (across any party wall), `stories`, `storyHeight`
+    (2.6–3.6 m), `wall` and `windows`, then splits by height into stories and the roof. The body sets
+    back by the eaves, or by steps on sides with a ground-floor door on falling ground, and not at all
+    against a party wall; two adjacent party walls refuse; story →
     `shell`; wall → bays by facing (no windows within 1 m of a neighbor, half within 2.5 m) with door
-    bays at its entrances; **roof a choice**: gable (slabs, knee walls, gable ends), hip or mansard
+    bays at its entrances, the inherited window style; **roof a choice** (decides `color`, and `form`
+    among the style's forms that fit): gable (slabs, knee walls, gable ends), hip or mansard
     (closed solids from the eaves: soffit, fascia, slopes; a mansard's break kept low enough to leave
-    an upper roof), all within the footprint), `barrier` (one rule; fence or hedge on a thin strip
-    whose width is clearance).
+    an upper roof), pitches decided within the style's range and capped to fit, all within the
+    footprint), `barrier` (one rule, decides `kind`, `height`, `wood`; fence or hedge on a thin strip
+    whose width is clearance, refusing anything else).
 - **`bench/`: the template bench**, a **dev tool** (the owner, 2026-12-05): `bench.html`, deliberately
   not linked from the city (the user's editor will be the inspector, showing only what they may change). One template on a sample
   lot drawn from its context (streets of their category at their distance, lot lines, a neighbor's
-  block against a party wall, entrances marked on the ground), its parameters, footprint (width,
-  depth, skew, plinth), a **context editor** (facing and distance per side, entrances) with presets
+  block against a party wall, entrances marked on the ground), the lot (width, depth, skew, height,
+  plinth, within the template's ranges), a **context editor** (facing and distance per side, entrances) with presets
   (suburban, corner lot, town-core row, rural). On the right the **derivation tree** (`Derivation.tsx`:
   every node, collapsible, choices marked with what they chose, subtree triangles; hover outlines a
   shape, click selects it) and the rules with counts. On the left, the selected node: the root is the
-  description (the parameter tree, indented under each choice, footprint, context); any other node
-  shows its piece, sides and entrances, attributes (set here or inherited from which rule) and its
-  rule's parameters; a choice node has **Draw again** and **Variants of this**. A grid of 12 variants
-  (the bench's own random draws by the choices' weights, of everything or one choice; templates never
-  see randomness), triangle count and build time. **All state is in the URL**: use it
+  top-level context and a table of every decision (Draw everything, Fallbacks); any other node shows
+  its piece, sides and entrances, attributes (set here or inherited from which rule) and **the
+  decisions its rule made**, each editable among its candidates (a stored value that no longer fits
+  shows as adjusted), with **Draw again** and **Variants of this** (its subtree). A refusal shows the
+  rule and why. A grid of 12 variants (the bench's own random stream, of everything or one node's
+  subtree; templates never see randomness), triangle count and build time. **All state is in the URL**: use it
   to screenshot a template. `scene/look.ts` holds the lights and model materials the city and the
   bench share.
 - **`pipeline/`:** `generate.ts` prunes from `fromStage` and re-runs through

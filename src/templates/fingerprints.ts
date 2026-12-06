@@ -1,7 +1,8 @@
 // Fingerprints of each template version at fixed inputs (templates.test.ts). A change that alters
 // one needs the template's version raised and the new fingerprints recorded here; old versions
 // stay listed with theirs (gable-house 1 and 2 took side roles, which descriptions no longer have;
-// gable-house became house, its roof a choice). PRINT_FINGERPRINTS=1 npx vitest run src/templates prints them.
+// gable-house became house, its roof a choice; then every template's
+// parameters became its rules' decisions, keyed by rule). PRINT_FINGERPRINTS=1 npx vitest run src/templates prints them.
 
 export const FINGERPRINTS: Record<string, string> = {
   'massing@1/defaults': '910038dd',
@@ -12,6 +13,10 @@ export const FINGERPRINTS: Record<string, string> = {
   'massing@2/min': '5fd38435',
   'massing@2/max': '066c22c5',
   'massing@2/skewed corner on a plinth': '18c25f49',
+'massing@3/fallbacks': '910038dd',
+  'massing@3/skewed corner on a plinth': '18c25f49',
+  'massing@3/town-core row': '910038dd',
+  'massing@3/second empire': '910038dd',
   'gable-house@1/defaults': '73f061a5',
   'gable-house@1/min': 'f988c941',
   'gable-house@1/max': 'c110b1a9',
@@ -32,6 +37,10 @@ export const FINGERPRINTS: Record<string, string> = {
   'house@1/min': '62dc5700',
   'house@1/max': '67477aec',
   'house@1/skewed corner on a plinth': '7af49df0',
+  'house@2/fallbacks': '6cfaae21',
+  'house@2/skewed corner on a plinth': '38d7bd5d',
+  'house@2/town-core row': 'a8ca745c',
+  'house@2/second empire': '3d4d2764',
   'barrier@1/defaults': 'c4f3e46d',
   'barrier@1/min': '21a153ed',
   'barrier@1/max': 'b519b4fd',
@@ -40,4 +49,8 @@ export const FINGERPRINTS: Record<string, string> = {
   'barrier@2/min': '55a15271',
   'barrier@2/max': 'b519b4fd',
   'barrier@2/skewed corner on a plinth': 'dde56245',
+  'barrier@3/fallbacks': '68f99b71',
+  'barrier@3/skewed corner on a plinth': 'dde56245',
+  'barrier@3/town-core row': '68f99b71',
+  'barrier@3/second empire': '68f99b71',
 };
