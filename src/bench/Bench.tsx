@@ -1,20 +1,20 @@
 // The template bench: one template on a sample lot. On the right, its derivation as a tree (hover
-// a node to outline its shape, click to select it); on the left, the selected piece: the top-level
-// context at the root (building type, footprint, height, sides, entrances), else that piece's
-// context and the decisions its rule made, each editable among its candidates. A grid of variants
+// a node to outline its shape, click to select it), under the lot it's given; on the left, the
+// selection: the lot (the top-level context: building type, footprint, height, sides, entrances),
+// else that piece's context and the decisions its rule made, each editable among its candidates. A grid of variants
 // draws every decision, or those at one node and below. Everything is in the URL.
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { SettingValue } from '../doc/types.js';
 import { SettingField } from '../editor/SettingField.js';
 import editor from '../editor/editor.module.css';
-import { build, derive, nodes, Refusal, type Derivation, type DerivationNode } from '../templates/derive.js';
+import { build, derive, Refusal, type Derivation, type DerivationNode } from '../templates/derive.js';
 import { checkContext, checkFootprint, sideLength } from '../templates/footprint.js';
 import { templateById, TEMPLATES } from '../templates/registry.js';
 import { ENTRANCE_KINDS, OUTSIDE_FACINGS, type Context, type Decision, type Decisions, type Entrance, type Model } from '../templates/types.js';
 import { createBenchScene, type BenchItem, type BenchScene } from './benchScene.js';
-import { NodePanel, TreeView, nodeAt } from './Derivation.js';
-import { benchRng, decisionsBelow, decode, encode, fit, footprintFields, footprintOf, initialState, PRESETS, redraw, variants, VIEWS, type BenchState, type Lot } from './state.js';
+import { firstMaking, NodePanel, TreeView, nodeAt } from './Derivation.js';
+import { benchRng, decisionsBelow, decode, encode, fit, footprintFields, footprintOf, initialState, LOT, PRESETS, redraw, variants, VIEWS, type BenchState, type Lot } from './state.js';
 import styles from './bench.module.css';
 
 const summary = (d: Decisions) => Object.entries(d).map(([k, v]) => `${k.slice(k.indexOf('.') + 1)} ${v}`).join(' · ');
@@ -68,13 +68,7 @@ export function Bench() {
   }, [s.template, s.width, s.depth, s.skew, s.height, s.context, s.plinth, s.decisions, s.grid, s.draw, s.vary]);
 
   const tree = built.d?.tree ?? null;
-  // The rules in the order they first appear, with the shapes each made.
-  const rules = useMemo(() => {
-    const out = new Map<string, DerivationNode[]>();
-    if (tree) for (const n of nodes(tree)) out.set(n.rule, [...(out.get(n.rule) ?? []), n]);
-    return [...out];
-  }, [tree]);
-  const selected = tree ? nodeAt(tree, s.node) : null;
+  const selected = tree && s.node !== LOT ? nodeAt(tree, s.node) : null;
   const showSelected = () => sceneRef.current?.highlight(selected && selected !== tree && !s.grid ? [selected.shape] : null);
   useEffect(showSelected); // after every render: the scene may have been rebuilt
 
@@ -144,7 +138,7 @@ export function Bench() {
         <p className={styles.meta}>{t.id} · version {t.version} · {t.category}</p>
         {s.grid && <p className={styles.note}>Showing variants{s.vary && selected ? ` of ${selected.rule} and below` : ''}: click a label to keep one.</p>}
 
-        {selected && selected !== tree && !s.grid ? (
+        {selected && !s.grid ? (
           <NodePanel node={selected} path={s.node} template={t} onDecide={setDecision} onDrawAgain={() => drawAgain(selected)}
             onVary={() => setS(x => ({ ...x, grid: true, vary: x.node }))} onSelect={node => setS(x => ({ ...x, node }))} />
         ) : (<>
@@ -194,12 +188,14 @@ export function Bench() {
             <div className={editor.row}><button className={editor.small} onClick={addEntrance}>+ Entrance</button></div>
 
         <h2 className={styles.h2}>Decisions</h2>
-        <p className={styles.meta}>Made by the rules; select a node in the tree to change one. Stored ones are marked •.</p>
+        <p className={styles.meta}>Made by the rules; click one to change it at the piece that made it. Stored ones are marked •.</p>
         {built.d && (
           <table className={styles.sides}>
             <tbody>
               {Object.entries(built.d.decisions).map(([k, v]) => (
-                <tr key={k} className={k in s.decisions ? '' : styles.idle}><td>{k in s.decisions ? '•' : ''}</td><td>{k}</td><td>{String(v)}</td></tr>
+                <tr key={k} className={`${styles.link} ${k in s.decisions ? '' : styles.idle}`} onClick={() => { const p = tree && firstMaking(tree, k); if (p !== null) setS(x => ({ ...x, node: p })); }}>
+                  <td>{k in s.decisions ? '•' : ''}</td><td>{k}</td><td>{String(v)}</td>
+                </tr>
               ))}
             </tbody>
           </table>
@@ -247,15 +243,10 @@ export function Bench() {
         {tree ? (<>
           <TreeView root={tree} template={t} selected={s.node} onSelect={node => setS(x => ({ ...x, node }))}
             onHover={n => (n ? sceneRef.current?.highlight([n.shape]) : showSelected())} />
-          <h2 className={styles.h2}>Rules</h2>
-          <ul className={styles.rules} onMouseLeave={showSelected}>
-            {rules.map(([rule, ns]) => (
-              <li key={rule} onMouseEnter={() => sceneRef.current?.highlight(ns.map(n => n.shape))}>
-                <span>{rule}</span><span className={styles.meta}>{ns.length}{ns[0].children.length ? '' : ` · ${ns.reduce((n, x) => n + x.tris[1] - x.tris[0], 0)} ▲`}</span>
-              </li>
-            ))}
-          </ul>
-        </>) : <p className={styles.meta}>Nothing derived.</p>}
+        </>) : (<>
+          <ul className={styles.treeList}><li className={`${styles.node} ${styles.picked}`}><span className={styles.twist} />lot</li></ul>
+          <p className={styles.meta}>Nothing derived.</p>
+        </>)}
       </aside>
     </div>
   );

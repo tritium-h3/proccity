@@ -10,6 +10,9 @@ import { ENTRANCE_KINDS, type Context, type Decisions, type Entrance, type Entra
 export type View = 'corner' | 'front' | 'side' | 'top';
 export const VIEWS: View[] = ['corner', 'front', 'side', 'top'];
 
+/** The panel's selection for the lot: the top-level context the template is given. */
+export const LOT = 'lot';
+
 export interface BenchState {
   template: string;
   width: number;
@@ -28,7 +31,8 @@ export interface BenchState {
   grid: boolean;
   /** which set of variants: the bench's own random stream */
   draw: number;
-  /** the derivation node shown in the panel: child indices from the root, '' for the root */
+  /** what the panel shows: the lot (`LOT`, the top-level context), or a derivation node by child
+   *  indices from the root ('' for the root) */
   node: string;
   /** the node whose decisions (with those below it) the variants redraw, or '' for all of them */
   vary: string;
@@ -77,7 +81,7 @@ export const PRESETS: { id: string; label: string; make(fp: Footprint): Context 
 
 export function initialState(t: Template = TEMPLATES[0]): BenchState {
   const fp = sampleFootprint(t.sample.width, t.sample.depth);
-  return { template: t.id, width: t.sample.width, depth: t.sample.depth, skew: 0, height: t.sample.height, context: PRESETS[0].make(fp), plinth: 0, decisions: {}, view: 'corner', grid: false, draw: 1, node: '', vary: '' };
+  return { template: t.id, width: t.sample.width, depth: t.sample.depth, skew: 0, height: t.sample.height, context: PRESETS[0].make(fp), plinth: 0, decisions: {}, view: 'corner', grid: false, draw: 1, node: LOT, vary: '' };
 }
 
 export const footprintOf = (s: BenchState): Footprint => sampleFootprint(s.width, s.depth, s.skew);
@@ -119,7 +123,7 @@ export function encode(s: BenchState): string {
   q.set('plinth', String(s.plinth)); q.set('view', s.view);
   if (s.grid) { q.set('grid', '1'); q.set('draw', String(s.draw)); }
   if (s.grid && s.vary) q.set('vary', s.vary);
-  if (s.node) q.set('n', s.node);
+  if (s.node !== LOT) q.set('n', s.node);
   return `?${q.toString()}`;
 }
 
@@ -160,8 +164,8 @@ export function decode(search: string): BenchState {
   if (Number.isInteger(draw) && draw > 0) s.draw = draw;
   const vary = q.get('vary') ?? '';
   if (/^\d+(\.\d+)*$/.test(vary)) s.vary = vary;
-  const node = q.get('n') ?? '';
-  if (/^\d+(\.\d+)*$/.test(node)) s.node = node;
+  const node = q.get('n');
+  if (node !== null && /^(\d+(\.\d+)*)?$/.test(node)) s.node = node;
   return fit(s);
 }
 

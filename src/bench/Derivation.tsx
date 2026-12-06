@@ -1,5 +1,6 @@
 // The derivation in the bench: the tree (right) and the selected piece's panel (left). Nodes are
-// named by their child indices from the root ('' is the root, '0.2' its first child's third).
+// named by their child indices from the root ('' is the root, '0.2' its first child's third). The
+// tree hangs under the lot (`LOT`), the top-level context it was derived from.
 
 import { Fragment, useState } from 'react';
 import { SettingField } from '../editor/SettingField.js';
@@ -8,11 +9,22 @@ import { qualified, type Decided, type DerivationNode } from '../templates/deriv
 import { area, sideAxes } from '../templates/shape.js';
 import type { AttrValue, Decision, Template } from '../templates/types.js';
 import styles from './bench.module.css';
+import { LOT } from './state.js';
 
 export function nodeAt(root: DerivationNode, path: string): DerivationNode | null {
   let n: DerivationNode | undefined = root;
   for (const k of path ? path.split('.') : []) n = n?.children[Number(k)];
   return n ?? null;
+}
+
+/** The first node, depth first, whose rule made a decision (`rule.key`): where to change it. */
+export function firstMaking(root: DerivationNode, qkey: string): string | null {
+  const walk = (n: DerivationNode, path: string): string | null => {
+    if (n.decided.some(d => qualified(n.rule, d.key) === qkey)) return path;
+    for (let i = 0; i < n.children.length; i++) { const p = walk(n.children[i], join(path, i)); if (p !== null) return p; }
+    return null;
+  };
+  return walk(root, '');
 }
 
 const join = (path: string, i: number) => (path ? `${path}.${i}` : String(i));
@@ -37,7 +49,7 @@ export function TreeView({ root, template, selected, onSelect, onHover }: {
     const choice = isChoice(template, n.rule), o = n.children.length > 0 && isOpen(path, depth);
     return (
       <Fragment key={path}>
-        <li className={`${styles.node} ${selected === path ? styles.picked : ''}`} style={{ paddingLeft: 4 + depth * 12 }}
+        <li className={`${styles.node} ${selected === path ? styles.picked : ''}`} style={{ paddingLeft: 4 + (depth + 1) * 12 }}
           onMouseEnter={() => onHover(n)} onClick={() => onSelect(path)}>
           <button className={styles.twist} disabled={!n.children.length} onClick={e => { e.stopPropagation(); toggle(path, depth); }}>
             {n.children.length ? (o ? '▾' : '▸') : ''}
@@ -49,7 +61,15 @@ export function TreeView({ root, template, selected, onSelect, onHover }: {
       </Fragment>
     );
   };
-  return <ul className={styles.treeList} onMouseLeave={() => onHover(null)}>{row(root, '', 0)}</ul>;
+  return (
+    <ul className={styles.treeList} onMouseLeave={() => onHover(null)}>
+      <li className={`${styles.node} ${selected === LOT ? styles.picked : ''}`} style={{ paddingLeft: 4 }}
+        onMouseEnter={() => onHover(null)} onClick={() => onSelect(LOT)}>
+        <span className={styles.twist}>▾</span><span>lot</span><span className={styles.meta}>context</span>
+      </li>
+      {row(root, '', 0)}
+    </ul>
+  );
 }
 
 const fmt = (v: AttrValue) => Array.isArray(v) ? v.map(x => +x.toFixed(2)).join(', ') : typeof v === 'number' ? String(+v.toFixed(3)) : String(v);
@@ -81,7 +101,7 @@ export function NodePanel({ node, path, template: t, onDecide, onDrawAgain, onVa
   let root = node;
   while (root.parent) root = root.parent;
   const steps = path ? path.split('.') : [];
-  const way = [{ rule: root.rule, path: '' }, ...steps.map((_, i) => { const p = steps.slice(0, i + 1).join('.'); return { rule: nodeAt(root, p)!.rule, path: p }; })];
+  const way = [{ rule: 'lot', path: LOT }, { rule: root.rule, path: '' }, ...steps.map((_, i) => { const p = steps.slice(0, i + 1).join('.'); return { rule: nodeAt(root, p)!.rule, path: p }; })];
   // Attributes: set here (decisions included), then those inherited (nearest setter first).
   const own = new Set(node.decided.map(d => d.key));
   const attrs: { key: string; value: AttrValue; from: string | null }[] = Object.entries(node.attrs).filter(([k]) => !own.has(k)).map(([key, value]) => ({ key, value, from: null }));
@@ -90,7 +110,6 @@ export function NodePanel({ node, path, template: t, onDecide, onDrawAgain, onVa
   const below = [...(function* walk(n: DerivationNode): Generator<DerivationNode> { yield n; for (const c of n.children) yield* walk(c); })(node)].some(n => n.decided.length);
   return (
     <>
-      <div className={editor.row}><button className={editor.small} onClick={() => onSelect('')}>← Lot</button></div>
       <p className={styles.way}>
         {way.map((w, i) => <Fragment key={i}>{i > 0 && ' › '}<button onClick={() => onSelect(w.path)}>{w.rule}</button></Fragment>)}
       </p>
