@@ -2,13 +2,11 @@
 // named by their child indices from the root ('' is the root, '0.2' its first child's third).
 
 import { Fragment, useState } from 'react';
-import type { SettingValue, Settings } from '../doc/types.js';
 import { SettingField } from '../editor/SettingField.js';
 import editor from '../editor/editor.module.css';
-import type { DerivationNode } from '../templates/derive.js';
-import { allParams, type Alternative, type ChoiceParam, type Param } from '../templates/params.js';
+import { qualified, type Decided, type DerivationNode } from '../templates/derive.js';
 import { area, sideAxes } from '../templates/shape.js';
-import type { AttrValue, Template } from '../templates/types.js';
+import type { AttrValue, Decision, Template } from '../templates/types.js';
 import styles from './bench.module.css';
 
 export function nodeAt(root: DerivationNode, path: string): DerivationNode | null {
@@ -19,25 +17,12 @@ export function nodeAt(root: DerivationNode, path: string): DerivationNode | nul
 
 const join = (path: string, i: number) => (path ? `${path}.${i}` : String(i));
 
-/** The choice a rule makes (a choice rule) and the one it was chosen by (an alternative). */
-function choiceOf(t: Template, rule: string): ChoiceParam | null {
-  const r = t.rules[rule];
-  if (!r || typeof r === 'function') return null;
-  const f = allParams(t.params).find(x => x.key === r.choose);
-  return f?.type === 'choice' ? f : null;
-}
-function alternativeOf(t: Template, rule: string): Alternative | null {
-  for (const f of allParams(t.params)) if (f.type === 'choice') {
-    const o = f.options.find(x => x.value === rule && t.rules[x.value]);
-    if (o && Object.values(t.rules).some(r => typeof r !== 'function' && r.choose === f.key)) return o;
-  }
-  return null;
-}
+const isChoice = (t: Template, rule: string) => typeof t.rules[rule] === 'object';
 
 const subtreeTris = (n: DerivationNode): number => n.children.length ? n.children.reduce((t, c) => t + subtreeTris(c), 0) : n.tris[1] - n.tris[0];
 
-export function TreeView({ root, template, params, selected, onSelect, onHover }: {
-  root: DerivationNode; template: Template; params: Settings; selected: string;
+export function TreeView({ root, template, selected, onSelect, onHover }: {
+  root: DerivationNode; template: Template; selected: string;
   onSelect(path: string): void; onHover(n: DerivationNode | null): void;
 }) {
   // Open: the first two levels, and the way down to the selection.
@@ -49,7 +34,7 @@ export function TreeView({ root, template, params, selected, onSelect, onHover }
     else { setOpen(x => new Set(x).add(path)); setShut(x => { const y = new Set(x); y.delete(path); return y; }); }
   };
   const row = (n: DerivationNode, path: string, depth: number): React.ReactNode => {
-    const choice = choiceOf(template, n.rule), o = n.children.length > 0 && isOpen(path, depth);
+    const choice = isChoice(template, n.rule), o = n.children.length > 0 && isOpen(path, depth);
     return (
       <Fragment key={path}>
         <li className={`${styles.node} ${selected === path ? styles.picked : ''}`} style={{ paddingLeft: 4 + depth * 12 }}
@@ -57,7 +42,7 @@ export function TreeView({ root, template, params, selected, onSelect, onHover }
           <button className={styles.twist} disabled={!n.children.length} onClick={e => { e.stopPropagation(); toggle(path, depth); }}>
             {n.children.length ? (o ? '▾' : '▸') : ''}
           </button>
-          <span className={choice ? styles.choice : n.rule === 'void' ? styles.idle : ''}>{n.rule}{choice ? ` ⟨${String(params[choice.key])}⟩` : ''}</span>
+          <span className={choice ? styles.choice : n.rule === 'void' ? styles.idle : ''}>{n.rule}{choice ? ` ⟨${String(n.attrs.form)}⟩` : ''}{!choice && n.decided.length ? ' •' : ''}</span>
           <span className={styles.meta}>{n.children.length ? `${n.children.length} · ` : ''}{subtreeTris(n) || ''}{subtreeTris(n) ? ' ▲' : ''}</span>
         </li>
         {o && n.children.map((c, i) => row(c, join(path, i), depth + 1))}
@@ -70,23 +55,42 @@ export function TreeView({ root, template, params, selected, onSelect, onHover }
 const fmt = (v: AttrValue) => Array.isArray(v) ? v.map(x => +x.toFixed(2)).join(', ') : typeof v === 'number' ? String(+v.toFixed(3)) : String(v);
 const m = (v: number) => `${+v.toFixed(2)} m`;
 
-export function NodePanel({ node, path, template: t, params, onParam, onRedraw, onVary, onSelect }: {
-  node: DerivationNode; path: string; template: Template; params: Settings;
-  onParam(k: string, v: SettingValue): void; onRedraw(key: string): void; onVary(key: string): void; onSelect(path: string): void;
+/** One decision's control: its candidates (a list as a menu, a range as a slider). */
+function DecisionField({ rule, d, onDecide }: { rule: string; d: Decided; onDecide(key: string, v: Decision): void }) {
+  const key = qualified(rule, d.key), c = d.candidates;
+  const field = 'values' in c
+    ? { key, label: d.key, type: 'choice' as const, default: String(d.value), options: c.values.map(x => ({ value: String(x.value), label: `${x.value}${c.values.length > 1 && x.weight !== undefined ? ` (${x.weight})` : ''}` })) }
+    : { key, label: d.key, type: 'number' as const, min: c.min, max: c.max, step: c.step, default: Number(d.value) };
+  return (
+    <>
+      <SettingField field={field} value={'values' in c ? String(d.value) : Number(d.value)} onChange={v => {
+        if ('values' in c) onDecide(key, c.values.find(x => String(x.value) === v)?.value ?? String(v));
+        else onDecide(key, Number(v));
+      }} />
+      {d.adjusted && <p className={styles.note}>adjusted: the stored value no longer fit</p>}
+    </>
+  );
+}
+
+export function NodePanel({ node, path, template: t, onDecide, onDrawAgain, onVary, onSelect }: {
+  node: DerivationNode; path: string; template: Template;
+  onDecide(key: string, v: Decision): void; onDrawAgain(): void; onVary(): void; onSelect(path: string): void;
 }) {
-  const s = node.shape, choice = choiceOf(t, node.rule), alt = alternativeOf(t, node.rule);
+  const s = node.shape;
   // The way down from the root, each step selectable.
   let root = node;
   while (root.parent) root = root.parent;
   const steps = path ? path.split('.') : [];
   const way = [{ rule: root.rule, path: '' }, ...steps.map((_, i) => { const p = steps.slice(0, i + 1).join('.'); return { rule: nodeAt(root, p)!.rule, path: p }; })];
-  // Attributes: set here, then those inherited (nearest setter first).
-  const attrs: { key: string; value: AttrValue; from: string | null }[] = Object.entries(node.attrs).map(([key, value]) => ({ key, value, from: null }));
+  // Attributes: set here (decisions included), then those inherited (nearest setter first).
+  const own = new Set(node.decided.map(d => d.key));
+  const attrs: { key: string; value: AttrValue; from: string | null }[] = Object.entries(node.attrs).filter(([k]) => !own.has(k)).map(([key, value]) => ({ key, value, from: null }));
   for (let x = node.parent; x; x = x.parent) for (const [key, value] of Object.entries(x.attrs))
-    if (!attrs.some(a => a.key === key)) attrs.push({ key, value, from: x.parent ? x.rule : t.start });
+    if (!attrs.some(a => a.key === key) && !own.has(key)) attrs.push({ key, value, from: x.rule });
+  const below = [...(function* walk(n: DerivationNode): Generator<DerivationNode> { yield n; for (const c of n.children) yield* walk(c); })(node)].some(n => n.decided.length);
   return (
     <>
-      <div className={editor.row}><button className={editor.small} onClick={() => onSelect('')}>← Description</button></div>
+      <div className={editor.row}><button className={editor.small} onClick={() => onSelect('')}>← Lot</button></div>
       <p className={styles.way}>
         {way.map((w, i) => <Fragment key={i}>{i > 0 && ' › '}<button onClick={() => onSelect(w.path)}>{w.rule}</button></Fragment>)}
       </p>
@@ -94,15 +98,16 @@ export function NodePanel({ node, path, template: t, params, onParam, onRedraw, 
       <h2 className={styles.h2}>Piece</h2>
       <p className={styles.meta}>{s.poly.length} sides · {+area(s.poly).toFixed(2)} m² · {m(s.low)} to {m(s.high)} · {node.children.length} children</p>
 
-      {(choice || alt?.params?.length) && <h2 className={styles.h2}>{choice ? `Choice: ${choice.label.toLowerCase()}` : `Parameters of ${node.rule}`}</h2>}
-      {choice && (<>
-        <ParamFields schema={[choice]} values={params} onChange={onParam} />
+      <h2 className={styles.h2}>{isChoice(t, node.rule) ? 'Choice and decisions' : 'Decisions'}</h2>
+      {node.decided.length
+        ? node.decided.map(d => <DecisionField key={d.key} rule={node.rule} d={d} onDecide={onDecide} />)
+        : <p className={styles.meta}>none here</p>}
+      {below && (
         <div className={editor.row}>
-          <button className={editor.small} onClick={() => onRedraw(choice.key)}>Draw again</button>
-          <button className={editor.small} onClick={() => onVary(choice.key)}>Variants of this</button>
+          <button className={editor.small} onClick={onDrawAgain}>Draw again</button>
+          <button className={editor.small} onClick={onVary}>Variants of this</button>
         </div>
-      </>)}
-      {!choice && alt?.params?.length ? <ParamFields schema={alt.params} values={params} onChange={onParam} /> : null}
+      )}
 
       <h2 className={styles.h2}>Sides</h2>
       <table className={styles.sides}>
@@ -131,23 +136,6 @@ export function NodePanel({ node, path, template: t, params, onParam, onRedraw, 
           </tbody>
         </table>
       ) : <p className={styles.meta}>none</p>}
-    </>
-  );
-}
-
-/** A parameter tree's active fields: each choice followed, indented, by its alternative's own. */
-export function ParamFields({ schema, values, onChange }: { schema: Param[]; values: Settings; onChange(k: string, v: SettingValue): void }) {
-  return (
-    <>
-      {schema.map(f => (
-        <Fragment key={f.key}>
-          <SettingField field={f} value={values[f.key]} onChange={v => onChange(f.key, v)} />
-          {f.type === 'choice' && (() => {
-            const alt = f.options.find(o => o.value === values[f.key]);
-            return alt?.params?.length ? <div className={styles.nested}><ParamFields schema={alt.params} values={values} onChange={onChange} /></div> : null;
-          })()}
-        </Fragment>
-      ))}
     </>
   );
 }
