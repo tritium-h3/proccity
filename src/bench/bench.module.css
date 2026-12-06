@@ -36,9 +36,8 @@
 .entrance { margin: var(--space-2) 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius); display: grid; gap: 4px; font-size: 0.8125rem; }
 .entrance select { font-size: 0.75rem; }
 .check { display: inline-flex; gap: 3px; align-items: center; color: var(--text-muted); font-size: 0.75rem; }
-.rules { list-style: none; margin: 0; padding: 0; font-size: 0.8125rem; }
-.rules li { display: flex; justify-content: space-between; padding: 2px 4px; border-radius: var(--radius); cursor: default; font-family: var(--font-mono); font-size: 0.75rem; }
-.rules li:hover { background: var(--border); color: var(--accent); }
+.link { cursor: pointer; }
+.link:hover td { color: var(--accent); }
 .entranceHead { display: flex; justify-content: space-between; align-items: center; }
 .pairs { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 4px var(--space-2); align-items: center; }
 .tree {
@@ -51,7 +50,7 @@
 .node > span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .node:hover { background: var(--border); }
 .picked { background: color-mix(in srgb, var(--accent) 25%, transparent) !important; }
-.twist { width: 1.2em; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; cursor: pointer; }
+.twist { display: inline-block; width: 1.2em; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; cursor: pointer; }
 .twist:disabled { cursor: default; }
 .choice { color: var(--accent); }
 .idle { color: var(--text-muted); }

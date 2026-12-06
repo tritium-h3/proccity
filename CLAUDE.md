@@ -465,8 +465,9 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
   plinth, within the template's ranges), a **context editor** (facing and distance per side, entrances) with presets
   (suburban, corner lot, town-core row, rural). On the right the **derivation tree** (`Derivation.tsx`:
   every node, collapsible, choices marked with what they chose, subtree triangles; hover outlines a
-  shape, click selects it) and the rules with counts. On the left, the selected node: the root is the
-  top-level context and a table of every decision (Draw everything, Fallbacks); any other node shows
+  shape, click selects it), hung under a **lot** row. On the left, the selection: the lot is the
+  top-level context and a table of every decision (a click goes to the piece that made it; Draw
+  everything, Fallbacks); any node, the root included, shows
   its piece, sides and entrances, attributes (set here or inherited from which rule) and **the
   decisions its rule made**, each editable among its candidates (a stored value that no longer fits
   shows as adjusted), with **Draw again** and **Variants of this** (its subtree). A refusal shows the

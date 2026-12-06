@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { derive, nodes } from '../templates/derive.js';
 import { checkContext } from '../templates/footprint.js';
 import { templateById } from '../templates/registry.js';
-import { decisionsBelow, decode, encode, fit, footprintOf, initialState, PRESETS, variants, type BenchState } from './state.js';
+import { decisionsBelow, decode, encode, fit, footprintOf, initialState, LOT, PRESETS, variants, type BenchState } from './state.js';
 
 const lotOf = (s: BenchState) => ({ footprint: footprintOf(s), context: s.context, height: s.height, plinth: s.plinth });
 
@@ -12,6 +12,13 @@ describe('bench state', () => {
     s.decisions = { 'house.style': 'second-empire', 'body.stories': 3, 'mansard.lower': 72 };
     s.context = PRESETS.find(x => x.id === 'corner')!.make(footprintOf(s));
     expect(decode(encode(s))).toEqual(s);
+  });
+
+  it('tells the lot from the root node in the URL', () => {
+    const s = initialState(templateById('house'));
+    expect(s.node).toBe(LOT);
+    expect(decode(encode(s)).node).toBe(LOT);
+    expect(decode(encode({ ...s, node: '' })).node).toBe('');
   });
 
   it('falls back to defaults for anything missing or invalid', () => {
