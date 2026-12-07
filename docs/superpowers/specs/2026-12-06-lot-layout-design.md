@@ -1,7 +1,18 @@
 # Lot layout and compound footprints — design
 
-Draft for the owner, 2026-12-06. Step 2 towards buildings: lot layout as more levels of the same grammar.
-It's built in two parts, in order: compound footprints, then the `lot` level for houses (LR lots).
+Approved by the owner 2026-12-06 ("This design makes sense to me"). Step 2 towards buildings: lot layout
+as more levels of the same grammar.
+
+## Build order (the owner: "build the massing boxes first, and then integrate the buildings quickly")
+
+1. **Lot layout with boxes.** Compound shapes inside the derivation (`group`, joins), the `lot` level, and
+   every structure drawn by `massing`: a T house is a box per wing. The Lot start on the bench, and the
+   test against a city's LR lots. A lot's own footprint stays one convex polygon: a concave city lot
+   is laid out on its largest convex part, and the rest stays lot ground (the spec makes other parts yard
+   anyway).
+2. **Into the city.** A buildings stage that lays out each lot from a description and draws the boxes,
+   with ground cover painted. Its design is settled with the owner when phase 1 is in.
+3. **Real houses.** `house` replaces `massing` for the main building: wings, the joint and the valley.
 
 ## Why
 
