@@ -1,6 +1,17 @@
-# One shape for the city and its structures — design
+# One shape for the city and its structures — design (dead end)
 
-Draft for the owner, 2026-12-06. It comes before lot layout (step 2), which will be built on it.
+**Not adopted: a dead end, kept as a record.** Drafted 2026-12-06 and set aside the same day. The owner:
+"I'm not sure we need this now, it's a big change for things that are already working", then "I think
+we won't come back to concave shapes, so we may want to note that that was a dead end."
+
+What settled it: of three things, lot layout handing over only convex pieces, the house as a single
+footprint, and the lot owning the ground in a T's notch (a driveway), any two can hold. General concave
+shapes give up the first everywhere. **Compound footprints** (several convex parts meeting on shared
+edges) give it up only where lot layout hands a footprint to a structure, and every operation and level
+below stays convex. They're designed in `2026-12-06-lot-layout-design.md`. Don't reopen general concave
+shapes without a new reason; the measurements below still hold (`scripts/shape-report.ts`).
+
+The draft as it was:
 
 ## Why
 
