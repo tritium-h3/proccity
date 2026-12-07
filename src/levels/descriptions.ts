@@ -2,7 +2,7 @@
 
 import { build, isName } from './derive.js';
 import { checkContext, checkFootprint } from './footprint.js';
-import { LEVELS } from './library.js';
+import { LEVELS, startOf } from './library.js';
 import type { Description, Footprint, Model } from './types.js';
 
 /** Why a description can't be built, or null. Its decisions are checked as it's built: one that
@@ -17,7 +17,7 @@ export function checkDescription(d: unknown): string | null {
     if (!isName(k)) return `decision ${JSON.stringify(k)} must be named level.value`;
     if (typeof v !== 'string' && (typeof v !== 'number' || !Number.isFinite(v))) return `decision ${k} must be text or a number`;
   }
-  return checkFootprint(x.footprint) ?? checkContext(x.context, x.footprint as Footprint);
+  return (startOf(x.start)?.check ?? checkFootprint)(x.footprint as Footprint) ?? checkContext(x.context, x.footprint as Footprint);
 }
 
 /** Builds a description that passed checkDescription (it may still be refused: a Refusal). */

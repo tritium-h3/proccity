@@ -50,20 +50,32 @@ export interface Context {
   entrances: Entrance[];
 }
 
+/** A stretch of a side, in m along it from its first corner. */
+export interface Span { left: number; right: number }
+
 /** One side of a shape, with the entrances on it (in m along this side). */
 export interface Side {
   facing: Facing;
   distance: number;
   entrances: Opening[];
+  /** where another part of the same compound meets this side (the rest faces `facing`); a side
+   *  wholly against another part faces `inside` instead */
+  joins?: Span[];
 }
 
 /** A volume: a convex polygon (ordered as footprints are) and a height range, with what each
- *  side faces. sides[i] is the side from poly[i] to poly[i + 1]. */
+ *  side faces. sides[i] is the side from poly[i] to poly[i + 1].
+ *
+ *  A **compound** (2026-12-06-lot-layout-design.md) is several convex parts meeting edge to edge,
+ *  one piece: a T-shaped house is two. Then `parts` holds them (each with the joins on its sides)
+ *  and `poly` and `sides` are empty. Lot layout makes compounds (`group`); the level given one takes
+ *  it apart (`partsOf`) and hands each part on; every operation that cuts takes a single part. */
 export interface Shape {
   poly: P2[];
   low: number;
   high: number;
   sides: Side[];
+  parts?: Shape[];
 }
 
 export const MATERIALS = ['solid', 'glass', 'clear'] as const;
@@ -146,7 +158,7 @@ export interface ChoiceLevel {
 }
 export type Level = Rule | ChoiceLevel;
 
-export type Category = 'building' | 'barrier' | 'surface';
+export type Category = 'building' | 'barrier' | 'surface' | 'lot';
 
 /** A level a structure may start from, until lot layout hands them out: what the bench offers. */
 export interface Start {
@@ -157,6 +169,8 @@ export interface Start {
    *  across it, height of the volume) */
   sample: { width: number; depth: number; height: number };
   ranges: { width: [number, number]; depth: [number, number]; height: [number, number] };
+  /** why a footprint won't do for it, or null (default `checkFootprint`: four corners of 85–95°) */
+  check?: (fp: Footprint) => string | null;
 }
 
 /** What a later stage stores: the starting level, the top-level context and the decisions made,

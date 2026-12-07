@@ -36,6 +36,20 @@ export function checkFootprint(fp: unknown): string | null {
   return null;
 }
 
+/** Why this footprint isn't a convex polygon in order (a lot's), or null. */
+export function checkConvexFootprint(fp: unknown): string | null {
+  if (!Array.isArray(fp) || fp.length < 3 || !fp.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)))
+    return 'a footprint is three or more [x, z] corners';
+  const f = fp as Footprint, n = f.length;
+  for (let i = 0; i < n; i++) if (len(f[i], f[(i + 1) % n]) < MIN_SIDE) return `side ${i} is shorter than ${MIN_SIDE} m`;
+  if (signedArea2(f) >= 0) return 'corners run the wrong way round';
+  for (let i = 0; i < n; i++) {
+    const a = f[i], b = f[(i + 1) % n], c = f[(i + 2) % n];
+    if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 1e-6 * len(a, c) ** 2) return `corner ${(i + 1) % n} turns inwards: a footprint here is convex`;
+  }
+  return null;
+}
+
 /** Why a description's context isn't usable on this footprint, or null. */
 export function checkContext(ctx: unknown, fp: Footprint): string | null {
   if (!ctx || typeof ctx !== 'object') return 'a context must be an object';

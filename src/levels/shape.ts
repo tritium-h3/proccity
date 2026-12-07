@@ -29,8 +29,11 @@ export function area(poly: P2[]): number {
   return Math.abs(s) / 2;
 }
 
-export const volume = (s: Shape) => area(s.poly) * (s.high - s.low);
-export const isEmpty = (s: Shape) => s.poly.length < 3 || area(s.poly) < 1e-9 || s.high - s.low < 1e-9;
+/** A shape's convex parts: its own, or itself. */
+export const partsOf = (s: Shape): Shape[] => s.parts ?? [s];
+export const volume = (s: Shape): number => partsOf(s).reduce((t, p) => t + area(p.poly) * (p.high - p.low), 0);
+export const isEmpty = (s: Shape): boolean => s.parts ? s.parts.every(isEmpty) : s.poly.length < 3 || area(s.poly) < 1e-9 || s.high - s.low < 1e-9;
+const single = (s: Shape, what: string) => { if (s.parts) throw new Error(`${what} takes a single convex part: take a compound apart first (partsOf)`); };
 
 /** The description's footprint and context as the derivation's first shape. */
 export function startShape(fp: Footprint, ctx: Context, low: number, high: number): Shape {
@@ -52,6 +55,7 @@ function within(es: Opening[], from: number, L: number): Opening[] {
 /** The part of a shape where f(p) ≤ 0, f linear (`g·p - c`). Sutherland–Hodgman, each output
  *  vertex tagged with the parent side (and how far along it) that starts there. */
 export function clip(s: Shape, g: P2, c: number): Shape {
+  single(s, 'clip');
   const f = (p: P2) => dot(g, p) - c;
   const out: { p: P2; side: number; off: number }[] = [];
   const n = s.poly.length;
@@ -83,6 +87,10 @@ export function clip(s: Shape, g: P2, c: number): Shape {
  *  the entrances that start within it, and those that start at its top: they're reached across
  *  it (steps, a stair). */
 export function splitHeight(s: Shape, sizes: Size[]): Shape[] {
+  if (s.parts) {
+    const each = s.parts.map(p => splitHeight(p, sizes));
+    return each[0].map((first, k) => ({ poly: [], low: first.low, high: first.high, sides: [], parts: each.map(e => e[k]) }));
+  }
   let at = s.low;
   return resolveSizes(s.high - s.low, sizes).map((h, k, all) => {
     const low = at, high = k === all.length - 1 ? s.high : at + h;
@@ -124,6 +132,7 @@ export function splitAlong(s: Shape, i: number, sizes: Size[], keep?: [number, n
  *  (mitered when the depths are equal), so they tile with no overlap. Ring piece i is
  *  [p_i, p_i+1, q_i+1, q_i]: its side 0 is the parent's side i; its others face `inside`. */
 function ring(s: Shape, depth: number | number[]) {
+  single(s, 'a ring');
   const n = s.poly.length, ds = typeof depth === 'number' ? s.poly.map(() => depth) : depth;
   const lines = s.poly.map((_, i) => { const { a, d, n: nn } = sideAxes(s.poly, i); return { p: [a[0] - nn[0] * ds[i], a[1] - nn[1] * ds[i]] as P2, d }; });
   const q = s.poly.map((_, i) => {

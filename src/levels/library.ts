@@ -4,6 +4,7 @@
 
 import { barrierLevels, barrierStart } from './barrier.js';
 import { houseLevels, houseStart } from './house.js';
+import { lotLevels, lotStart } from './lot.js';
 import { massingLevels, massingStart } from './massing.js';
 import type { Level, Start } from './types.js';
 
@@ -16,9 +17,9 @@ function merge(...groups: Record<string, Level>[]): Record<string, Level> {
   return out;
 }
 
-export const LEVELS: Record<string, Level> = merge(massingLevels, houseLevels, barrierLevels);
+export const LEVELS: Record<string, Level> = merge(massingLevels, houseLevels, barrierLevels, lotLevels);
 
 /** The levels a structure may start from (the bench's menu), until lot layout hands them out. */
-export const STARTS: Start[] = [massingStart, houseStart, barrierStart];
+export const STARTS: Start[] = [massingStart, houseStart, barrierStart, lotStart];
 const BY_LEVEL = new Map(STARTS.map(s => [s.level, s]));
 export const startOf = (level: string): Start | undefined => BY_LEVEL.get(level);
