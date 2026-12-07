@@ -59,10 +59,11 @@ export class ModelBuilder {
     faces.forEach((f, i) => this.face(f, Array.isArray(colour) ? colour[i] : colour, material, sub(centroid(f), c)));
   }
 
-  /** A hexahedron from its bottom and top rings (corresponding corners, in order round). */
+  /** A convex prism (a hexahedron, with four corners) from its bottom and top rings
+   *  (corresponding corners, in order round). */
   hexa(bottom: V3[], top: V3[], colour: number, material: Material = 'solid') {
-    const faces: V3[][] = [bottom, top];
-    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; faces.push([bottom[i], bottom[j], top[j], top[i]]); }
+    const faces: V3[][] = [bottom, top], n = bottom.length;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; faces.push([bottom[i], bottom[j], top[j], top[i]]); }
     this.shell(faces, colour, material);
   }
 

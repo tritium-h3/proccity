@@ -227,3 +227,26 @@ and it's why the lot is a level now rather than code inside a stage.
 2. **Outbuildings as `massing` boxes** for now, matching "as boxes" in the original step plan, while the
    house is fully modeled?
 3. **Corner lots**: the drive from the side street is the obvious next variation. In this spec, or later?
+
+## As built: phase 1 (2026-12-06)
+
+- `compound.ts`: `group` (merges parts sharing a whole side where that stays convex, records `joins`,
+  marks a side met along its whole length `inside`, refuses pieces that don't all meet), `openSpans`,
+  `convex`. `Shape.parts`; `partsOf`, `volume`, `isEmpty` and `splitHeight` take a compound, the cutting
+  operations refuse one. `Start.check`: each start checks its own footprint (`checkConvexFootprint` for
+  the lot). `hexa` takes any convex ring.
+- `lot.ts`: the `lot` start and choice level, as the spec, with `lot.height` (the main building's volume,
+  5–10 m) added. The front is ranked by street category; the setback, side yard, drive, plan, garage and
+  fences are each offered only where they fit (a detached garage only where its box fits whole behind
+  the house), so the lot rarely refuses, and a refusal moves `lot.form` to `empty` straight away (the
+  form is its first decision, and the first decision moves fastest). Cuts are `clip`s in absolute
+  coordinates: bands across the lot, strips by depth from the front line. Fence strips are trimmed
+  square for the barrier. The house's sides face what a ray from the middle of each open stretch meets
+  at the lot line, at that distance; the main door goes where the path meets it, a garage door where the
+  drive does. `massing` draws a box per part.
+- `fromCity.ts`: `lotFromCity`. Concave lots: the largest convex part facing a street (two equal halves
+  of an L-shaped lot picked the one away from the street).
+- The bench: Lot among the starts; lot lines instead of party-wall blocks, and ground pieces tinted.
+- `scripts/lot-layout-report.ts`, seed 1: 2,813 LR lots, 190 vacant, 2,585 houses, 38 empty (too narrow
+  21, too narrow at the middle 5, too shallow 5, no street left on the part laid out 6), none threw,
+  0.8 ms a lot. Plans: 1,854 rectangles, 364 L, 367 T.

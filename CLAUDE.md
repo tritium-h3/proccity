@@ -436,8 +436,16 @@ update the document's list of departures.
     decides (an inside entrance; two pieces that must match agree through their parent). Geometry
     still tiles. **Nothing assumes four sides** (the owner, 2026-12-06: structures will have wings
     and flat corners): per-side values are arrays as long as the shape's sides, a footprint is a list
-    of corners, and only `checkFootprint` still asks for four (wings are parked,
-    `2026-12-06-grammar-refinements-design.md`).
+    of corners, and each start checks its own footprint (`Start.check`): the house still asks for four
+    corners of 85–95° (`checkFootprint`), a lot any convex polygon (`checkConvexFootprint`).
+  - **Shapes stay convex; a compound is several convex parts** (`compound.ts`,
+    `2026-12-06-lot-layout-design.md`; general concave shapes were a dead end,
+    `2026-12-06-shapes-design.md`). Lot layout cuts with the convex operations, then `group`s pieces
+    into one footprint: parts sharing a whole side merge where that stays convex, and where another
+    part meets a side is a span on it (`Side.joins`; met along its whole length, the side faces
+    `inside`). A compound has `parts` and an empty `poly`; `partsOf(s)`, `volume`, `isEmpty` and
+    `splitHeight` take one, every cutting operation refuses one (take it apart first). Each part is a
+    wing.
   - `shape.ts`: the operations, each tiling its input and narrowing the context: `splitHeight`
     (a piece keeps entrances starting in it, **and those starting at its top**: reached across it,
     which is how a foundation knows where steps go), `splitAlong` (square to a side; a cut never falls
@@ -492,11 +500,26 @@ update the document's list of departures.
     slopes; a mansard's break kept low enough to leave an upper roof), `roof.pitch` (or the mansard's
     `roof.lower-pitch`, `roof.break`, `roof.upper-pitch`) within the style's range and capped to fit,
     all within the footprint), `barrier.ts` (`barrier`, decides `barrier.kind`, `.height`, `.wood`;
-    fence or hedge on a thin strip whose width is clearance, refusing anything else).
+    fence or hedge on a thin strip whose width is clearance, refusing anything else), `lot.ts` (**lot
+    layout**, a start and a choice level: `house` or `empty`, the fallback that always works and what a
+    vacant lot mandates. A house lot decides `lot.front`, `lot.setback`, `lot.side-yard`, `lot.drive`,
+    `lot.plan` (rectangle, L, T), `lot.height`, `lot.garage` (in the house, detached, none) and
+    `lot.fence` (none, back, back and sides), each among candidates that fit, so it rarely refuses;
+    cuts fence strips along lot lines, then bands across the lot (side yards, the house's, the drive's)
+    by depth from the front line; the house is a compound facing what lies beyond the yards (`faced`:
+    a ray to the lot line) with a main door where the path meets it and a garage door where the drive
+    does. Buildings are `massing` boxes until houses take wings (phase 3). Ground pieces `yard`, `drive`,
+    `path` draw nothing: `groundOf(tree)` lists them for painting).
+  - **The bridge's lot side** (`fromCity.ts`): `lotFromCity(ring, edges, front)` reverses a city ring
+    (interior on the left) into a footprint, each edge's character a facing at distance 0, corners under
+    3° straightened, and a concave lot laid out on its largest convex part facing a street
+    (Hertel–Mehlhorn over `earcut`). `scripts/lot-layout-report.ts` runs every LR lot of a city through
+    it: seed 1, 2,585 houses, 38 empty (1.4%: too narrow or shallow), 0.8 ms a lot.
 - **`bench/`: the bench**, a **dev tool** (the owner, 2026-12-05): `bench.html`, deliberately
   not linked from the city (the user's editor will be the inspector, showing only what they may change). One structure, from a starting level, on a sample
   lot drawn from its context (streets of their category at their distance, lot lines, a neighbor's
-  block against a party wall, entrances marked on the ground), the lot (width, depth, skew, height,
+  block against a party wall, entrances marked on the ground; for the Lot start, lot lines and its
+  ground pieces tinted), the lot (width, depth, skew, height,
   plinth, within the starting level's ranges), a **context editor** (facing and distance per side, entrances) with presets
   (suburban, corner lot, town-core row, rural). On the right the **derivation tree** (`Derivation.tsx`:
   every node, collapsible, choices marked with what they chose, subtree triangles; hover outlines a

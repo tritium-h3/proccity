@@ -15,4 +15,8 @@ export const FINGERPRINTS: Record<string, string> = {
   'barrier/skewed corner on a plinth': 'dde56245',
   'barrier/town-core row': '68f99b71',
   'barrier/second empire': '68f99b71',
+  'lot/fallbacks': '6870fd15',
+  'lot/skewed corner on a plinth': '342a7ac9',
+  'lot/town-core row': '6870fd15',
+  'lot/second empire': '6870fd15',
 };

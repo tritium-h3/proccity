@@ -8,10 +8,11 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { SettingValue } from '../doc/types.js';
 import { SettingField } from '../editor/SettingField.js';
 import editor from '../editor/editor.module.css';
-import { build, derive, Refusal, type Derivation, type DerivationNode } from '../levels/derive.js';
+import { derive, Refusal, type Derivation, type DerivationNode } from '../levels/derive.js';
 import { checkContext, checkFootprint, sideLength } from '../levels/footprint.js';
 import { startOf, STARTS } from '../levels/library.js';
 import { ENTRANCE_KINDS, OUTSIDE_FACINGS, type Context, type Decision, type Decisions, type Entrance, type Model } from '../levels/types.js';
+import { groundOf } from '../levels/lot.js';
 import { createBenchScene, type BenchItem, type BenchScene } from './benchScene.js';
 import { firstMaking, GivenEditor, NodePanel, TreeView, nodeAt } from './Derivation.js';
 import { benchRng, decisionsBelow, decode, encode, fit, footprintFields, footprintOf, initialState, LOT, PRESETS, redraw, variants, VIEWS, type BenchState, type Lot } from './state.js';
@@ -38,9 +39,9 @@ export function Bench() {
   // Problems are shown, not thrown.
   const built = useMemo(() => {
     const at = [0, 0] as [number, number], ctx = s.context;
-    const one = (model: Model): Omit<BenchItem, 'label'> & { decisions: Decisions } => ({ decisions: s.decisions, model, footprint: fp, context: ctx, plinth: s.plinth, at });
+    const one = (model: Model): Omit<BenchItem, 'label'> & { decisions: Decisions } => ({ decisions: s.decisions, model, footprint: fp, context: ctx, plinth: s.plinth, at, lot: t.category === 'lot' });
     const fail = (problem: string) => ({ problem, items: [one(empty)], skipped: 0, ms: 0, triangles: 0, raw: 0, d: null as Derivation | null });
-    const problem = checkFootprint(fp) ?? checkContext(ctx, fp);
+    const problem = (t.check ?? checkFootprint)(fp) ?? checkContext(ctx, fp);
     if (problem) return fail(problem);
     const t0 = performance.now();
     let d: Derivation;
@@ -53,7 +54,8 @@ export function Bench() {
       const { decisions, skipped } = variants(t, lot, s.draw, 12, d.decisions, base ? decisionsBelow(base) : undefined);
       const span = Math.max(s.width, s.depth) + 24, cols = 4;
       const items = decisions.map((dec, i) => ({
-        decisions: dec, model: build(t.level, { ...lot, decisions: dec }), footprint: fp, context: ctx, plinth: s.plinth,
+        ...((v: Derivation) => ({ model: v.model, ground: groundOf(v.tree) }))(derive(t.level, { ...lot, decisions: dec })),
+        decisions: dec, footprint: fp, context: ctx, plinth: s.plinth, lot: t.category === 'lot',
         at: [((i % cols) - (cols - 1) / 2) * span, (Math.floor(i / cols) - 1) * span] as [number, number],
       }));
       return { problem: items.length ? null : 'no variant can be built here', items, skipped, ms: 0, triangles: items.reduce((n, it) => n + it.model.colours.length, 0), raw: 0, d };
@@ -62,7 +64,7 @@ export function Bench() {
     const t1 = performance.now();
     for (let i = 0; i < reps; i++) d = derive(t.level, { ...lot, decisions: s.decisions });
     const ms = (performance.now() - t1) / reps;
-    return { problem: null, items: [{ ...one(d.model), decisions: d.decisions }], skipped: 0, ms, triangles: d.model.colours.length, raw: d.raw.colours.length, d };
+    return { problem: null, items: [{ ...one(d.model), decisions: d.decisions, ground: groundOf(d.tree) }], skipped: 0, ms, triangles: d.model.colours.length, raw: d.raw.colours.length, d };
     // fp and lot derive from s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.start, s.width, s.depth, s.skew, s.height, s.context, s.plinth, s.decisions, s.given, s.grid, s.draw, s.vary]);

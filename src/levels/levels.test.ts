@@ -5,8 +5,8 @@ import { givenFrom } from './given.js';
 import { LEVELS, STARTS } from './library.js';
 import { checkFootprint, sampleFootprint, sideLength } from './footprint.js';
 import { FINGERPRINTS } from './fingerprints.js';
-import { area, overlap, sideAxes, volume } from './shape.js';
-import type { BuildInput, Context, Decisions, Description, Entrance, Footprint, Level, Model, Start } from './types.js';
+import { area, overlap, partsOf, sideAxes, volume } from './shape.js';
+import type { BuildInput, Context, Decisions, Description, Entrance, Footprint, Level, Model, P2, Start } from './types.js';
 
 const door = (fp: Footprint, side: number, at: number, w: number, kind: Entrance['kind'] = 'pedestrian', main = false): Entrance[] => {
   const L = sideLength(fp, side);
@@ -95,17 +95,25 @@ function closedAndOutward(m: Model): string | null {
   return null;
 }
 
-/** Each rule's pieces lie within its shape, don't overlap one another, and fill it. */
+/** Each rule's pieces lie within its shape, don't overlap one another, and fill it (a compound by
+ *  its parts). */
 function tiling(tree: DerivationNode): string | null {
+  const polys = (s: DerivationNode['shape']) => partsOf(s).map(p => p.poly);
+  const shared = (a: DerivationNode['shape'], b: DerivationNode['shape']) => {
+    let t = 0;
+    for (const p of polys(a)) for (const q of polys(b)) t += overlap(p, q);
+    return t;
+  };
+  const flat = (s: DerivationNode['shape']) => polys(s).reduce((t, p) => t + area(p), 0);
   for (const n of nodes(tree)) {
     if (!n.children.length) continue;
     const ps = n.children.map(c => c.shape), where = `${n.rule} → ${n.children.map(c => c.rule).join(', ')}`;
     for (const p of ps) {
-      if (Math.abs(overlap(p.poly, n.shape.poly) - area(p.poly)) > 1e-6 || p.low < n.shape.low - 1e-9 || p.high > n.shape.high + 1e-9) return `${where}: a piece reaches outside`;
+      if (Math.abs(shared(p, n.shape) - flat(p)) > 1e-6 || p.low < n.shape.low - 1e-9 || p.high > n.shape.high + 1e-9) return `${where}: a piece reaches outside`;
     }
     for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
       const h = Math.min(ps[i].high, ps[j].high) - Math.max(ps[i].low, ps[j].low);
-      if (h > 1e-9 && overlap(ps[i].poly, ps[j].poly) * h > 1e-6) return `${where}: pieces ${i} and ${j} overlap`;
+      if (h > 1e-9 && shared(ps[i], ps[j]) * h > 1e-6) return `${where}: pieces ${i} and ${j} overlap`;
     }
     const sum = ps.reduce((t, p) => t + volume(p), 0);
     if (Math.abs(sum - volume(n.shape)) > 1e-6 * Math.max(1, volume(n.shape))) return `${where}: pieces fill ${sum} of ${volume(n.shape)} m³`;
@@ -113,17 +121,20 @@ function tiling(tree: DerivationNode): string | null {
   return null;
 }
 
-/** Every terminal's triangles lie within its shape. */
+/** Every terminal's triangles lie within its shape (a compound: within one of its parts). */
 function drawsWithin(tree: DerivationNode, m: Model): string | null {
   for (const n of nodes(tree)) {
-    const { poly, low, high } = n.shape;
-    for (let t = n.tris[0]; t < n.tris[1]; t++) for (let k = 0; k < 3; k++) {
-      const o = t * 9 + k * 3, x = m.positions[o], y = m.positions[o + 1], z = m.positions[o + 2];
-      if (y < low - 1e-4 || y > high + 1e-4) return `${n.rule}: a point at y ${y} outside ${low}–${high}`;
-      for (let i = 0; i < poly.length; i++) {
-        const { a, n: out } = sideAxes(poly, i), d = (x - a[0]) * out[0] + (z - a[1]) * out[1];
-        if (d > 1e-4) return `${n.rule}: a point ${d.toFixed(4)} m outside side ${i}`;
-      }
+    const { low, high } = n.shape, polys = partsOf(n.shape).map(p => p.poly);
+    for (let t = n.tris[0]; t < n.tris[1]; t++) {
+      // a triangle lies within a convex part if all its corners do
+      const pts = [0, 1, 2].map(k => [m.positions[t * 9 + k * 3], m.positions[t * 9 + k * 3 + 1], m.positions[t * 9 + k * 3 + 2]]);
+      for (const [, y] of pts) if (y < low - 1e-4 || y > high + 1e-4) return `${n.rule}: a point at y ${y} outside ${low}–${high}`;
+      const outside = (poly: P2[]) => Math.max(...pts.map(([x, , z]) => Math.max(...poly.map((_, i) => {
+        const { a, n: out } = sideAxes(poly, i);
+        return (x - a[0]) * out[0] + (z - a[1]) * out[1];
+      }))));
+      const best = Math.min(...polys.map(outside));
+      if (best > 1e-4) return `${n.rule}: a triangle ${best.toFixed(4)} m outside its shape`;
     }
   }
   return null;
@@ -555,5 +566,55 @@ describe('the bridge: decisions given from the city', () => {
 
   it('refuses names that aren\'t level.value for a known level', () => {
     expect(() => derive('house', lot({ 'castle.moat': 'wide' }))).toThrow(/known level/);
+  });
+});
+
+describe('lot layout', () => {
+  const fp = sampleFootprint(24, 40);
+  const lotCtx: Context = { sides: [{ facing: 'street-L', distance: 0 }, { facing: 'neighbor', distance: 0 }, { facing: 'neighbor', distance: 0 }, { facing: 'neighbor', distance: 0 }], entrances: [] };
+  const lotOf = (decisions: Decisions = {}, given: Decisions = {}, footprint = fp) => derive('lot', { footprint, context: lotCtx, height: 12, plinth: 0, decisions, given });
+  const building = (t: DerivationNode) => [...nodes(t)].filter(n => n.rule === 'massing').sort((a, b) => volume(b.shape) - volume(a.shape))[0];
+
+  it('hands the house its context: the street beyond the front yard, neighbors beyond the others', () => {
+    const { tree, decisions } = lotOf({ 'lot.garage': 'none', 'lot.drive': 'none' });
+    const house = building(tree), sides = partsOf(house.shape).flatMap(p => p.sides);
+    const front = sides.find(s => s.facing === 'street-L')!;
+    expect(front.distance).toBeCloseTo(Number(decisions['lot.setback']));
+    expect(sides.filter(s => s.facing === 'neighbor')).toHaveLength(3);
+    expect(front.entrances).toEqual([expect.objectContaining({ kind: 'pedestrian', main: true })]);
+  });
+
+  it('puts a garage door where the drive meets the house, or on a detached garage', () => {
+    for (const garage of ['house', 'detached']) {
+      const { tree } = lotOf({ 'lot.drive': 'left', 'lot.garage': garage });
+      const doors = [...nodes(tree)].filter(n => n.rule === 'massing').flatMap(n => partsOf(n.shape).flatMap(p => p.sides.flatMap(s => s.entrances)));
+      expect(doors.filter(e => e.kind === 'vehicle'), garage).toHaveLength(1);
+    }
+  });
+
+  it('makes an L or a T house one piece of convex parts, meeting along joins', () => {
+    for (const plan of ['L', 'T']) {
+      const house = building(lotOf({ 'lot.plan': plan, 'lot.garage': 'none' }).tree);
+      expect(house.shape.parts, plan).toHaveLength(2);
+      const sides = house.shape.parts!.flatMap(p => p.sides);
+      expect(sides.some(s => s.joins?.length), plan).toBe(true);
+      expect(sides.some(s => s.facing === 'inside'), plan).toBe(true);
+    }
+  });
+
+  it('falls back to an empty lot when no house fits, and holds an empty lot mandated from above', () => {
+    const tiny = sampleFootprint(7, 12), r = lotOf({}, {}, tiny);
+    expect(r.decisions['lot.form']).toBe('empty');
+    expect(r.tree.attempts).toBe(2);
+    expect(r.model.colours.length).toBe(0);
+    const vacant = lotOf({}, { 'lot.form': 'empty' });
+    expect([...nodes(vacant.tree)].map(n => n.rule)).toEqual(['lot', 'yard']);
+  });
+
+  it('holds a setback and a plan mandated from above (a block deciding for its lots)', () => {
+    const r = lotOf({}, { 'lot.setback': 10, 'lot.plan': 'T' });
+    expect(r.decisions['lot.setback']).toBeUndefined();
+    const sides = partsOf(building(r.tree).shape).flatMap(p => p.sides);
+    expect(Math.min(...sides.filter(s => s.facing === 'street-L').map(s => s.distance))).toBeCloseTo(10);
   });
 });

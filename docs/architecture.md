@@ -109,7 +109,10 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
     rather than tree depths.
 
 **The levels**
-- `checkFootprint` still asks for four corners: wings, L and T footprints are parked.
+- Shapes are convex. A footprint that isn't (an L or T house, a concave lot) is several convex parts
+  (`compound.ts`): accepted, not a departure (general concave shapes were a dead end,
+  `2026-12-06-shapes-design.md`). The house still takes one quad of 85–95°: it takes wings in phase 3
+  of `2026-12-06-lot-layout-design.md`, and until then lot layout hands its buildings to `massing`.
 - One value per decision name per tree. The owner's mixed-use building (a commercial part below and a
   residential part above, each with its own style) will need names scoped to where they were made.
 - A mandate on a name a form doesn't use doesn't constrain that form: a mandated `roof.pitch` leaves a
@@ -123,8 +126,8 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
 ## The path
 
 - **A: the bridge.** Done for the levels' side: `BuildInput.given`, `givenFrom` and the bench's "made
-  above" decisions. The city side comes with lot layout and the buildings stage, which read a lot's
-  ancestry.
+  above" decisions, and `lotFromCity`, which turns a city lot into a lot's context. Lot layout is a level
+  (`lot.ts`). The city side comes with the buildings stage, which reads a lot's ancestry.
 - **B: the stages adopt the kit as they're reworked.** Settings, pins and choices go through decisions
   and mandates, and attribute names become `level.value`. No stage is reworked only for this.
 - **C: one derivation from site to window.** Not planned.
