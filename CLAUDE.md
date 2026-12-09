@@ -638,8 +638,9 @@ update the document's list of departures.
   the curve's share grows with the site, above.) There's also animated water. It picks by ground point (`nodeIdAt`)
   rather than by face. The sun's shadow box follows the view (`updateShadowBox`): 300 m across up to the whole site by the
   camera's distance to what it looks at, snapped (powers of two, centres to an eighth), redrawn only when it
-  steps or for a second after the city changes (`shadow.autoUpdate = false`), with a normal bias of about
-  half a texel; a site-wide box left massing boxes' walls streaked. No shadows in the map view. The pixel ratio is capped at 1.5. Stage renderers live in
+  steps or for a second after the city changes (`shadow.autoUpdate = false`), with biases in meters: depth
+  bias as a share of the box's depth range (a fixed share of ~2 km detached shadows from their objects), normal
+  bias about half a texel; a site-wide box left massing boxes' walls streaked. No shadows in the map view. The pixel ratio is capped at 1.5. Stage renderers live in
   `scene/renderers/`, **not on the stage**,
   so the worker never bundles Three.js. The current stage's regions cover the site
   completely, so the site ground isn't drawn under them; drawing both z-fights. The districts

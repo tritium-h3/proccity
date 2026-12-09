@@ -101,8 +101,6 @@ export function createCityScene(container: HTMLElement): CityScene {
 
   const { sun } = addLights(scene);
   sun.shadow.mapSize.set(4096, 4096);
-  sun.shadow.bias = -0.0005;
-  sun.shadow.normalBias = 0.6;
   // The shadow map only changes when the city does (the sun and its shadow box are fixed to
   // the site), so it isn't redrawn every frame: re-rendering the ground into 4096² each frame
   // was a large share of the cost of orbiting. After a change it's redrawn for a second, since
@@ -159,8 +157,11 @@ export function createCityScene(container: HTMLElement): CityScene {
     cam.left = -half; cam.right = half; cam.top = half; cam.bottom = -half;
     cam.near = Math.max(1, r - depth); cam.far = r + depth;
     cam.updateProjectionMatrix();
-    // About half a texel: enough to keep walls and slopes clean, little enough not to float.
-    sun.shadow.normalBias = (half * 2 / sun.shadow.mapSize.x) * 0.6;
+    // Biases in meters, kept small: the depth bias is a share of the depth range (a fixed -0.0005 of
+    // ~2 km lifted shadows a meter off their objects), the normal bias about half a texel.
+    const texel = (half * 2) / sun.shadow.mapSize.x;
+    sun.shadow.bias = -Math.max(0.05, texel * 0.5) / (cam.far - cam.near);
+    sun.shadow.normalBias = texel * 0.5;
     sun.shadow.needsUpdate = true;
   }
 
