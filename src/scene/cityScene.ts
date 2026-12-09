@@ -350,7 +350,10 @@ export function createCityScene(container: HTMLElement): CityScene {
       else if (onMap) map.update();
       else fly.update(dt);
       updateCascade();
-      if (performance.now() < shadowUntil) sun.shadow.needsUpdate = true;
+      // No shadows on the map (the owner): looking straight down they only clutter it. Back in fly
+      // or walk the map is redrawn, since the city may have changed meanwhile.
+      if (sun.castShadow === onMap) { sun.castShadow = !onMap; if (!onMap) refreshShadows(); }
+      if (!onMap && performance.now() < shadowUntil) sun.shadow.needsUpdate = true;
       renderer.render(scene, camera());
       labels.draw(onMap ? { cx: map.centre.x, cz: map.centre.y, gpp: map.width / (dom.clientWidth || 1), w: dom.clientWidth, h: dom.clientHeight } : null);
     });
