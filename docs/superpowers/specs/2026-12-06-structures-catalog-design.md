@@ -1,153 +1,139 @@
-# Lot, layout, building: three levels and the catalog between them — design
+# Lots, layouts, buildings: three city stages and the catalog between them — design
 
-Draft for the owner, 2026-12-06; revised 2026-12-08 with the owner's answers.
+Draft for the owner, 2026-12-06; revised 2026-12-08 with the owner's answers and their correction.
 
 The owner (2026-12-06): "we will probably have to come up with the full list of buildings we will need to
-specify, because that's a contract between the stages." And (2026-12-08): "There needs to be three levels
-here: the lot level, the lot layout (where footprints are placed), and the building level, where the
-buildings are fully decided and built."
+specify, because that's a contract between the stages." And (2026-12-08): "there should be three *stages*:
 
-This replaces part 2 of `2026-12-06-lot-layout-design.md`, where one `lot` level both chose what a lot
-holds and placed it. Part 1 of that spec (compound footprints) stands.
+1. The lot stage decided the parameters of the lot, the size and shape.
+2. The lot layout stage decides the structures on the lot, and their footprints: the building(s), the
+   barriers, the paths and drives, the parking lots, the lawns and gardens.
+3. The building stage decides the specifics of the buildings, using the finer version of the shape
+   grammar."
+
+This replaces part 2 of `2026-12-06-lot-layout-design.md`, whose `lot` level is in fact the layout. Part 1
+(compound footprints) stands.
 
 ## The owner's answers (2026-12-08)
 
 1. **Decisions specify use**, and the use decision says how the stories are split (shops below,
    apartments above).
-2. **Townhouses are decided at the block level**, then laid out at the lot layout level with the
-   buildings' sides on the lot lines and the setback as specified, if any.
-3. **Only R, C and O for now.** Civic buildings, gas stations, industry, parks and farms are parked.
-4. **There is a lot layout level.** Walking through a city whose buildings aren't fleshed out yet, you
-   see the lot layouts as massing boxes.
+2. **Townhouses are decided at the block level**, laid out at the lot layout stage with the buildings'
+   sides on the lot lines and the setback as specified, if any.
+3. **Only R, C and O for now** (every zone the blocks stage has). Civic buildings, gas stations, industry,
+   parks and farms are parked.
+4. **The lot layout is its own stage.** Walking through a city whose buildings aren't fleshed out yet, you
+   see the layouts' buildings as massing boxes.
 
-## The three levels
+## The stages
 
 ```
-block ─ decides what its lots must agree on: rows or detached, the row's setback
-  └ lot ─ what the lot holds: its use, or nothing
-      └ layout ─ where things go: footprints, yards, drive, parking, fences
-          └ building ─ the structure: stories by use, then walls, roofs (massing until built)
+blocks    divides sub-districts into blocks; decides each block's zone, and the layout
+          decisions its lots must agree on (layout.party-wall, layout.setback, layout.building-depth)
+lots      divides blocks into lots of the right size and shape (exists)
+layout    divides each lot into its pieces: building footprints, yards and gardens, drives,
+          paths, parking, barriers                                                    (new)
+buildings derives each building on its footprint: stories by use, walls, roofs        (new)
 ```
 
-### Lot: what the lot holds
+Each stage divides what the one before produced, as every city stage does. **The grammar spans them**:
+decisions are named for the level that uses them (`layout.setback` is used by the layout), and any stage
+above may make them; a decision made above always wins. So the blocks stage deciding `layout.setback` is
+the existing mandate mechanism (`givenFrom`, `src/levels/given.ts`), now from a real city stage.
 
-`lot` is the starting level for a city lot. It reads the city's context (the footprint, each side's
-facing, the street it fronts) and the zone, which the block mandates (`lot.zone`, renamed from the
-blocks stage's `zone` attribute: a decision made above the lot). It decides:
+**Townhouses, step by step** (the owner's example):
 
-| decision | values | candidates |
-|---|---|---|
-| `lot.use` | `none`, `R`, `C`, `O`, `C/R`, `C/O`, `C/O/R` | the zone's: LR → `R`; HCR → `C/R`; UCOR → `C/O/R` |
-| `lot.front` | a side | the sides facing a street, highest rank first (the city's `front` is given) |
+1. *Blocks*: a block of HCR. Its lots must form a row, so the block decides `layout.party-wall: yes`,
+   `layout.setback` and `layout.building-depth` once, from the block's stream.
+2. *Lots*: the block is split into lots of the right size (HCR's 16 × 30 m). The lots stage reads
+   `layout.building-depth` so a lot is deep enough for the building and what goes behind it.
+3. *Layout*: each lot is split into a building at the setback, the building depth deep and the lot's full
+   width (party walls where the sides face a neighbor; a corner lot's street side is a wall), then decides
+   its own things: a garden behind or not, a path from a rear entrance to an alley.
+4. *Buildings*: the building gets its footprint and context (street in front at the setback, party walls,
+   doors) and derives stories, walls and a roof.
 
-`none` is the empty lot: the fallback that always works, and what a vacant lot mandates. Anything else
-hands the whole lot to `layout`.
+A lot that can't take what's mandated refuses, and **its layout falls back to empty** (the last fallback),
+counted in the stats.
 
-**A use lists uses from the ground up.** `C/R` is shops on the ground floor and apartments above; `C/O/R`
-is shops, then offices, then apartments. The building reads it to split its stories (below). One value
-per lot today; mixed zones have a single mixed value, so a lot of HCR is always `C/R`. If the owner wants
-an HCR lot to sometimes be a plain shop, the zone's candidates widen.
+## The layout stage
 
-### Layout: where things go
-
-`layout` is a **choice level**. Its form is the kind of layout, so its decisions are shared across forms
-(`layout.setback` means the same in every form, and the block can mandate it without knowing the form):
+It runs the layout grammar on every R, C and O lot: today's `lot` level, renamed `layout` (its decisions
+`layout.*`), and grown to every zone. It's a choice level whose forms are layouts, so decisions keep one
+name across forms and the block can mandate them without knowing the form:
 
 | form | what it does | zones |
 |---|---|---|
-| `detached` | the building stands inside the lot: front yard, side yards, back yard; a drive and garage for houses | LR, HR (houses), MR (apartments in a garden), LO |
-| `row` | the building spans the lot from side line to side line (party walls on sides facing a neighbor), set back from the front by `layout.setback`, a yard or service yard behind | HR (townhouses), HC, HO, HCR, HCO, MCR, U zones (as podiums) |
-| `pad` | the building sits back, with parking between it and the street | LC, LO, MC, MO |
+| `detached` | building inside the lot: front, side and back yards, drive and garage for houses (today's house lot) | LR, HR houses, MR in a garden |
+| `row` | building from side line to side line, at the setback, `layout.building-depth` deep; a yard, garden or service yard behind | HR townhouses, HC, HO, HCR, HCO, MCR, the U zones (as podiums, until towers) |
+| `pad` | building set back behind its parking | LC, LO, MC, MO |
+| `empty` | nothing: the fallback, and what a vacant lot mandates | every zone |
 
-Decisions (each among candidates that fit, as the lot level does today):
+Decisions (each among candidates that fit, as today):
 
-| decision | forms | made by default at | may be mandated by |
-|---|---|---|---|
-| `layout.form` | | the layout, from the use and the zone | the block (rows) |
-| `layout.setback` | all | the layout | the block (a row's setback; 0 for storefronts) |
-| `layout.side-yard` | detached, pad | the layout | |
-| `layout.drive` | detached | the layout | |
-| `layout.plan` | detached | the layout | (rectangle, L, T: today's) |
-| `layout.garage` | detached, R only | the layout | |
-| `layout.fence` | detached, row with R | the layout | |
-| `layout.parking` | pad | the layout | (front, front and side) |
-
-Today's house lot becomes `layout`'s `detached` form, unchanged except for names (`lot.setback` →
-`layout.setback` and so on). The layout hands each footprint to a building level, with its context
-(street at the setback, neighbors beyond the yards, party walls, doors where the path, the drive or the
-parking meets it), and the ground pieces to `yard`, `drive`, `path`, `parking`.
-
-**Rows are coordinated by the block** (the owner's answer 2): the block decides `layout.form: row` and
-`layout.setback` once, so every lot of a row agrees, and each lot lays out its own house with party walls
-where its sides face a neighbor. On a corner lot the street side gets a wall, not a party wall. A lot that
-can't take a row (too narrow for a house, too shallow) refuses, and refusals climb: the lot falls back to
-`none`. Neighbors' heights and styles agreeing is the same mechanism: the block mandates `body.stories` or
-`house.style` on the row.
-
-### Building: the structure
-
-| level | uses | footprint | state |
-|---|---|---|---|
-| `house` | `R` in `detached` and `row` | one part, or wings | exists (one part; wings in phase 3). **A townhouse is a house with two party walls**, so it needs no level of its own (the house refuses two *adjacent* party walls today, not opposite ones) |
-| `building` | everything else | one part, or wings | new: decides `building.stories` and `building.story-height`, splits the stories by `lot.use`, and draws each band as a box until the uses get real levels |
-| `garage` | an outbuilding on a house lot | one part | massing for now |
-
-`building` splits stories by use the way `body` splits a house into stories: `C/R` gives a ground band of
-`building.ground-stories` (1 to 2) shop stories, then the rest apartments. Each band is a level named for
-its use (`shops`, `offices`, `apartments`), drawn by `massing` until each has its own levels (a storefront
-ground floor, office floors, apartment floors). This is answer 1: the use decision is how the stories are
-split. A tower is a `building` whose upper bands set back from a podium; that's a later decision of
-`building`, not a separate level.
-
-Story counts come from the density, as candidates for `building.stories`:
-
-| density | stories |
-|---|---|
-| L | 1–2 |
-| H | 2–4 |
-| M | 3–6 |
-| U | 8–40, weighted low |
-
-### Site pieces
-
-| level | what | drawn |
+| decision | used by | may be made by |
 |---|---|---|
-| `yard` | lawns and gardens | painted |
-| `drive` | a driveway | painted |
-| `path` | a footpath to a door | painted |
-| `parking` | a surface lot (stall lines cosmetic, in the shader) | painted |
-| `barrier` | fences and hedges | modeled (exists) |
+| `layout.form` | the layout | the block (`row` when `layout.party-wall`) |
+| `layout.party-wall` | `row` | the block |
+| `layout.setback` | all | the block |
+| `layout.building-depth` | `row`, `pad` | the block |
+| `layout.height` | all (the building's volume) | the block (a row's height) |
+| `layout.side-yard`, `layout.drive`, `layout.plan`, `layout.garage` | `detached` | |
+| `layout.fence`, `layout.garden`, `layout.rear-path` | `detached`, `row` | |
+| `layout.parking` | `pad` | |
 
-### Parked (the owner's answer 3)
+**Uses (answer 1).** The lot carries its zone; its use is the zone's uses from the ground up (HCR: shops,
+then apartments), handed to the building in its context. The building decides how many stories go to each
+(`building.ground-stories`), so the use decision is how the stories are split.
+
+**What it stores.** The layout's decisions per lot, as attributes on the lot (a description, rebuilt
+deterministically), **and** its pieces as child regions of the lot: footprints are slabs from the ground
+to `layout.height`, yards, drives, paths and parking are slabs open to the sky. Regions keep the city's
+subtractive invariant, picking and the inspector working as they do for every stage. About 25,000 lots
+at 10 km make 150–200k pieces; if the save grows too much, the pieces are rebuilt from the decisions on
+load instead (the door CLAUDE.md keeps open). Each lot draws from its own stream (a hash of its id), so
+layouts stay local.
+
+**How it looks.** Each building footprint is a massing box to its height (answer 4), standing on the
+stretched ground at real heights, the plinth down to the lowest ground under it; tinted by use. Ground
+pieces are painted through the cascade like streets (drives and paths gray, parking darker, gardens
+green). Boxes are one merged mesh: about 10 triangles each once compacted, 250–500k in all, measured
+before anything else and chunked by area if needed.
+
+## The buildings stage
+
+It derives each footprint with the building levels, given everything decided above (the block's and
+layout's decisions, the zone's uses):
+
+| level | for | state |
+|---|---|---|
+| `house` | R in `detached` and `row`. **A townhouse is a house with party walls on opposite sides**: no level of its own (the house refuses only adjacent party walls) | exists; wings in phase 3 |
+| `building` | everything else: decides `building.stories`, `building.story-height`, `building.ground-stories`, and splits the stories into bands by use (`shops`, `offices`, `apartments`), each a box until it has levels | new |
+| `garage` | outbuildings | massing |
+
+Story counts by density, as `building.stories` candidates: L 1–2, H 2–4, M 3–6, U 8–40 (weighted low).
+Until the buildings stage runs, a city shows the layout's boxes; after it, the derived buildings.
+
+## Build order
+
+1. **The layout stage, as boxes**: rename the level to `layout`, add `row`, `pad` and the block's
+   decisions; the blocks stage decides `layout.party-wall`, `layout.setback`, `layout.building-depth`
+   for the blocks that need them; lots read the building depth; the stage, its renderer, the walk.
+2. **The buildings stage**: houses on one-part footprints, `building` with stories by use.
+3. **Wings**: houses on compound footprints (part 1 of the lot-layout spec).
+
+## Parked (answer 3)
 
 Civic buildings, gas stations, industry, parks, farms and farmsteads, office parks and malls with several
 buildings, courtyards.
 
-## Phase 2: into the city, as boxes
-
-The owner's answer 4: **every R, C and O lot is laid out**, and its buildings are drawn as massing boxes,
-so walking through the city shows lot layouts. Houses stay boxes too until phase 3 gives them wings.
-
-- **A `buildings` stage after lots.** For each block it makes the block's decisions (rows or detached for
-  HR blocks, the row setback) from the block's stream; for each lot it runs `lot` with those, the zone, the
-  city's `front` and, for vacant lots, `lot.use: none` given from above.
-- **It stores descriptions, not geometry**: each lot's decisions, rebuilt deterministically in the worker
-  when drawn. Each lot draws from its own stream (a hash of the lot's id), so lots are local, keeping
-  lazy generation by area open.
-- **Plinth** from the ground under each footprint (highest point for the ground floor, the plinth down to
-  the lowest).
-- **Drawing**: one merged mesh of boxes, standing on the stretched ground at real heights. Use bands are
-  tinted (shops, offices, apartments, houses), so mixed use reads from a distance. Drives, paths and
-  parking are painted into the lots texture through the cascade.
-- **Budget**: about 25,000 lots at 10 km; a box draws 10 triangles once compacted, so about 250–500k
-  triangles with bands and garages. Measured first; merged by area chunks if it's too much.
-- **The bench** gets the Lot start back as the three levels, with the zone and the block's decisions under
-  Made above.
-
 ## Questions for the owner
 
-1. **`lot.use` as one value per zone** (HCR lots are always `C/R`), widened later if wanted?
-2. **The layout forms**: `detached`, `row`, `pad`. Is `pad` (building behind its parking) right for LC,
-   LO, MC and MO, and `row` right for U zones until towers come?
-3. **Townhouses as houses with party walls**, rather than their own level?
-4. **Phase 2 scope**: every R, C and O lot as boxes in one go, with stories split and tinted by use?
+1. **The block's decisions**: `layout.party-wall`, `layout.setback`, `layout.building-depth` as you
+   named them, plus `layout.height` so a row's roofline agrees. Which zones' blocks make them: all of HC,
+   HO, HCR, HCO, MCR and U, and a share of HR (the rest detached)?
+2. **The forms**: `pad` (building behind its parking) for LC, LO, MC and MO; `row` for the U zones until
+   towers come?
+3. **Storing the layout as regions** (children of lots, like every stage), with descriptions on the lots
+   as the fallback if saves grow too much?
+4. **Townhouses as houses with party walls**, rather than a level of their own?
