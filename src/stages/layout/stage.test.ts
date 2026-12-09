@@ -3,6 +3,7 @@ import { createCityDoc } from '../../doc/create.js';
 import { walk } from '../../doc/tree.js';
 import type { RegionNode } from '../../doc/types.js';
 import { checkPartition } from '../../grammar/partition.js';
+import { area } from '../../grammar/polygon.js';
 import { blockLayout, blockStream } from '../blocks/layout.js';
 import { generate } from '../../pipeline/generate.js';
 import { STAGES } from '../index.js';
@@ -30,7 +31,9 @@ describe('layout stage', () => {
     for (const [i, { lot }] of all.entries()) {
       expect(lot.children.length, lot.id).toBeGreaterThan(0);
       if (i % 40) continue;
-      const r = checkPartition(lot.geometry, lot.children.map(c => c.geometry), 1e-4);
+      // Clipper's millimeter rounding along cut lines: allow 1 mm per meter of outline (as districts do).
+      const outline = lot.geometry.footprint.flat().reduce((m, r) => m + r.reduce((t, p, k) => t + Math.hypot(r[(k + 1) % r.length][0] - p[0], r[(k + 1) % r.length][1] - p[1]), 0), 0);
+      const r = checkPartition(lot.geometry, lot.children.map(c => c.geometry), Math.max(1e-4, (1e-3 * outline) / area(lot.geometry.footprint)));
       expect(r.problems, lot.id).toEqual([]);
     }
     const s = city().data!.layoutStats!;

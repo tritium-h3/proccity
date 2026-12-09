@@ -82,7 +82,12 @@ export function piecesOf(lot: RegionNode, laid: Laid | null): RegionNode[] {
     add('barrier', 'barrier', laid.barriers, { height: 2.2 });
     for (const kind of ['parking', 'drive', 'path', 'garden'] as const) if (laid.ground[kind]) add(kind, kind, laid.ground[kind]);
   }
-  if (area(left) >= CRUMB) out.push({ id: childId(lot.id, 'yard'), name: 'yard', kind: 'yard', stage: 'layout', geometry: makeSlab(left), attrs: {}, children: [] });
+  if (area(left) >= CRUMB || !out.length) out.push({ id: childId(lot.id, 'yard'), name: 'yard', kind: 'yard', stage: 'layout', geometry: makeSlab(left), attrs: {}, children: [] });
+  else if (area(left) > 0) {
+    // A crumb too small to be a yard joins the biggest piece, so nothing is left uncovered.
+    const big = out.reduce((a, b) => (area(b.geometry.footprint) > area(a.geometry.footprint) ? b : a));
+    big.geometry = makeSlab(union(big.geometry.footprint, left));
+  }
   return out;
 }
 
