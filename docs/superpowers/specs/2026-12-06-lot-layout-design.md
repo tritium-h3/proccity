@@ -105,6 +105,10 @@ front side, so the bar gets a vehicle entrance there (a garage door, which the w
 
 ## Part 2: lot layout for houses
 
+**Revised 2026-12-08:** the owner split the city side into three stages, lots (size and shape), layout (the
+pieces on a lot) and buildings; see `2026-12-06-structures-catalog-design.md`. What follows becomes the
+layout stage's `layout` level, without forms (the owner: decisions, not forms), its decisions renamed `layout.*`.
+
 ### The `lot` level
 
 A **starting level**, like `house`, so a lot is described like any structure: `{start: 'lot',
