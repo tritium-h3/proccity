@@ -130,6 +130,40 @@ export function createCityScene(container: HTMLElement): CityScene {
     cascade.update([hit[0], hit[2]], (dist * 2 * Math.tan((flyCam.fov * Math.PI) / 360)) / (dom.height || 1));
   }
 
+  /** The sun's shadow box follows the view (the owner: boxes' shadows were streaky): sized by how far
+   *  the camera is from what it looks at, from 300 m across up to the whole site, centred on that
+   *  point. Both are snapped (sizes in powers of two, centres to an eighth of the box), and the shadow
+   *  map is redrawn only when the box steps, never every frame. Off the box there are no shadows. */
+  const SUN = new THREE.Vector3(-0.9, 0.9, 1.0).normalize();
+  let shadowKey = '';
+  function updateShadowBox() {
+    let at: [number, number, number] | null = null, dist = Infinity;
+    if (mode === 'walk' && !picking) { at = [walker.pos[0], walkCam.position.y - 1.7, walker.pos[1]]; dist = 100; }
+    else {
+      const hit = fly.focus();
+      if (hit) { at = [hit[0], hit[1], hit[2]]; const o = flyCam.position; dist = Math.hypot(hit[0] - o.x, hit[1] - o.y, hit[2] - o.z); }
+    }
+    const most = site() * 0.6;
+    let half = most;
+    if (at) { half = 150; while (half < dist * 1.2 && half < most) half *= 2; half = Math.min(half, most); }
+    const step = half / 4, c = at && half < most ? [Math.round(at[0] / step) * step, at[1], Math.round(at[2] / step) * step] : [0, at?.[1] ?? 0, 0];
+    const key = `${c[0]},${c[2]},${half}`;
+    if (key === shadowKey) return;
+    shadowKey = key;
+    const r = Math.max(half * 3, 2000), depth = half * 1.5 + 800;
+    sun.target.position.set(c[0], c[1], c[2]);
+    sun.position.set(c[0] + SUN.x * r, c[1] + SUN.y * r, c[2] + SUN.z * r);
+    sun.target.updateMatrixWorld();
+    sun.updateMatrixWorld();
+    const cam = sun.shadow.camera;
+    cam.left = -half; cam.right = half; cam.top = half; cam.bottom = -half;
+    cam.near = Math.max(1, r - depth); cam.far = r + depth;
+    cam.updateProjectionMatrix();
+    // About half a texel: enough to keep walls and slopes clean, little enough not to float.
+    sun.shadow.normalBias = (half * 2 / sun.shadow.mapSize.x) * 0.6;
+    sun.shadow.needsUpdate = true;
+  }
+
   const clearOutline = (g: THREE.Group | null) => {
     if (!g) return;
     scene.remove(g);
@@ -139,17 +173,8 @@ export function createCityScene(container: HTMLElement): CityScene {
   function fitToSite(size: number, centreHeight: number) {
     if (size === siteSize) return;
     siteSize = size;
-    const half = size / 2;
-    // A low sun (~35°) off to the camera's left, so shadows fall across the view.
-    sun.position.set(-half * 0.9, half * 0.9, half * 1.0);
-    const cam = sun.shadow.camera;
-    cam.left = -half * 1.2; cam.right = half * 1.2; cam.top = half * 1.2; cam.bottom = -half * 1.2;
-    // The sun sits ~1.6 half-sizes from the centre: a tight depth range keeps shadow precision
-    // (1 m to 5 half-sizes was fine at 2 km, and acne over flat water at 30 km).
-    cam.near = half * 0.3; cam.far = half * 3.2;
-    cam.updateProjectionMatrix();
-    // Shadow texels grow with the site (about 9 m at 30 km), and so must the bias.
-    sun.shadow.normalBias = size / 3000;
+    // The sun (low, ~35°, off to the camera's left) and its shadow box follow the view.
+    shadowKey = '';
     fog.near = size * 1.25;
     fog.far = size * 3.5;
     // Frame the whole site: fly from the default three-quarter view, the map from above.
@@ -353,6 +378,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       // No shadows on the map (the owner): looking straight down they only clutter it. Back in fly
       // or walk the map is redrawn, since the city may have changed meanwhile.
       if (sun.castShadow === onMap) { sun.castShadow = !onMap; if (!onMap) refreshShadows(); }
+      if (!onMap) updateShadowBox();
       if (!onMap && performance.now() < shadowUntil) sun.shadow.needsUpdate = true;
       renderer.render(scene, camera());
       labels.draw(onMap ? { cx: map.centre.x, cz: map.centre.y, gpp: map.width / (dom.clientWidth || 1), w: dom.clientWidth, h: dom.clientHeight } : null);
