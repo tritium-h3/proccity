@@ -1,6 +1,7 @@
 # Lots, layouts, buildings: three city stages and the decisions between them — design
 
-Draft for the owner, 2026-12-06; revised 2026-12-08 with the owner's answers and corrections.
+Draft for the owner, 2026-12-06; revised 2026-12-08 with the owner's answers and corrections; approved
+2026-12-08 ("I want to see it happen"). Step 1 is built: see As built.
 
 The owner (2026-12-06): "we will probably have to come up with the full list of buildings we will need to
 specify, because that's a contract between the stages." And (2026-12-08): "there should be three *stages*:
@@ -159,3 +160,20 @@ buildings, courtyards.
 2. **Buildings' storage**: the footprint region with the building's decisions on it, the finer pieces
    derived when drawn. Is that consistent enough, or should the city document hold more of a building?
 3. **One `building` level** with the house styles as a branch of `building.style`?
+
+## As built: step 1, the layout stage (2026-12-08)
+
+- `levels/layout.ts` replaces `lot.ts`: one level, no forms. Decisions as listed above, plus `layout.empty`
+  (first, so a refusal goes to empty), `layout.front`, `layout.zone` and `layout.drive` (the lane's side).
+  `layout.parking` is decided by the layout from zone weights (`profileOf`), not yet mandated by blocks.
+- A town-core store (H zones, not houses) may fill its lot to the back line (no back yard minimum), or
+  storefront rows refused on most end lots.
+- **Buildings are regions open to the sky**, with their box height as an attribute, not slabs to
+  `layout.height`: the partition check needs every height band covered, and the column above a building
+  belongs to it. Ground pieces are merged per kind per lot (one `yard`, one `path`, …) to keep the region
+  count down: about 100k at 10 km.
+- The lots stage doesn't read `layout.building-depth` yet: lot depths come from the zone as before. About
+  4% of row lots can't take their block's row (end lots too shallow for its depth) and end empty.
+- The save grows from 14 to 48 MB at 10 km (seed 1), and the stage takes about 5 s. The fallback stands:
+  rebuild the pieces from `data.layout` on load, if the size matters.
+- Massing boxes: about 330k triangles; a mixed-use building shows its ground floor's use in a 4.5 m band.

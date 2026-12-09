@@ -29,3 +29,16 @@ walk(doc.tree, n => {
 });
 console.log({ regions, kinds, checked, bad });
 console.log(`saved ${(JSON.stringify(doc).length / 1e6).toFixed(1)} MB`);
+// What the renderer draws: walls per band, a top per footprint.
+let tris = 0;
+const zoneOf = new Map<string, string>();
+walk(doc.tree, n => { if (n.kind === 'block') for (const c of n.children) zoneOf.set(c.id, String(n.attrs.zone ?? '')); });
+walk(doc.tree, n => {
+  if (n.kind !== 'building') return;
+  const lot = n.id.slice(0, n.id.lastIndexOf('/')), bands = n.attrs.role !== 'garage' && (zoneOf.get(lot) ?? '').length > 2 ? 2 : 1;
+  for (const poly of n.geometry.footprint) for (const ring of poly) tris += ring.length * 2 * bands + Math.max(0, ring.length - 2);
+});
+console.log(`boxes draw ${tris} triangles`);
+const pre = JSON.stringify({ ...doc, tree: prune(doc.tree) }).length;
+function prune(n: typeof doc.tree): typeof doc.tree { return { ...n, children: n.stage === 'lots' && n.kind === 'lot' ? [] : n.children.map(prune), data: n.data?.layout ? undefined : n.data }; }
+console.log(`without the layout ${(pre / 1e6).toFixed(1)} MB`);

@@ -49,8 +49,10 @@ aside as too big to be worth it.
 ## The two halves
 
 **The city** (`src/stages/`, run by `src/pipeline/`): terrain → districts → arterials → sub-districts →
-blocks → lots. Each stage divides the leaves the last one left, over the whole site at once, and stores
-the resolved regions in the city document. There's a per-stage random stream. Settings and pins come
+blocks → lots → lot layout. Each stage divides the leaves the last one left, over the whole site at once,
+and stores the resolved regions in the city document. The layout stage is the first to run the levels
+inside the city: it lays out each lot with the `layout` level and stores its pieces as regions, and its
+decisions on the lot. There's a per-stage random stream. Settings and pins come
 from the editor.
 
 **The levels** (`src/levels/`): one library of rules (`house`, `body`, `wall`, `roof`, `barrier`, …) that
@@ -80,7 +82,8 @@ the description: the city provides them, as the ground provides the plinth.
 Each item is fixed when its part is next reworked, unless it says otherwise.
 
 **The city**
-- **Attribute names aren't `level.value`.** The city uses `type`, `step`, `zone`, `vacant`, `front`,
+- **Attribute names aren't `level.value`.** The blocks stage's row decisions are (`layout.party-wall`,
+  `layout.setback`, …: the first city stage making decisions for a level below it). Otherwise the city uses `type`, `step`, `zone`, `vacant`, `front`,
   `edges`, `address` and so on. They become `district.type`, `subdistrict.step`, `block.zone`,
   `lot.vacant`, … when each stage is reworked. Until then only city attributes already named
   `level.value` reach the structures. Display and naming attributes (`districtName`, `roadName`) may
@@ -92,6 +95,8 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   to whatever region lies under it. Where it no longer fits it's dropped with a toast (zone pins hold
   only where the generator could have chosen them). Open question: should a pin adjust to the nearest
   candidate, refuse and retry, or stay as it is?
+- **The layout stage's zone isn't a mandate yet**: it hands each lot `layout.zone` from the block's
+  `zone` attribute by hand, until blocks name it `block.zone` (or the layout reads it as such).
 - **Continuous random choices aren't decisions.** Voronoi seeds, cut positions and jitter come from the
   stage's stream. That's acceptable while the city stores resolved regions. It becomes a question only
   if the city is ever stored as descriptions.
@@ -127,7 +132,8 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
 
 - **A: the bridge.** Done for the levels' side: `BuildInput.given`, `givenFrom` and the bench's "made
   above" decisions, and `lotFromCity`, which turns a city lot into a lot's context. Lot layout is a level
-  (`lot.ts`). The city side comes with the buildings stage, which reads a lot's ancestry.
+  (`layout.ts`), and the city side is the layout stage, which reads a lot's ancestry (a row block's
+  decisions reach its lots). The buildings stage comes next, on the layout's footprints.
 - **B: the stages adopt the kit as they're reworked.** Settings, pins and choices go through decisions
   and mandates, and attribute names become `level.value`. No stage is reworked only for this.
 - **C: one derivation from site to window.** Not planned.
