@@ -1,0 +1,383 @@
+// layout: the lot layout stage's level (2026-12-06-structures-catalog-design.md). A lot is divided into
+// its building's footprint (a compound for L and T plans), a garage, fences along lot lines, and ground
+// pieces (yards, gardens, a drive, paths, parking), each building handed its context: what each side
+// faces beyond the yards, how far, and the entrances where paths, the drive and parking meet it.
+// There are no forms (the owner: a row house is mandated party walls, a "pad" mandated parking): what a
+// lot looks like comes from its decisions, each among candidates its zone and the lot allow, any of
+// them made above (a block's rows). `layout.empty` is the fallback that always works. Buildings are
+// massing boxes until the buildings stage. Pure.
+
+import { group, openSpans } from './compound.js';
+import { checkConvexFootprint } from './footprint.js';
+import { area, clip, inset, isEmpty, sideAxes, splitHeight } from './shape.js';
+import type { Candidates, EntranceKind, Level, P2, Rule, RuleKit, Shape, Side, Start } from './types.js';
+
+/** The level the main building and the garage are handed to: boxes until the buildings stage. */
+const BUILDING = 'massing';
+const FENCE = 0.6, BARRIER_HEIGHT = 2.2;
+const DRIVE = 3.6, PATH = 1.2, DOOR = 1.0, GARAGE_DOOR = 2.6;
+const GARAGE = { depth: 6.5, height: 3.2, gap: 1 };
+/** a parking lot: a row of stalls and its aisle, deep (front, rear) or wide (beside) */
+const PARK = 12;
+const MIN_WIDE = 6, BACK_MIN = 3, STEM_MIN = 4.5, NOTCH_MIN = 2.5, BAR_MIN = 6;
+const RANK: Record<string, number> = { 'street-A': 3, 'street-C': 2, 'street-L': 1 };
+
+/** The blocks stage's zones (docs/notes/zoningBlocks.md): a density letter, then uses. */
+export const ZONE_CODES = ['LR', 'LC', 'LO', 'HR', 'HC', 'HO', 'HCR', 'HCO', 'MR', 'MC', 'MO', 'MCR', 'UR', 'UO', 'UCR', 'UCO', 'UCOR'] as const;
+export const PARTY_WALLS = ['none', 'left', 'right', 'both'] as const;
+export const PARKING = ['none', 'drive', 'front', 'side', 'rear'] as const;
+
+type Range = { min: number; max: number; fallback: number };
+interface Profile {
+  /** a single-family house: drive, garage, L and T plans, fences, gardens */
+  house: boolean;
+  setback: Range; side: Range; depth: Range; height: Range;
+  /** the widest building; the rest widens a side yard */
+  wide: number;
+  parking: Partial<Record<typeof PARKING[number], number>>;
+}
+
+/** What a zone's lots are like: by density, and whether it's houses. */
+export function profileOf(zone: string): Profile {
+  const d = zone[0], uses = zone.slice(1), r = uses === 'R';
+  if (d === 'L' && r) return { house: true, wide: 20, setback: { min: 3, max: 30, fallback: 7 }, side: { min: 1.2, max: 4, fallback: 1.8 }, depth: { min: 8, max: 14, fallback: 11 }, height: { min: 5, max: 10, fallback: 7.5 }, parking: { drive: 1, none: 0.3 } };
+  if (d === 'H' && r) return { house: true, wide: 14, setback: { min: 1, max: 6, fallback: 3 }, side: { min: 1, max: 3, fallback: 1.2 }, depth: { min: 8, max: 16, fallback: 12 }, height: { min: 6, max: 12, fallback: 9 }, parking: { drive: 1, none: 1 } };
+  if (d === 'L') return { house: false, wide: 40, setback: { min: 3, max: 10, fallback: 5 }, side: { min: 2, max: 8, fallback: 4 }, depth: { min: 10, max: 30, fallback: 15 }, height: { min: 4, max: 8, fallback: 5 }, parking: { front: 3, side: 1, rear: 1 } };
+  if (d === 'H') return { house: false, wide: Infinity, setback: { min: 0, max: 3, fallback: 0 }, side: { min: 1, max: 4, fallback: 2 }, depth: { min: 9, max: 20, fallback: 14 }, height: { min: 7, max: 14, fallback: 10 }, parking: { none: 3, rear: 1 } };
+  if (d === 'M') return { house: false, wide: Infinity, setback: { min: 2, max: 10, fallback: 4 }, side: { min: 3, max: 10, fallback: 4 }, depth: { min: 12, max: 30, fallback: 20 }, height: { min: 10, max: 22, fallback: 15 },
+    parking: uses.includes('R') ? { rear: 1, side: 1, none: 0.5 } : { front: 3, side: 1, rear: 1 } };
+  return { house: false, wide: Infinity, setback: { min: 0, max: 6, fallback: 2 }, side: { min: 1, max: 6, fallback: 3 }, depth: { min: 15, max: 40, fallback: 25 }, height: { min: 30, max: 150, fallback: 60 }, parking: { none: 1 } };
+}
+
+const dot = (a: P2, b: P2) => a[0] * b[0] + a[1] * b[1];
+const neg = (a: P2): P2 => [-a[0], -a[1]];
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+const down = (x: number) => Math.floor(x * 10 + 1e-9) / 10;
+/** A range of meters on half-meter steps, its fallback kept within it; null if empty. */
+const range = (min: number, max: number, fallback: number, step = 0.5): Candidates | null => {
+  const hi = Math.floor(max / step + 1e-9) * step;
+  return hi < min - 1e-9 ? null : { min, max: hi, step, fallback: clamp(Math.round(fallback / step) * step, min, hi) };
+};
+
+export const layoutStart: Start = {
+  level: 'layout',
+  title: 'Lot layout',
+  category: 'lot',
+  // a suburban lot: its front along side 0
+  sample: { width: 24, depth: 40, height: 12 },
+  ranges: { width: [12, 100], depth: [25, 140], height: [6, 150] },
+  check: checkConvexFootprint,
+};
+
+/** The side of a shape whose outward normal is nearest `n`. */
+function toward(s: Shape, n: P2): number {
+  let best = -1, bestDot = -Infinity;
+  for (let i = 0; i < s.poly.length; i++) {
+    const x = sideAxes(s.poly, i);
+    if (x.L > 1e-6 && dot(x.n, n) > bestDot) { best = i; bestDot = dot(x.n, n); }
+  }
+  return best;
+}
+
+/** Where the line p·n = v crosses a convex polygon: its range along d, or null. */
+function chord(poly: P2[], d: P2, n: P2, v: number): [number, number] | null {
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], fa = dot(a, n) - v, fb = dot(b, n) - v;
+    if (Math.abs(fa) < 1e-9) { lo = Math.min(lo, dot(a, d)); hi = Math.max(hi, dot(a, d)); }
+    if (fa * fb < 0) { const t = fa / (fa - fb), x: P2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; lo = Math.min(lo, dot(x, d)); hi = Math.max(hi, dot(x, d)); }
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
+
+/** The lot side a ray from p along n leaves the lot by, and how far it goes. */
+function beyond(lot: Shape, p: P2, n: P2): { side: Side; t: number } {
+  let best = { side: lot.sides[0], t: Infinity };
+  for (let i = 0; i < lot.poly.length; i++) {
+    const a = lot.poly[i], b = lot.poly[(i + 1) % lot.poly.length], e: P2 = [b[0] - a[0], b[1] - a[1]];
+    const den = n[0] * e[1] - n[1] * e[0];
+    if (Math.abs(den) < 1e-12) continue;
+    const w: P2 = [a[0] - p[0], a[1] - p[1]];
+    const t = (w[0] * e[1] - w[1] * e[0]) / den, s = (w[0] * n[1] - w[1] * n[0]) / den;
+    if (t > -1e-6 && s > -1e-9 && s < 1 + 1e-9 && t < best.t) best = { side: lot.sides[i], t: Math.max(0, t) };
+  }
+  return best;
+}
+
+/** A piece cut out of the lot as a building's: its cut sides face out again (what they face is
+ *  worked out by `faced`, after `group` marks where its parts meet). */
+const fresh = (p: Shape): Shape => ({ ...p, sides: p.sides.map((): Side => ({ facing: 'open', distance: 0, entrances: [] })) });
+
+/** A building's sides facing what lies beyond the lot's own ground: each side that isn't against
+ *  another part looks out from the middle of its longest open stretch to the lot line. */
+function faced(b: Shape, lot: Shape): Shape {
+  const one = (p: Shape): Shape => ({
+    ...p,
+    sides: p.sides.map((x, i): Side => {
+      if (x.facing === 'inside') return x;
+      const { a, d, n } = sideAxes(p.poly, i), span = openSpans(p, i)[0], u = span ? (span.left + span.right) / 2 : 0;
+      const r = beyond(lot, [a[0] + d[0] * u, a[1] + d[1] * u], n);
+      return { ...x, facing: r.side.facing === 'inside' ? 'open' : r.side.facing, distance: r.t, entrances: [] };
+    }),
+  });
+  return b.parts ? { ...b, parts: b.parts.map(one) } : one(b);
+}
+
+/** An entrance on whichever side of a building faces `n` and passes through p, centered there
+ *  (kept within the side's open stretch). */
+function withDoor(b: Shape, p: P2, n: P2, width: number, kind: EntranceKind, main: boolean): Shape {
+  let done = false;
+  const one = (part: Shape): Shape => ({
+    ...part,
+    sides: part.sides.map((x, i) => {
+      if (done || x.facing === 'inside') return x;
+      const { a, d, n: out } = sideAxes(part.poly, i), w: P2 = [p[0] - a[0], p[1] - a[1]];
+      if (dot(out, n) < 0.999 || Math.abs(dot(w, out)) > 1e-4) return x;
+      const span = openSpans(part, i).find(s => dot(w, d) > s.left - 1e-6 && dot(w, d) < s.right + 1e-6);
+      if (!span || span.right - span.left < width + 0.2) return x;
+      const left = clamp(dot(w, d) - width / 2, span.left + 0.1, span.right - 0.1 - width);
+      done = true;
+      return { ...x, entrances: [...x.entrances, { left, right: left + width, low: 0, high: kind === 'vehicle' ? 2.4 : 2.2, kind, main }].sort((e, f) => e.left - f.left) };
+    }),
+  });
+  return b.parts ? { ...b, parts: b.parts.map(one) } : one(b);
+}
+
+/** A fence strip along a lot line, its slanted ends trimmed off square (the barrier level wants
+ *  near-square ends): the barrier, and the ends as yard. */
+function fence(k: RuleKit, strip: Shape, n: P2) {
+  if (isEmpty(strip)) return;
+  const i = toward(strip, n), { d } = sideAxes(strip.poly, i), us = strip.poly.map(p => dot(p, d)).sort((x, y) => x - y);
+  const lo = us[1], hi = us[us.length - 2];
+  const mid = clip(clip(strip, neg(d), -lo), d, hi);
+  if (strip.poly.length !== 4 || mid.poly.length !== 4 || hi - lo < 3 * FENCE + 0.5) { k.add('yard', strip); return; }
+  k.add('yard', clip(strip, d, lo));
+  k.add('yard', clip(strip, neg(d), -hi));
+  const [low, high] = splitHeight(mid, [k.plinth + BARRIER_HEIGHT, '1r']);
+  k.add('barrier', low);
+  k.add('void', high);
+}
+
+/** A lot's layout: fences, then bands across the lot (side yards, the building's, a drive's or
+ *  parking's), each cut by depth from the front line; parking may also run across the front or the
+ *  back. */
+const layout: Rule = (s, k) => {
+  if (k.decide('layout.empty', { values: [{ value: 'no', weight: 1 }, { value: 'yes', weight: 0 }] }) === 'yes') { k.add('yard', s); return; }
+  // The front: a street side, the highest category first, then the longest.
+  const streets = s.sides.map((x, i) => ({ i, r: RANK[x.facing] ?? 0, L: sideAxes(s.poly, i).L })).filter(x => x.r > 0)
+    .sort((a, b) => b.r - a.r || b.L - a.L);
+  if (!streets.length) k.refuse('no street to face');
+  const f = Number(k.decide('layout.front', { values: streets.map((x, j) => ({ value: x.i, weight: j === 0 ? 8 : 1 })) }));
+  // The zone is the block's: given from above in the city, chosen on the bench.
+  const zone = String(k.decide('layout.zone', { values: ZONE_CODES.map(z => ({ value: z, weight: z === 'LR' ? 1 : 0 })) }));
+  const P = profileOf(zone);
+  const { a, d, n } = sideAxes(s.poly, f), vf = dot(a, n);
+  /** depth behind the front line */
+  const depthOf = (p: P2) => vf - dot(p, n);
+  const D = Math.max(...s.poly.map(depthOf));
+  // Width: what the lot holds all the way from the front to its middle.
+  const c0 = chord(s.poly, d, n, vf - 0.5), c1 = chord(s.poly, d, n, vf - D * 0.5);
+  if (!c0 || !c1) return k.refuse('no width to build on');
+  const U0 = Math.max(c0[0], c1[0]), U1 = Math.min(c0[1], c1[1]), W = U1 - U0;
+  if (W < MIN_WIDE) k.refuse(`too narrow to build on (${W.toFixed(1)} m wide)`);
+
+  // Party walls: only H zones may have them, and a row's lots must agree, so the block decides.
+  const walls = String(k.decide('layout.party-wall', { values: zone[0] === 'H'
+    ? [{ value: 'none', weight: 1 }, { value: 'left', weight: 0 }, { value: 'right', weight: 0 }, { value: 'both', weight: 0 }]
+    : [{ value: 'none' }] }));
+  const wallL = walls === 'left' || walls === 'both', wallR = walls === 'right' || walls === 'both', free = (wallL ? 0 : 1) + (wallR ? 0 : 1);
+
+  // Parking: where cars go, among what fits the zone and the lot (street parking always does).
+  const room0 = W - free * P.side.min, back0 = BACK_MIN + P.depth.min;
+  const fits: Record<string, boolean> = {
+    none: true,
+    drive: free > 0 && room0 - DRIVE >= MIN_WIDE,
+    side: free > 0 && room0 - PARK >= MIN_WIDE,
+    front: walls !== 'both' || !P.house ? D - (PARK + 2) - back0 >= 0 : false,
+    rear: free > 0 && room0 - DRIVE >= MIN_WIDE && D - P.setback.min - P.depth.min - PARK - 1 >= 0,
+  };
+  const spots = PARKING.filter(p => P.parking[p] !== undefined && fits[p]).map(p => ({ value: p, weight: P.parking[p]! }));
+  if (!spots.some(x => x.value === 'none')) spots.push({ value: 'none', weight: 0 });
+  const parking = String(k.decide('layout.parking', { values: spots }));
+  const band = parking === 'drive' || parking === 'rear' ? DRIVE : parking === 'side' ? PARK : 0;
+  const lane = band ? String(k.decide('layout.drive', { values: wallL ? [{ value: 'right' }] : wallR ? [{ value: 'left' }] : [{ value: 'left' }, { value: 'right' }] })) : null;
+
+  const back = BACK_MIN + (parking === 'rear' ? PARK + 1 : 0);
+  const sbMax = Math.min(P.setback.max, D - P.depth.min - back, P.house ? 0.35 * D : Infinity);
+  const sb = parking === 'front' ? range(PARK + 2, Math.min(PARK + 8, D - P.depth.min - back), PARK + 3)
+    : range(P.setback.min, sbMax, zone === 'LR' ? 0.18 * D : P.setback.fallback);
+  if (!sb) return k.refuse(`too shallow to build on (${D.toFixed(1)} m deep)`);
+  const setback = Number(k.decide('layout.setback', sb));
+
+  let side = 0;
+  if (free) {
+    const syMax = down(Math.min(P.side.max, (W - band - MIN_WIDE) / free));
+    if (syMax < P.side.min) k.refuse(`too narrow to build on (${W.toFixed(1)} m wide)`);
+    side = Number(k.decide('layout.side-yard', range(P.side.min, syMax, P.side.fallback, 0.1)!));
+  }
+  const avail = W - band - free * side, wide = free ? Math.min(avail, P.wide) : avail, extra = avail - wide;
+
+  const dc = range(P.depth.min, Math.min(P.depth.max, D - setback - back), P.house ? clamp(0.8 * wide, P.depth.min, P.depth.max) : P.depth.fallback);
+  if (!dc) return k.refuse(`too shallow to build on (${D.toFixed(1)} m deep)`);
+  const deep = Number(k.decide('layout.building-depth', dc)), end = setback + deep;
+
+  let plan = 'rectangle';
+  if (P.house && walls === 'none') {
+    const plans = [{ value: 'rectangle', weight: 3 }];
+    if (deep >= 3 + BAR_MIN && wide >= STEM_MIN + NOTCH_MIN) plans.push({ value: 'L', weight: 1 });
+    if (deep >= 3 + BAR_MIN && wide >= STEM_MIN + 2 * NOTCH_MIN) plans.push({ value: 'T', weight: 1 });
+    plan = String(k.decide('layout.plan', { values: plans }));
+  }
+  const ahead = plan === 'rectangle' ? 0 : clamp(0.4 * deep, 3, deep - BAR_MIN);
+
+  const hc = range(Math.min(P.height.min, s.high), Math.min(P.height.max, s.high), P.height.fallback);
+  if (!hc) return k.refuse('no room for a building');
+  const height = Number(k.decide('layout.height', hc));
+
+  // Bands across, from the left (seen from the street: low u). A side with a party wall has no yard:
+  // the building runs to the lot line. Spare width widens a free side yard, away from the drive.
+  let yl = wallL ? 0 : side, yr = wallR ? 0 : side;
+  if (extra > 0) {
+    if (wallL || lane === 'left') yr += extra;
+    else if (wallR || lane === 'right') yl += extra;
+    else { yl += extra / 2; yr += extra / 2; }
+  }
+  const widths: [string, number][] = [];
+  if (yl > 1e-6) widths.push(['yard', yl]);
+  if (lane === 'left') widths.push(['lane', band]);
+  widths.push(['house', wide]);
+  if (lane === 'right') widths.push(['lane', band]);
+  if (yr > 1e-6) widths.push(['yard', yr]);
+  const cuts: number[] = [];
+  widths.slice(0, -1).reduce((u, [, w]) => { cuts.push(u + w); return u + w; }, U0);
+  const bounds = (j: number) => [j ? cuts[j - 1] : -Infinity, j < cuts.length ? cuts[j] : Infinity] as const;
+  const at = (what: string) => bounds(widths.findIndex(([x]) => x === what));
+  const byU = (x: Shape, lo: number, hi: number) => { let y = x; if (lo > -Infinity) y = clip(y, neg(d), -lo); if (hi < Infinity) y = clip(y, d, hi); return y; };
+  const byDepth = (x: Shape, t0: number, t1: number) => { let y = x; if (t0 > 0) y = clip(y, n, vf - t0); if (t1 < Infinity) y = clip(y, neg(n), -(vf - t1)); return y; };
+  const point = (u: number, t: number): P2 => [d[0] * u + n[0] * (vf - t), d[1] * u + n[1] * (vf - t)];
+
+  // The garage, where the drive leads.
+  let garage = 'none';
+  if (parking === 'drive' && P.house) {
+    const garages = [{ value: 'house', weight: 1 }, { value: 'none', weight: 0.5 }];
+    const [g0, g1] = at('lane'), g = end + GARAGE.gap, box = byDepth(byU(s, g0, g1), g, g + GARAGE.depth);
+    if (!isEmpty(box) && Math.abs(area(box.poly) - DRIVE * GARAGE.depth) < 0.05 * DRIVE * GARAGE.depth && D - g - GARAGE.depth >= 1) garages.push({ value: 'detached', weight: 1 });
+    garage = String(k.decide('layout.garage', { values: garages }));
+  }
+
+  // Fences along lot lines that aren't streets (houses): the back, and the sides without a party wall.
+  let rest = s;
+  if (P.house) {
+    const lines = s.sides.map((x, i) => ({ i, x, ax: sideAxes(s.poly, i) })).filter(l => !(l.x.facing in RANK) && l.ax.L > 1);
+    const backs = lines.filter(l => dot(l.ax.n, n) < -0.5);
+    const sides = lines.filter(l => Math.abs(dot(l.ax.n, n)) <= 0.5 && !(dot(l.ax.n, d) < 0 ? wallL : wallR));
+    const fences = [{ value: 'none' }, ...(backs.length ? [{ value: 'back' }] : []), ...(backs.length && sides.length ? [{ value: 'back-and-sides' }] : [])];
+    const fenced = String(k.decide('layout.fence', { values: fences }));
+    for (const l of fenced === 'none' ? [] : fenced === 'back' ? backs : [...backs, ...sides]) {
+      const j = toward(rest, l.ax.n);
+      if (j < 0) continue;
+      const { front: strip, back: inner } = inset(rest, j, FENCE);
+      fence(k, strip, l.ax.n);
+      rest = inner;
+    }
+  }
+
+  // Parking across the front or the back, then the bands over what's between.
+  let core = rest;
+  if (parking === 'front') { k.add('parking', byDepth(rest, 0, setback - 2)); core = byDepth(rest, setback - 2, Infinity); }
+  const backYard = zone.includes('R') && D - end - (parking === 'rear' ? PARK : 0) >= 3
+    ? String(k.decide('layout.garden', { values: [{ value: 'no', weight: 2 }, { value: 'yes', weight: 1 }] })) === 'yes' ? 'garden' : 'yard' : 'yard';
+  if (parking === 'rear') {
+    k.add('parking', byDepth(core, end, end + PARK));
+    k.add(backYard, byDepth(core, end + PARK, Infinity));
+    core = byDepth(core, 0, end);
+  }
+  const rearPath = walls !== 'none' && parking !== 'rear' && D - end >= 3
+    && String(k.decide('layout.rear-path', { values: [{ value: 'no', weight: 2 }, { value: 'yes', weight: 1 }] })) === 'yes';
+
+  // The building's band: front yard (with the path), the building, the back yard.
+  const [h0, h1] = at('house'), r0 = Number.isFinite(h0) ? h0 : U0, r1 = Number.isFinite(h1) ? h1 : U1;
+  const B = byU(core, h0, h1);
+  const doorU = plan === 'L' ? (lane === 'left' ? r1 - stemWidth(plan, wide) / 2 : r0 + stemWidth(plan, wide) / 2) : (r0 + r1) / 2;
+  const walk = (x: Shape, kind: string) => {
+    k.add(kind, byU(x, -Infinity, doorU - PATH / 2));
+    k.add('path', byU(x, doorU - PATH / 2, doorU + PATH / 2));
+    k.add(kind, byU(x, doorU + PATH / 2, Infinity));
+  };
+  walk(byDepth(B, 0, setback), 'yard');
+  if (rearPath) walk(byDepth(B, end, Infinity), backYard);
+  else k.add(backYard, byDepth(B, end, Infinity));
+  const parts: Shape[] = [];
+  if (plan === 'rectangle') parts.push(byDepth(B, setback, end));
+  else {
+    const ahead0 = byDepth(B, setback, setback + ahead), sw = stemWidth(plan, wide);
+    parts.push(byDepth(B, setback + ahead, end));
+    const [s0, s1] = plan === 'T' ? [doorU - sw / 2, doorU + sw / 2] : lane === 'left' ? [r1 - sw, r1] : [r0, r0 + sw];
+    parts.push(byU(ahead0, s0, s1));
+    k.add('yard', byU(ahead0, -Infinity, s0));
+    k.add('yard', byU(ahead0, s1, Infinity));
+  }
+
+  // The lane's band: a drive (to a garage, or to parking behind), or parking beside the building.
+  let toHouse: P2 | null = null;
+  if (lane) {
+    const [g0, g1] = at('lane'), V = byU(core, g0, g1), mid = (g0 + g1) / 2;
+    if (parking === 'side') { k.add('parking', byDepth(V, 0, end)); k.add('yard', byDepth(V, end, Infinity)); }
+    else if (parking === 'rear') k.add('drive', V);
+    else if (garage === 'house') {
+      k.add('drive', byDepth(V, 0, setback + ahead));
+      parts.push(byDepth(V, setback + ahead, end));
+      k.add('yard', byDepth(V, end, Infinity));
+      toHouse = point(mid, setback + ahead);
+    } else if (garage === 'detached') {
+      const g = end + GARAGE.gap;
+      k.add('drive', byDepth(V, 0, g));
+      let box = faced(fresh(byDepth(V, g, g + GARAGE.depth)), s);
+      box = withDoor(box, point(mid, g), n, GARAGE_DOOR, 'vehicle', false);
+      const [low, high] = splitHeight(box, [k.plinth + GARAGE.height, '1r']);
+      k.add(BUILDING, low, { 'layout.role': 'garage' });
+      k.add('void', high);
+      k.add('yard', byDepth(V, g + GARAGE.depth, Infinity));
+    } else {
+      const t = setback + deep * 0.6;
+      k.add('drive', byDepth(V, 0, t));
+      k.add('yard', byDepth(V, t, Infinity));
+    }
+  }
+
+  // Side yards.
+  for (const [j, [what]] of widths.entries()) if (what === 'yard') k.add('yard', byU(core, ...bounds(j)));
+
+  // The building: one piece of its parts, facing what lies beyond the yards, with its doors.
+  let house = faced(group(parts.filter(p => !isEmpty(p)).map(fresh)), s);
+  house = withDoor(house, point(doorU, setback), n, DOOR, 'pedestrian', true);
+  if (toHouse) house = withDoor(house, toHouse, n, GARAGE_DOOR, 'vehicle', false);
+  if (rearPath || parking === 'rear') house = withDoor(house, point(doorU, end), neg(n), DOOR, 'pedestrian', false);
+  const [low, high] = splitHeight(house, [k.plinth + height, '1r']);
+  k.add(BUILDING, low, { 'layout.role': 'main' });
+  k.add('void', high);
+};
+
+/** How wide the stem of an L or a T is. */
+function stemWidth(plan: string, wide: number) {
+  return plan === 'T' ? clamp(0.4 * wide, STEM_MIN, wide - 2 * NOTCH_MIN) : clamp(0.5 * wide, STEM_MIN, wide - NOTCH_MIN);
+}
+
+/** Ground pieces draw nothing into the model: the city paints them, the bench tints its ground. */
+const ground: Rule = () => {};
+
+export const GROUND_LEVELS = ['yard', 'garden', 'drive', 'path', 'parking'] as const;
+export type GroundLevel = typeof GROUND_LEVELS[number];
+
+/** A derivation's ground pieces, for painting: each piece's outline. */
+export function groundOf(tree: { rule: string; shape: Shape; children: unknown[] }): { level: GroundLevel; poly: P2[] }[] {
+  const out: { level: GroundLevel; poly: P2[] }[] = [];
+  const visit = (x: { rule: string; shape: Shape; children: unknown[] }) => {
+    if ((GROUND_LEVELS as readonly string[]).includes(x.rule)) for (const p of x.shape.parts ?? [x.shape]) out.push({ level: x.rule as GroundLevel, poly: p.poly });
+    for (const c of x.children) visit(c as typeof x);
+  };
+  visit(tree);
+  return out;
+}
+
+export const layoutLevels: Record<string, Level> = { layout, ...Object.fromEntries(GROUND_LEVELS.map(g => [g, ground])) };
