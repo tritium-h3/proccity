@@ -80,7 +80,7 @@ export function piecesOf(lot: RegionNode, laid: Laid | null): RegionNode[] {
   if (laid) {
     laid.buildings.forEach((b, i) => add(`building:${i}`, 'building', b.footprint, { height: b.height, role: b.role }));
     add('barrier', 'barrier', laid.barriers, { height: 2.2 });
-    for (const kind of ['parking', 'drive', 'path', 'garden'] as const) if (laid.ground[kind]) add(kind, kind, laid.ground[kind]);
+    for (const kind of ['parking', 'drive', 'path', 'garden', 'plaza'] as const) if (laid.ground[kind]) add(kind, kind, laid.ground[kind]);
   }
   if (area(left) >= CRUMB || !out.length) out.push({ id: childId(lot.id, 'yard'), name: 'yard', kind: 'yard', stage: 'layout', geometry: makeSlab(left), attrs: {}, children: [] });
   else if (area(left) > 0) {

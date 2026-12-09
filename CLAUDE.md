@@ -340,7 +340,8 @@ update the document's list of departures.
   least one road its zone allows; other sides may face anything. Lot size comes from the zone
   (`rules.ts`: H zones 14–16 m storefronts, M and U fixed); only the L zones grow with the step,
   from 15 × 30 m at the town core's edge to 90 × 130 m in rural land (the owner, 2026-12-04: tight
-  town cores, large suburban lots, very large rural ones). Big-lot zones: every M and U zone (the owner, 2026-12-08) take a
+  town cores, large suburban lots, very large rural ones). Big-lot zones: every M and U zone (the owner, 2026-12-08; square 75 × 75 m in low urban, urban and
+  financial districts, a couple to a block) take a
   block-sized target, so most of their blocks stay one lot.
   The blocks stage's `smallestLot` reads the same table.
   - **Roads have a total order** (`2026-11-29-lot-fronts-design.md`; the owner: lots favour fronting
@@ -378,7 +379,7 @@ update the document's list of departures.
   parking, a tower a building style). Every zoned lot runs the grammar's `layout` level (`levels/layout.ts`)
   through the bridge (`lotFromCity`); its pieces become the lot's children: `building` (footprint, open to
   the sky, with `height` and `role` main or garage: the column above belongs to it), `barrier`, `parking`,
-  `drive`, `path`, `garden`, and `yard` taking what's left (each piece is clipped to the lot and to the ones
+  `drive`, `path`, `garden`, `plaza`, and `yard` taking what's left (each piece is clipped to the lot and to the ones
   before it, so they partition it exactly). The layout's decisions are stored on the lot (`data.layout`),
   and `layLot(…, stored)` rebuilds the same pieces from them. Given from above: the zone
   (`layout.zone`), the city's front (`layout.front`), `layout.empty` for vacant lots, and anything named
@@ -532,14 +533,18 @@ update the document's list of departures.
     (none, left, right, both; H zones only), `layout.parking` (none, drive, front, side, rear), `layout.drive`
     (the lane's side), `layout.setback`, `layout.side-yard`, `layout.building-depth`, `layout.plan`
     (rectangle, L, T; houses), `layout.height`, `layout.garage`, `layout.fence`, `layout.garden`,
-    `layout.rear-path`, each among candidates the zone (`profileOf`: by density, and whether it's houses)
-    and the lot allow, so it rarely refuses. It cuts fence strips along lot lines, parking across the front
+    `layout.rear-path`, `layout.grounds` (lawn or plaza, M and U zones), each among candidates the zone
+    (`profileOf`: by density, and whether it's houses) and the lot allow, so it rarely refuses. **Placement**
+    (the owner, 2026-12-08: layouts crowded the front, buildings were long and flat): the building's depth
+    comes first (its preferred depth a share of its width, `square`: towers square), then its setback as a
+    share of the depth to spare (`front`: houses a quarter to a half back, M and U centered); rows take
+    their block's setback anywhere in the range. It cuts fence strips along lot lines, parking across the front
     or back, then bands across the lot (side yards, the building's, a drive's or side parking's) by depth
     from the front line; a party-walled side has no yard, the building runs to the lot line. The building is
     a compound facing what lies beyond the yards (`faced`: a ray to the lot line) with a main door where the
     path meets it, a garage door where the drive does, a back door for a rear path or rear parking. Buildings
     are `massing` boxes (attribute `layout.role`) until the buildings stage. Ground pieces `yard`, `garden`,
-    `drive`, `path`, `parking` draw nothing: `groundOf(tree)` lists them for painting).
+    `drive`, `path`, `parking`, `plaza` draw nothing: `groundOf(tree)` lists them for painting).
   - **The bridge's lot side** (`fromCity.ts`): `lotFromCity(ring, edges, front)` reverses a city ring
     (interior on the left) into a footprint, each edge's character a facing at distance 0, corners under
     3° straightened, and a concave lot laid out on its largest convex part facing a street

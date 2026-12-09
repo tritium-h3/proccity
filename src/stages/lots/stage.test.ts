@@ -51,15 +51,21 @@ describe('lots stage', () => {
     expect(lots).toBeLessThan(90_000);
   }, 300_000);
 
-  it('keeps most big-lot blocks as one lot', () => {
-    let big = 0, single = 0;
+  it('keeps most big-lot blocks as one lot, but urban ones as a few square lots', () => {
+    const URBAN = ['low-urban', 'urban', 'financial'];
+    let big = 0, single = 0, urban = 0, urbanLots = 0;
     walk(city(), n => {
       if (n.kind !== 'block' || !BIG_LOT.has(n.attrs.zone as Zone)) return;
+      const lots = n.children.filter(k => k.kind === 'lot').length;
+      if (URBAN.includes(String(n.attrs.district))) { urban++; urbanLots += lots; return; }
       big++;
-      if (n.children.filter(k => k.kind === 'lot').length === 1) single++;
+      if (lots === 1) single++;
     });
     expect(big).toBeGreaterThan(20);
     expect(single / big).toBeGreaterThan(0.7);
+    expect(urban).toBeGreaterThan(20);
+    expect(urbanLots / urban).toBeGreaterThan(1.2);
+    expect(urbanLots / urban).toBeLessThan(3);
   }, 300_000);
 
   it('records its numbers', () => {

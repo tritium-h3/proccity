@@ -19,7 +19,7 @@ import { rgbaOf, tintedTerrain, type Rgba } from './tint.js';
 
 const ARTERIAL = '#1c1c1e', COLLECTOR = '#4c4c52', LOCAL = '#a8a8ac', OPEN = '#9aa67e', UNZONED = '#d8d4c8';
 const PIECE: Record<string, string> = {
-  yard: '#93ad6c', garden: '#6f9a4e', drive: '#a3a29c', path: '#d2c9b4', parking: '#6c6c70', barrier: '#7a6650', building: '#8e8a84',
+  yard: '#93ad6c', garden: '#6f9a4e', plaza: '#cdc6b8', drive: '#a3a29c', path: '#d2c9b4', parking: '#6c6c70', barrier: '#7a6650', building: '#8e8a84',
 };
 const USE: Record<string, string> = { R: '#ebdfc6', C: '#d98a70', O: '#93a9c9', garage: '#c2bbaf' };
 /** a mixed-use building's ground floor band, m */
