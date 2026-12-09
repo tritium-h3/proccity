@@ -2,7 +2,7 @@
 // 2026-12-04: tight town cores, large suburban lots, very large rural ones), so H, M and U lots are
 // the same at any step; only the L zones grow steeply with the step, since LR turns up in town
 // cores (step 5), suburbs (4–2) and rural land (1) alike. Big-lot zones (towers, strip malls,
-// office parks) take a block-sized target, so most of their blocks stay one lot. All × Lot size.
+// office parks, low-rise apartments) take a block-sized target, so most of their blocks stay one lot. All × Lot size.
 // Design: docs/superpowers/specs/2026-11-27-lots-design.md,
 // docs/superpowers/specs/2026-12-04-density-contrast-design.md
 
@@ -10,7 +10,9 @@ import type { Developed, Zone } from '../blocks/rules.js';
 
 type Size = { frontage: number; depth: number };
 
-export const BIG_LOT = new Set<Zone>(['MC', 'MO', 'UO', 'UCO', 'UCOR']);
+// MR too (the owner, 2026-12-08): low-rise apartments in grounds, often a whole block, like their
+// commercial and office neighbors.
+export const BIG_LOT = new Set<Zone>(['MR', 'MC', 'MO', 'UO', 'UCO', 'UCOR']);
 
 // LR by step; steps above 5 (no LR there) take step 5's.
 const LR: Record<number, Size> = {
@@ -26,7 +28,7 @@ const LOW_WIDER = 1.5;
 // 8–12 storefronts on a town-core block.
 const FIXED: Partial<Record<Zone, Size>> = {
   HR: { frontage: 14, depth: 30 }, HC: { frontage: 16, depth: 30 }, HO: { frontage: 16, depth: 30 }, HCR: { frontage: 16, depth: 30 }, HCO: { frontage: 16, depth: 30 },
-  MR: { frontage: 30, depth: 35 }, MCR: { frontage: 30, depth: 35 },
+  MCR: { frontage: 30, depth: 35 },
   UR: { frontage: 36, depth: 35 }, UCR: { frontage: 36, depth: 35 },
 };
 // Big lots: about a dense block (another stage's settings aren't visible here).
