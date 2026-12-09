@@ -25,7 +25,8 @@ const outline = (n: RegionNode) => n.geometry.footprint.flat().reduce((m, ring) 
 
 describe('lots stage', () => {
   it('comes after blocks', () => {
-    expect(STAGES.map(s => s.id).slice(-2)).toEqual(['blocks', 'lots']);
+    const ids = STAGES.map(s => s.id);
+    expect(ids.indexOf('lots')).toBe(ids.indexOf('blocks') + 1);
   });
 
   it('partitions every zoned block into lots (and open ground), each fronting an allowed road', () => {

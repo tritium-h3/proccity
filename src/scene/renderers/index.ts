@@ -7,6 +7,7 @@ import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
 import { renderArterials } from './arterials.js';
 import { renderBlocks } from './blocks.js';
 import { renderDistricts } from './districts.js';
+import { renderLayout } from './layout.js';
 import { renderLots } from './lots.js';
 import { renderSite } from './site.js';
 import { renderSubdistricts } from './subdistricts.js';
@@ -43,4 +44,5 @@ export const RENDERERS: Record<string, StageRenderer> = {
   subdistricts: renderSubdistricts,
   blocks: renderBlocks,
   lots: renderLots,
+  layout: renderLayout,
 };

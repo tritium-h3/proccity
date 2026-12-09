@@ -34,19 +34,21 @@ interface Profile {
   setback: Range; side: Range; depth: Range; height: Range;
   /** the widest building; the rest widens a side yard */
   wide: number;
+  /** the shallowest back yard (a town-core store may fill its lot to the back line) */
+  back: number;
   parking: Partial<Record<typeof PARKING[number], number>>;
 }
 
 /** What a zone's lots are like: by density, and whether it's houses. */
 export function profileOf(zone: string): Profile {
   const d = zone[0], uses = zone.slice(1), r = uses === 'R';
-  if (d === 'L' && r) return { house: true, wide: 20, setback: { min: 3, max: 30, fallback: 7 }, side: { min: 1.2, max: 4, fallback: 1.8 }, depth: { min: 8, max: 14, fallback: 11 }, height: { min: 5, max: 10, fallback: 7.5 }, parking: { drive: 1, none: 0.3 } };
-  if (d === 'H' && r) return { house: true, wide: 14, setback: { min: 1, max: 6, fallback: 3 }, side: { min: 1, max: 3, fallback: 1.2 }, depth: { min: 8, max: 16, fallback: 12 }, height: { min: 6, max: 12, fallback: 9 }, parking: { drive: 1, none: 1 } };
-  if (d === 'L') return { house: false, wide: 40, setback: { min: 3, max: 10, fallback: 5 }, side: { min: 2, max: 8, fallback: 4 }, depth: { min: 10, max: 30, fallback: 15 }, height: { min: 4, max: 8, fallback: 5 }, parking: { front: 3, side: 1, rear: 1 } };
-  if (d === 'H') return { house: false, wide: Infinity, setback: { min: 0, max: 3, fallback: 0 }, side: { min: 1, max: 4, fallback: 2 }, depth: { min: 9, max: 20, fallback: 14 }, height: { min: 7, max: 14, fallback: 10 }, parking: { none: 3, rear: 1 } };
-  if (d === 'M') return { house: false, wide: Infinity, setback: { min: 2, max: 10, fallback: 4 }, side: { min: 3, max: 10, fallback: 4 }, depth: { min: 12, max: 30, fallback: 20 }, height: { min: 10, max: 22, fallback: 15 },
+  if (d === 'L' && r) return { house: true, wide: 20, back: BACK_MIN, setback: { min: 3, max: 30, fallback: 7 }, side: { min: 1.2, max: 4, fallback: 1.8 }, depth: { min: 8, max: 14, fallback: 11 }, height: { min: 5, max: 10, fallback: 7.5 }, parking: { drive: 1, none: 0.3 } };
+  if (d === 'H' && r) return { house: true, wide: 14, back: BACK_MIN, setback: { min: 1, max: 6, fallback: 3 }, side: { min: 1, max: 3, fallback: 1.2 }, depth: { min: 8, max: 16, fallback: 12 }, height: { min: 6, max: 12, fallback: 9 }, parking: { drive: 1, none: 1 } };
+  if (d === 'L') return { house: false, wide: 40, back: BACK_MIN, setback: { min: 3, max: 10, fallback: 5 }, side: { min: 2, max: 8, fallback: 4 }, depth: { min: 10, max: 30, fallback: 15 }, height: { min: 4, max: 8, fallback: 5 }, parking: { front: 3, side: 1, rear: 1 } };
+  if (d === 'H') return { house: false, wide: Infinity, back: 0, setback: { min: 0, max: 3, fallback: 0 }, side: { min: 1, max: 4, fallback: 2 }, depth: { min: 9, max: 20, fallback: 14 }, height: { min: 7, max: 14, fallback: 10 }, parking: { none: 3, rear: 1 } };
+  if (d === 'M') return { house: false, wide: Infinity, back: BACK_MIN, setback: { min: 2, max: 10, fallback: 4 }, side: { min: 3, max: 10, fallback: 4 }, depth: { min: 12, max: 30, fallback: 20 }, height: { min: 10, max: 22, fallback: 15 },
     parking: uses.includes('R') ? { rear: 1, side: 1, none: 0.5 } : { front: 3, side: 1, rear: 1 } };
-  return { house: false, wide: Infinity, setback: { min: 0, max: 6, fallback: 2 }, side: { min: 1, max: 6, fallback: 3 }, depth: { min: 15, max: 40, fallback: 25 }, height: { min: 30, max: 150, fallback: 60 }, parking: { none: 1 } };
+  return { house: false, wide: Infinity, back: BACK_MIN, setback: { min: 0, max: 6, fallback: 2 }, side: { min: 1, max: 6, fallback: 3 }, depth: { min: 15, max: 40, fallback: 25 }, height: { min: 30, max: 150, fallback: 60 }, parking: { none: 1 } };
 }
 
 const dot = (a: P2, b: P2) => a[0] * b[0] + a[1] * b[1];
@@ -188,7 +190,7 @@ const layout: Rule = (s, k) => {
   const wallL = walls === 'left' || walls === 'both', wallR = walls === 'right' || walls === 'both', free = (wallL ? 0 : 1) + (wallR ? 0 : 1);
 
   // Parking: where cars go, among what fits the zone and the lot (street parking always does).
-  const room0 = W - free * P.side.min, back0 = BACK_MIN + P.depth.min;
+  const room0 = W - free * P.side.min, back0 = P.back + P.depth.min;
   const fits: Record<string, boolean> = {
     none: true,
     drive: free > 0 && room0 - DRIVE >= MIN_WIDE,
@@ -202,7 +204,7 @@ const layout: Rule = (s, k) => {
   const band = parking === 'drive' || parking === 'rear' ? DRIVE : parking === 'side' ? PARK : 0;
   const lane = band ? String(k.decide('layout.drive', { values: wallL ? [{ value: 'right' }] : wallR ? [{ value: 'left' }] : [{ value: 'left' }, { value: 'right' }] })) : null;
 
-  const back = BACK_MIN + (parking === 'rear' ? PARK + 1 : 0);
+  const back = P.back + (parking === 'rear' ? PARK + 1 : 0);
   const sbMax = Math.min(P.setback.max, D - P.depth.min - back, P.house ? 0.35 * D : Infinity);
   const sb = parking === 'front' ? range(PARK + 2, Math.min(PARK + 8, D - P.depth.min - back), PARK + 3)
     : range(P.setback.min, sbMax, zone === 'LR' ? 0.18 * D : P.setback.fallback);
