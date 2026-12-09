@@ -24,6 +24,7 @@ import { extend, offsetPath } from './geometry.js';
 import { RoadIndex } from './roads.js';
 import { DISTRICT_ZONES, FACES, familyOf, smallestLot, ZONES, type Category, type Developed, type Zone } from './rules.js';
 import { facesOf, pickZone, zoneFits } from './zones.js';
+import { blockLayout, blockStream } from './layout.js';
 
 /** Each density step's block depth, length and collector spacing, densest first, grouped per step
  *  (the panel folds each group away). Defaults: `STEP_BLOCKS`. */
@@ -57,6 +58,8 @@ export const blocks: Stage = {
     { key: 'blockSize', label: 'Block size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every step’s block depth, length and collector spacing' },
     { key: 'localGrade', label: 'Max grade', type: 'number', min: 4, max: 20, step: 1, default: 10, unit: '%', help: 'For collectors and local roads' },
     ...stepFields(),
+    { key: 'rowStorefront', label: 'Row blocks: shops', type: 'number', min: 0, max: 1, step: 0.05, default: 0.85, help: 'Share of HC, HCR and HCO blocks built as rows (party walls, one setback)', group: 'Rows' },
+    { key: 'rowOther', label: 'Row blocks: houses, offices', type: 'number', min: 0, max: 1, step: 0.05, default: 0.3, help: 'Share of HR and HO blocks built as rows', group: 'Rows' },
   ],
 
   overridable: {
@@ -80,7 +83,9 @@ export const blocks: Stage = {
 
   run({ tree, leaves, settings, rng, attr, naming }) {
     // Zones draw from their own stream, one value per block in id order, so cuts never shift them.
-    const zoneRng = createRng(Math.floor(rng() * 2 ** 32));
+    const zoneSeed = Math.floor(rng() * 2 ** 32), zoneRng = createRng(zoneSeed);
+    // Layout decisions draw per block from a stream of their own, so they move neither cuts nor zones.
+    const layoutSeed = (zoneSeed ^ 0x9e3779b9) >>> 0;
     const t0 = performance.now();
     const s = settings as Settings & BlockSettings;
     const children = new Map<string, RegionNode[]>();
@@ -242,7 +247,11 @@ export const blocks: Stage = {
         const faces = facesOf(b, roads);
         const { zone, restricted } = pickZone(type, faces, zoneRng());
         const attrs: Settings = { district: type, faces: faces.join(',') };
-        if (zone) { attrs.zone = zone; stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1; } else stats.unzoned++;
+        if (zone) {
+          attrs.zone = zone; stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1;
+          Object.assign(attrs, blockLayout(zone, blockStream(layoutSeed, childId(sb.id, `block:${i}`)), { storefront: Number(s.rowStorefront ?? 0.85), other: Number(s.rowOther ?? 0.3) }));
+          if (attrs['layout.party-wall'] === 'both') stats.rowBlocks = (stats.rowBlocks ?? 0) + 1;
+        } else stats.unzoned++;
         if (restricted) stats.zoneRestricted++;
         kids.push(node(`block:${i}`, 'block', b, attrs));
       });

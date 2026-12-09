@@ -3,6 +3,7 @@ import { build, derive, isName, levelOf, makerOf, MAX_ATTEMPTS, nodes, Refusal, 
 import { checkDescription } from './descriptions.js';
 import { givenFrom } from './given.js';
 import { LEVELS, STARTS } from './library.js';
+import { groundOf } from './layout.js';
 import { checkFootprint, sampleFootprint, sideLength } from './footprint.js';
 import { FINGERPRINTS } from './fingerprints.js';
 import { area, overlap, partsOf, sideAxes, volume } from './shape.js';
@@ -569,24 +570,24 @@ describe('the bridge: decisions given from the city', () => {
   });
 });
 
-describe('lot layout', () => {
+describe('lot layout: the layout level', () => {
   const fp = sampleFootprint(24, 40);
   const lotCtx: Context = { sides: [{ facing: 'street-L', distance: 0 }, { facing: 'neighbor', distance: 0 }, { facing: 'neighbor', distance: 0 }, { facing: 'neighbor', distance: 0 }], entrances: [] };
-  const lotOf = (decisions: Decisions = {}, given: Decisions = {}, footprint = fp) => derive('lot', { footprint, context: lotCtx, height: 12, plinth: 0, decisions, given });
+  const lotOf = (decisions: Decisions = {}, given: Decisions = {}, footprint = fp) => derive('layout', { footprint, context: lotCtx, height: 12, plinth: 0, decisions, given });
   const building = (t: DerivationNode) => [...nodes(t)].filter(n => n.rule === 'massing').sort((a, b) => volume(b.shape) - volume(a.shape))[0];
 
   it('hands the house its context: the street beyond the front yard, neighbors beyond the others', () => {
-    const { tree, decisions } = lotOf({ 'lot.garage': 'none', 'lot.drive': 'none' });
+    const { tree, decisions } = lotOf({ 'layout.garage': 'none', 'layout.parking': 'none' });
     const house = building(tree), sides = partsOf(house.shape).flatMap(p => p.sides);
     const front = sides.find(s => s.facing === 'street-L')!;
-    expect(front.distance).toBeCloseTo(Number(decisions['lot.setback']));
+    expect(front.distance).toBeCloseTo(Number(decisions['layout.setback']));
     expect(sides.filter(s => s.facing === 'neighbor')).toHaveLength(3);
     expect(front.entrances).toEqual([expect.objectContaining({ kind: 'pedestrian', main: true })]);
   });
 
   it('puts a garage door where the drive meets the house, or on a detached garage', () => {
     for (const garage of ['house', 'detached']) {
-      const { tree } = lotOf({ 'lot.drive': 'left', 'lot.garage': garage });
+      const { tree } = lotOf({ 'layout.parking': 'drive', 'layout.drive': 'left', 'layout.garage': garage });
       const doors = [...nodes(tree)].filter(n => n.rule === 'massing').flatMap(n => partsOf(n.shape).flatMap(p => p.sides.flatMap(s => s.entrances)));
       expect(doors.filter(e => e.kind === 'vehicle'), garage).toHaveLength(1);
     }
@@ -594,7 +595,7 @@ describe('lot layout', () => {
 
   it('makes an L or a T house one piece of convex parts, meeting along joins', () => {
     for (const plan of ['L', 'T']) {
-      const house = building(lotOf({ 'lot.plan': plan, 'lot.garage': 'none' }).tree);
+      const house = building(lotOf({ 'layout.plan': plan, 'layout.garage': 'none' }).tree);
       expect(house.shape.parts, plan).toHaveLength(2);
       const sides = house.shape.parts!.flatMap(p => p.sides);
       expect(sides.some(s => s.joins?.length), plan).toBe(true);
@@ -604,17 +605,55 @@ describe('lot layout', () => {
 
   it('falls back to an empty lot when no house fits, and holds an empty lot mandated from above', () => {
     const tiny = sampleFootprint(7, 12), r = lotOf({}, {}, tiny);
-    expect(r.decisions['lot.form']).toBe('empty');
+    expect(r.decisions['layout.empty']).toBe('yes');
     expect(r.tree.attempts).toBe(2);
     expect(r.model.colours.length).toBe(0);
-    const vacant = lotOf({}, { 'lot.form': 'empty' });
-    expect([...nodes(vacant.tree)].map(n => n.rule)).toEqual(['lot', 'yard']);
+    const vacant = lotOf({}, { 'layout.empty': 'yes' });
+    expect([...nodes(vacant.tree)].map(n => n.rule)).toEqual(['layout', 'yard']);
   });
 
   it('holds a setback and a plan mandated from above (a block deciding for its lots)', () => {
-    const r = lotOf({}, { 'lot.setback': 10, 'lot.plan': 'T' });
-    expect(r.decisions['lot.setback']).toBeUndefined();
+    const r = lotOf({}, { 'layout.setback': 10, 'layout.plan': 'T' });
+    expect(r.decisions['layout.setback']).toBeUndefined();
     const sides = partsOf(building(r.tree).shape).flatMap(p => p.sides);
     expect(Math.min(...sides.filter(s => s.facing === 'street-L').map(s => s.distance))).toBeCloseTo(10);
   });
+  const row = (zone: string, given: Decisions = {}, footprint = sampleFootprint(16, 30)) =>
+    derive('layout', { footprint, context: lotCtx, height: 150, plinth: 0, given: { 'layout.zone': zone, ...given } });
+
+  it('builds from side line to side line where the block mandates party walls (a row)', () => {
+    const r = row('HCR', { 'layout.party-wall': 'both', 'layout.setback': 0, 'layout.building-depth': 14 });
+    const b = building(r.tree), sides = partsOf(b.shape).flatMap(p => p.sides);
+    expect(sides.filter(x => x.facing === 'neighbor' && x.distance < 1e-6)).toHaveLength(2);
+    expect(Math.min(...sides.filter(x => x.facing === 'street-L').map(x => x.distance))).toBeCloseTo(0);
+    expect(b.shape.poly.length ? Math.abs(area(b.shape.poly)) : 0).toBeCloseTo(16 * 14, 0);
+    expect(r.decisions['layout.side-yard']).toBeUndefined();
+  });
+
+  it('gives party walls only to H zones: a mandate elsewhere leaves the lot empty', () => {
+    expect(row('LR', { 'layout.party-wall': 'both' }, fp).decisions['layout.empty']).toBe('yes');
+    expect(row('MR', { 'layout.party-wall': 'none' }).decisions['layout.empty']).toBe('no');
+  });
+
+  it('puts parking in front of a store set back behind it, as a pad', () => {
+    const r = row('LC', { 'layout.parking': 'front' }, sampleFootprint(36, 45));
+    expect(groundOf(r.tree).some(g => g.level === 'parking')).toBe(true);
+    expect(Number(r.decisions['layout.setback'])).toBeGreaterThanOrEqual(14);
+  });
+
+  it('gives a rear path a back door, and parking behind a drive and a back door', () => {
+    const doors = (t: DerivationNode) => partsOf(building(t).shape).flatMap(p => p.sides.flatMap(x => x.entrances));
+    const r = row('HR', { 'layout.party-wall': 'both', 'layout.rear-path': 'yes' });
+    expect(doors(r.tree)).toHaveLength(2);
+    const p = row('MR', { 'layout.parking': 'rear' }, sampleFootprint(30, 45));
+    expect(groundOf(p.tree).filter(g => g.level === 'drive' || g.level === 'parking').length).toBeGreaterThanOrEqual(2);
+    expect(doors(p.tree)).toHaveLength(2);
+  });
+
+  it('builds taller with density', () => {
+    const top = (z: string) => building(row(z, {}, sampleFootprint(36, 35)).tree).shape.high;
+    expect(top('UR')).toBeGreaterThan(top('MR'));
+    expect(top('MR')).toBeGreaterThan(top('HR') - 1e-6);
+  });
 });
+

@@ -14,8 +14,9 @@ v1's height-grid design is superseded), and **districts**
 `docs/notes/zoningBlocks.md`), **arterials**
 (`docs/superpowers/specs/2026-11-23-arterials-design.md`), **sub-districts**
 (`docs/superpowers/specs/2026-11-27-subdistricts-design.md`), **blocks**
-(`docs/superpowers/specs/2026-11-25-blocks-design.md`) and **lots**
-(`docs/superpowers/specs/2026-11-27-lots-design.md`). Each real stage is designed with the
+(`docs/superpowers/specs/2026-11-25-blocks-design.md`), **lots**
+(`docs/superpowers/specs/2026-11-27-lots-design.md`) and **lot layout**
+(`docs/superpowers/specs/2026-12-06-structures-catalog-design.md`). Each real stage is designed with the
 owner one at a time.
 
 **Defaults (2026-11-25, the owner's numbers):** sites are **10 km** (the slider runs 5–60 km),
@@ -139,6 +140,7 @@ update the document's list of departures.
   **Polygon budget: terrain draws about 6,000 triangles (ground plus water surfaces), so later
   stages get the budget.** It's slightly over at 30 km because of the riverbed. Check new
   terrain detail against it. Arterials, sub-districts, blocks and lots add none (painted); bridge decks are the only road geometry.
+  The layout stage's massing boxes are about 330k triangles at 10 km (seed 1).
 
   **Fine detail is cosmetic, in the renderer's shader. Never add it to the geometry.**
 - **`stages/districts/`:** each terrain land region is cut into districts (hills stay whole,
@@ -370,6 +372,30 @@ update the document's list of departures.
   - `scripts/density-report.ts` measures blocks and lots by type and step (`npx tsx`).
   - Site data `lotStats`. About 17–29k lots in a 10 km city and 10–17 MB saved: the owner's call
     to store them resolved for now ("a question for future us").
+- **`stages/layout/`: lot layout** (`2026-12-06-structures-catalog-design.md`; the owner, 2026-12-08:
+  three city stages, lots (size and shape), layout (what stands on a lot and where), buildings (the
+  finer grammar), with **no forms, only decisions**: a row house is mandated party walls, a "pad" mandated
+  parking, a tower a building style). Every zoned lot runs the grammar's `layout` level (`levels/layout.ts`)
+  through the bridge (`lotFromCity`); its pieces become the lot's children: `building` (footprint, open to
+  the sky, with `height` and `role` main or garage: the column above belongs to it), `barrier`, `parking`,
+  `drive`, `path`, `garden`, and `yard` taking what's left (each piece is clipped to the lot and to the ones
+  before it, so they partition it exactly). The layout's decisions are stored on the lot (`data.layout`),
+  and `layLot(…, stored)` rebuilds the same pieces from them. Given from above: the zone
+  (`layout.zone`), the city's front (`layout.front`), `layout.empty` for vacant lots, and anything named
+  `layout.value` on the lot's ancestors (`givenFrom`). Each lot draws from its own stream (a hash of its id).
+  - **Rows are the block's** (`blocks/layout.ts`): only H zones may have party walls; HC, HCR and HCO blocks
+    are rows by the Row blocks: shops share (0.85), HR and HO by the other (0.3). A row block sets
+    `layout.party-wall: both`, `layout.setback`, `layout.building-depth` and `layout.height` on itself (its own
+    stream per block, so neither cuts nor zones move). About 4% of row lots can't take the row (end lots
+    too shallow) and end empty.
+  - Seed 1: 22.9k lots, 1.8% end empty (5% counting rows), 5 s, about 100k regions; the save grows from 14 to
+    48 MB. If that's too much, the pieces can be rebuilt from `data.layout` on load instead.
+    `scripts/layout-report.ts` (by zone, why empty) and `scripts/layout-stage-check.ts` (partition, regions,
+    triangles, size).
+  - Renderer (`scene/renderers/layout.ts`): the lots view with pieces painted (yards and gardens green,
+    drives and paths pale, parking dark) and each building a massing box on the drawn ground (ground floor
+    at the highest point, plinth to the lowest, real height), colored by use; a mixed-use building shows its
+    ground floor's use in a 4.5 m band.
 - **`naming/`: names** (`docs/superpowers/specs/2026-11-29-naming-design.md`). Each stage names
   its own output from a **separate random stream** (`StageInput.naming`, `namingRng`), so naming
   never moves geometry (a seed-1 city hashes the same with and without it).
@@ -500,26 +526,30 @@ update the document's list of departures.
     slopes; a mansard's break kept low enough to leave an upper roof), `roof.pitch` (or the mansard's
     `roof.lower-pitch`, `roof.break`, `roof.upper-pitch`) within the style's range and capped to fit,
     all within the footprint), `barrier.ts` (`barrier`, decides `barrier.kind`, `.height`, `.wood`;
-    fence or hedge on a thin strip whose width is clearance, refusing anything else), `lot.ts` (**lot
-    layout**, a start and a choice level: `house` or `empty`, the fallback that always works and what a
-    vacant lot mandates. A house lot decides `lot.front`, `lot.setback`, `lot.side-yard`, `lot.drive`,
-    `lot.plan` (rectangle, L, T), `lot.height`, `lot.garage` (in the house, detached, none) and
-    `lot.fence` (none, back, back and sides), each among candidates that fit, so it rarely refuses;
-    cuts fence strips along lot lines, then bands across the lot (side yards, the house's, the drive's)
-    by depth from the front line; the house is a compound facing what lies beyond the yards (`faced`:
-    a ray to the lot line) with a main door where the path meets it and a garage door where the drive
-    does. Buildings are `massing` boxes until houses take wings (phase 3). Ground pieces `yard`, `drive`,
-    `path` draw nothing: `groundOf(tree)` lists them for painting).
+    fence or hedge on a thin strip whose width is clearance, refusing anything else), `layout.ts` (**lot
+    layout**, a start; no forms, only decisions: `layout.empty` first (the fallback that always works, what
+    a vacant lot mandates), then `layout.front`, `layout.zone` (given by the city), `layout.party-wall`
+    (none, left, right, both; H zones only), `layout.parking` (none, drive, front, side, rear), `layout.drive`
+    (the lane's side), `layout.setback`, `layout.side-yard`, `layout.building-depth`, `layout.plan`
+    (rectangle, L, T; houses), `layout.height`, `layout.garage`, `layout.fence`, `layout.garden`,
+    `layout.rear-path`, each among candidates the zone (`profileOf`: by density, and whether it's houses)
+    and the lot allow, so it rarely refuses. It cuts fence strips along lot lines, parking across the front
+    or back, then bands across the lot (side yards, the building's, a drive's or side parking's) by depth
+    from the front line; a party-walled side has no yard, the building runs to the lot line. The building is
+    a compound facing what lies beyond the yards (`faced`: a ray to the lot line) with a main door where the
+    path meets it, a garage door where the drive does, a back door for a rear path or rear parking. Buildings
+    are `massing` boxes (attribute `layout.role`) until the buildings stage. Ground pieces `yard`, `garden`,
+    `drive`, `path`, `parking` draw nothing: `groundOf(tree)` lists them for painting).
   - **The bridge's lot side** (`fromCity.ts`): `lotFromCity(ring, edges, front)` reverses a city ring
     (interior on the left) into a footprint, each edge's character a facing at distance 0, corners under
     3° straightened, and a concave lot laid out on its largest convex part facing a street
-    (Hertel–Mehlhorn over `earcut`). `scripts/lot-layout-report.ts` runs every LR lot of a city through
-    it: seed 1, 2,585 houses, 38 empty (1.4%: too narrow or shallow), 0.8 ms a lot.
+    (Hertel–Mehlhorn over `earcut`). `scripts/layout-report.ts` runs every zoned lot of a city through
+    it: seed 1, 22.9k lots, 1.8% empty (too narrow or shallow) without the block's rows, 0.2 ms a lot.
 - **`bench/`: the bench**, a **dev tool** (the owner, 2026-12-05): `bench.html`, deliberately
   not linked from the city (the user's editor will be the inspector, showing only what they may change). One structure, from a starting level, on a sample
   lot drawn from its context (streets of their category at their distance, lot lines, a neighbor's
-  block against a party wall, entrances marked on the ground; for the Lot start, lot lines and its
-  ground pieces tinted), the lot (width, depth, skew, height,
+  block against a party wall, entrances marked on the ground; for the Lot layout start, lot lines and its
+  ground pieces tinted; its zone under Made above), the lot (width, depth, skew, height,
   plinth, within the starting level's ranges), a **context editor** (facing and distance per side, entrances) with presets
   (suburban, corner lot, town-core row, rural). On the right the **derivation tree** (`Derivation.tsx`:
   every node, collapsible, choices marked with what they chose, subtree triangles; hover outlines a

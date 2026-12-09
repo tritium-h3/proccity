@@ -1,6 +1,6 @@
-// Lot layout against a real city: every LR lot as a lot's context (the bridge's conversion), laid out
-// by the lot level with a stream per lot. Counts what ends empty and why, what was chosen, and time.
-// Usage: npx tsx scripts/lot-layout-report.ts [seed ...]
+// Lot layout against a real city: every zoned lot as a layout's context (the bridge's conversion), laid
+// out by the layout level with a stream per lot. Counts by zone what ends empty and why, what was
+// chosen, and time. Usage: npx tsx scripts/layout-report.ts [seed ...]
 import { createCityDoc } from '../src/doc/create.js';
 import { walk } from '../src/doc/tree.js';
 import { generate } from '../src/pipeline/generate.js';
@@ -24,8 +24,9 @@ for (const seed of seeds) {
   const zoneOf = new Map<string, string>();
   walk(tree, n => { if (n.kind === 'block' && typeof n.attrs.zone === 'string') for (const c of n.children) zoneOf.set(c.id, n.attrs.zone); });
   walk(tree, n => {
-    if (n.kind !== 'lot' || zoneOf.get(n.id) !== 'LR') return;
-    bump(counts, 'LR lots');
+    const zone = zoneOf.get(n.id);
+    if (n.kind !== 'lot' || !zone) return;
+    bump(counts, 'lots');
     if (n.attrs.vacant) { bump(counts, 'vacant (mandated empty)'); return; }
     const input = lotFromCity(n.geometry.footprint[0][0] as [number, number][], String(n.attrs.edges ?? ''), n.attrs.front as string | undefined);
     if (!input) { bump(counts, 'no usable footprint'); return; }
@@ -33,21 +34,23 @@ for (const seed of seeds) {
     if (bad) { bump(counts, 'footprint refused'); bump(why, `footprint: ${bad.replace(/[\d.]+/g, '#')}`); return; }
     const t0 = performance.now();
     try {
-      const r = derive('lot', { footprint: input.footprint, context: input.context, height: 12, plinth: 0, rng: stream(hash(n.id)), given: input.front !== undefined ? { 'lot.front': input.front } : {} });
+      const given = { 'layout.zone': zone, ...(input.front !== undefined ? { 'layout.front': input.front } : {}) };
+      const r = derive('layout', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, rng: stream(hash(n.id)), given });
       ms += performance.now() - t0;
-      bump(counts, `form ${r.decisions['lot.form']}`);
-      if (r.decisions['lot.form'] === 'empty') {
+      const empty = r.decisions['layout.empty'] === 'yes';
+      bump(counts, empty ? 'empty' : 'built'); if (empty) bump(counts, `empty ${zone}`);
+      if (empty) {
         // why: lay it out without the fallback, and keep the refusal
-        try { derive('lot', { footprint: input.footprint, context: input.context, height: 12, plinth: 0, given: { 'lot.form': 'house', ...(input.front !== undefined ? { 'lot.front': input.front } : {}) } }); }
-        catch (e) { if (e instanceof Refusal) bump(why, e.message.replace(/[\d.]+/g, '#')); else throw e; }
+        try { derive('layout', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, given: { ...given, 'layout.empty': 'no' } }); }
+        catch (e) { if (e instanceof Refusal) bump(why, `${zone}: ${e.message.replace(/[\d.]+/g, '#')}`); else throw e; }
       }
-      for (const k of ['lot.plan', 'lot.garage', 'lot.drive']) if (r.decisions[k] !== undefined) bump(picks, `${k} ${r.decisions[k]}`);
+      for (const k of ['layout.plan', 'layout.garage', 'layout.parking']) if (r.decisions[k] !== undefined) bump(picks, `${k} ${r.decisions[k]}`);
     } catch (e) {
       ms += performance.now() - t0;
       bump(counts, 'threw'); bump(why, `threw: ${(e as Error).message.slice(0, 120)}`);
     }
   });
-  console.log(`seed ${seed}`, counts, `${(ms / Math.max(1, counts['form house'] ?? 1)).toFixed(2)} ms a lot`);
+  console.log(`seed ${seed}`, counts, `${(ms / Math.max(1, counts.built ?? 1)).toFixed(2)} ms a lot`);
   console.log('why', why);
   console.log('picks', picks);
 }

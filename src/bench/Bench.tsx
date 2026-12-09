@@ -12,7 +12,7 @@ import { derive, Refusal, type Derivation, type DerivationNode } from '../levels
 import { checkContext, checkFootprint, sideLength } from '../levels/footprint.js';
 import { startOf, STARTS } from '../levels/library.js';
 import { ENTRANCE_KINDS, OUTSIDE_FACINGS, type Context, type Decision, type Decisions, type Entrance, type Model } from '../levels/types.js';
-import { groundOf } from '../levels/lot.js';
+import { groundOf } from '../levels/layout.js';
 import { createBenchScene, type BenchItem, type BenchScene } from './benchScene.js';
 import { firstMaking, GivenEditor, NodePanel, TreeView, nodeAt } from './Derivation.js';
 import { benchRng, decisionsBelow, decode, encode, fit, footprintFields, footprintOf, initialState, LOT, PRESETS, redraw, variants, VIEWS, type BenchState, type Lot } from './state.js';

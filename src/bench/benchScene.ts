@@ -20,7 +20,7 @@ export interface BenchItem {
   label?: { text: string; onClick(): void };
   /** a whole lot rather than a structure on one: a neighbor at 0 is a lot line, not a party wall */
   lot?: boolean;
-  /** ground pieces to tint on the lot (a lot's yards, drive and path) */
+  /** ground pieces to tint on the lot (a layout's yards, gardens, drives, paths and parking) */
   ground?: { level: string; poly: P2[] }[];
 }
 
@@ -39,7 +39,7 @@ export interface BenchScene {
 const SIDEWALK = 2, OPEN = 12, NEIGHBOR_LOT = 5;
 const ROAD: Record<string, number> = { 'street-A': 16, 'street-C': 11, 'street-L': 7 };
 /** Ground pieces' tints: lawn, paving, a footpath. */
-const COVER: Record<string, number> = { yard: 0x7fa35a, drive: 0x8f8f8a, path: 0xcfc6b2 };
+const COVER: Record<string, number> = { yard: 0x7fa35a, garden: 0x5f8f42, drive: 0x8f8f8a, path: 0xcfc6b2, parking: 0x5c5c60 };
 const COL = {
   ground: 0x9aa78a, lot: 0x86a064, neighbor: 0x7b9660, walk: 0xc9c4b8, road: 0x3f4145, outline: 0x222222, line: 0xe9e4d4,
   building: 0xbdb8ae, highlight: 0xffb000,

@@ -59,6 +59,10 @@ export interface RegionData {
   lotStats?: Record<string, number>;
   /** the sub-districts stage's numbers */
   subdistrictStats?: Record<string, number>;
+  /** a lot's layout: the decisions its layout made (a description: the pieces rebuild from them) */
+  layout?: Record<string, string | number>;
+  /** the layout stage's numbers */
+  layoutStats?: Record<string, number>;
 }
 
 export interface RegionNode {
