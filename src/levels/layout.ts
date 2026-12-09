@@ -36,22 +36,31 @@ interface Profile {
   wide: number;
   /** the shallowest back yard (a town-core store may fill its lot to the back line) */
   back: number;
+  /** where the building sits in the depth it has to spare: the setback's share of it, [least, most] */
+  front: [number, number];
+  /** the building's preferred depth as a share of its width (1: square); else the depth's fallback */
+  square?: number;
+  /** paved grounds instead of lawn, by weight */
+  plaza?: { plaza: number; yard: number };
   parking: Partial<Record<typeof PARKING[number], number>>;
 }
 
 /** What a zone's lots are like: by density, and whether it's houses. */
 export function profileOf(zone: string): Profile {
   const d = zone[0], uses = zone.slice(1), r = uses === 'R';
-  if (d === 'L' && r) return { house: true, wide: 20, back: BACK_MIN, setback: { min: 3, max: 30, fallback: 7 }, side: { min: 1.2, max: 4, fallback: 1.8 }, depth: { min: 8, max: 14, fallback: 11 }, height: { min: 5, max: 10, fallback: 7.5 }, parking: { drive: 1, none: 0.3 } };
-  if (d === 'H' && r) return { house: true, wide: 14, back: BACK_MIN, setback: { min: 1, max: 6, fallback: 3 }, side: { min: 1, max: 3, fallback: 1.2 }, depth: { min: 8, max: 16, fallback: 12 }, height: { min: 6, max: 12, fallback: 9 }, parking: { drive: 1, none: 1 } };
-  if (d === 'L') return { house: false, wide: 40, back: BACK_MIN, setback: { min: 3, max: 10, fallback: 5 }, side: { min: 2, max: 8, fallback: 4 }, depth: { min: 10, max: 30, fallback: 15 }, height: { min: 4, max: 8, fallback: 5 }, parking: { front: 3, side: 1, rear: 1 } };
-  if (d === 'H') return { house: false, wide: Infinity, back: 0, setback: { min: 0, max: 3, fallback: 0 }, side: { min: 1, max: 4, fallback: 2 }, depth: { min: 9, max: 20, fallback: 14 }, height: { min: 7, max: 14, fallback: 10 }, parking: { none: 3, rear: 1 } };
+  // Placement (the owner, 2026-12-08: layouts crowded the front, with long flat buildings): a building sits
+  // partway back into the depth it has to spare, centered in the bigger zones, and prefers a square plan.
+  if (d === 'L' && r) return { house: true, wide: 20, back: BACK_MIN, front: [0.25, 0.5], square: 0.8, setback: { min: 3, max: 60, fallback: 7 }, side: { min: 1.2, max: 4, fallback: 1.8 }, depth: { min: 8, max: 14, fallback: 11 }, height: { min: 5, max: 10, fallback: 7.5 }, parking: { drive: 1, none: 0.3 } };
+  if (d === 'H' && r) return { house: true, wide: 14, back: BACK_MIN, front: [0.1, 0.4], square: 0.8, setback: { min: 1, max: 8, fallback: 3 }, side: { min: 1, max: 3, fallback: 1.2 }, depth: { min: 8, max: 16, fallback: 12 }, height: { min: 6, max: 12, fallback: 9 }, parking: { drive: 1, none: 1 } };
+  if (d === 'L') return { house: false, wide: 40, back: BACK_MIN, front: [0.05, 0.35], square: 0.8, setback: { min: 3, max: 40, fallback: 5 }, side: { min: 2, max: 8, fallback: 4 }, depth: { min: 10, max: 30, fallback: 15 }, height: { min: 4, max: 8, fallback: 5 }, parking: { front: 3, side: 1, rear: 1 } };
+  if (d === 'H') return { house: false, wide: Infinity, back: 0, front: [0, 1], setback: { min: 0, max: 3, fallback: 0 }, side: { min: 1, max: 4, fallback: 2 }, depth: { min: 9, max: 20, fallback: 14 }, height: { min: 7, max: 14, fallback: 10 }, parking: { none: 3, rear: 1 } };
   // Low-rise apartments (MR) and residential complexes (MCR, shops below) stand in grounds on a
-  // block-sized lot: one building at most 70 m long, the rest garden, 3–5 stories.
-  if (zone === 'MR' || zone === 'MCR') return { house: false, wide: 70, back: BACK_MIN, setback: { min: 4, max: 15, fallback: 8 }, side: { min: 4, max: 30, fallback: 10 }, depth: { min: 12, max: 22, fallback: 16 }, height: { min: 10, max: 17, fallback: 13 }, parking: { rear: 1, side: 1, none: 0.5 } };
-  if (d === 'M') return { house: false, wide: Infinity, back: BACK_MIN, setback: { min: 2, max: 10, fallback: 4 }, side: { min: 3, max: 10, fallback: 4 }, depth: { min: 12, max: 30, fallback: 20 }, height: { min: 10, max: 22, fallback: 15 },
-    parking: uses.includes('R') ? { rear: 1, side: 1, none: 0.5 } : { front: 3, side: 1, rear: 1 } };
-  return { house: false, wide: Infinity, back: BACK_MIN, setback: { min: 0, max: 6, fallback: 2 }, side: { min: 1, max: 6, fallback: 3 }, depth: { min: 15, max: 40, fallback: 25 }, height: { min: 30, max: 150, fallback: 60 }, parking: { none: 1 } };
+  // block-sized lot: one building at most 60 m long, 3–5 stories.
+  if (zone === 'MR' || zone === 'MCR') return { house: false, wide: 60, back: BACK_MIN, front: [0.25, 0.5], square: 0.4, setback: { min: 4, max: 40, fallback: 8 }, side: { min: 4, max: 30, fallback: 10 }, depth: { min: 12, max: 24, fallback: 16 }, height: { min: 10, max: 17, fallback: 13 }, parking: { rear: 1, side: 1, none: 0.5 },
+    ...(zone === 'MCR' ? { plaza: { plaza: 1, yard: 1 } } : {}) };
+  if (d === 'M') return { house: false, wide: 80, back: BACK_MIN, front: [0.2, 0.5], square: 0.8, setback: { min: 2, max: 40, fallback: 4 }, side: { min: 3, max: 30, fallback: 4 }, depth: { min: 12, max: 60, fallback: 20 }, height: { min: 10, max: 22, fallback: 15 },
+    parking: { front: 3, side: 1, rear: 1 }, plaza: { plaza: 1, yard: 2 } };
+  return { house: false, wide: 55, back: BACK_MIN, front: [0.25, 0.5], square: 1, setback: { min: 0, max: 40, fallback: 2 }, side: { min: 1, max: 30, fallback: 3 }, depth: { min: 15, max: 60, fallback: 25 }, height: { min: 30, max: 150, fallback: 60 }, parking: { none: 1 }, plaza: { plaza: 3, yard: 1 } };
 }
 
 const dot = (a: P2, b: P2) => a[0] * b[0] + a[1] * b[1];
@@ -60,7 +69,9 @@ const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x
 const down = (x: number) => Math.floor(x * 10 + 1e-9) / 10;
 /** A range of meters on half-meter steps, its fallback kept within it; null if empty. */
 const range = (min: number, max: number, fallback: number, step = 0.5): Candidates | null => {
-  const hi = Math.floor(max / step + 1e-9) * step;
+  if (max < min - 1e-9) return null;
+  // the steps run from min: the top is the last step at or under max
+  const hi = min + Math.floor((max - min) / step + 1e-9) * step;
   return hi < min - 1e-9 ? null : { min, max: hi, step, fallback: clamp(Math.round(fallback / step) * step, min, hi) };
 };
 
@@ -208,12 +219,6 @@ const layout: Rule = (s, k) => {
   const lane = band ? String(k.decide('layout.drive', { values: wallL ? [{ value: 'right' }] : wallR ? [{ value: 'left' }] : [{ value: 'left' }, { value: 'right' }] })) : null;
 
   const back = P.back + (parking === 'rear' ? PARK + 1 : 0);
-  const sbMax = Math.min(P.setback.max, D - P.depth.min - back, P.house ? 0.35 * D : Infinity);
-  const sb = parking === 'front' ? range(PARK + 2, Math.min(PARK + 8, D - P.depth.min - back), PARK + 3)
-    : range(P.setback.min, sbMax, zone === 'LR' ? 0.18 * D : P.setback.fallback);
-  if (!sb) return k.refuse(`too shallow to build on (${D.toFixed(1)} m deep)`);
-  const setback = Number(k.decide('layout.setback', sb));
-
   let side = 0;
   if (free) {
     const syMax = down(Math.min(P.side.max, (W - band - MIN_WIDE) / free));
@@ -222,9 +227,21 @@ const layout: Rule = (s, k) => {
   }
   const avail = W - band - free * side, wide = free ? Math.min(avail, P.wide) : avail, extra = avail - wide;
 
-  const dc = range(P.depth.min, Math.min(P.depth.max, D - setback - back), P.house ? clamp(0.8 * wide, P.depth.min, P.depth.max) : P.depth.fallback);
+  // The building's depth, then where it sits: the setback takes a share of the depth to spare.
+  const sbLeast = parking === 'front' ? PARK + 2 : P.setback.min;
+  const dc = range(P.depth.min, Math.min(P.depth.max, D - sbLeast - back), P.square ? clamp(P.square * wide, P.depth.min, P.depth.max) : P.depth.fallback);
   if (!dc) return k.refuse(`too shallow to build on (${D.toFixed(1)} m deep)`);
-  const deep = Number(k.decide('layout.building-depth', dc)), end = setback + deep;
+  const deep = Number(k.decide('layout.building-depth', dc)), spare = D - deep - back;
+  let sb: Candidates | null;
+  if (parking === 'front') sb = range(PARK + 2, Math.min(PARK + 8, spare), PARK + 3);
+  else {
+    // A row takes whatever setback its block gives, anywhere in the range.
+    const [f0, f1] = walls === 'none' ? P.front : [0, 1], hi0 = Math.min(P.setback.max, spare), span = Math.max(0, hi0 - P.setback.min);
+    const lo = Math.max(P.setback.min, Math.min(Math.ceil((P.setback.min + f0 * span) * 2) / 2, hi0)), hi = P.setback.min + f1 * span;
+    sb = span <= 0 && hi0 < P.setback.min - 1e-9 ? null : range(lo, Math.max(lo, Math.min(hi, hi0)), (lo + hi) / 2);
+  }
+  if (!sb) return k.refuse(`too shallow to build on (${D.toFixed(1)} m deep)`);
+  const setback = Number(k.decide('layout.setback', sb)), end = setback + deep;
 
   let plan = 'rectangle';
   if (P.house && walls === 'none') {
@@ -238,6 +255,8 @@ const layout: Rule = (s, k) => {
   const hc = range(Math.min(P.height.min, s.high), Math.min(P.height.max, s.high), P.height.fallback);
   if (!hc) return k.refuse('no room for a building');
   const height = Number(k.decide('layout.height', hc));
+  // Lawn or paving around the building.
+  const grounds = P.plaza ? String(k.decide('layout.grounds', { values: [{ value: 'plaza', weight: P.plaza.plaza }, { value: 'yard', weight: P.plaza.yard }] })) : 'yard';
 
   // Bands across, from the left (seen from the street: low u). A side with a party wall has no yard:
   // the building runs to the lot line. Spare width widens a free side yard, away from the drive.
@@ -291,7 +310,7 @@ const layout: Rule = (s, k) => {
   let core = rest;
   if (parking === 'front') { k.add('parking', byDepth(rest, 0, setback - 2)); core = byDepth(rest, setback - 2, Infinity); }
   const backYard = zone.includes('R') && D - end - (parking === 'rear' ? PARK : 0) >= 3
-    ? String(k.decide('layout.garden', { values: [{ value: 'no', weight: 2 }, { value: 'yes', weight: 1 }] })) === 'yes' ? 'garden' : 'yard' : 'yard';
+    ? String(k.decide('layout.garden', { values: [{ value: 'no', weight: 2 }, { value: 'yes', weight: 1 }] })) === 'yes' ? 'garden' : grounds : grounds;
   if (parking === 'rear') {
     k.add('parking', byDepth(core, end, end + PARK));
     k.add(backYard, byDepth(core, end + PARK, Infinity));
@@ -309,7 +328,7 @@ const layout: Rule = (s, k) => {
     k.add('path', byU(x, doorU - PATH / 2, doorU + PATH / 2));
     k.add(kind, byU(x, doorU + PATH / 2, Infinity));
   };
-  walk(byDepth(B, 0, setback), 'yard');
+  walk(byDepth(B, 0, setback), grounds);
   if (rearPath) walk(byDepth(B, end, Infinity), backYard);
   else k.add(backYard, byDepth(B, end, Infinity));
   const parts: Shape[] = [];
@@ -319,20 +338,20 @@ const layout: Rule = (s, k) => {
     parts.push(byDepth(B, setback + ahead, end));
     const [s0, s1] = plan === 'T' ? [doorU - sw / 2, doorU + sw / 2] : lane === 'left' ? [r1 - sw, r1] : [r0, r0 + sw];
     parts.push(byU(ahead0, s0, s1));
-    k.add('yard', byU(ahead0, -Infinity, s0));
-    k.add('yard', byU(ahead0, s1, Infinity));
+    k.add(grounds, byU(ahead0, -Infinity, s0));
+    k.add(grounds, byU(ahead0, s1, Infinity));
   }
 
   // The lane's band: a drive (to a garage, or to parking behind), or parking beside the building.
   let toHouse: P2 | null = null;
   if (lane) {
     const [g0, g1] = at('lane'), V = byU(core, g0, g1), mid = (g0 + g1) / 2;
-    if (parking === 'side') { k.add('parking', byDepth(V, 0, end)); k.add('yard', byDepth(V, end, Infinity)); }
+    if (parking === 'side') { k.add('parking', byDepth(V, 0, end)); k.add(grounds, byDepth(V, end, Infinity)); }
     else if (parking === 'rear') k.add('drive', V);
     else if (garage === 'house') {
       k.add('drive', byDepth(V, 0, setback + ahead));
       parts.push(byDepth(V, setback + ahead, end));
-      k.add('yard', byDepth(V, end, Infinity));
+      k.add(grounds, byDepth(V, end, Infinity));
       toHouse = point(mid, setback + ahead);
     } else if (garage === 'detached') {
       const g = end + GARAGE.gap;
@@ -342,16 +361,16 @@ const layout: Rule = (s, k) => {
       const [low, high] = splitHeight(box, [k.plinth + GARAGE.height, '1r']);
       k.add(BUILDING, low, { 'layout.role': 'garage' });
       k.add('void', high);
-      k.add('yard', byDepth(V, g + GARAGE.depth, Infinity));
+      k.add(grounds, byDepth(V, g + GARAGE.depth, Infinity));
     } else {
       const t = setback + deep * 0.6;
       k.add('drive', byDepth(V, 0, t));
-      k.add('yard', byDepth(V, t, Infinity));
+      k.add(grounds, byDepth(V, t, Infinity));
     }
   }
 
   // Side yards.
-  for (const [j, [what]] of widths.entries()) if (what === 'yard') k.add('yard', byU(core, ...bounds(j)));
+  for (const [j, [what]] of widths.entries()) if (what === 'yard') k.add(grounds, byU(core, ...bounds(j)));
 
   // The building: one piece of its parts, facing what lies beyond the yards, with its doors.
   let house = faced(group(parts.filter(p => !isEmpty(p)).map(fresh)), s);
@@ -371,7 +390,7 @@ function stemWidth(plan: string, wide: number) {
 /** Ground pieces draw nothing into the model: the city paints them, the bench tints its ground. */
 const ground: Rule = () => {};
 
-export const GROUND_LEVELS = ['yard', 'garden', 'drive', 'path', 'parking'] as const;
+export const GROUND_LEVELS = ['yard', 'garden', 'plaza', 'drive', 'path', 'parking'] as const;
 export type GroundLevel = typeof GROUND_LEVELS[number];
 
 /** A derivation's ground pieces, for painting: each piece's outline. */

@@ -58,12 +58,12 @@ export const lots: Stage = {
       const type = attr(block, 'type') as Developed | undefined;
       const allowedCats = FACES[zone];
       const out = cutBlock(block.geometry.footprint, {
-        target: lotTarget(zone, step, scale),
+        target: lotTarget(zone, step, scale, type),
         allowed: p => { const r = roads.at(p); return !!r && allowedCats.includes(r.category); },
         rank: p => { const r = roads.at(p); return r ? rankOf(r) : 0; },
         reach: openReach(type),
       });
-      const minRun = 0.5 * lotTarget(zone, step, scale).frontage;
+      const minRun = 0.5 * lotTarget(zone, step, scale, type).frontage;
       stats.blocks++;
       stats.refused += out.refused;
 

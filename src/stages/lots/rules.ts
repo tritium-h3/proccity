@@ -31,11 +31,15 @@ const FIXED: Partial<Record<Zone, Size>> = {
 };
 // Big lots: about a dense block (another stage's settings aren't visible here).
 const BIG: Size = { frontage: 160, depth: 70 };
+// In urban districts big lots are square (the owner, 2026-12-08: towers on long flat lots), even if a
+// block then holds a couple of them.
+const SQUARE: Size = { frontage: 75, depth: 75 };
+const URBAN = new Set<Developed>(['low-urban', 'urban', 'financial']);
 // The least a block must hold of a big-lot zone: an urban-core lot, not a whole block.
 const BIG_MIN: Size = { frontage: 30, depth: 30 };
 
-function base(zone: Zone, step: number): Size {
-  if (BIG_LOT.has(zone)) return BIG;
+function base(zone: Zone, step: number, type?: Developed): Size {
+  if (BIG_LOT.has(zone)) return type && URBAN.has(type) ? SQUARE : BIG;
   const fixed = FIXED[zone];
   if (fixed) return fixed;
   const lr = LR[Math.min(5, Math.max(1, Math.round(step)))];
@@ -44,7 +48,7 @@ function base(zone: Zone, step: number): Size {
 
 const times = (s: Size, k: number): Size => ({ frontage: s.frontage * k, depth: s.depth * k });
 
-export const lotTarget = (zone: Zone, step: number, scale = 1): Size => times(base(zone, step), scale);
+export const lotTarget = (zone: Zone, step: number, scale = 1, type?: Developed): Size => times(base(zone, step, type), scale);
 
 /** The smallest lot a block of this zone must hold. */
 export const minLot = (zone: Zone, step: number, scale = 1): Size => times(BIG_LOT.has(zone) ? BIG_MIN : base(zone, step), scale);
