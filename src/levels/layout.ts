@@ -46,9 +46,9 @@ export function profileOf(zone: string): Profile {
   if (d === 'H' && r) return { house: true, wide: 14, back: BACK_MIN, setback: { min: 1, max: 6, fallback: 3 }, side: { min: 1, max: 3, fallback: 1.2 }, depth: { min: 8, max: 16, fallback: 12 }, height: { min: 6, max: 12, fallback: 9 }, parking: { drive: 1, none: 1 } };
   if (d === 'L') return { house: false, wide: 40, back: BACK_MIN, setback: { min: 3, max: 10, fallback: 5 }, side: { min: 2, max: 8, fallback: 4 }, depth: { min: 10, max: 30, fallback: 15 }, height: { min: 4, max: 8, fallback: 5 }, parking: { front: 3, side: 1, rear: 1 } };
   if (d === 'H') return { house: false, wide: Infinity, back: 0, setback: { min: 0, max: 3, fallback: 0 }, side: { min: 1, max: 4, fallback: 2 }, depth: { min: 9, max: 20, fallback: 14 }, height: { min: 7, max: 14, fallback: 10 }, parking: { none: 3, rear: 1 } };
-  // Low-rise apartments (MR) stand in grounds on a block-sized lot: one building at most 70 m long, the
-  // rest garden, 3–5 stories.
-  if (zone === 'MR') return { house: false, wide: 70, back: BACK_MIN, setback: { min: 4, max: 15, fallback: 8 }, side: { min: 4, max: 30, fallback: 10 }, depth: { min: 12, max: 22, fallback: 16 }, height: { min: 10, max: 17, fallback: 13 }, parking: { rear: 1, side: 1, none: 0.5 } };
+  // Low-rise apartments (MR) and residential complexes (MCR, shops below) stand in grounds on a
+  // block-sized lot: one building at most 70 m long, the rest garden, 3–5 stories.
+  if (zone === 'MR' || zone === 'MCR') return { house: false, wide: 70, back: BACK_MIN, setback: { min: 4, max: 15, fallback: 8 }, side: { min: 4, max: 30, fallback: 10 }, depth: { min: 12, max: 22, fallback: 16 }, height: { min: 10, max: 17, fallback: 13 }, parking: { rear: 1, side: 1, none: 0.5 } };
   if (d === 'M') return { house: false, wide: Infinity, back: BACK_MIN, setback: { min: 2, max: 10, fallback: 4 }, side: { min: 3, max: 10, fallback: 4 }, depth: { min: 12, max: 30, fallback: 20 }, height: { min: 10, max: 22, fallback: 15 },
     parking: uses.includes('R') ? { rear: 1, side: 1, none: 0.5 } : { front: 3, side: 1, rear: 1 } };
   return { house: false, wide: Infinity, back: BACK_MIN, setback: { min: 0, max: 6, fallback: 2 }, side: { min: 1, max: 6, fallback: 3 }, depth: { min: 15, max: 40, fallback: 25 }, height: { min: 30, max: 150, fallback: 60 }, parking: { none: 1 } };

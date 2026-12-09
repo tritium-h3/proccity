@@ -340,7 +340,7 @@ update the document's list of departures.
   least one road its zone allows; other sides may face anything. Lot size comes from the zone
   (`rules.ts`: H zones 14–16 m storefronts, M and U fixed); only the L zones grow with the step,
   from 15 × 30 m at the town core's edge to 90 × 130 m in rural land (the owner, 2026-12-04: tight
-  town cores, large suburban lots, very large rural ones). Big-lot zones MR MC MO UO UCO UCOR (MR: low-rise apartments in grounds, the owner, 2026-12-08) take a
+  town cores, large suburban lots, very large rural ones). Big-lot zones MR MC MO MCR UO UCO UCOR (every M zone, the owner, 2026-12-08) take a
   block-sized target, so most of their blocks stay one lot.
   The blocks stage's `smallestLot` reads the same table.
   - **Roads have a total order** (`2026-11-29-lot-fronts-design.md`; the owner: lots favour fronting

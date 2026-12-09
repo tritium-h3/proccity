@@ -10,9 +10,9 @@ import type { Developed, Zone } from '../blocks/rules.js';
 
 type Size = { frontage: number; depth: number };
 
-// MR too (the owner, 2026-12-08): low-rise apartments in grounds, often a whole block, like their
-// commercial and office neighbors.
-export const BIG_LOT = new Set<Zone>(['MR', 'MC', 'MO', 'UO', 'UCO', 'UCOR']);
+// Every M zone (the owner, 2026-12-08): low-rise apartments and residential complexes in grounds, often a
+// whole block, like their commercial and office neighbors.
+export const BIG_LOT = new Set<Zone>(['MR', 'MC', 'MO', 'MCR', 'UO', 'UCO', 'UCOR']);
 
 // LR by step; steps above 5 (no LR there) take step 5's.
 const LR: Record<number, Size> = {
@@ -28,7 +28,6 @@ const LOW_WIDER = 1.5;
 // 8–12 storefronts on a town-core block.
 const FIXED: Partial<Record<Zone, Size>> = {
   HR: { frontage: 14, depth: 30 }, HC: { frontage: 16, depth: 30 }, HO: { frontage: 16, depth: 30 }, HCR: { frontage: 16, depth: 30 }, HCO: { frontage: 16, depth: 30 },
-  MCR: { frontage: 30, depth: 35 },
   UR: { frontage: 36, depth: 35 }, UCR: { frontage: 36, depth: 35 },
 };
 // Big lots: about a dense block (another stage's settings aren't visible here).
