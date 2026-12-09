@@ -636,8 +636,10 @@ update the document's list of departures.
   The bump stays procedural (one noise per pixel): a bump read from the tile showed a regular
   cross-hatch. Noise displacement is ≤ 0.75 m. (At 2 km, with the curve, that's the 2 m cosmetic budget;
   the curve's share grows with the site, above.) There's also animated water. It picks by ground point (`nodeIdAt`)
-  rather than by face. The sun's shadow map is redrawn only for a second after the view changes (`shadow.autoUpdate = false`),
-  never while the camera moves. The pixel ratio is capped at 1.5. Stage renderers live in
+  rather than by face. The sun's shadow box follows the view (`updateShadowBox`): 300 m across up to the whole site by the
+  camera's distance to what it looks at, snapped (powers of two, centres to an eighth), redrawn only when it
+  steps or for a second after the city changes (`shadow.autoUpdate = false`), with a normal bias of about
+  half a texel; a site-wide box left massing boxes' walls streaked. No shadows in the map view. The pixel ratio is capped at 1.5. Stage renderers live in
   `scene/renderers/`, **not on the stage**,
   so the worker never bundles Three.js. The current stage's regions cover the site
   completely, so the site ground isn't drawn under them; drawing both z-fights. The districts
