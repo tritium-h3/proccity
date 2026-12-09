@@ -105,6 +105,10 @@ front side, so the bar gets a vehicle entrance there (a garage door, which the w
 
 ## Part 2: lot layout for houses
 
+**Revised 2026-12-08:** the owner split this into three levels, lot (what it holds), layout (where things
+go) and building; see `2026-12-06-structures-catalog-design.md`. What follows becomes the layout's
+`detached` form, with its decisions renamed `layout.*`.
+
 ### The `lot` level
 
 A **starting level**, like `house`, so a lot is described like any structure: `{start: 'lot',
