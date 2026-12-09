@@ -107,7 +107,7 @@ front side, so the bar gets a vehicle entrance there (a garage door, which the w
 
 **Revised 2026-12-08:** the owner split the city side into three stages, lots (size and shape), layout (the
 pieces on a lot) and buildings; see `2026-12-06-structures-catalog-design.md`. What follows becomes the
-layout stage's `detached` form, with its decisions renamed `layout.*`.
+layout stage's `layout` level, without forms (the owner: decisions, not forms), its decisions renamed `layout.*`.
 
 ### The `lot` level
 
