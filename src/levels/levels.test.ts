@@ -580,7 +580,9 @@ describe('lot layout: the layout level', () => {
     const { tree, decisions } = lotOf({ 'layout.garage': 'none', 'layout.parking': 'none' });
     const house = building(tree), sides = partsOf(house.shape).flatMap(p => p.sides);
     const front = sides.find(s => s.facing === 'street-L')!;
-    expect(front.distance).toBeCloseTo(Number(decisions['layout.setback']));
+    // the setback is a minimum: the house sits a share of the depth to spare further back
+    expect(front.distance).toBeGreaterThan(Number(decisions['layout.setback']));
+    expect(decisions['layout.placement']).toBeDefined();
     expect(sides.filter(s => s.facing === 'neighbor')).toHaveLength(3);
     expect(front.entrances).toEqual([expect.objectContaining({ kind: 'pedestrian', main: true })]);
   });
@@ -616,7 +618,8 @@ describe('lot layout: the layout level', () => {
     const r = lotOf({}, { 'layout.setback': 10, 'layout.plan': 'T' });
     expect(r.decisions['layout.setback']).toBeUndefined();
     const sides = partsOf(building(r.tree).shape).flatMap(p => p.sides);
-    expect(Math.min(...sides.filter(s => s.facing === 'street-L').map(s => s.distance))).toBeCloseTo(10);
+    // a minimum: the house may stand further back
+    expect(Math.min(...sides.filter(s => s.facing === 'street-L').map(s => s.distance))).toBeGreaterThan(10 - 1e-6);
   });
   const row = (zone: string, given: Decisions = {}, footprint = sampleFootprint(16, 30)) =>
     derive('layout', { footprint, context: lotCtx, height: 150, plinth: 0, given: { 'layout.zone': zone, ...given } });
@@ -632,7 +635,7 @@ describe('lot layout: the layout level', () => {
 
   it('gives party walls only to H zones: a mandate elsewhere leaves the lot empty', () => {
     expect(row('LR', { 'layout.party-wall': 'both' }, fp).decisions['layout.empty']).toBe('yes');
-    expect(row('MR', { 'layout.party-wall': 'none' }).decisions['layout.empty']).toBe('no');
+    expect(row('LC', { 'layout.party-wall': 'none' }, sampleFootprint(36, 45)).decisions['layout.empty']).toBe('no');
   });
 
   it('puts parking in front of a store set back behind it, as a pad', () => {
@@ -645,9 +648,64 @@ describe('lot layout: the layout level', () => {
     const doors = (t: DerivationNode) => partsOf(building(t).shape).flatMap(p => p.sides.flatMap(x => x.entrances));
     const r = row('HR', { 'layout.party-wall': 'both', 'layout.rear-path': 'yes' });
     expect(doors(r.tree)).toHaveLength(2);
-    const p = row('MR', { 'layout.parking': 'rear' }, sampleFootprint(30, 45));
+    const p = row('LC', { 'layout.parking': 'rear' }, sampleFootprint(30, 45));
     expect(groundOf(p.tree).filter(g => g.level === 'drive' || g.level === 'parking').length).toBeGreaterThanOrEqual(2);
     expect(doors(p.tree)).toHaveLength(2);
+  });
+
+  it('lines a row up on its block\'s setback: no placement to choose', () => {
+    const r = row('HCR', { 'layout.party-wall': 'both', 'layout.setback': 2 });
+    expect(r.decisions['layout.placement']).toBeUndefined();
+    const sides = partsOf(building(r.tree).shape).flatMap(p => p.sides);
+    expect(Math.min(...sides.filter(x => x.facing === 'street-L').map(x => x.distance))).toBeCloseTo(2);
+  });
+
+  describe('M zones fill their lots', () => {
+    const big = sampleFootprint(120, 80);
+    const fillOf = (zone: string, fill: string, given: Decisions = {}) => row(zone, { 'layout.fill': fill, ...given }, big);
+    const builds = (t: DerivationNode) => [...nodes(t)].filter(n => n.rule === 'massing');
+    const cover = (t: DerivationNode) => builds(t).reduce((a, b) => a + partsOf(b.shape).reduce((x, p) => x + Math.abs(area(p.poly)), 0), 0) / (120 * 80);
+
+    it('lays out every scheme, each building with a main door', () => {
+      for (const [zone, fill] of [['MR', 'perimeter'], ['MR', 'bars'], ['MC', 'strip'], ['MO', 'box'], ['MO', 'campus']]) {
+        const r = fillOf(zone, fill);
+        expect(r.decisions['layout.empty'], fill).toBe('no');
+        expect(builds(r.tree).length, fill).toBeGreaterThan(0);
+        for (const b of builds(r.tree)) expect(partsOf(b.shape).flatMap(p => p.sides.flatMap(x => x.entrances)).some(e => e.main), fill).toBe(true);
+        expect(cover(r.tree), fill).toBeGreaterThan(0.15);
+      }
+    });
+
+    it('puts several buildings on a lot for bars and campuses', () => {
+      expect(builds(fillOf('MR', 'bars', { 'layout.count': 3, 'layout.parking': 'none' }).tree)).toHaveLength(3);
+      expect(builds(fillOf('MO', 'campus', { 'layout.count': 4, 'layout.building-depth': 20 }).tree)).toHaveLength(4);
+      expect(builds(fillOf('MC', 'strip', { 'layout.count': 2 }).tree)).toHaveLength(3);
+    });
+
+    it('wraps a perimeter round a courtyard, open at the back: one building of three parts', () => {
+      const r = fillOf('MCR', 'perimeter', { 'layout.garden': 'yes' });
+      const [b] = builds(r.tree);
+      expect(builds(r.tree)).toHaveLength(1);
+      expect(partsOf(b.shape)).toHaveLength(3);
+      expect(groundOf(r.tree).some(g => g.level === 'garden')).toBe(true);
+    });
+
+    it('covers 35–60% with a box, and centers it when told (the setback is a minimum)', () => {
+      const r = fillOf('MO', 'box', { 'layout.parking': 'none', 'layout.placement': 0.5 });
+      expect(cover(r.tree)).toBeGreaterThan(0.34);
+      expect(cover(r.tree)).toBeLessThan(0.61);
+      const sides = partsOf(builds(r.tree)[0].shape).flatMap(p => p.sides);
+      // centered in the depth beyond the setback, before the 3 m back yard
+      const front = sides.find(x => x.facing === 'street-L')!.distance, deep = Number(r.decisions['layout.building-depth']);
+      const sb = Number(r.decisions['layout.setback']);
+      expect(front).toBeCloseTo(sb + 0.5 * (80 - sb - 3 - deep), 1);
+    });
+
+    it('builds strip malls low and parks in front of them', () => {
+      const r = fillOf('MC', 'strip');
+      for (const b of builds(r.tree)) expect(b.shape.high).toBeLessThanOrEqual(8 + 1e-6);
+      expect(groundOf(r.tree).some(g => g.level === 'parking')).toBe(true);
+    });
   });
 
   it('builds taller with density', () => {

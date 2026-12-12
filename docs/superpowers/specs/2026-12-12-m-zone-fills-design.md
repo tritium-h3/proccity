@@ -1,6 +1,6 @@
 # M zones: big buildings that fill their lots — design
 
-Draft for the owner, 2026-12-12.
+Approved by the owner, 2026-12-12 ("all of it looks good"), with the setback change below.
 
 The owner: "That designation is supposed to be for *large* mid-rise (possibly low-rise) buildings. For
 example: apartment complexes, malls (including strip malls and mini-malls), office buildings and office
@@ -63,10 +63,24 @@ long beside a 5-story office block.
 - Lots stay as they are (block-sized, square in urban districts).
 - The stage stores each building as a region, as now; a lot may have several `building` children.
 
-## Questions for the owner
+## The setback is a minimum (every zone)
 
-1. **The five fills** and their zone weights: anything missing (a mall with an anchor store at each end,
-   a podium)?
-2. **Perimeter with a gap at the back**, since a closed courtyard would be a footprint with a hole. Or
-   close it as four separate buildings meeting at the corners?
-3. **Coverage**: is 30–60% of the lot the right target for M?
+The owner, approving: "setback is *minimum* setback, and it can go further: a 'box' can sit at the center
+of the lot." So `layout.setback` is the least distance from the front line (a narrow range per zone, the
+kind of number a zoning code gives, and what a row's block mandates), and a new decision,
+`layout.placement`, puts the building a share of the depth it has to spare beyond it (0 at the setback, 1
+against the back yard, 0.5 centered). Each zone keeps its old share range (houses a quarter to a half
+back, M boxes centered); a row has no choice (its block's setback, so the row lines up) and a town-core
+store stays on the street. Perimeter fills stand on the setback; strip malls sit at the back.
+
+## Answers
+
+1. The five fills and weights stand.
+2. Perimeter: a gap at the back (a U), so no footprint holds a hole.
+3. Coverage 30–60% stands (the box takes 35–60%).
+
+## Pinned for later
+
+The owner: decisions may become **ranges or choices given at higher levels and refined lower down** (a block
+gives a setback range, the lot picks within it). The minimum setback is a local first case; the general
+change belongs to `decide` and mandates and isn't designed yet.
