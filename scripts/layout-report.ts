@@ -38,13 +38,13 @@ for (const seed of seeds) {
     const t0 = performance.now();
     try {
       const given = { 'layout.zone': zone, ...(input.front !== undefined ? { 'layout.front': input.front } : {}) };
-      const r = derive('layout', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, rng: stream(hash(n.id)), given });
+      const r = derive('lot', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, rng: stream(hash(n.id)), given });
       ms += performance.now() - t0;
-      const empty = r.decisions['layout.empty'] === 'yes';
+      const empty = r.decisions['lot.empty'] === 'yes';
       bump(counts, empty ? 'empty' : 'built'); if (empty) bump(counts, `empty ${zone}`);
       if (empty) {
         // why: lay it out without the fallback, and keep the refusal
-        try { derive('layout', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, given: { ...given, 'layout.empty': 'no' } }); }
+        try { derive('lot', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, given: { ...given, 'lot.empty': 'no' } }); }
         catch (e) { if (e instanceof Refusal) bump(why, `${zone}: ${e.message.replace(/[\d.]+/g, '#')}`); else throw e; }
       }
       if (zone[0] === 'M' && !empty) {
