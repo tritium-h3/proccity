@@ -35,7 +35,7 @@ export const barrierLevels: Record<string, Level> = {
     const kind = String(k.decide('barrier.kind', { values: [{ value: 'board', weight: 2 }, { value: 'rail', weight: 1 }, { value: 'hedge', weight: 1 }] }));
     // within the volume: a fence's posts stand a little above its boards
     const top = s.high - (kind === 'hedge' ? 0 : POST);
-    const h = Number(k.decide('barrier.height', { min: 0.6, max: Number(Math.min(2.4, top).toFixed(1)), step: 0.1, fallback: 1.8 }));
+    const h = Number(k.decide('barrier.height', { min: 0.6, max: Math.floor(Math.min(2.4, top) * 10 + 1e-9) / 10, step: 0.1, fallback: 1.8 }));
     const wood = kind === 'hedge' ? '' : String(k.decide('barrier.wood', { values: Object.keys(WOODS).map(value => ({ value })) }));
     draw(k.m, fp, kind, h, wood, k.plinth);
   },
