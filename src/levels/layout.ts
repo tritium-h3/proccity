@@ -4,7 +4,8 @@
 // faces beyond the yards, how far, and the entrances where paths, the drive and parking meet it.
 // There are no forms (the owner: a row house is mandated party walls, a "pad" mandated parking): what a
 // lot looks like comes from its decisions, each among candidates its zone and the lot allow, any of
-// them made above (a block's rows). `layout.empty` is the fallback that always works. Buildings are
+// them made above (a block's rows). The start is `lot`, whose one decision, `lot.empty`, is the fallback
+// that always works: the layout's refusals climb to it once its own configurations are spent. Buildings are
 // massing boxes until the buildings stage. Pure.
 
 import { group, openSpans } from './compound.js';
@@ -77,7 +78,7 @@ const range = (min: number, max: number, fallback: number, step = 0.5): Candidat
 };
 
 export const layoutStart: Start = {
-  level: 'layout',
+  level: 'lot',
   title: 'Lot layout',
   category: 'lot',
   // a suburban lot: its front along side 0
@@ -179,7 +180,6 @@ function fence(k: RuleKit, strip: Shape, n: P2) {
  *  parking's), each cut by depth from the front line; parking may also run across the front or the
  *  back. */
 const layout: Rule = (s, k) => {
-  if (k.decide('layout.empty', { values: [{ value: 'no', weight: 1 }, { value: 'yes', weight: 0 }] }) === 'yes') { k.add('yard', s); return; }
   // The front: a street side, the highest category first, then the longest.
   const streets = s.sides.map((x, i) => ({ i, r: RANK[x.facing] ?? 0, L: sideAxes(s.poly, i).L })).filter(x => x.r > 0)
     .sort((a, b) => b.r - a.r || b.L - a.L);
@@ -589,4 +589,10 @@ export function groundOf(tree: { rule: string; shape: Shape; children: unknown[]
   return out;
 }
 
-export const layoutLevels: Record<string, Level> = { layout, ...Object.fromEntries(GROUND_LEVELS.map(g => [g, ground])) };
+/** The start: a lot, built on or left empty. Empty is what a vacant lot mandates, and the last resort:
+ *  the layout below tries its own decisions first, and only when none works does its refusal reach here. */
+const lot: Rule = (s, k) => {
+  k.add(k.decide('lot.empty', { values: [{ value: 'no', weight: 1 }, { value: 'yes', weight: 0 }] }) === 'yes' ? 'yard' : 'layout', s);
+};
+
+export const layoutLevels: Record<string, Level> = { lot, layout, ...Object.fromEntries(GROUND_LEVELS.map(g => [g, ground])) };

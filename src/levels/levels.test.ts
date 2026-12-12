@@ -573,7 +573,7 @@ describe('the bridge: decisions given from the city', () => {
 describe('lot layout: the layout level', () => {
   const fp = sampleFootprint(24, 40);
   const lotCtx: Context = { sides: [{ facing: 'street-L', distance: 0 }, { facing: 'neighbor', distance: 0 }, { facing: 'neighbor', distance: 0 }, { facing: 'neighbor', distance: 0 }], entrances: [] };
-  const lotOf = (decisions: Decisions = {}, given: Decisions = {}, footprint = fp) => derive('layout', { footprint, context: lotCtx, height: 12, plinth: 0, decisions, given });
+  const lotOf = (decisions: Decisions = {}, given: Decisions = {}, footprint = fp) => derive('lot', { footprint, context: lotCtx, height: 12, plinth: 0, decisions, given });
   const building = (t: DerivationNode) => [...nodes(t)].filter(n => n.rule === 'massing').sort((a, b) => volume(b.shape) - volume(a.shape))[0];
 
   it('hands the house its context: the street beyond the front yard, neighbors beyond the others', () => {
@@ -607,11 +607,11 @@ describe('lot layout: the layout level', () => {
 
   it('falls back to an empty lot when no house fits, and holds an empty lot mandated from above', () => {
     const tiny = sampleFootprint(7, 12), r = lotOf({}, {}, tiny);
-    expect(r.decisions['layout.empty']).toBe('yes');
+    expect(r.decisions['lot.empty']).toBe('yes');
     expect(r.tree.attempts).toBe(2);
     expect(r.model.colours.length).toBe(0);
-    const vacant = lotOf({}, { 'layout.empty': 'yes' });
-    expect([...nodes(vacant.tree)].map(n => n.rule)).toEqual(['layout', 'yard']);
+    const vacant = lotOf({}, { 'lot.empty': 'yes' });
+    expect([...nodes(vacant.tree)].map(n => n.rule)).toEqual(['lot', 'yard']);
   });
 
   it('holds a setback and a plan mandated from above (a block deciding for its lots)', () => {
@@ -622,7 +622,7 @@ describe('lot layout: the layout level', () => {
     expect(Math.min(...sides.filter(s => s.facing === 'street-L').map(s => s.distance))).toBeGreaterThan(10 - 1e-6);
   });
   const row = (zone: string, given: Decisions = {}, footprint = sampleFootprint(16, 30)) =>
-    derive('layout', { footprint, context: lotCtx, height: 150, plinth: 0, given: { 'layout.zone': zone, ...given } });
+    derive('lot', { footprint, context: lotCtx, height: 150, plinth: 0, given: { 'layout.zone': zone, ...given } });
 
   it('builds from side line to side line where the block mandates party walls (a row)', () => {
     const r = row('HCR', { 'layout.party-wall': 'both', 'layout.setback': 0, 'layout.building-depth': 14 });
@@ -634,8 +634,8 @@ describe('lot layout: the layout level', () => {
   });
 
   it('gives party walls only to H zones: a mandate elsewhere leaves the lot empty', () => {
-    expect(row('LR', { 'layout.party-wall': 'both' }, fp).decisions['layout.empty']).toBe('yes');
-    expect(row('LC', { 'layout.party-wall': 'none' }, sampleFootprint(36, 45)).decisions['layout.empty']).toBe('no');
+    expect(row('LR', { 'layout.party-wall': 'both' }, fp).decisions['lot.empty']).toBe('yes');
+    expect(row('LC', { 'layout.party-wall': 'none' }, sampleFootprint(36, 45)).decisions['lot.empty']).toBe('no');
   });
 
   it('puts parking in front of a store set back behind it, as a pad', () => {
@@ -669,7 +669,7 @@ describe('lot layout: the layout level', () => {
     it('lays out every scheme, each building with a main door', () => {
       for (const [zone, fill] of [['MR', 'perimeter'], ['MR', 'bars'], ['MC', 'strip'], ['MO', 'box'], ['MO', 'campus']]) {
         const r = fillOf(zone, fill);
-        expect(r.decisions['layout.empty'], fill).toBe('no');
+        expect(r.decisions['lot.empty'], fill).toBe('no');
         expect(builds(r.tree).length, fill).toBeGreaterThan(0);
         for (const b of builds(r.tree)) expect(partsOf(b.shape).flatMap(p => p.sides.flatMap(x => x.entrances)).some(e => e.main), fill).toBe(true);
         expect(cover(r.tree), fill).toBeGreaterThan(0.15);

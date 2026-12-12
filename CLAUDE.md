@@ -382,7 +382,7 @@ update the document's list of departures.
   `drive`, `path`, `garden`, `plaza`, and `yard` taking what's left (each piece is clipped to the lot and to the ones
   before it, so they partition it exactly). The layout's decisions are stored on the lot (`data.layout`),
   and `layLot(…, stored)` rebuilds the same pieces from them. Given from above: the zone
-  (`layout.zone`), the city's front (`layout.front`), `layout.empty` for vacant lots, and anything named
+  (`layout.zone`), the city's front (`layout.front`), `lot.empty` for vacant lots, and anything named
   `layout.value` on the lot's ancestors (`givenFrom`). Each lot draws from its own stream (a hash of its id).
   - **Rows are the block's** (`blocks/layout.ts`): only H zones may have party walls; HC, HCR and HCO blocks
     are rows by the Row blocks: shops share (0.85), HR and HO by the other (0.3). A row block sets
@@ -528,8 +528,9 @@ update the document's list of departures.
     `roof.lower-pitch`, `roof.break`, `roof.upper-pitch`) within the style's range and capped to fit,
     all within the footprint), `barrier.ts` (`barrier`, decides `barrier.kind`, `.height`, `.wood`;
     fence or hedge on a thin strip whose width is clearance, refusing anything else), `layout.ts` (**lot
-    layout**, a start; no forms, only decisions: `layout.empty` first (the fallback that always works, what
-    a vacant lot mandates), then `layout.front`, `layout.zone` (given by the city), `layout.party-wall`
+    layout**; no forms, only decisions. The start is `lot`, deciding only `lot.empty`, the fallback that always works
+    and what a vacant lot mandates: the `layout` level below retries its own decisions first, and only its
+    refusal, once they're spent, leaves the lot empty. `layout` decides `layout.front`, `layout.zone` (given by the city), `layout.party-wall`
     (none, left, right, both; H zones only), `layout.parking` (none, drive, front, side, rear), `layout.drive`
     (the lane's side), `layout.setback`, `layout.side-yard`, `layout.building-depth`, `layout.plan`
     (rectangle, L, T; houses), `layout.height`, `layout.garage`, `layout.fence`, `layout.garden`,

@@ -2,7 +2,7 @@
 // grammar's `layout` level: its building footprints, yards and gardens, drives, paths, parking and
 // fences become the lot's children. The block's decisions (a row's party walls, setback, depth and
 // height) and anything else named `layout.value` above the lot reach it as decisions made above; a
-// vacant lot mandates `layout.empty`. Each lot draws from its own stream, so a layout is local to its
+// vacant lot mandates `lot.empty`. Each lot draws from its own stream, so a layout is local to its
 // lot. Buildings are drawn as massing boxes until the buildings stage: a building's region is its
 // footprint, open to the sky, with its box's height as an attribute (the column above belongs to it).
 
@@ -46,8 +46,8 @@ export function layLot(lot: RegionNode, ancestry: RegionNode[], zone: string, se
   if (!input || checkConvexFootprint(input.footprint)) return null;
   const given: Decisions = { ...givenFrom([...ancestry, lot]), 'layout.zone': zone };
   if (input.front !== undefined) given['layout.front'] = input.front;
-  if (lot.attrs.vacant) given['layout.empty'] = 'yes';
-  const r = derive('layout', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, given, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }) });
+  if (lot.attrs.vacant) given['lot.empty'] = 'yes';
+  const r = derive('lot', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, given, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }) });
   const out: Laid = { buildings: [], barriers: [], ground: {}, decisions: r.decisions };
   const barriers: P2[][] = [], ground: Record<string, P2[][]> = {};
   const visit = (n: DerivationNode) => {
@@ -115,7 +115,7 @@ export const layout: Stage = {
       else {
         data.set(lot.id, { layout: laid.decisions });
         if (lot.attrs.vacant) stats.vacant++;
-        else if (laid.decisions['layout.empty'] === 'yes') { stats.empty++; stats[`empty:${zone}`] = (stats[`empty:${zone}`] ?? 0) + 1; }
+        else if (laid.decisions['lot.empty'] === 'yes') { stats.empty++; stats[`empty:${zone}`] = (stats[`empty:${zone}`] ?? 0) + 1; }
         else stats.built++;
         stats.buildings += laid.buildings.length;
       }

@@ -55,7 +55,7 @@ describe('layout stage', () => {
   it('builds a row block\'s lots side line to side line, at its setback', () => {
     let rows = 0;
     for (const { lot, block } of lotsOf()) {
-      if (block.attrs['layout.party-wall'] !== 'both' || lot.data?.layout?.['layout.empty'] !== 'no') continue;
+      if (block.attrs['layout.party-wall'] !== 'both' || lot.data?.layout?.['lot.empty'] !== 'no') continue;
       rows++;
       expect(lot.children.some(c => c.kind === 'building'), lot.id).toBe(true);
       // made above: the lot stores none of the block's decisions
