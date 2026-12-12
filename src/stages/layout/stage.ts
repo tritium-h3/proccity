@@ -8,7 +8,7 @@
 
 import { childId, walk } from '../../doc/tree.js';
 import type { MultiPolygon, RegionData, RegionNode, Settings } from '../../doc/types.js';
-import { difference, intersect, union } from '../../grammar/clipper.js';
+import { difference, intersect, offsetPolygons, union } from '../../grammar/clipper.js';
 import { area } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { derive, Refusal, type DerivationNode } from '../../levels/derive.js';
@@ -72,8 +72,9 @@ export function piecesOf(lot: RegionNode, laid: Laid | null): RegionNode[] {
   let left: MultiPolygon = fp;
   const out: RegionNode[] = [];
   const add = (name: string, kind: string, piece: MultiPolygon, attrs: Settings = {}) => {
-    const own = intersect(union(piece, []), left);
-    if (area(own) < CRUMB) return;
+    // slivers left by clipping (a piece's edge against its neighbor's) stay with the yard
+    const own = intersect(union(piece, []), left).filter(p => area([p]) >= CRUMB);
+    if (!own.length) return;
     left = difference(left, own);
     out.push({ id: childId(lot.id, name), name, kind, stage: 'layout', geometry: makeSlab(own), attrs, children: [] });
   };
@@ -81,6 +82,26 @@ export function piecesOf(lot: RegionNode, laid: Laid | null): RegionNode[] {
     laid.buildings.forEach((b, i) => add(`building:${i}`, 'building', b.footprint, { height: b.height, role: b.role }));
     add('barrier', 'barrier', laid.barriers, { height: 2.2 });
     for (const kind of ['parking', 'drive', 'path', 'garden', 'plaza'] as const) if (laid.ground[kind]) add(kind, kind, laid.ground[kind]);
+  }
+  // Slivers of what's left, narrower than 0.9 m (the layout straightens a lot's corners under 3°, so its
+  // edge can run a little inside a gently bending street), join the ground piece beside them: parking
+  // and drives meet the street. Only where there are any (the offsets cost time).
+  if (out.some(o => o.kind === 'parking' || o.kind === 'drive')) {
+    const thin = difference(left, offsetPolygons(offsetPolygons(left, -0.45), 0.45));
+    for (const poly of thin) {
+      const size = area([poly]);
+      if (size < CRUMB) continue;
+      const grown = offsetPolygons([poly], 0.05);
+      let best: RegionNode | null = null, most = 1e-4;
+      for (const o of out) if (o.kind !== 'building' && o.kind !== 'barrier') { const a = area(intersect(grown, o.geometry.footprint)); if (a > most) { best = o; most = a; } }
+      if (!best) continue;
+      // Clipping a sliver that touches a hole can lose the hole: keep the merge only if the areas add up.
+      const rest = difference(left, [poly]), joined = union(best.geometry.footprint, [poly]);
+      // (millimeter rounding along a long sliver's edges is allowed for; a lost hole is a whole piece)
+      const tol = Math.max(0.05, 0.005 * size);
+      if (Math.abs(area(left) - size - area(rest)) > tol || Math.abs(area(best.geometry.footprint) + size - area(joined)) > tol) continue;
+      best.geometry = makeSlab(joined); left = rest;
+    }
   }
   if (area(left) >= CRUMB || !out.length) out.push({ id: childId(lot.id, 'yard'), name: 'yard', kind: 'yard', stage: 'layout', geometry: makeSlab(left), attrs: {}, children: [] });
   else if (area(left) > 0) {
