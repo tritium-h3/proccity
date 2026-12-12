@@ -545,7 +545,13 @@ update the document's list of departures.
     open at the back), `bars` (2–4 slabs, `layout.spacing` by height), `strip` (a low strip mall at the back,
     parking in front, `layout.count` pads at the street corners), `box` (35–60% of the lot, centered) and
     `campus` (a grid of 2, 3, 4 or 6), weighted by zone; buildings are rectangles in the lot's frame and the
-    lot is cut on every line they make, row by row, ground labeled around them. Seed 1: M lots 21–44% covered
+    lot is cut on every line they make, row by row, ground labeled around them; parking always reaches
+    the street (driveways through the front strip, a drive lane down the side to parking behind). **Parking,
+    paths and gardens** (the owner, 2026-12-12): a lot's parking is as much as its building needs
+    (`parkingNeed`: floor area by use), not a band across the lot, and reaches the street itself or by the
+    drive; a rear path only where the lot backs onto a street or open land; a garden (`layout.garden`) is a
+    small plot by the back door beside a path, or a square on its own in the back yard (`layout.garden-size`,
+    perhaps `layout.garden-path` to it), never the whole back yard. Paths joining across lots are deferred. Seed 1: M lots 21–44% covered
     on average by fill. Otherwise it cuts fence strips along lot lines, parking across the front
     or back, then bands across the lot (side yards, the building's, a drive's or side parking's) by depth
     from the front line; a party-walled side has no yard, the building runs to the lot line. The building is
