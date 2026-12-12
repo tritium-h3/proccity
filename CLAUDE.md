@@ -549,7 +549,10 @@ update the document's list of departures.
     the street (driveways through the front strip, a drive lane down the side to parking behind). **Parking,
     paths and gardens** (the owner, 2026-12-12): a lot's parking is as much as its building needs
     (`parkingNeed`: floor area by use), not a band across the lot, and reaches the street itself or by the
-    drive; a rear path only where the lot backs onto a street or open land; a garden (`layout.garden`) is a
+    drive (a corner lot's parking behind its building is reached from the side street, with no drive running
+    along it; the stage gives slivers of yard under 0.9 m wide, where the layout's straightened corners leave
+    a gap at a bending street, to the ground piece beside them; `scripts/parking-check.ts` finds parking
+    cut off); a rear path only where the lot backs onto a street or open land; a garden (`layout.garden`) is a
     small plot by the back door beside a path, or a square on its own in the back yard (`layout.garden-size`,
     perhaps `layout.garden-path` to it), never the whole back yard. Paths joining across lots are deferred. Seed 1: M lots 21–44% covered
     on average by fill. Otherwise it cuts fence strips along lot lines, parking across the front
