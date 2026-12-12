@@ -536,9 +536,16 @@ update the document's list of departures.
     `layout.rear-path`, `layout.grounds` (lawn or plaza, M and U zones), each among candidates the zone
     (`profileOf`: by density, and whether it's houses) and the lot allow, so it rarely refuses. **Placement**
     (the owner, 2026-12-08: layouts crowded the front, buildings were long and flat): the building's depth
-    comes first (its preferred depth a share of its width, `square`: towers square), then its setback as a
-    share of the depth to spare (`front`: houses a quarter to a half back, M and U centered); rows take
-    their block's setback anywhere in the range. It cuts fence strips along lot lines, parking across the front
+    comes first (its preferred depth a share of its width, `square`: towers square), then **`layout.setback`, a
+    minimum** (the owner, 2026-12-12: a narrow range per zone, what a block mandates), then `layout.placement`,
+    a share of the depth to spare beyond it (`front`: houses a quarter to a half back); a row has no
+    placement (it lines up on its block's setback), nor does a town-core store. **M zones fill their lots**
+    (`fill`, `2026-12-12-m-zone-fills-design.md`): `layout.fill` among `perimeter` (a U round a courtyard,
+    open at the back), `bars` (2–4 slabs, `layout.spacing` by height), `strip` (a low strip mall at the back,
+    parking in front, `layout.count` pads at the street corners), `box` (35–60% of the lot, centered) and
+    `campus` (a grid of 2, 3, 4 or 6), weighted by zone; buildings are rectangles in the lot's frame and the
+    lot is cut on every line they make, row by row, ground labeled around them. Seed 1: M lots 21–44% covered
+    on average by fill. Otherwise it cuts fence strips along lot lines, parking across the front
     or back, then bands across the lot (side yards, the building's, a drive's or side parking's) by depth
     from the front line; a party-walled side has no yard, the building runs to the lot line. The building is
     a compound facing what lies beyond the yards (`faced`: a ray to the lot line) with a main door where the
