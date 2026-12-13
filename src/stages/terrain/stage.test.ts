@@ -1,3 +1,5 @@
+import { TERRAIN_NAMES } from './stage.js';
+import { byName, settingsFrom } from '../settings.js';
 import { describe, it, expect } from 'vitest';
 import { createCityDoc, createSite } from '../../doc/create.js';
 import { heightOnSurface, triangleArea } from '../../doc/ground.js';
@@ -17,7 +19,7 @@ import { LARGE_SCALE, SMALL_SCALE } from '../testing.js';
 function run(over: Partial<Settings> = {}, seed = 1, size = 2000, overrides: Override[] = []) {
   const site = createSite(size);
   // Tests here were written at the 2 km scale; scaled sizes pass their own settings.
-  const settings = { ...defaultsFor(terrain.settings), ...SMALL_SCALE.terrain, ...over } as Settings;
+  const settings = { ...defaultsFor(terrain.settings), ...SMALL_SCALE.terrain, ...byName(over, TERRAIN_NAMES) } as Settings;
   const t = performance.now();
   const out = terrain.run({
     tree: site, leaves: leaves(site), settings, rng: createRng(seed),
@@ -186,7 +188,7 @@ describe('terrain v2 stage', () => {
 
   it('keeps the same structure at 30 km as at the old 2 km scale', () => {
     // The 30 km rescale grows the measurements, not the generation.
-    const scaled = LARGE_SCALE.terrain as Partial<Settings>;
+    const scaled = settingsFrom(LARGE_SCALE.terrain, TERRAIN_NAMES) as Partial<Settings>;
     for (const seed of [1, 2]) {
       const small = run({}, seed, SMALL_SCALE.site), big = run(scaled, seed, 30000);
       const kinds = (r: typeof small) => { const m: Record<string, number> = {}; for (const c of r.children) m[c.kind] = (m[c.kind] ?? 0) + 1; return m; };
@@ -208,12 +210,12 @@ describe('terrain v2 stage', () => {
     // Bed points once scaled with the cell size (360 m apart on a 150 m river): triangles then
     // joined bank to bank across the river at bank height, showing as strips over the water.
     const fresh = { ...defaultsFor(terrain.settings), ...LARGE_SCALE.terrain };
-    const scaled = LARGE_SCALE.terrain as Partial<Settings>;
+    const scaled = settingsFrom(LARGE_SCALE.terrain, TERRAIN_NAMES) as Partial<Settings>;
     for (const seed of [1, 2, 3]) {
       const r = run(scaled, seed, 30000);
       const river = r.children.find(c => c.kind === 'river')!;
       const { course, profile, ground } = river.data!;
-      const w = Number(fresh.riverWidth);
+      const w = Number(fresh['site.river-width']);
       let bad = 0, total = 0;
       for (let k = 1; k < course!.length - 1; k++) {
         const [a, b] = [course![k - 1], course![k + 1]];

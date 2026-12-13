@@ -4,6 +4,7 @@
 // later; building height is set per block, so districts carry no height cap.
 // Design: docs/superpowers/specs/2026-11-23-districts-design.md
 
+import { settingsFrom, type Names } from '../settings.js';
 import { NAME_FIELD } from '../../naming/fields.js';
 import { nameDistricts, type DistrictToName } from './names.js';
 import { childId } from '../../doc/tree.js';
@@ -24,13 +25,20 @@ const WATER = new Set<string>(['sea', 'river', 'pond']);
 const NEAR = 300 / 283; // flat land and water counted around a candidate main centre
 const EDGE = 200 / 283; // too close to the site edge for a main centre
 
+/** This stage's settings under the names they go by (`level.value`: the level that uses each). */
+export const DISTRICTS_NAMES = {
+  districtSize: 'region.district-size',
+  settlements: 'site.settlements',
+  growth: 'site.growth',
+} satisfies Names;
+
 export const districts: Stage = {
   id: 'districts',
   title: 'Districts',
   settings: [
-    { key: 'districtSize', label: 'District size', type: 'number', min: 450, max: 6750, step: 150, default: 600, unit: 'ha', help: 'Regions bigger than about 1.5 × this are cut into several districts' },
-    { key: 'settlements', label: 'Settlements', type: 'number', min: 1, max: 8, step: 1, default: 4, help: 'Centres, including the main one' },
-    { key: 'growth', label: 'Growth', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'From villages to a city' },
+    { key: DISTRICTS_NAMES.districtSize, label: 'District size', type: 'number', min: 450, max: 6750, step: 150, default: 600, unit: 'ha', help: 'Regions bigger than about 1.5 × this are cut into several districts' },
+    { key: DISTRICTS_NAMES.settlements, label: 'Settlements', type: 'number', min: 1, max: 8, step: 1, default: 4, help: 'Centres, including the main one' },
+    { key: DISTRICTS_NAMES.growth, label: 'Growth', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'From villages to a city' },
   ],
   overridable: {
     district: [{ key: 'type', label: 'Type', type: 'choice', default: 'rural', options: TYPES.map(t => ({ value: t, label: TYPE_LABEL[t] })) }, NAME_FIELD],
@@ -43,7 +51,7 @@ export const districts: Stage = {
   },
 
   run({ tree, leaves, settings, rng, overridesForStage, naming }) {
-    const s = settings as Settings & { districtSize: number; settlements: number; growth: number };
+    const s = settingsFrom(settings, DISTRICTS_NAMES) as Settings & { districtSize: number; settlements: number; growth: number };
     const children = new Map<string, RegionNode[]>();
     const land = leaves.filter(n => n.stage === 'terrain' && LAND.has(n.kind));
     const width = Math.sqrt(s.districtSize * 1e4), near = NEAR * width, edgeMargin = EDGE * width;

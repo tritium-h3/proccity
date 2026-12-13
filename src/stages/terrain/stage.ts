@@ -3,6 +3,7 @@
 // elevation. Each region stores its own constrained triangulation (data.ground). Fine
 // detail is cosmetic and lives in the renderer's shader.
 
+import { settingsFrom, type Names } from '../settings.js';
 import { NAME_FIELD } from '../../naming/fields.js';
 import { nameRegions } from './names.js';
 import { childId } from '../../doc/tree.js';
@@ -113,23 +114,38 @@ function surfaceStats(g: GroundSurface) {
   return { minElevation: r1(min), maxElevation: r1(max), meanSteepness: r1(asum ? wsum / asum : 0) };
 }
 
+/** This stage's settings under the names they go by (`level.value`: the level that uses each). */
+export const TERRAIN_NAMES = {
+  relief: 'site.relief',
+  hilliness: 'site.hilliness',
+  shore: 'site.shore',
+  river: 'site.river',
+  riverWidth: 'site.river-width',
+  flatWidth: 'site.flat-width',
+  ponds: 'site.ponds',
+  pondSize: 'site.pond-size',
+  cellSize: 'site.cell-size',
+  irregularity: 'site.irregularity',
+  regionSize: 'site.region-size',
+} satisfies Names;
+
 export const terrain: Stage = {
   id: 'terrain',
   title: 'Terrain',
   settings: [
-    { key: 'relief', label: 'Relief', type: 'number', min: 100, max: 1600, step: 50, default: 600, unit: 'm', help: 'Height range across the site' },
-    { key: 'hilliness', label: 'Hilliness', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'More hills, and bumpier ground' },
-    { key: 'shore', label: 'Shore', type: 'choice', default: 'south', options: [
+    { key: TERRAIN_NAMES.relief, label: 'Relief', type: 'number', min: 100, max: 1600, step: 50, default: 600, unit: 'm', help: 'Height range across the site' },
+    { key: TERRAIN_NAMES.hilliness, label: 'Hilliness', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'More hills, and bumpier ground' },
+    { key: TERRAIN_NAMES.shore, label: 'Shore', type: 'choice', default: 'south', options: [
       { value: 'none', label: 'None' }, { value: 'north', label: 'North' }, { value: 'east', label: 'East' },
       { value: 'south', label: 'South' }, { value: 'west', label: 'West' }] },
-    { key: 'river', label: 'River', type: 'boolean', default: true },
-    { key: 'riverWidth', label: 'River width', type: 'number', min: 40, max: 450, step: 10, default: 150, unit: 'm' },
-    { key: 'flatWidth', label: 'Flat width', type: 'number', min: 0, max: 5, step: 1, default: 3, help: 'How many cells deep the coastal and river flats run' },
-    { key: 'ponds', label: 'Ponds', type: 'number', min: 0, max: 6, step: 1, default: 2 },
-    { key: 'pondSize', label: 'Pond size', type: 'number', min: 100, max: 2250, step: 50, default: 200, unit: 'ha', help: 'Roughly how big each pond grows' },
-    { key: 'cellSize', label: 'Cell size', type: 'number', min: 900, max: 3750, step: 150, default: 1800, unit: 'm', help: 'How finely the land is divided' },
-    { key: 'irregularity', label: 'Irregularity', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'How many cells are cut into wedges and triangles' },
-    { key: 'regionSize', label: 'Region size', type: 'number', min: 1000, max: 22500, step: 500, default: 2500, unit: 'ha', help: 'Big areas are cut into regions of about this size' },
+    { key: TERRAIN_NAMES.river, label: 'River', type: 'boolean', default: true },
+    { key: TERRAIN_NAMES.riverWidth, label: 'River width', type: 'number', min: 40, max: 450, step: 10, default: 150, unit: 'm' },
+    { key: TERRAIN_NAMES.flatWidth, label: 'Flat width', type: 'number', min: 0, max: 5, step: 1, default: 3, help: 'How many cells deep the coastal and river flats run' },
+    { key: TERRAIN_NAMES.ponds, label: 'Ponds', type: 'number', min: 0, max: 6, step: 1, default: 2 },
+    { key: TERRAIN_NAMES.pondSize, label: 'Pond size', type: 'number', min: 100, max: 2250, step: 50, default: 200, unit: 'ha', help: 'Roughly how big each pond grows' },
+    { key: TERRAIN_NAMES.cellSize, label: 'Cell size', type: 'number', min: 900, max: 3750, step: 150, default: 1800, unit: 'm', help: 'How finely the land is divided' },
+    { key: TERRAIN_NAMES.irregularity, label: 'Irregularity', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'How many cells are cut into wedges and triangles' },
+    { key: TERRAIN_NAMES.regionSize, label: 'Region size', type: 'number', min: 1000, max: 22500, step: 500, default: 2500, unit: 'ha', help: 'Big areas are cut into regions of about this size' },
   ],
   overridable: {
     flat: [{ key: 'elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, default: 3, unit: 'm' }, NAME_FIELD],
@@ -151,7 +167,7 @@ export const terrain: Stage = {
   run({ leaves, settings, rng, overridesForStage, naming }) {
     const site = leaves.find(l => l.kind === 'site');
     if (!site) return { children: new Map() };
-    const s = settings as Settings & { relief: number; hilliness: number; shore: Shore; river: boolean;
+    const s = settingsFrom(settings, TERRAIN_NAMES) as Settings & { relief: number; hilliness: number; shore: Shore; river: boolean;
       riverWidth: number; flatWidth: number; ponds: number; pondSize: number; cellSize: number; irregularity: number; regionSize: number };
     const footprint = site.geometry.footprint;
     const xs = footprint[0][0].map(p => p[0]);

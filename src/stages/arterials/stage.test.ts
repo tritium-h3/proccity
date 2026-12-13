@@ -1,3 +1,7 @@
+import { ARTERIALS_NAMES } from './stage.js';
+import { TERRAIN_NAMES } from '../terrain/stage.js';
+import { DISTRICTS_NAMES } from '../districts/stage.js';
+import { byName, settingsFrom } from '../settings.js';
 import { describe, it, expect } from 'vitest';
 import { createCityDoc, createSite } from '../../doc/create.js';
 import { groundHeightAt } from '../../doc/ground.js';
@@ -28,7 +32,7 @@ function upToDistricts(terrainOver: Partial<Settings>, seed: number): RegionNode
   const key = JSON.stringify([terrainOver, seed]);
   if (!cache.has(key)) {
     const site = createSite(2000);
-    const ts = { ...defaultsFor(terrain.settings), ...SMALL_SCALE.terrain, ...terrainOver } as Settings;
+    const ts = { ...defaultsFor(terrain.settings), ...SMALL_SCALE.terrain, ...byName(terrainOver, TERRAIN_NAMES) } as Settings;
     let tree = attachChildren(site, terrain.run({ tree: site, leaves: leaves(site), settings: ts, rng: createRng(seed), attr: (n, k) => resolveAttr(ancestry(site, n.id), k, ts), overridesForStage: [] }).children);
     const ds = { ...defaultsFor(districts.settings), ...SMALL_SCALE.districts } as Settings;
     tree = attachChildren(tree, districts.run({ tree, leaves: leaves(tree), settings: ds, rng: createRng(seed * 7 + 1), attr: () => undefined, overridesForStage: [] }).children);
@@ -39,10 +43,10 @@ function upToDistricts(terrainOver: Partial<Settings>, seed: number): RegionNode
 
 function run(over: Partial<Settings> = {}, seed = 1, terrainOver: Partial<Settings> = {}) {
   const tree = upToDistricts(terrainOver, seed);
-  const settings = { ...defaultsFor(arterials.settings), ...SMALL_SCALE.arterials, ...over } as Settings;
+  const settings = { ...defaultsFor(arterials.settings), ...SMALL_SCALE.arterials, ...byName(over, ARTERIALS_NAMES) } as Settings;
   const out = arterials.run({ tree, leaves: leaves(tree), settings, rng: createRng(seed * 13 + 5), attr: () => undefined, overridesForStage: [] });
   const site = out.data!.get('site')!;
-  return { tree, out, roads: site.roads!, stats: site.stats!, settings };
+  return { tree, out, roads: site.roads!, stats: site.stats!, settings: settingsFrom(settings, ARTERIALS_NAMES) };
 }
 
 const perimeter = (mp: MultiPolygon) => mp.flat().reduce((s, ring) => s + ring.reduce((t, p, i) => t + Math.hypot(p[0] - ring[(i + 1) % ring.length][0], p[1] - ring[(i + 1) % ring.length][1]), 0), 0);
@@ -407,9 +411,9 @@ describe('arterials stage', () => {
       // each. A loop that can't be opened without a dead end (one closed by a bridge) stays and is
       // counted in the stats: at most one per city here.
       const owner: Record<string, Settings> = {
-        terrain: { relief: 600, hilliness: 0.5, shore: 'none', river: true, riverWidth: 150, flatWidth: 2, ponds: 2, pondSize: 900, cellSize: 1800, irregularity: 0.5, regionSize: 4500 },
-        districts: { districtSize: 1800, settlements: 4, growth: 0.5 },
-        arterials: { spacing: 2000, redundancy: 0.3, borderRoads: 0.3, exits: 3, roadWidth: 25, junctionAngle: 60, curveRadius: 150, maxGrade: 8, usableWidth: 300 },
+        terrain: byName({ relief: 600, hilliness: 0.5, shore: 'none', river: true, riverWidth: 150, flatWidth: 2, ponds: 2, pondSize: 900, cellSize: 1800, irregularity: 0.5, regionSize: 4500 }, TERRAIN_NAMES),
+        districts: byName({ districtSize: 1800, settlements: 4, growth: 0.5 }, DISTRICTS_NAMES),
+        arterials: byName({ spacing: 2000, redundancy: 0.3, borderRoads: 0.3, exits: 3, roadWidth: 25, junctionAngle: 60, curveRadius: 150, maxGrade: 8, usableWidth: 300 }, ARTERIALS_NAMES),
       };
       const cities = [
         { name: 'owner', seed: 2490576178, settings: owner, terrainOffset: 2 },
@@ -457,9 +461,9 @@ describe('arterials stage', () => {
       // A route curled round over a few grid steps, each under the 120° limit; simplified as laid,
       // it was one 134° hairpin into its gateway. No vertex of a laid road turns past 120°.
       const owner: Record<string, Settings> = {
-        terrain: { relief: 600, hilliness: 0.5, shore: 'none', river: true, riverWidth: 150, flatWidth: 2, ponds: 2, pondSize: 900, cellSize: 1800, irregularity: 0.5, regionSize: 4500 },
-        districts: { districtSize: 1800, settlements: 4, growth: 0.5 },
-        arterials: { spacing: 2000, redundancy: 0.3, borderRoads: 0.3, exits: 3, roadWidth: 25, junctionAngle: 60, curveRadius: 150, maxGrade: 8, usableWidth: 300 },
+        terrain: byName({ relief: 600, hilliness: 0.5, shore: 'none', river: true, riverWidth: 150, flatWidth: 2, ponds: 2, pondSize: 900, cellSize: 1800, irregularity: 0.5, regionSize: 4500 }, TERRAIN_NAMES),
+        districts: byName({ districtSize: 1800, settlements: 4, growth: 0.5 }, DISTRICTS_NAMES),
+        arterials: byName({ spacing: 2000, redundancy: 0.3, borderRoads: 0.3, exits: 3, roadWidth: 25, junctionAngle: 60, curveRadius: 150, maxGrade: 8, usableWidth: 300 }, ARTERIALS_NAMES),
       };
       const base = createCityDoc({ name: 'owner 2', seed: 1420934303, now: 'n', id: 'o', size: 30000, stages: STAGES.map(st => ({ id: st.id, defaults: { ...defaultsFor(st.settings), ...owner[st.id] } })) });
       const offsets: Record<string, number> = { terrain: 1, districts: 3 };
@@ -524,7 +528,7 @@ describe('arterials stage', () => {
     const ts = { ...defaultsFor(terrain.settings), ...LARGE_SCALE.terrain } as Settings;
     let tree = attachChildren(site, terrain.run({ tree: site, leaves: leaves(site), settings: ts, rng: createRng(1), attr: (n, k) => resolveAttr(ancestry(site, n.id), k, ts), overridesForStage: [] }).children);
     tree = attachChildren(tree, districts.run({ tree, leaves: leaves(tree), settings: { ...defaultsFor(districts.settings), ...LARGE_SCALE.districts } as Settings, rng: createRng(8), attr: () => undefined, overridesForStage: [] }).children);
-    const loops = (redundancy: number) => arterials.run({ tree, leaves: leaves(tree), settings: { ...defaultsFor(arterials.settings), ...LARGE_SCALE.arterials, redundancy } as Settings, rng: createRng(18), attr: () => undefined, overridesForStage: [] }).data!.get('site')!.stats!.loops;
+    const loops = (redundancy: number) => arterials.run({ tree, leaves: leaves(tree), settings: { ...defaultsFor(arterials.settings), ...LARGE_SCALE.arterials, 'site.redundancy': redundancy } as Settings, rng: createRng(18), attr: () => undefined, overridesForStage: [] }).data!.get('site')!.stats!.loops;
     expect(loops(1)).toBeGreaterThan(loops(0));
   }, 120_000);
 

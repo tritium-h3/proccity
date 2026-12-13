@@ -3,6 +3,7 @@
 // gets a zone.
 // Design: docs/superpowers/specs/2026-11-25-blocks-design.md (zones: docs/notes/zoningBlocks.md)
 
+import { settingsFrom, type Names } from '../settings.js';
 import { NAME_FIELD } from '../../naming/fields.js';
 import { nameStreets, type StreetToName } from './names.js';
 import { chainRoutes } from '../../naming/routes.js';
@@ -34,9 +35,9 @@ function stepFields(): SettingField[] {
     const types = (Object.keys(STEPS) as Developed[]).filter(t => STEPS[t].includes(k)).map(t => TYPE_LABEL[t]);
     const group = `Step ${k} · ${types.join(' / ')}`, d = STEP_BLOCKS[k];
     out.push(
-      { key: `depth${k}`, group, label: 'Block depth', type: 'number', min: 30, max: 600, step: 5, default: d.depth, unit: 'm' },
-      { key: `length${k}`, group, label: 'Block length', type: 'number', min: 50, max: 1500, step: 10, default: d.length, unit: 'm' },
-      { key: `collectors${k}`, group, label: 'Collector spacing', type: 'number', min: 200, max: 4000, step: 25, default: d.collectors, unit: 'm' },
+      { key: `subdistrict.block-depth-${k}`, group, label: 'Block depth', type: 'number', min: 30, max: 600, step: 5, default: d.depth, unit: 'm' },
+      { key: `subdistrict.block-length-${k}`, group, label: 'Block length', type: 'number', min: 50, max: 1500, step: 10, default: d.length, unit: 'm' },
+      { key: `subdistrict.collector-spacing-${k}`, group, label: 'Collector spacing', type: 'number', min: 200, max: 4000, step: 25, default: d.collectors, unit: 'm' },
     );
   }
   return out;
@@ -49,17 +50,31 @@ const STREET_JOG = 25; // m: or jogging this far sideways across a road
 
 export interface StreetData { id: string; points: Point2[]; category: 'C' | 'L'; width: number; route?: string; name?: string }
 
+/** This stage's settings under the names they go by (`level.value`: the level that uses each), the
+ *  per-step table's included (`depth5` is `subdistrict.block-depth-5`). */
+export const BLOCKS_NAMES: Names = {
+  collectorWidth: 'subdistrict.collector-width',
+  localWidth: 'subdistrict.local-width',
+  blockSize: 'subdistrict.block-size',
+  localGrade: 'subdistrict.max-grade',
+  rowStorefront: 'block.row-shops',
+  rowOther: 'block.row-other',
+  ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => i + 1).flatMap(k => [
+    [`depth${k}`, `subdistrict.block-depth-${k}`], [`length${k}`, `subdistrict.block-length-${k}`], [`collectors${k}`, `subdistrict.collector-spacing-${k}`],
+  ])),
+};
+
 export const blocks: Stage = {
   id: 'blocks',
   title: 'Blocks',
   settings: [
-    { key: 'collectorWidth', label: 'Collector width', type: 'number', min: 12, max: 30, step: 1, default: 18, unit: 'm', help: 'Including verges' },
-    { key: 'localWidth', label: 'Local road width', type: 'number', min: 8, max: 20, step: 1, default: 12, unit: 'm', help: 'Including verges' },
-    { key: 'blockSize', label: 'Block size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every step’s block depth, length and collector spacing' },
-    { key: 'localGrade', label: 'Max grade', type: 'number', min: 4, max: 20, step: 1, default: 10, unit: '%', help: 'For collectors and local roads' },
+    { key: BLOCKS_NAMES.collectorWidth, label: 'Collector width', type: 'number', min: 12, max: 30, step: 1, default: 18, unit: 'm', help: 'Including verges' },
+    { key: BLOCKS_NAMES.localWidth, label: 'Local road width', type: 'number', min: 8, max: 20, step: 1, default: 12, unit: 'm', help: 'Including verges' },
+    { key: BLOCKS_NAMES.blockSize, label: 'Block size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every step’s block depth, length and collector spacing' },
+    { key: BLOCKS_NAMES.localGrade, label: 'Max grade', type: 'number', min: 4, max: 20, step: 1, default: 10, unit: '%', help: 'For collectors and local roads' },
     ...stepFields(),
-    { key: 'rowStorefront', label: 'Row blocks: shops', type: 'number', min: 0, max: 1, step: 0.05, default: 0.85, help: 'Share of HC, HCR and HCO blocks built as rows (party walls, one setback)', group: 'Rows' },
-    { key: 'rowOther', label: 'Row blocks: houses, offices', type: 'number', min: 0, max: 1, step: 0.05, default: 0.3, help: 'Share of HR and HO blocks built as rows', group: 'Rows' },
+    { key: BLOCKS_NAMES.rowStorefront, label: 'Row blocks: shops', type: 'number', min: 0, max: 1, step: 0.05, default: 0.85, help: 'Share of HC, HCR and HCO blocks built as rows (party walls, one setback)', group: 'Rows' },
+    { key: BLOCKS_NAMES.rowOther, label: 'Row blocks: houses, offices', type: 'number', min: 0, max: 1, step: 0.05, default: 0.3, help: 'Share of HR and HO blocks built as rows', group: 'Rows' },
   ],
 
   overridable: {
@@ -87,7 +102,7 @@ export const blocks: Stage = {
     // Layout decisions draw per block from a stream of their own, so they move neither cuts nor zones.
     const layoutSeed = (zoneSeed ^ 0x9e3779b9) >>> 0;
     const t0 = performance.now();
-    const s = settings as Settings & BlockSettings;
+    const s = settingsFrom(settings, BLOCKS_NAMES) as Settings & BlockSettings;
     const children = new Map<string, RegionNode[]>();
 
     // Arterials, as the roads every first cut must end on.

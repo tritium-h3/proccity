@@ -3,6 +3,7 @@
 // field, or becomes Undeveloped. The blocks stage sizes its streets by the step.
 // Design: docs/superpowers/specs/2026-11-27-subdistricts-design.md
 
+import { settingsFrom, type Names } from '../settings.js';
 import { childId, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
 import { area, bounds, containsPoint } from '../../grammar/polygon.js';
@@ -33,13 +34,20 @@ function outlineSamples(fp: MultiPolygon): Point2[] {
   return out;
 }
 
+/** This stage's settings under the names they go by (`level.value`: the level that uses each). */
+export const SUBDISTRICTS_NAMES = {
+  subdistrictSize: 'superblock.subdistrict-size',
+  variation: 'site.variation',
+  openLand: 'superblock.open-land',
+} satisfies Names;
+
 export const subdistricts: Stage = {
   id: 'subdistricts',
   title: 'Sub-districts',
   settings: [
-    { key: 'subdistrictSize', label: 'Sub-district size', type: 'number', min: 50, max: 600, step: 10, default: 150, unit: 'ha', help: 'Superblocks over 1.5× this are cut' },
-    { key: 'variation', label: 'Variation', type: 'number', min: 0, max: 3, step: 0.1, default: 1, unit: 'steps', help: 'Noise on the density field' },
-    { key: 'openLand', label: 'Open land', type: 'number', min: 0, max: 2, step: 0.1, default: 1, unit: '×', help: 'How often sub-districts are left Undeveloped' },
+    { key: SUBDISTRICTS_NAMES.subdistrictSize, label: 'Sub-district size', type: 'number', min: 50, max: 600, step: 10, default: 150, unit: 'ha', help: 'Superblocks over 1.5× this are cut' },
+    { key: SUBDISTRICTS_NAMES.variation, label: 'Variation', type: 'number', min: 0, max: 3, step: 0.1, default: 1, unit: 'steps', help: 'Noise on the density field' },
+    { key: SUBDISTRICTS_NAMES.openLand, label: 'Open land', type: 'number', min: 0, max: 2, step: 0.1, default: 1, unit: '×', help: 'How often sub-districts are left Undeveloped' },
   ],
 
   overridable: {
@@ -57,7 +65,7 @@ export const subdistricts: Stage = {
 
   run({ tree, leaves, settings, rng, attr, overridesForStage }) {
     const t0 = performance.now();
-    const s = settings as Settings & { subdistrictSize: number; variation: number; openLand: number };
+    const s = settingsFrom(settings, SUBDISTRICTS_NAMES) as Settings & { subdistrictSize: number; variation: number; openLand: number };
     const children = new Map<string, RegionNode[]>();
     const drawRng = createRng(Math.floor(rng() * 2 ** 32));
     const fieldSeed = Math.floor(rng() * 2 ** 31);

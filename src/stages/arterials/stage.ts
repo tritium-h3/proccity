@@ -6,6 +6,7 @@
 // pieces) and the river (bridge + water).
 // Design: docs/superpowers/specs/2026-11-23-arterials-design.md
 
+import { settingsFrom, type Names } from '../settings.js';
 import { NAME_FIELD } from '../../naming/fields.js';
 import { nameArterials } from './names.js';
 import { childId, walk } from '../../doc/tree.js';
@@ -72,19 +73,32 @@ function roadsTouch(a: Road, b: Road, tol: number): boolean {
   return false;
 }
 
+/** This stage's settings under the names they go by (`level.value`: the level that uses each). */
+export const ARTERIALS_NAMES = {
+  spacing: 'district.spacing',
+  redundancy: 'site.redundancy',
+  borderRoads: 'district.border-roads',
+  exits: 'site.exits',
+  roadWidth: 'site.road-width',
+  junctionAngle: 'district.junction-angle',
+  curveRadius: 'district.curve-radius',
+  maxGrade: 'district.max-grade',
+  usableWidth: 'district.usable-width',
+} satisfies Names;
+
 export const arterials: Stage = {
   id: 'arterials',
   title: 'Arterials',
   settings: [
-    { key: 'spacing', label: 'Gateway spacing', type: 'number', min: 500, max: 5000, step: 100, default: 1500, unit: 'm', help: 'The closest two gateways (where arterials cross a district border) may be' },
-    { key: 'redundancy', label: 'Redundancy', type: 'number', min: 0, max: 1, step: 0.05, default: 0.3, help: 'Share of the remaining district links added as loops' },
-    { key: 'borderRoads', label: 'Border roads', type: 'number', min: 0, max: 1, step: 0.05, default: 0.3, help: 'Share of neighbouring gateways joined along the district border rather than across it' },
-    { key: 'exits', label: 'Exits', type: 'number', min: 1, max: 8, step: 1, default: 3, help: 'Arterials leading off the site' },
-    { key: 'roadWidth', label: 'Road width', type: 'number', min: 15, max: 40, step: 1, default: 25, unit: 'm', help: 'Including verges' },
-    { key: 'junctionAngle', label: 'Junction angle', type: 'number', min: 30, max: 90, step: 5, default: 60, unit: '°', help: 'The sharpest angle two arterials may meet at' },
-    { key: 'curveRadius', label: 'Curve radius', type: 'number', min: 50, max: 500, step: 10, default: 150, unit: 'm', help: 'The tightest bend an arterial may take' },
-    { key: 'maxGrade', label: 'Max grade', type: 'number', min: 2, max: 20, step: 1, default: 8, unit: '%', help: 'Steepest grade an arterial should take (soft)' },
-    { key: 'usableWidth', label: 'Usable width', type: 'number', min: 100, max: 800, step: 50, default: 300, unit: 'm', help: 'Narrowest land left between roads, or a road and a district edge' },
+    { key: ARTERIALS_NAMES.spacing, label: 'Gateway spacing', type: 'number', min: 500, max: 5000, step: 100, default: 1500, unit: 'm', help: 'The closest two gateways (where arterials cross a district border) may be' },
+    { key: ARTERIALS_NAMES.redundancy, label: 'Redundancy', type: 'number', min: 0, max: 1, step: 0.05, default: 0.3, help: 'Share of the remaining district links added as loops' },
+    { key: ARTERIALS_NAMES.borderRoads, label: 'Border roads', type: 'number', min: 0, max: 1, step: 0.05, default: 0.3, help: 'Share of neighbouring gateways joined along the district border rather than across it' },
+    { key: ARTERIALS_NAMES.exits, label: 'Exits', type: 'number', min: 1, max: 8, step: 1, default: 3, help: 'Arterials leading off the site' },
+    { key: ARTERIALS_NAMES.roadWidth, label: 'Road width', type: 'number', min: 15, max: 40, step: 1, default: 25, unit: 'm', help: 'Including verges' },
+    { key: ARTERIALS_NAMES.junctionAngle, label: 'Junction angle', type: 'number', min: 30, max: 90, step: 5, default: 60, unit: '°', help: 'The sharpest angle two arterials may meet at' },
+    { key: ARTERIALS_NAMES.curveRadius, label: 'Curve radius', type: 'number', min: 50, max: 500, step: 10, default: 150, unit: 'm', help: 'The tightest bend an arterial may take' },
+    { key: ARTERIALS_NAMES.maxGrade, label: 'Max grade', type: 'number', min: 2, max: 20, step: 1, default: 8, unit: '%', help: 'Steepest grade an arterial should take (soft)' },
+    { key: ARTERIALS_NAMES.usableWidth, label: 'Usable width', type: 'number', min: 100, max: 800, step: 50, default: 300, unit: 'm', help: 'Narrowest land left between roads, or a road and a district edge' },
   ],
 
   overridable: { arterial: [NAME_FIELD] },
@@ -95,7 +109,7 @@ export const arterials: Stage = {
 
   run({ tree, leaves, settings, rng, naming }) {
     const t0 = performance.now();
-    const s = settings as Settings & { spacing: number; redundancy: number; borderRoads: number; exits: number; roadWidth: number; junctionAngle: number; curveRadius: number; maxGrade: number; usableWidth: number };
+    const s = settingsFrom(settings, ARTERIALS_NAMES) as Settings & { spacing: number; redundancy: number; borderRoads: number; exits: number; roadWidth: number; junctionAngle: number; curveRadius: number; maxGrade: number; usableWidth: number };
     const children = new Map<string, RegionNode[]>();
     const dists = leaves.filter(n => n.kind === 'district');
     if (!dists.length) return { children };

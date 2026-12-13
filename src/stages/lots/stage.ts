@@ -2,6 +2,7 @@
 // ground in the middle of very deep blocks; each lot records what lies along each of its sides.
 // Design: docs/superpowers/specs/2026-11-27-lots-design.md
 
+import { settingsFrom, type Names } from '../settings.js';
 import { childId, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
 import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js';
@@ -17,20 +18,27 @@ import { lotTarget, openReach } from './rules.js';
 
 const ORDER: Category[] = ['A', 'C', 'L'];
 
+/** This stage's settings under the names they go by (`level.value`: the level that uses each). */
+export const LOTS_NAMES = {
+  lotSize: 'block.lot-size',
+  ruralVacancy: 'block.vacancy-rural',
+  suburbanVacancy: 'block.vacancy-suburban',
+} satisfies Names;
+
 export const lots: Stage = {
   id: 'lots',
   title: 'Lots',
   settings: [
-    { key: 'lotSize', label: 'Lot size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every zone’s target lot' },
-    { key: 'ruralVacancy', label: 'Rural vacancy', type: 'number', min: 0, max: 0.9, step: 0.05, default: 0.4, help: 'Share of rural lots left empty' },
-    { key: 'suburbanVacancy', label: 'Suburban vacancy', type: 'number', min: 0, max: 0.5, step: 0.01, default: 0.08, help: 'Share of suburban lots left empty' },
+    { key: LOTS_NAMES.lotSize, label: 'Lot size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every zone’s target lot' },
+    { key: LOTS_NAMES.ruralVacancy, label: 'Rural vacancy', type: 'number', min: 0, max: 0.9, step: 0.05, default: 0.4, help: 'Share of rural lots left empty' },
+    { key: LOTS_NAMES.suburbanVacancy, label: 'Suburban vacancy', type: 'number', min: 0, max: 0.5, step: 0.01, default: 0.08, help: 'Share of suburban lots left empty' },
   ],
   // A lot's name sits alongside its address, never replacing it (The Berkowitz Building, 123 Main St).
   overridable: { lot: [{ ...NAME_FIELD, help: 'Shown with the address, never instead of it' }] },
 
   run({ tree, leaves, settings, attr, rng }) {
     const t0 = performance.now();
-    const { lotSize: scale, ruralVacancy, suburbanVacancy } = settings as Settings & { lotSize: number; ruralVacancy: number; suburbanVacancy: number };
+    const { lotSize: scale, ruralVacancy, suburbanVacancy } = settingsFrom(settings, LOTS_NAMES) as Settings & { lotSize: number; ruralVacancy: number; suburbanVacancy: number };
     // Empty lots within a block (the owner): each lot's chance, by its district's type.
     const vacancy = (t: Developed | undefined) => (t === 'rural' ? ruralVacancy : t === 'suburban' ? suburbanVacancy : 0);
     const children = new Map<string, RegionNode[]>();

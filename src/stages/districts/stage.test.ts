@@ -1,3 +1,6 @@
+import { DISTRICTS_NAMES } from './stage.js';
+import { TERRAIN_NAMES } from '../terrain/stage.js';
+import { byName } from '../settings.js';
 import { describe, it, expect } from 'vitest';
 import { createSite } from '../../doc/create.js';
 import { ancestry, attachChildren, leaves } from '../../doc/tree.js';
@@ -30,7 +33,7 @@ function withTerrain(over: Partial<Settings>, seed: number): RegionNode {
   const key = JSON.stringify([over, seed]);
   if (!terrainCache.has(key)) {
     const site = createSite(2000);
-    const settings = { ...defaultsFor(terrain.settings), ...SMALL_SCALE.terrain, ...over } as Settings;
+    const settings = { ...defaultsFor(terrain.settings), ...SMALL_SCALE.terrain, ...byName(over, TERRAIN_NAMES) } as Settings;
     const out = terrain.run({ tree: site, leaves: leaves(site), settings, rng: createRng(seed), attr: (n, k) => resolveAttr(ancestry(site, n.id), k, settings), overridesForStage: [] });
     terrainCache.set(key, attachChildren(site, out.children));
   }
@@ -39,7 +42,7 @@ function withTerrain(over: Partial<Settings>, seed: number): RegionNode {
 
 function run(over: Partial<Settings> = {}, seed = 1, terrainOver: Partial<Settings> = {}, overrides: Override[] = []) {
   const tree = withTerrain(terrainOver, seed);
-  const settings = { ...defaultsFor(districts.settings), ...SMALL_SCALE.districts, ...over } as Settings;
+  const settings = { ...defaultsFor(districts.settings), ...SMALL_SCALE.districts, ...byName(over, DISTRICTS_NAMES) } as Settings;
   const out = districts.run({ tree, leaves: leaves(tree), settings, rng: createRng(seed * 7 + 1), attr: (n, k) => resolveAttr(ancestry(tree, n.id), k, settings), overridesForStage: overrides });
   const regions = tree.children;
   const all = [...out.children.values()].flat();

@@ -1,3 +1,5 @@
+import { BLOCKS_NAMES } from './stage.js';
+import { settingsFrom } from '../settings.js';
 import { describe, expect, it } from 'vitest';
 import type { Point2 } from '../../doc/types.js';
 import { rect } from '../../grammar/polygon.js';
@@ -10,7 +12,7 @@ import { makeSlab } from '../../grammar/slab.js';
 import { RoadIndex } from './roads.js';
 import { blocks } from './stage.js';
 
-const S = defaultsFor(blocks.settings) as unknown as BlockSettings;
+const S = settingsFrom(defaultsFor(blocks.settings), BLOCKS_NAMES) as unknown as BlockSettings;
 
 /** A superblock with arterials (25 m) all round. */
 function ringed(w: number, h: number): DivideCtx {
