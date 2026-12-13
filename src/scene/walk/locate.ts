@@ -4,7 +4,7 @@
 
 import { walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
-import { bounds, centroid, containsPoint } from '../../grammar/polygon.js';
+import { bounds, containsPoint } from '../../grammar/polygon.js';
 import type { DisplayNames } from '../../naming/display.js';
 
 export interface WalkPlace {
@@ -16,12 +16,28 @@ export interface WalkPlace {
 
 const ROAD_KINDS = new Set(['arterial', 'collector', 'local', 'bridge']);
 const CELL = 100; // m
-/** A lot further than this from the walker doesn't give its number. */
+/** A lot whose edge is further than this from the walker doesn't give its number (measured to the
+ *  edge: a block-sized lot's center can be a hundred meters from the street it fronts). */
 const REACH = 120; // m
 const NUDGES: Point2[] = [[3, 0], [-3, 0], [0, 3], [0, -3], [8, 8], [-8, -8], [8, -8], [-8, 8]];
 
 interface Indexed { fp: MultiPolygon; box: ReturnType<typeof bounds>; node: RegionNode }
-interface Lot { at: Point2; address: string; road: string }
+interface Lot { ring: Point2[]; box: ReturnType<typeof bounds>; address: string; road: string }
+
+/** How far a point is from a ring's edge (0 inside it). */
+function distanceTo(ring: Point2[], p: Point2): number {
+  if (containsPoint([[ring]], p)) return 0;
+  let best = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
+    const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)) : 0;
+    best = Math.min(best, Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]));
+  }
+  return best;
+}
+/** How far a point is from a box (0 inside it). */
+const boxDistance = (b: ReturnType<typeof bounds>, p: Point2) =>
+  Math.hypot(Math.max(b.minX - p[0], 0, p[0] - b.maxX), Math.max(b.minZ - p[1], 0, p[1] - b.maxZ));
 
 const key = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
 
@@ -38,11 +54,15 @@ export function locator(tree: RegionNode, names: DisplayNames | undefined): (p: 
     } else if (n.kind === 'district') {
       districts.push({ fp: n.geometry.footprint, box: bounds(n.geometry.footprint), node: n });
     } else if (n.kind === 'lot' && typeof n.attrs.address === 'string') {
-      const m = /^\d+ (.+)$/.exec(n.attrs.address);
-      if (!m) return;
-      const at = centroid(n.geometry.footprint), k = key(at[0], at[1]), lot = { at, address: n.attrs.address, road: m[1] };
-      const l = lots.get(k);
-      if (l) l.push(lot); else lots.set(k, [lot]);
+      const m = /^\d+ (.+)$/.exec(n.attrs.address), ring = n.geometry.footprint[0]?.[0];
+      if (!m || !ring) return;
+      const box = bounds(n.geometry.footprint), lot = { ring, box, address: n.attrs.address, road: m[1] };
+      // in every cell its box covers
+      for (let x = Math.floor(box.minX / CELL); x <= Math.floor(box.maxX / CELL); x++)
+        for (let z = Math.floor(box.minZ / CELL); z <= Math.floor(box.maxZ / CELL); z++) {
+          const k = `${x},${z}`, l = lots.get(k);
+          if (l) l.push(lot); else lots.set(k, [lot]);
+        }
     }
   });
   const inside = (it: Indexed, p: Point2) =>
@@ -64,8 +84,8 @@ export function locator(tree: RegionNode, names: DisplayNames | undefined): (p: 
         const cx = Math.floor(p[0] / CELL), cz = Math.floor(p[1] / CELL), r = Math.ceil(REACH / CELL);
         for (let x = cx - r; x <= cx + r; x++) for (let z = cz - r; z <= cz + r; z++)
           for (const lot of lots.get(`${x},${z}`) ?? []) {
-            if (lot.road !== generated) continue;
-            const d = Math.hypot(lot.at[0] - p[0], lot.at[1] - p[1]);
+            if (lot.road !== generated || boxDistance(lot.box, p) >= bestD) continue;
+            const d = distanceTo(lot.ring, p);
             if (d < bestD) { bestD = d; best = lot; }
           }
       }
