@@ -95,9 +95,10 @@ export interface Model {
 export type Decision = string | number;
 /** What a rule may decide among: weighted values, or a range on steps (drawn evenly). With
  *  nothing stored and nothing to draw from, the first heaviest value, or `fallback` (else the
- *  middle step) of a range. */
+ *  middle step) of a range. `fixed`: what the piece is rather than a choice it makes (a building's
+ *  zone), so a refusal below never makes it try another value. */
 export type Candidates =
-  | { values: { value: Decision; weight?: number }[] }
+  | { values: { value: Decision; weight?: number }[]; fixed?: boolean }
   | { min: number; max: number; step: number; fallback?: number };
 
 /** The decisions a description stores, by name: `level.value`, the level that uses it and what it
@@ -121,6 +122,11 @@ export interface BuildInput {
   given?: Decisions;
   /** where to draw decisions not stored (generating); without it, each decision's fallback */
   rng?: () => number;
+  /** the first shape, footprint and context together (a compound from lot layout); its heights are
+   *  replaced by the plinth and `height`. Then `footprint` and `context` are ignored. */
+  shape?: Shape;
+  /** false: make the decisions only, drawing nothing (the buildings stage, at generation) */
+  draw?: boolean;
 }
 
 /** A value a rule hands down the derivation. Per-side values are arrays as long as the shape's

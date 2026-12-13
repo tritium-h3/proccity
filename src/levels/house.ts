@@ -11,14 +11,21 @@
 import { at, mid } from './footprint.js';
 import { fbox, frame } from './mesh.js';
 import { DOOR, FOUNDATION, GLASS, TRIM } from './palette.js';
-import { inset, outerSide, prism, setback, shapeFrame, sideAxes, shell, splitAlong, splitHeight } from './shape.js';
-import type { Candidates, Level, Opening, P2, RuleKit, Shape, Side, Start, V3 } from './types.js';
+import { openSpans } from './compound.js';
+import { inset, outerSide, partsOf, prism, setback, shapeFrame, sideAxes, shell, splitAlong, splitHeight } from './shape.js';
+import type { Candidates, Level, Opening, P2, RuleKit, Shape, Side, V3 } from './types.js';
 
 const WALLS: Record<string, number> = {
   white: 0xece8df, cream: 0xe6d9b8, sage: 0xa9b59a, blue: 0x8fa3b3, red: 0xa65446, gray: 0x9a9c99,
   brown: 0x8a6a4f, adobe: 0xc9a27e, sand: 0xdcc7a0, terracotta: 0xb8664a,
+  // the styles that aren't houses
+  brick: 0x9e5740, 'dark-brick': 0x70402f, 'tan-brick': 0xb58c69, pink: 0xd8b6a7,
+  concrete: 0xb4b2ac, 'dark-concrete': 0x868789, 'blue-glass': 0x41596a, 'green-glass': 0x4a625f,
 };
-const ROOFS: Record<string, number> = { charcoal: 0x45474b, brown: 0x6e5444, slate: 0x56636d, red: 0x8e4637, green: 0x4f6450 };
+const ROOFS: Record<string, number> = {
+  charcoal: 0x45474b, brown: 0x6e5444, slate: 0x56636d, red: 0x8e4637, green: 0x4f6450,
+  tar: 0x4d4e51, gravel: 0x8c8983, pale: 0xd4d3ce,
+};
 const GARAGE = 0xdedcd6, SERVICE = 0x6b6f75;
 const SLAB = 0.18; // roof thickness (a gable's slabs; a hip's or mansard's fascia)
 // The widest span under the ridge: about the deepest a real gable house gets (the owner raised it
@@ -28,26 +35,43 @@ const MAX_SPAN = 24, MIN_SPAN = 3;
 const AIR = 0.06;
 const WALL = 0.2;
 const RISE = 0.18, RUN = 0.28, MAX_STEPS = 4;
+export { AIR };
 const DOOR_MARGIN = 0.25;
 const STORY: [number, number] = [2.6, 3.6];
 const HIP_MAX = 40;
+/** a flat roof's deck, its parapet's height range and thickness */
+const DECK = 0.3, PARAPET: [number, number] = [0.3, 1.2], PARAPET_W = 0.25;
+/** a storefront's bays and the piers between them */
+const SHOP_BAY = 3.6, SHOP_PIER = 0.5;
 const MANSARD = { lower: [55, 80], break: [1.6, 3.4], upper: [10, 35] } as const;
 
-type Weights = Record<string, number>;
-/** A style: what it allows each decision below the house (the owner's example, 2026-12-06:
- *  "southwestern style" refined into a range of wall colors and of roof types). */
-interface Style { weight: number; walls: Weights; roofs: Weights; roofColors: Weights; windows: Weights; pitch: [number, number]; overhang: [number, number]; stories: number[] }
-const STYLES: Record<string, Style> = {
+export type Weights = Record<string, number>;
+/** A style: what it allows each decision below the building (the owner's example, 2026-12-06:
+ *  "southwestern style" refined into a range of wall colors and of roof types). A house style
+ *  divides through `house`; one with a flat roof (`flat`) through `stack`, by use. */
+export interface Style { weight: number; walls: Weights; roofs: Weights; roofColors: Weights; windows: Weights; pitch: [number, number]; overhang: [number, number]; stories: number[]; flat?: boolean }
+export const HOUSE_STYLES = ['colonial', 'craftsman', 'second-empire', 'southwestern'];
+export const STYLES: Record<string, Style> = {
   colonial: { weight: 3, walls: { white: 3, cream: 2, blue: 1, gray: 1 }, roofs: { gable: 4, hip: 1 }, roofColors: { charcoal: 2, slate: 2 }, windows: { narrow: 3, wide: 1 }, pitch: [35, 45], overhang: [0.2, 0.4], stories: [2, 3] },
   craftsman: { weight: 3, walls: { sage: 2, brown: 1, cream: 1 }, roofs: { gable: 2, hip: 1 }, roofColors: { brown: 2, green: 1, charcoal: 1 }, windows: { wide: 2, narrow: 1 }, pitch: [25, 35], overhang: [0.5, 0.8], stories: [1, 2] },
   'second-empire': { weight: 1, walls: { gray: 1, cream: 1, red: 1 }, roofs: { mansard: 1 }, roofColors: { slate: 2, charcoal: 1 }, windows: { narrow: 1 }, pitch: [25, 35], overhang: [0.2, 0.4], stories: [2, 3] },
   // It really wants a flat roof with a parapet: a fourth form, after the MVP.
   southwestern: { weight: 2, walls: { adobe: 2, sand: 2, terracotta: 1 }, roofs: { hip: 3, gable: 1 }, roofColors: { red: 3, brown: 1 }, windows: { narrow: 1, wide: 1 }, pitch: [12, 20], overhang: [0.1, 0.3], stories: [1, 2] },
+  // Buildings that aren't houses (2026-12-12-buildings-stage-design.md): stories by use under a flat
+  // roof. Their weights by density and use are the building's (`building.ts`).
+  brick: { weight: 1, flat: true, walls: { brick: 3, 'dark-brick': 2, 'tan-brick': 1 }, roofs: { flat: 1 }, roofColors: { tar: 2, gravel: 1 }, windows: { tall: 3, narrow: 1 }, pitch: [0, 0], overhang: [0, 0], stories: [] },
+  stucco: { weight: 1, flat: true, walls: { white: 2, cream: 2, sand: 1, pink: 1 }, roofs: { flat: 1 }, roofColors: { pale: 2, gravel: 1 }, windows: { wide: 2, narrow: 1 }, pitch: [0, 0], overhang: [0, 0], stories: [] },
+  concrete: { weight: 1, flat: true, walls: { concrete: 2, 'dark-concrete': 1, sand: 1 }, roofs: { flat: 1 }, roofColors: { gravel: 2, tar: 1 }, windows: { ribbon: 2, wide: 1 }, pitch: [0, 0], overhang: [0, 0], stories: [] },
+  glass: { weight: 1, flat: true, walls: { 'blue-glass': 2, 'green-glass': 1, 'dark-concrete': 1 }, roofs: { flat: 1 }, roofColors: { gravel: 1, pale: 1 }, windows: { curtain: 1 }, pitch: [0, 0], overhang: [0, 0], stories: [] },
 };
-/** Window styles: the bay's width, the glass's, and the spacing along a wall. */
-const WINDOWS: Record<string, { bay: number; glass: number; spacing: number }> = {
+/** Window styles: the bay's width, the glass's, and the spacing along a wall; the glass 1.3 m tall
+ *  from 0.9 m up, or from `sill` to `head` below the story's top. */
+const WINDOWS: Record<string, { bay: number; glass: number; spacing: number; sill?: number; head?: number }> = {
   narrow: { bay: 1.5, glass: 1.1, spacing: 2.6 },
   wide: { bay: 2.1, glass: 1.7, spacing: 3.4 },
+  tall: { bay: 1.5, glass: 1.1, spacing: 2.5, sill: 0.7, head: 0.5 },
+  ribbon: { bay: 3, glass: 2.84, spacing: 3, sill: 0.9, head: 0.45 },
+  curtain: { bay: 1.6, glass: 1.44, spacing: 1.6, sill: 0.12, head: 0.12 },
 };
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -57,21 +81,21 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const dist = (a: P2, b: P2) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 const rad = (deg: number) => (deg * Math.PI) / 180;
 const deg = (r: number) => (r * 180) / Math.PI;
-const choices = (w: Weights, keep: (v: string) => boolean = () => true): Candidates =>
+export const choices = (w: Weights, keep: (v: string) => boolean = () => true): Candidates =>
   ({ values: Object.entries(w).filter(([v]) => keep(v)).map(([value, weight]) => ({ value, weight })) });
-const range = (min: number, max: number, step: number, fallback?: number): Candidates => ({ min, max: Number(max.toFixed(6)), step, fallback });
+export const range = (min: number, max: number, step: number, fallback?: number): Candidates => ({ min, max: Number(max.toFixed(6)), step, fallback });
 
 /** Steps up to a ground-floor entrance, if the ground falls far enough to need them. */
 const steps = (plinth: number) => (plinth > 0.05 ? Math.min(MAX_STEPS, Math.max(1, Math.ceil(plinth / RISE))) : 0);
 const stepped = (e: Opening) => e.kind !== 'vehicle' && e.low < 0.05;
-const party = (s: { facing: string; distance: number }) => s.facing === 'neighbor' && s.distance < 0.01;
+export const party = (s: { facing: string; distance: number }) => s.facing === 'neighbor' && s.distance < 0.01;
 const hasParty = (sides: Side[]) => sides.some(party);
 
 /** How far the walls' line stands in from each side of the footprint: room for the eaves (a
  *  gable's slabs reach past the overhang by their thickness; a hip's edge leaves that as void), or
  *  for steps where the side has a ground-floor entrance and the ground falls. Against a party wall
  *  (always a gable end) the house is built to the line. */
-function margins(sides: Side[], overhang: number, plinth: number): number[] {
+export function margins(sides: Side[], overhang: number, plinth: number): number[] {
   const eaves = Math.max(0, overhang + SLAB + 0.02 - AIR), n = steps(plinth);
   return sides.map(s => (party(s) ? 0 : Math.max(eaves, n && s.entrances.some(stepped) ? n * RUN : 0)));
 }
@@ -160,14 +184,18 @@ const lowestRoof = (style: Style, sides: Side[], poly: P2[], wallLine: number[],
 
 /** Whether a style can stand in this volume: its least overhang, a ridge, its fewest stories at the
  *  least story height and its lowest roof, within `height`. */
-function standsIn(style: Style, sides: Side[], poly: P2[], height: number, plinth: number): boolean {
+export function standsIn(style: Style, sides: Side[], poly: P2[], height: number, plinth: number, garage = false): boolean {
+  if (style.flat) return false;
   if (sides.some(party) && !('gable' in style.roofs)) return false;
   const o = style.overhang[0], wallLine = margins(sides, o, plinth).map(m => m + AIR), oh = overhangs(sides, o);
-  const W = faces(poly, wallLine), walls = Math.min(...style.stories) * STORY[0];
+  const W = faces(poly, wallLine), walls = Math.min(...storiesOf(style, garage)) * STORY[0];
   return ridgesFor(sides, W).some(r => walls + lowestRoof(style, sides, poly, wallLine, oh, r) <= height + 1e-9);
 }
 
-const styleOf = (k: RuleKit) => STYLES[String(k.attr('house.style'))] ?? STYLES.colonial;
+/** A style's numbers of stories: a garage has one, whatever its house's. */
+const storiesOf = (style: Style, garage: boolean) => (garage ? [1] : style.stories);
+const isGarage = (k: RuleKit) => k.attr('building.role') === 'garage';
+const styleOf = (k: RuleKit) => STYLES[String(k.attr('building.style'))] ?? STYLES.colonial;
 const wallColor = (k: RuleKit) => WALLS[String(k.attr('wall.color'))] ?? WALLS.white;
 const roofColor = (k: RuleKit) => ROOFS[String(k.attr('roof.color'))] ?? ROOFS.charcoal;
 const windowsOf = (k: RuleKit) => WINDOWS[String(k.attr('wall.window-style'))] ?? WINDOWS.narrow;
@@ -175,29 +203,19 @@ const ridgeOf = (k: RuleKit) => String(k.attr('roof.ridge'));
 const nums = (k: RuleKit, key: string) => k.attr(key) as number[];
 
 /** The solid part of a bay behind its air layer. */
-function body(s: Shape, k: RuleKit) {
+export function body(s: Shape, k: RuleKit) {
   prism(k.m, inset(s, outerSide(s), AIR).back, wallColor(k));
 }
 
-export const houseStart: Start = {
-  level: 'house',
-  title: 'House',
-  category: 'building',
-  sample: { width: 12, depth: 9, height: 10 },
-  ranges: { width: [4.2, 30], depth: [4.2, 25], height: [4, 20] },
-};
-
 export const houseLevels: Record<string, Level> = {
-  // The general decision (a style), and what base and body share: how far the walls stand in.
+  // A house in its style (the building decided it, among those that stand here): what base and body
+  // share, how far the walls stand in.
   house(s, k) {
     const p = s.sides.map(party);
     if (p.some((x, i) => x && p[(i + 1) % p.length])) k.refuse('party walls on two adjacent sides leave no way to set a ridge');
-    // The styles that can stand here: a gable against a party wall, a story and a roof within the
-    // volume (a low one leaves the low-pitched styles).
-    const fit = Object.entries(STYLES).filter(([, st]) => standsIn(st, s.sides, s.poly, s.high, k.plinth));
-    if (!fit.length) k.refuse(`no style fits a story and a roof in ${s.high.toFixed(1)} m on this footprint`);
-    const style = String(k.decide('house.style', { values: fit.map(([value, st]) => ({ value, weight: st.weight })) }));
-    const [o0, o1] = STYLES[style].overhang, o = Number(k.decide('house.overhang', range(o0, o1, 0.05)));
+    const style = styleOf(k);
+    if (!standsIn(style, s.sides, s.poly, s.high, k.plinth, isGarage(k))) k.refuse(`a ${String(k.attr('building.style'))} house doesn't fit a story and a roof in ${s.high.toFixed(1)} m on this footprint`);
+    const [o0, o1] = style.overhang, o = Number(k.decide('house.overhang', range(o0, o1, 0.05)));
     const ms = margins(s.sides, o, k.plinth);
     const pieces = splitHeight(s, k.plinth > 0 ? [k.plinth, '1r'] : ['1r']);
     if (k.plinth > 0) k.add('base', pieces.shift()!, { 'house.setback': ms });
@@ -229,7 +247,7 @@ export const houseLevels: Record<string, Level> = {
     const W = faces(s.poly, wallLine);
     // The ridge: party walls must be gable ends; a span a gable can cover; eaves facing a street,
     // and along the longer side, weigh more.
-    const least = Math.min(...style.stories) * STORY[0];
+    const counts = storiesOf(style, isGarage(k)), least = Math.min(...counts) * STORY[0];
     const ridges = ridgesFor(s.sides, W).filter(r => least + lowestRoof(style, s.sides, s.poly, wallLine, oh, r) <= s.high - s.low + 1e-9).map(r => {
       const e = r === 'across' ? 1 : 0, street = [s.sides[e], s.sides[e + 2]].some(x => x.facing.startsWith('street'));
       const longer = sideAxes(s.poly, e).L >= sideAxes(s.poly, e + 1).L;
@@ -241,7 +259,7 @@ export const houseLevels: Record<string, Level> = {
     // Stories: as many as the style allows whose height leaves the roof space room for the
     // lowest roof the style can make here.
     const room = s.high - s.low - lowestRoof(style, s.sides, s.poly, wallLine, oh, ridge);
-    const n = Number(k.decide('body.stories', { values: style.stories.filter(c => c * STORY[0] <= room + 1e-9).map(value => ({ value })) }));
+    const n = Number(k.decide('body.stories', { values: counts.filter(c => c * STORY[0] <= room + 1e-9).map(value => ({ value })) }));
     const h = Number(k.decide('body.story-height', range(STORY[0], Math.min(STORY[1], room / n), 0.1, 3)));
     // What every wall shares, so made here.
     k.decide('wall.color', choices(style.walls));
@@ -252,16 +270,25 @@ export const houseLevels: Record<string, Level> = {
     splitHeight(core, Array(n).fill(h)).forEach(st => k.add('story', st));
     k.add('roof', space);
   },
+  // A ring of walls round the story's room; each part of a compound its own (its walls where it
+  // meets another part are inside the building).
   story(s, k) {
-    const { walls, inner } = shell(s, AIR + WALL);
-    walls.forEach(w => k.add('wall', w));
-    k.add('void', inner);
+    for (const part of partsOf(s)) {
+      const { walls, inner } = shell(part, AIR + WALL);
+      walls.forEach(w => k.add('wall', w));
+      k.add('void', inner);
+    }
   },
   // A wall divides into bays by what it faces: windows spaced evenly along it (the same on
   // every story), fewer facing a close neighbor, none against one; a door bay at each
   // entrance that starts on this story, replacing any window in its way.
   wall(s, k) {
     const side = s.sides[0], L = sideAxes(s.poly, 0).L;
+    // against another part of the building: inside it, so nothing to draw
+    if (side.facing === 'inside') { k.add('void', s); return; }
+    // a shop's street wall is a storefront
+    if (k.attr('stack.use') === 'shop' && side.facing.startsWith('street')) { k.add('storefront', s); return; }
+    const joins = (side.joins ?? []).map(j => [j.left - 0.5, j.right + 0.5] as [number, number]);
     // No windows within a meter of a neighbor (a party wall), half as many within 2.5 m.
     const near = side.facing === 'neighbor' ? side.distance : Infinity;
     const win = windowsOf(k);
@@ -277,7 +304,7 @@ export const houseLevels: Record<string, Level> = {
     }
     for (let j = 0; j < n; j++) {
       const c = (L * (j + 0.5)) / n, span: [number, number] = [c - win.bay / 2, c + win.bay / 2];
-      if (span[0] < 0 || span[1] > L || doors.some(([l, r]) => span[0] < r && l < span[1])) continue;
+      if (span[0] < 0 || span[1] > L || [...doors, ...joins].some(([l, r]) => span[0] < r && l < span[1])) continue;
       features.push({ span, rule: 'window-bay' });
     }
     features.sort((x, y) => x.span[0] - y.span[0]);
@@ -294,35 +321,61 @@ export const houseLevels: Record<string, Level> = {
   'plain-bay': body,
   'window-bay'(s, k) {
     body(s, k);
-    const { F, L } = shapeFrame(s, outerSide(s)), c = L / 2, v = s.low + 0.9, g = windowsOf(k).glass / 2;
-    fbox(k.m, F, c - g - 0.07, c + g + 0.07, v - 0.07, v + 1.37, -AIR, -AIR + 0.03, TRIM);
-    fbox(k.m, F, c - g, c + g, v, v + 1.3, -AIR, -AIR + 0.05, GLASS, 'glass');
+    const { F, L } = shapeFrame(s, outerSide(s)), c = L / 2, win = windowsOf(k), g = win.glass / 2;
+    const v = s.low + (win.sill ?? 0.9), h = win.sill === undefined ? 1.3 : s.high - s.low - win.sill - (win.head ?? 0);
+    fbox(k.m, F, c - g - 0.07, c + g + 0.07, v - 0.07, v + h + 0.07, -AIR, -AIR + 0.03, TRIM);
+    fbox(k.m, F, c - g, c + g, v, v + h, -AIR, -AIR + 0.05, GLASS, 'glass');
   },
   // Each entrance's door, by kind: a main entrance gets a wider surround and a transom.
   'door-bay'(s, k) {
     body(s, k);
-    const o = outerSide(s), { F } = shapeFrame(s, o);
-    for (const e of s.sides[o].entrances) {
-      if (e.low < s.low - 1e-6 || e.low >= s.high - 1e-6) continue;
-      const top = Math.min(e.high, s.high - 0.12);
-      const w = e.main ? 0.14 : e.kind === 'service' ? 0.05 : 0.08;
-      fbox(k.m, F, e.left - w, e.right + w, e.low, top + w, -AIR, -AIR + 0.03, TRIM);
-      fbox(k.m, F, e.left, e.right, e.low, top, -AIR, -AIR + 0.05, e.kind === 'vehicle' ? GARAGE : e.kind === 'service' ? SERVICE : DOOR);
-      if (e.main && e.kind === 'pedestrian' && top + w + 0.45 < s.high)
-        fbox(k.m, F, e.left, e.right, top + w + 0.04, top + w + 0.36, -AIR, -AIR + 0.05, GLASS, 'glass');
+    doors(s, k);
+  },
+  // A shop's street wall: glass between piers above a low sill, under a band for its sign, with the
+  // doors at its entrances.
+  storefront(s, k) {
+    body(s, k);
+    const o = outerSide(s), { F, L } = shapeFrame(s, o), ds = doors(s, k);
+    const n = Math.max(1, Math.round(L / SHOP_BAY)), w = L / n, v0 = s.low + 0.45, v1 = Math.max(v0 + 1.5, s.high - 0.9);
+    for (let j = 0; j < n; j++) {
+      let spans: [number, number][] = [[j * w + SHOP_PIER / 2, (j + 1) * w - SHOP_PIER / 2]];
+      for (const [l, r] of ds) spans = spans.flatMap(([a, b]): [number, number][] => (r <= a || l >= b ? [[a, b]] : [[a, l], [r, b]].filter(([x, y]) => y - x > 0.3) as [number, number][]));
+      for (const [a, b] of spans) fbox(k.m, F, a, b, v0, v1, -AIR, -AIR + 0.05, GLASS, 'glass');
     }
   },
   // The roof space: a color all its parts share, and a form among the style's that fit (only a
   // gable against a party wall). The forms' decisions are the roof's: `roof.pitch` whichever form.
   roof: {
     choose(s, k) {
-      const style = styleOf(k), wallLine = nums(k, 'house.wall-line'), oh = nums(k, 'house.overhangs'), ridge = ridgeOf(k);
+      const style = styleOf(k);
+      if (style.flat) { k.decide('roof.color', choices(style.roofColors)); return { values: [{ value: 'flat' }] }; }
+      const wallLine = nums(k, 'house.wall-line'), oh = nums(k, 'house.overhangs'), ridge = ridgeOf(k);
       k.decide('roof.color', choices(style.roofColors));
       return { values: formsFor(style, s.sides).filter(f => roofNeeds(f, s.poly, wallLine, oh, ridge, style) <= s.high - s.low + 1e-9).map(value => ({ value, weight: style.roofs[value] })) };
     },
-    forms: { gable, hip, mansard },
+    forms: { gable, hip, mansard, flat },
   },
 };
+
+/** The doors of a bay's entrances that start on its story, by kind (a main entrance gets a wider
+ *  surround and a transom): the spans they take, surrounds included. */
+function doors(s: Shape, k: RuleKit): [number, number][] {
+  const o = outerSide(s), { F, L } = shapeFrame(s, o), out: [number, number][] = [];
+  for (const e of s.sides[o].entrances) {
+    if (e.low < s.low - 1e-6 || e.low >= s.high - 1e-6) continue;
+    const top = Math.min(e.high, s.high - 0.12);
+    const w = e.main ? 0.14 : e.kind === 'service' ? 0.05 : 0.08;
+    // the surround stops at the wall's ends (a door by a corner)
+    // a mitered corner takes the outermost 0.1 m
+    const l = Math.max(0.1, e.left), r = Math.min(L - 0.1, e.right);
+    fbox(k.m, F, Math.max(0.1, e.left - w), Math.min(L - 0.1, e.right + w), e.low, top + w, -AIR, -AIR + 0.03, TRIM);
+    fbox(k.m, F, l, r, e.low, top, -AIR, -AIR + 0.05, e.kind === 'vehicle' ? GARAGE : e.kind === 'service' ? SERVICE : DOOR);
+    if (e.main && e.kind === 'pedestrian' && top + w + 0.45 < s.high)
+      fbox(k.m, F, l, r, top + w + 0.04, top + w + 0.36, -AIR, -AIR + 0.05, GLASS, 'glass');
+    out.push([e.left - w - 0.1, e.right + w + 0.1]);
+  }
+  return out;
+}
 
 // The roof's forms. Walls rising to the gable ends, the roof planes, and slabs out over the eaves: within the roof
 // space, which reaches to the footprint; above the ridge it's left void.
@@ -383,6 +436,29 @@ function mansard(s: Shape, k: RuleKit) {
   const c = turned(E, ridge), ce = c.map(p => at(p, y)), b = h.c.map(p => at(p, y + rise));
   const lowerFaces = ce.map((p, i) => [p, ce[(i + 1) % 4], b[(i + 1) % 4], b[i]]);
   k.m.shell([...fascia(c, s.low, y), ...lowerFaces, ...hipFaces(h, y + rise)], roofColor(k));
+}
+
+// A flat roof: a deck over each part, and a parapet round its edge where it doesn't meet another part
+// (none against a party wall: the neighbor's roof meets it).
+function flat(s: Shape, k: RuleKit) {
+  const room = s.high - s.low, color = roofColor(k);
+  if (room < DECK + PARAPET[0] - 1e-9) k.refuse(`no room for a deck and a parapet in ${room.toFixed(2)} m`);
+  const p = Number(k.decide('roof.parapet', range(PARAPET[0], Math.min(PARAPET[1], Math.floor((room - DECK) * 10 + 1e-9) / 10), 0.1, 0.9)));
+  for (const part of partsOf(s)) {
+    prism(k.m, part, color, 'solid', s.low, s.low + DECK);
+    // a mitered ring round the deck, each side's piece kept where it's open
+    const { walls } = shell({ ...part, low: s.low + DECK, high: s.low + DECK + p }, PARAPET_W);
+    walls.forEach((w, i) => {
+      const side = part.sides[i];
+      if (side.facing === 'inside' || party(side)) return;
+      const L = sideAxes(part.poly, i).L, spans = openSpans(part, i);
+      if (spans.length === 1 && spans[0].left < 1e-6 && spans[0].right > L - 1e-6) { prism(k.m, w, wallColor(k)); return; }
+      for (const sp of spans) {
+        const [, mid] = splitAlong(w, 0, [sp.left, sp.right - sp.left, '1r'], []);
+        prism(k.m, mid, wallColor(k));
+      }
+    });
+  }
 }
 
 /** A roof's soffit (its underside, at y0) and its fascia up to y1, round the eaves `c`. */

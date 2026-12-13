@@ -17,7 +17,8 @@ import type { Candidates, EntranceKind, Level, P2, Rule, RuleKit, Shape, Side, S
 const BUILDING = 'massing';
 const FENCE = 0.6, BARRIER_HEIGHT = 2.2;
 const DRIVE = 3.6, PATH = 1.2, DOOR = 1.0, GARAGE_DOOR = 2.6;
-const GARAGE = { depth: 6.5, height: 3.2, gap: 1 };
+// tall enough for a story under its house's roof (the buildings stage gives it the house's style)
+const GARAGE = { depth: 6.5, height: 5.4, gap: 1 };
 /** a parking lot: a row of stalls and its aisle, deep (front, rear) or wide (beside) */
 const PARK = 12;
 const MIN_WIDE = 6, BACK_MIN = 3, STEM_MIN = 4.5, NOTCH_MIN = 2.5, BAR_MIN = 6;

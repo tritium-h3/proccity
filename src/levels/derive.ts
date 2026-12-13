@@ -98,6 +98,7 @@ export function draw(c: Candidates, rng: () => number): Decision {
  *  without repeats; a range at a few values spread over it). */
 function order(c: Candidates, first: Decision, rng?: () => number): Decision[] {
   if ('values' in c) {
+    if (c.fixed) return [first];
     const rest = c.values.filter(x => x.value !== first);
     if (!rng) return [first, ...byWeight({ values: rest })];
     const out = [first];
@@ -137,9 +138,9 @@ export interface Derivation {
 /** Derives a structure from its starting level and top-level context. Throws a Refusal if no
  *  configuration of decisions works. */
 export function derive(start: string, input: BuildInput, levels: Record<string, Level> = LEVELS): Derivation {
-  const m = new ModelBuilder(), stored = input.decisions ?? {};
+  const m = input.draw === false ? new NullBuilder() : new ModelBuilder(), stored = input.decisions ?? {};
   let made: Decisions = {}, count = 0, work = 0;
-  const shape0 = startShape(input.footprint, input.context, -input.plinth, input.height);
+  const shape0 = input.shape ? heights(input.shape, -input.plinth, input.height) : startShape(input.footprint, input.context, -input.plinth, input.height);
 
   const expand = (rule: string, shape: Shape, attrs: Attrs, parent: DerivationNode | null): DerivationNode => {
     const node: DerivationNode = { rule, shape, attrs: { ...attrs }, decided: [], children: [], parent, tris: [m.triangles, m.triangles], attempts: 0 };
@@ -174,7 +175,8 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
         const have = name in made ? made[name] : stored[name];
         const i = calls++, key = `${i}|${name}|${JSON.stringify(c)}|${String(have)}`;
         if (!options.has(key)) {
-          const first = have !== undefined ? (fits(c, have) ? have : nearest(c, have)) : input.rng ? draw(c, input.rng) : fallback(c);
+          // a fixed decision (what the piece is) is never drawn
+          const first = have !== undefined ? (fits(c, have) ? have : nearest(c, have)) : input.rng && !('fixed' in c && c.fixed) ? draw(c, input.rng) : fallback(c);
           options.set(key, order(c, first, input.rng));
         }
         const opts = options.get(key)!, k = Math.min(picks[i] ?? 0, opts.length - 1), value = opts[k];
@@ -216,6 +218,15 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
   const tree = expand(start, shape0, { ...given }, null);
   return { model: toModel(compact(m.faces)), raw: m.build(), tree, decisions: made };
 }
+
+/** Draws nothing: decisions only. */
+class NullBuilder extends ModelBuilder {
+  override face() {}
+  override tri() {}
+}
+
+/** A shape (and each of its parts) moved to a height range. */
+const heights = (s: Shape, low: number, high: number): Shape => ({ ...s, low, high, ...(s.parts ? { parts: s.parts.map(p => heights(p, low, high)) } : {}) });
 
 /** An attribute as a rule sees it: its own, else the nearest ancestor's. */
 export function attrOf(n: DerivationNode, key: string): AttrValue | undefined {

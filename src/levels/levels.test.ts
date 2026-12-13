@@ -6,8 +6,9 @@ import { LEVELS, STARTS } from './library.js';
 import { groundOf } from './layout.js';
 import { checkFootprint, sampleFootprint, sideLength } from './footprint.js';
 import { FINGERPRINTS } from './fingerprints.js';
-import { area, overlap, partsOf, sideAxes, volume } from './shape.js';
-import type { BuildInput, Context, Decisions, Description, Entrance, Footprint, Level, Model, P2, Start } from './types.js';
+import { area, inset, overlap, partsOf, sideAxes, splitAlong, startShape, volume } from './shape.js';
+import { group } from './compound.js';
+import type { BuildInput, Context, Decisions, Description, Entrance, Footprint, Level, Model, P2, Shape, Start } from './types.js';
 
 const door = (fp: Footprint, side: number, at: number, w: number, kind: Entrance['kind'] = 'pedestrian', main = false): Entrance[] => {
   const L = sideLength(fp, side);
@@ -36,18 +37,26 @@ const stream = (seed: number) => () => ((seed = (Math.imul(seed, 1103515245) + 1
  *  stored decisions that pick each style, and generated draws. The first four are fingerprinted. */
 function cases(t: Start): { name: string; input: BuildInput }[] {
   const fp = sampleFootprint(t.sample.width, t.sample.depth), skewed = sampleFootprint(t.sample.width, t.sample.depth, 5), H = t.sample.height;
-  const on = (footprint: Footprint, context: Context, plinth = 0, decisions: Decisions = {}, rng?: () => number): BuildInput =>
-    ({ footprint, context, height: H, plinth, decisions, rng });
+  const on = (footprint: Footprint, context: Context, plinth = 0, decisions: Decisions = {}, rng?: () => number, height = H): BuildInput =>
+    ({ footprint, context, height, plinth, decisions, rng });
   const all = [
     { name: 'fallbacks', input: on(fp, plain(fp)) },
     { name: 'skewed corner on a plinth', input: on(skewed, corner(skewed), 0.7) },
     { name: 'town-core row', input: on(fp, row(fp)) },
-    { name: 'second empire', input: on(fp, plain(fp), 0, { 'house.style': 'second-empire' }) },
+    { name: 'second empire', input: on(fp, plain(fp), 0, { 'building.style': 'second-empire' }) },
     { name: 'town-core row, skewed, on a plinth', input: on(skewed, row(skewed), 0.4) },
     { name: 'steep ground', input: on(skewed, corner(skewed), 2.5) },
-    { name: 'craftsman hip, ridge across', input: on(skewed, corner(skewed), 0.3, { 'house.style': 'craftsman', 'roof.form': 'hip', 'roof.ridge': 'across' }) },
-    { name: 'southwestern', input: on(fp, plain(fp), 0, { 'house.style': 'southwestern' }) },
+    { name: 'craftsman hip, ridge across', input: on(skewed, corner(skewed), 0.3, { 'building.style': 'craftsman', 'roof.form': 'hip', 'roof.ridge': 'across' }) },
+    { name: 'southwestern', input: on(fp, plain(fp), 0, { 'building.style': 'southwestern' }) },
+    // buildings that aren't houses (other starts ignore the zone)
+    { name: 'shops and apartments in a row', input: on(fp, row(fp), 0, { 'building.zone': 'HCR' }) },
+    { name: 'shops and offices on a corner, on a plinth', input: on(skewed, corner(skewed), 0.7, { 'building.zone': 'HCO' }) },
+    { name: 'a store', input: on(fp, plain(fp), 0.3, { 'building.zone': 'LC' }) },
+    { name: 'a garage', input: on(fp, corner(fp), 0, { 'building.role': 'garage' }) },
+    { name: 'a tower', input: on(fp, corner(fp), 0, { 'building.zone': 'UCOR' }, undefined, 45) },
   ];
+  const zones = ['HCR', 'HO', 'MR', 'MCO', 'UO', 'LO'];
+  zones.forEach((zone, j) => all.push({ name: `draw ${20 + j}`, input: on(j % 2 ? fp : skewed, [plain, corner, row][j % 3](j % 2 ? fp : skewed), (j % 3) * 0.4, { 'building.zone': zone }, stream(20 + j), 8 + 4 * j) }));
   for (let seed = 1; seed <= 12; seed++) {
     const ctx = [plain, corner, row][seed % 3];
     all.push({ name: `draw ${seed}`, input: on(seed % 2 ? fp : skewed, ctx(seed % 2 ? fp : skewed), (seed % 4) * 0.3, {}, stream(seed)) });
@@ -272,9 +281,79 @@ describe.each(STARTS.map(t => [t.level, t] as const))('%s', (_id, t) => {
   });
 });
 
+describe('buildings that aren\'t houses', () => {
+  const fp = sampleFootprint(24, 18);
+  /** An L inside the footprint: the left half and the right half's front, as lot layout groups them. */
+  const ell = (): Shape => {
+    const s0 = startShape(fp, plain(fp), 0, 12), [left, right] = splitAlong(s0, 0, ['1r', '1r']);
+    const { front } = inset(right, right.sides.findIndex(x => x.facing === 'street-L'), 8);
+    const out = (x: Shape): Shape => ({ ...x, sides: x.sides.map(d => (d.facing === 'inside' ? { facing: 'neighbor' as const, distance: 5, entrances: [] } : d)) });
+    const g = group([out(left), out(front)]);
+    if (!g.parts) throw new Error('not a compound');
+    return g;
+  };
+  const on = (zone: string, rng?: () => number): BuildInput => ({ footprint: fp, context: plain(fp), shape: ell(), height: 12, plinth: 0.5, decisions: {}, given: { 'building.zone': zone }, rng });
+
+  it('stacks a compound part by part: closed, tiled, within its shape, no windows where the parts meet', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const { raw, tree } = derive('building', on(['MR', 'HCO', 'MCR'][seed % 3], stream(seed)));
+      expect(closedAndOutward(raw), `seed ${seed}`).toBeNull();
+      expect(tiling(tree), `seed ${seed}`).toBeNull();
+      expect(drawsWithin(tree, raw), `seed ${seed}`).toBeNull();
+      expect([...nodes(tree)].some(n => n.rule === 'roof' && n.attrs['roof.form'] === 'flat'), `seed ${seed}`).toBe(true);
+    }
+  });
+
+  it('refuses a house on several parts (it waits for wings)', () => {
+    expect(() => derive('building', on('LR'))).toThrow(/wings/);
+  });
+
+  it('bands stories by use from the ground up, each within its height range', () => {
+    const fp2 = sampleFootprint(16, 14);
+    for (const [zone, want] of [['HCR', ['shop', 'home']], ['UCOR', ['shop', 'office', 'home']], ['HO', ['office']], ['HC', ['shop']]] as const) {
+      const r = derive('building', { footprint: fp2, context: row(fp2), height: zone === 'UCOR' ? 60 : 13, plinth: 0, given: { 'building.zone': zone } });
+      const stories = [...nodes(r.tree)].filter(n => n.rule === 'story').sort((a, b) => a.shape.low - b.shape.low);
+      const uses = stories.map(n => String(n.attrs['stack.use']));
+      expect([...new Set(uses)], zone).toEqual(want);
+      for (const n of stories) {
+        const h = n.shape.high - n.shape.low, [lo, hi] = ({ shop: [4, 5], office: [3.5, 4], home: [2.8, 3.2] } as Record<string, number[]>)[String(n.attrs['stack.use'])];
+        expect(h, zone).toBeGreaterThanOrEqual(lo - 1e-6);
+        expect(h, zone).toBeLessThanOrEqual(hi + 1e-6);
+      }
+    }
+  });
+
+  it('fronts a shop story on a street with a storefront, and draws no windows on party walls', () => {
+    const fp2 = sampleFootprint(16, 14), r = derive('building', { footprint: fp2, context: row(fp2), height: 12, plinth: 0, given: { 'building.zone': 'HCR' } });
+    const all = [...nodes(r.tree)];
+    expect(all.some(n => n.rule === 'storefront' && n.shape.sides[0].facing === 'street-C')).toBe(true);
+    for (const n of all) if (n.rule === 'window-bay' || n.rule === 'storefront') {
+      const parent = n.parent!;
+      expect(parent.shape.sides[0].distance > 0 || parent.shape.sides[0].facing !== 'neighbor').toBe(true);
+    }
+  });
+
+  it('gives a garage one story in its house\'s style, or refuses', () => {
+    const g = sampleFootprint(3.6, 6.5);
+    for (const style of ['colonial', 'craftsman', 'southwestern']) {
+      const r = derive('building', { footprint: g, context: plain(g), height: 5.4, plinth: 0, given: { 'building.role': 'garage', 'building.style': style } });
+      expect(r.decisions['body.stories'], style).toBe(1);
+    }
+  });
+
+  it('decides the same without drawing, and draws nothing', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const input = { ...on(['MR', 'HCO'][seed % 2]), rng: stream(seed) };
+      const drawn = derive('building', input), only = derive('building', { ...on(['MR', 'HCO'][seed % 2]), rng: stream(seed), draw: false });
+      expect(only.decisions, `seed ${seed}`).toEqual(drawn.decisions);
+      expect(only.raw.colours.length).toBe(0);
+    }
+  });
+});
+
 describe('descriptions', () => {
   const fp = sampleFootprint(12, 9, 3);
-  const ok: Description = { start: 'house', footprint: fp, context: corner(fp), height: 10, decisions: { 'house.style': 'craftsman', 'body.stories': 2 } };
+  const ok: Description = { start: 'building', footprint: fp, context: corner(fp), height: 10, decisions: { 'building.style': 'craftsman', 'body.stories': 2 } };
   const withSide = (i: number, side: object) => ({ context: { ...ok.context, sides: ok.context.sides.map((x, k) => (k === i ? { ...x, ...side } : x)) } });
   const withEntrance = (e: object) => ({ context: { ...ok.context, entrances: [{ ...ok.context.entrances[0], ...e }] } });
 
@@ -324,11 +403,11 @@ function topAt(m: Model, x: number, z: number): number {
 }
 
 describe('house roofs', () => {
-  const t = STARTS.find(x => x.level === 'house')!;
+  const t = STARTS.find(x => x.level === 'building')!;
   const w = 12, d = 9, fp = sampleFootprint(w, d);
 
   it.each([['craftsman', 'gable'], ['craftsman', 'hip'], ['second-empire', 'mansard']].flatMap(([style, form]) => ['along', 'across'].map(ridge => [style, form, ridge])))('%s %s overhangs every wall by the eaves, ridge %s', (style, form, ridge) => {
-    const r = derive(t.level, { footprint: fp, context: plain(fp), height: 11, plinth: 0, decisions: { 'house.style': style, 'roof.form': form, 'roof.ridge': ridge } });
+    const r = derive(t.level, { footprint: fp, context: plain(fp), height: 11, plinth: 0, decisions: { 'building.style': style, 'roof.form': form, 'roof.ridge': ridge } });
     expect(r.decisions['roof.form']).toBe(form);
     const o = Number(r.decisions['house.overhang']), eave = Number(r.decisions['body.stories']) * Number(r.decisions['body.story-height']);
     // The walls' faces stand in from the footprint by the overhang plus the slab (and a little).
@@ -341,14 +420,14 @@ describe('house roofs', () => {
   });
 
   it('stores only the decisions it reached: a hip has no mansard pitches', () => {
-    const r = derive(t.level, { footprint: fp, context: plain(fp), height: 10, plinth: 0, decisions: { 'house.style': 'craftsman', 'roof.form': 'hip' } });
+    const r = derive(t.level, { footprint: fp, context: plain(fp), height: 10, plinth: 0, decisions: { 'building.style': 'craftsman', 'roof.form': 'hip' } });
     expect(r.decisions['roof.pitch']).toBeDefined();
     expect(r.decisions['roof.lower-pitch']).toBeUndefined();
   });
 });
 
 describe('decisions', () => {
-  const t = STARTS.find(x => x.level === 'house')!, fp = sampleFootprint(12, 9);
+  const t = STARTS.find(x => x.level === 'building')!, fp = sampleFootprint(12, 9);
   const at = (height: number, decisions: Decisions = {}, rng?: () => number) => derive(t.level, { footprint: fp, context: plain(fp), height, plinth: 0, decisions, rng });
   const decided = (n: DerivationNode, key: string) => [...nodes(n)].flatMap(x => x.decided).find(d => d.name === key)!;
 
@@ -356,7 +435,7 @@ describe('decisions', () => {
     const walls: Record<string, string[]> = { colonial: ['white', 'cream', 'blue', 'gray'], craftsman: ['sage', 'brown', 'cream'], 'second-empire': ['gray', 'cream', 'red'], southwestern: ['adobe', 'sand', 'terracotta'] };
     const seen = new Set<string>();
     for (let seed = 1; seed <= 40; seed++) {
-      const r = at(10, {}, stream(seed)), style = String(r.decisions['house.style']);
+      const r = at(10, {}, stream(seed)), style = String(r.decisions['building.style']);
       seen.add(style);
       expect(walls[style], `seed ${seed}`).toContain(r.decisions['wall.color']);
       if (style === 'second-empire') expect(r.decisions['roof.form']).toBe('mansard');
@@ -367,16 +446,16 @@ describe('decisions', () => {
 
   it('a stored value that no longer fits becomes the nearest candidate, marked adjusted', () => {
     // Colonial fits in 9 m, but 3 stories don't: the nearest that does is 2
-    const r = at(9, { 'house.style': 'colonial', 'body.stories': 3 });
+    const r = at(9, { 'building.style': 'colonial', 'body.stories': 3 });
     expect(r.decisions['body.stories']).toBe(2);
     expect(decided(r.tree, 'body.stories').adjusted).toBe(true);
-    expect(decided(r.tree, 'house.style').adjusted).toBe(false);
+    expect(decided(r.tree, 'building.style').adjusted).toBe(false);
   });
 
   it('a low volume leaves only the styles that fit; one too low refuses, naming the rule', () => {
-    for (let seed = 1; seed <= 20; seed++) expect(['craftsman', 'southwestern']).toContain(at(5, {}, stream(seed)).decisions['house.style']);
+    for (let seed = 1; seed <= 20; seed++) expect(['craftsman', 'southwestern']).toContain(at(5, {}, stream(seed)).decisions['building.style']);
     expect(() => at(3)).toThrow(Refusal);
-    try { at(3); } catch (e) { expect((e as Refusal).rule).toBe('house'); }
+    try { at(3); } catch (e) { expect((e as Refusal).rule).toBe('stack'); }
   });
 
   it('every story is 2.6–3.6 m, filling the body\'s share of the height', () => {
@@ -397,7 +476,7 @@ describe('ranges', () => {
   });
 
   it('a house builds at every corner of its footprint ranges, skewed or not, given the height', () => {
-    const t = STARTS.find(x => x.level === 'house')!, { width, depth } = t.ranges;
+    const t = STARTS.find(x => x.level === 'building')!, { width, depth } = t.ranges;
     for (const w of width) for (const d of depth) for (const skew of [-5, 0, 5]) {
       const fp = sampleFootprint(w, d, skew);
       expect(() => derive(t.level, { footprint: fp, context: plain(fp), height: t.ranges.height[1], plinth: 0 }), `${w} × ${d}, skew ${skew}`).not.toThrow();
@@ -406,7 +485,7 @@ describe('ranges', () => {
 });
 
 describe('house reads its context', () => {
-  const t = STARTS.find(x => x.level === 'house')!;
+  const t = STARTS.find(x => x.level === 'building')!;
   const fp = sampleFootprint(12, 9, 3);
   const tree = (context: Context, plinth = 0) => derive(t.level, { footprint: fp, context, height: 10, plinth, decisions: { 'body.stories': 2, 'body.story-height': 3 } }).tree;
   const all = (n: DerivationNode, rule: string) => [...nodes(n)].filter(x => x.rule === rule);
@@ -523,18 +602,18 @@ describe('decisions made above', () => {
   });
 
   it('a subdivision can mandate a house style', () => {
-    const levels = { ...LEVELS, subdivision: ((s, k) => { k.decide('house.style', { values: [{ value: 'craftsman' }] }); k.add('house', s); }) as Level };
-    for (let seed = 1; seed <= 10; seed++) expect(derive('subdivision', lot({}, stream(seed)), levels).decisions['house.style']).toBe('craftsman');
+    const levels = { ...LEVELS, subdivision: ((s, k) => { k.decide('building.style', { values: [{ value: 'craftsman' }] }); k.add('building', s); }) as Level };
+    for (let seed = 1; seed <= 10; seed++) expect(derive('subdivision', lot({}, stream(seed)), levels).decisions['building.style']).toBe('craftsman');
   });
 
   it('a pitch mandated above leads the house to a style whose roof allows it', () => {
-    const levels = { ...LEVELS, block: ((s, k) => { k.decide('roof.pitch', { values: [{ value: 40 }] }); k.add('house', s); }) as Level };
+    const levels = { ...LEVELS, block: ((s, k) => { k.decide('roof.pitch', { values: [{ value: 40 }] }); k.add('building', s); }) as Level };
     for (let seed = 1; seed <= 6; seed++) {
       const r = derive('block', lot({}, stream(seed)), levels);
       expect(r.decisions['roof.pitch']).toBe(40);
       // a mansard has no roof.pitch, so it's free of the mandate; a gable or a hip at 40° is colonial
-      if (r.decisions['roof.form'] !== 'mansard') expect(r.decisions['house.style'], `seed ${seed}`).toBe('colonial');
-      else expect(r.decisions['house.style'], `seed ${seed}`).toBe('second-empire');
+      if (r.decisions['roof.form'] !== 'mansard') expect(r.decisions['building.style'], `seed ${seed}`).toBe('colonial');
+      else expect(r.decisions['building.style'], `seed ${seed}`).toBe('second-empire');
     }
   });
 });
@@ -545,28 +624,28 @@ describe('the bridge: decisions given from the city', () => {
 
   it('takes a lot\'s ancestry\'s level.value attributes, the nearest holding', () => {
     const ancestry = [
-      { attrs: { type: 'Suburban', 'house.style': 'colonial' } },
-      { attrs: { step: '3', 'house.style': 'craftsman', 'castle.moat': 'wide', 'roof.color': 2, 'wall.color': [1] } },
+      { attrs: { type: 'Suburban', 'building.style': 'colonial' } },
+      { attrs: { step: '3', 'building.style': 'craftsman', 'castle.moat': 'wide', 'roof.color': 2, 'wall.color': [1] } },
       { attrs: { zone: 'LR' } },
     ];
-    expect(givenFrom(ancestry)).toEqual({ 'house.style': 'craftsman', 'roof.color': 2 });
+    expect(givenFrom(ancestry)).toEqual({ 'building.style': 'craftsman', 'roof.color': 2 });
   });
 
   it('holds a given decision as made above, storing it nowhere', () => {
     for (let seed = 1; seed <= 8; seed++) {
-      const r = derive('house', lot({ 'house.style': 'southwestern' }, stream(seed)));
-      expect(r.tree.decided.find(d => d.name === 'house.style')).toMatchObject({ value: 'southwestern', above: true });
-      expect(r.decisions['house.style']).toBeUndefined();
+      const r = derive('building', lot({ 'building.style': 'southwestern' }, stream(seed)));
+      expect(r.tree.decided.find(d => d.name === 'building.style')).toMatchObject({ value: 'southwestern', above: true });
+      expect(r.decisions['building.style']).toBeUndefined();
       expect(['adobe', 'sand', 'terracotta']).toContain(r.decisions['wall.color']);
     }
   });
 
   it('refuses a structure the given decisions leave no way to build', () => {
-    expect(() => derive('house', lot({ 'house.style': 'second-empire', 'roof.form': 'gable' }))).toThrow(Refusal);
+    expect(() => derive('building', lot({ 'building.style': 'second-empire', 'roof.form': 'gable' }))).toThrow(Refusal);
   });
 
   it('refuses names that aren\'t level.value for a known level', () => {
-    expect(() => derive('house', lot({ 'castle.moat': 'wide' }))).toThrow(/known level/);
+    expect(() => derive('building', lot({ 'castle.moat': 'wide' }))).toThrow(/known level/);
   });
 });
 
