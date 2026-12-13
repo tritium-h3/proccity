@@ -50,7 +50,7 @@ export const districts: Stage = {
     return allowedOn(t, node.attrs.terrain as TerrainKind) ? null : `${TYPE_LABEL[t]} needs flat land`;
   },
 
-  run({ tree, leaves, settings, rng, overridesForStage, naming }) {
+  run({ tree, leaves, settings, rng, attr, overridesForStage, naming }) {
     const s = settingsFrom(settings, DISTRICTS_NAMES) as Settings & { districtSize: number; settlements: number; growth: number };
     const children = new Map<string, RegionNode[]>();
     const land = leaves.filter(n => n.stage === 'terrain' && LAND.has(n.kind));
@@ -60,7 +60,9 @@ export const districts: Stage = {
     // 1. Cut regions into districts.
     const parts: { parent: RegionNode; footprint: MultiPolygon; terrain: TerrainKind }[] = [];
     for (const r of land) {
-      const k = r.kind === 'hills' ? 1 : Math.max(1, Math.round(area(r.geometry.footprint) / (s.districtSize * 1e4)));
+      // The region's own District size, if set on it; the site's sets the puzzle's distances.
+      const size = Number(attr(r, DISTRICTS_NAMES.districtSize) ?? s.districtSize);
+      const k = r.kind === 'hills' ? 1 : Math.max(1, Math.round(area(r.geometry.footprint) / (size * 1e4)));
       for (const footprint of cutRegion(r.geometry.footprint, k, rng)) parts.push({ parent: r, footprint, terrain: r.kind as TerrainKind });
     }
     const infos: DistrictInfo[] = parts.map(p => ({ footprint: p.footprint, terrain: p.terrain, area: area(p.footprint), centroid: centroid(p.footprint) }));

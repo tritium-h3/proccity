@@ -1,0 +1,103 @@
+// Values set anywhere (one-grammar spec, step 2): a setting set on a piece holds for every piece below
+// it, over the site's; it regenerates from the stage that uses it; one that doesn't fit is dropped.
+import { describe, it, expect } from 'vitest';
+import { createCityDoc } from '../doc/create.js';
+import { childId, walk } from '../doc/tree.js';
+import type { CityDoc, Override, RegionNode } from '../doc/types.js';
+import { split } from '../grammar/ops.js';
+import { defaultsFor, settingsAt } from '../stages/settings.js';
+import type { Stage } from '../stages/types.js';
+import { settable, settableOn } from '../stages/values.js';
+import { regenerateFrom, editStateOf } from '../editor/history.js';
+import { generate } from './generate.js';
+
+const NAMES = { limit: 'block.height-limit' } as const;
+
+const districts: Stage = {
+  id: 'fake-districts', title: 'Districts', settings: [],
+  run({ leaves }) {
+    const children = new Map<string, RegionNode[]>();
+    for (const site of leaves.filter(l => l.kind === 'site'))
+      children.set(site.id, split(site.geometry, 'x', ['1r', '1r']).map((geometry, i) => ({
+        id: childId(site.id, `district:${i}`), name: `district:${i}`, kind: 'district', stage: 'fake-districts', geometry, attrs: {}, children: [],
+      })));
+    return { children };
+  },
+};
+const blocks: Stage = {
+  id: 'fake-blocks', title: 'Blocks',
+  settings: [{ key: NAMES.limit, label: 'Height limit', type: 'number', min: 0, max: 200, step: 5, default: 60, unit: 'm' }],
+  run({ leaves, settings, attr }) {
+    const children = new Map<string, RegionNode[]>();
+    for (const d of leaves.filter(l => l.kind === 'district')) {
+      const own = settingsAt(k => attr(d, k), NAMES, { limit: settings[NAMES.limit] as number });
+      children.set(d.id, split(d.geometry, 'z', ['1r', '1r']).map((geometry, i) => ({
+        id: childId(d.id, `block:${i}`), name: `block:${i}`, kind: 'block', stage: 'fake-blocks', geometry,
+        attrs: { limit: own.limit }, children: [],
+      })));
+    }
+    return { children };
+  },
+};
+const STAGES = [districts, blocks];
+
+const doc = (overrides: Override[] = []): CityDoc => ({
+  ...createCityDoc({
+    name: 'T', seed: 1, now: '2026-12-13T00:00:00.000Z', id: 'c',
+    stages: STAGES.map(s => ({ id: s.id, defaults: defaultsFor(s.settings) })),
+  }),
+  generatedThrough: 1, overrides,
+});
+const onDistrict = (x: number, value: unknown): Override => ({
+  id: `v${x}`, stage: 'fake-districts', kind: 'district', anchor: [x, 0],
+  settings: { [NAMES.limit]: value as number }, createdAt: '2026-12-13T01:00:00.000Z',
+});
+const limits = (tree: RegionNode) => {
+  const out: Record<string, unknown> = {};
+  walk(tree, n => { if (n.kind === 'block') out[n.id] = n.attrs.limit; });
+  return out;
+};
+
+describe('values set anywhere', () => {
+  it('settable: at or above the level that uses it, never the site (the panel)', () => {
+    const f = blocks.settings[0];
+    expect(settableOn(f, 'district')).toBe(true);
+    expect(settableOn(f, 'block')).toBe(true);
+    expect(settableOn(f, 'lot')).toBe(false);
+    expect(settableOn(f, 'site')).toBe(false);
+    expect(settableOn(f, 'strip')).toBe(false);
+    expect(settableOn({ ...f, setAt: 'site' }, 'district')).toBe(false);
+    expect(settable(STAGES, 'district').map(x => x.field.key)).toEqual([NAMES.limit]);
+  });
+
+  it('a value set on a district holds for its blocks, the others keep the site’s', () => {
+    const r = generate({ doc: doc([onDistrict(-500, 120)]), fromStage: 0, stages: STAGES });
+    expect(r.dropped).toEqual([]);
+    const l = limits(r.tree);
+    expect(Object.values(l).sort()).toEqual([120, 120, 60, 60]);
+    expect(l['site/district:0/block:0']).toBe(120);
+  });
+
+  it('lands the layer of an earlier stage when regenerating from a later one', () => {
+    const d = doc([onDistrict(-500, 120)]);
+    const first = generate({ doc: d, fromStage: 0, stages: STAGES });
+    const again = generate({ doc: { ...d, tree: first.tree }, fromStage: 1, stages: STAGES });
+    expect(limits(again.tree)).toEqual(limits(first.tree));
+  });
+
+  it('is never written into the piece’s attributes', () => {
+    const r = generate({ doc: doc([onDistrict(-500, 120)]), fromStage: 0, stages: STAGES });
+    walk(r.tree, n => { if (n.kind === 'district') expect(n.attrs[NAMES.limit]).toBeUndefined(); });
+  });
+
+  it('drops a value out of range, or on a piece below its level', () => {
+    const bad = generate({ doc: doc([onDistrict(-500, 900)]), fromStage: 0, stages: STAGES });
+    expect(bad.dropped.map(x => x.reason)).toEqual(['invalid-setting']);
+    expect(Object.values(limits(bad.tree))).toEqual([60, 60, 60, 60]);
+  });
+
+  it('regenerates from the stage that uses it, not the stage of the piece it is on', () => {
+    const a = editStateOf(doc()), b = editStateOf(doc([onDistrict(-500, 120)]));
+    expect(regenerateFrom(a, b, STAGES)).toBe(1);
+  });
+});

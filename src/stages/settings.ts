@@ -14,12 +14,27 @@ export function isValidValue(field: SettingField, v: SettingValue): boolean {
   }
 }
 
-/** Strongest first: the node's own attrs, then nearest ancestor's, then the stage setting. */
-export function resolveAttr(ancestry: RegionNode[], key: string, stageSettings: Settings): SettingValue | undefined {
+/** Values a user set on pieces (`values.ts`), by piece id: held beside the tree, never in it, so
+ *  regenerating from a later stage never leaves an old value on an earlier piece. */
+export type ValueLayer = ReadonlyMap<string, Settings>;
+
+/** Strongest first: the node's own attrs, then the values set on it, then the nearest ancestor's
+ *  (attrs, then values), then the stage setting (the site's value: the panel). */
+export function resolveAttr(ancestry: RegionNode[], key: string, stageSettings: Settings, layer?: ValueLayer): SettingValue | undefined {
   for (let i = ancestry.length - 1; i >= 0; i--) {
     if (key in ancestry[i].attrs) return ancestry[i].attrs[key];
+    const set = layer?.get(ancestry[i].id);
+    if (set && key in set) return set[key];
   }
   return stageSettings[key];
+}
+
+/** A stage's settings for one piece, under its code's field names: each as resolved there (a value
+ *  set on the piece or above it), else the stage's own (`base`, from `settingsFrom`: the site's). */
+export function settingsAt(attr: (key: string) => SettingValue | undefined, names: Names, base: Settings): Settings {
+  const out: Settings = { ...base };
+  for (const [field, name] of Object.entries(names)) { const v = attr(name); if (v !== undefined) out[field] = v; }
+  return out;
 }
 
 /** A stage's names: the field names its code reads → the `level.value` names its settings go by

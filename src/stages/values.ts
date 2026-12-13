@@ -1,0 +1,42 @@
+// Values set anywhere (docs/superpowers/specs/2026-12-13-one-grammar-design.md, step 2): a user may set
+// any setting on a piece at or above the level that uses it (Block size for one district), and it holds
+// for every piece below. The stage panel's settings are the same values, set on the whole site.
+
+import { levelOf } from '../levels/derive.js';
+import type { SettingField, Stage } from './types.js';
+
+/** The city's levels, from the top: a kind of piece is at one of them, or at none (roads, water, a
+ *  lot's yards), and then takes no values but its own pins. */
+export const LEVEL_ORDER = ['site', 'region', 'district', 'superblock', 'subdistrict', 'block', 'lot'] as const;
+const KIND_LEVEL: Record<string, string> = {
+  site: 'site', flat: 'region', slope: 'region', hills: 'region',
+  district: 'district', superblock: 'superblock', subdistrict: 'subdistrict', block: 'block', lot: 'lot',
+};
+export const levelOfKind = (kind: string): string | undefined => KIND_LEVEL[kind];
+
+const rank = (level: string) => {
+  const i = (LEVEL_ORDER as readonly string[]).indexOf(level);
+  return i < 0 ? LEVEL_ORDER.length : i; // the levels below the lot (a structure's) come after it
+};
+
+/** Whether a value of this setting may be set on a piece of this kind: at or above the lowest level
+ *  it may be set at. The site's values are the panel's. */
+export function settableOn(field: SettingField, kind: string): boolean {
+  const level = levelOfKind(kind);
+  if (!level || level === 'site') return false;
+  return rank(level) <= rank(field.setAt ?? levelOf(field.key));
+}
+
+/** Every setting a piece of this kind may take, with the stage that uses it. */
+export function settable(stages: Stage[], kind: string): { stage: Stage; field: SettingField }[] {
+  return stages.flatMap(stage => stage.settings.filter(f => !f.display && settableOn(f, kind)).map(field => ({ stage, field })));
+}
+
+/** A setting by name, and the stage that uses it. */
+export function settingNamed(stages: Stage[], name: string): { stage: Stage; index: number; field: SettingField } | undefined {
+  for (const [index, stage] of stages.entries()) {
+    const field = stage.settings.find(f => f.key === name);
+    if (field) return { stage, index, field };
+  }
+  return undefined;
+}

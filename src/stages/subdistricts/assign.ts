@@ -15,6 +15,8 @@ export interface SubInfo {
   local: number;
   /** touches an arterial */
   arterial: boolean;
+  /** Open land for this piece (its superblock's, if set there), else the site's */
+  openLand?: number;
   /** this sub-district's own draw in [0, 1) */
   draw: number;
   pin?: number;
@@ -33,7 +35,7 @@ export function assignSteps(subs: SubInfo[], neighbours: number[][], openLand: n
   let openRefused = 0;
   subs.forEach((s, i) => {
     if (s.pin !== undefined || steps[i] === 0) return;
-    if (s.draw >= OPEN[s.type] * Math.max(0, 1 - s.field / 9) * openLand) return;
+    if (s.draw >= OPEN[s.type] * Math.max(0, 1 - s.field / 9) * (s.openLand ?? openLand)) return;
     const lastOfDistrict = !subs.some((o, j) => j !== i && o.district === s.district && steps[j] > 0);
     const before = reached(), was = steps[i];
     steps[i] = 0;

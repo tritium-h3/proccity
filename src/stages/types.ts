@@ -10,6 +10,10 @@ interface FieldBase {
   display?: boolean;
   /** fields sharing a group are shown together, folded away in the panel */
   group?: string;
+  /** the lowest level a value may be set on, where the stage reads it higher than the level its name
+   *  says (a collector's width, shared by two sub-districts, is read for the whole site): `site` keeps it
+   *  to the panel. Default: the name's own level. */
+  setAt?: string;
 }
 
 export type SettingField =

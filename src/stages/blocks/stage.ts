@@ -3,7 +3,7 @@
 // gets a zone.
 // Design: docs/superpowers/specs/2026-11-25-blocks-design.md (zones: docs/notes/zoningBlocks.md)
 
-import { settingsFrom, type Names } from '../settings.js';
+import { settingsAt, settingsFrom, type Names } from '../settings.js';
 import { NAME_FIELD } from '../../naming/fields.js';
 import { nameStreets, type StreetToName } from './names.js';
 import { chainRoutes } from '../../naming/routes.js';
@@ -68,13 +68,13 @@ export const blocks: Stage = {
   id: 'blocks',
   title: 'Blocks',
   settings: [
-    { key: BLOCKS_NAMES.collectorWidth, label: 'Collector width', type: 'number', min: 12, max: 30, step: 1, default: 18, unit: 'm', help: 'Including verges' },
+    { key: BLOCKS_NAMES.collectorWidth, label: 'Collector width', type: 'number', min: 12, max: 30, step: 1, default: 18, unit: 'm', help: 'Including verges', setAt: 'site' },
     { key: BLOCKS_NAMES.localWidth, label: 'Local road width', type: 'number', min: 8, max: 20, step: 1, default: 12, unit: 'm', help: 'Including verges' },
     { key: BLOCKS_NAMES.blockSize, label: 'Block size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every step’s block depth, length and collector spacing' },
     { key: BLOCKS_NAMES.localGrade, label: 'Max grade', type: 'number', min: 4, max: 20, step: 1, default: 10, unit: '%', help: 'For collectors and local roads' },
     ...stepFields(),
-    { key: BLOCKS_NAMES.rowStorefront, label: 'Row blocks: shops', type: 'number', min: 0, max: 1, step: 0.05, default: 0.85, help: 'Share of HC, HCR and HCO blocks built as rows (party walls, one setback)', group: 'Rows' },
-    { key: BLOCKS_NAMES.rowOther, label: 'Row blocks: houses, offices', type: 'number', min: 0, max: 1, step: 0.05, default: 0.3, help: 'Share of HR and HO blocks built as rows', group: 'Rows' },
+    { key: BLOCKS_NAMES.rowStorefront, label: 'Row blocks: shops', type: 'number', min: 0, max: 1, step: 0.05, default: 0.85, help: 'Share of HC, HCR and HCO blocks built as rows (party walls, one setback)', group: 'Rows', setAt: 'subdistrict' },
+    { key: BLOCKS_NAMES.rowOther, label: 'Row blocks: houses, offices', type: 'number', min: 0, max: 1, step: 0.05, default: 0.3, help: 'Share of HR and HO blocks built as rows', group: 'Rows', setAt: 'subdistrict' },
   ],
 
   overridable: {
@@ -200,16 +200,19 @@ export const blocks: Stage = {
     const junctions = new Junctions();
     const fields = new Map<string, ReturnType<typeof makeField>>();
     const items: Item[] = [];
+    // Each sub-district's settings: set on it or above it (Block size for one district), else the site's.
+    const own = new Map(superblocks.map(sb => [sb.id, settingsAt(k => attr(sb, k), BLOCKS_NAMES, s) as Settings & BlockSettings]));
     for (const sb of superblocks) {
       const type = attr(sb, 'district.type') as Developed, family = familyOf(type);
-      const step = Number(sb.attrs['subdistrict.step']);
-      if (!fields.has(family)) fields.set(family, makeField(height, family, s.localGrade / 100, (HARD_GRADE * s.localGrade) / 100));
+      const step = Number(sb.attrs['subdistrict.step']), mine = own.get(sb.id)!;
+      const fieldKey = `${family}|${mine.localGrade}`;
+      if (!fields.has(fieldKey)) fields.set(fieldKey, makeField(height, family, mine.localGrade / 100, (HARD_GRADE * mine.localGrade) / 100));
       // A block must hold one lot of its district's smallest zone (the lots stage's table).
       const lot = smallestLot(type, step);
       const open = borders.get(sb.id)!.open;
       const ctx: DivideCtx = {
-        family, step, s, minBlockArea: lot.area, minDepth: lot.depth, rng, roads, junctions,
-        field: fields.get(family), height, openAt: p => !!open.at(p),
+        family, step, s: mine, minBlockArea: lot.area, minDepth: lot.depth, rng, roads, junctions,
+        field: fields.get(fieldKey), height, openAt: p => !!open.at(p),
       };
       for (const piece of borders.get(sb.id)!.pieces) items.push({ owner: sb.id, piece, ctx });
     }
@@ -264,7 +267,7 @@ export const blocks: Stage = {
         const attrs: Settings = { 'district.type': type, faces: faces.join(',') };
         if (zone) {
           attrs['block.zone'] = zone; stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1;
-          Object.assign(attrs, blockLayout(zone, blockStream(layoutSeed, childId(sb.id, `block:${i}`)), { storefront: Number(s.rowStorefront ?? 0.85), other: Number(s.rowOther ?? 0.3) }));
+          Object.assign(attrs, blockLayout(zone, blockStream(layoutSeed, childId(sb.id, `block:${i}`)), { storefront: Number(own.get(sb.id)!.rowStorefront ?? 0.85), other: Number(own.get(sb.id)!.rowOther ?? 0.3) }));
           if (attrs['layout.party-wall'] === 'both') stats.rowBlocks = (stats.rowBlocks ?? 0) + 1;
         } else stats.unzoned++;
         if (restricted) stats.zoneRestricted++;

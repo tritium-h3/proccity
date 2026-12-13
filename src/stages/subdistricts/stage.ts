@@ -3,7 +3,7 @@
 // field, or becomes Undeveloped. The blocks stage sizes its streets by the step.
 // Design: docs/superpowers/specs/2026-11-27-subdistricts-design.md
 
-import { settingsFrom, type Names } from '../settings.js';
+import { settingsAt, settingsFrom, type Names } from '../settings.js';
 import { childId, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
 import { area, bounds, containsPoint } from '../../grammar/polygon.js';
@@ -87,9 +87,11 @@ export const subdistricts: Stage = {
     interface Piece { parent: RegionNode; id: string; name: string; fp: MultiPolygon; type: Developed; district: string }
     const pieces: Piece[] = [];
     const superblocks = leaves.filter(n => n.kind === 'superblock' && attr(n, 'district.type') !== 'undeveloped').sort((a, b) => a.id.localeCompare(b.id));
+    // Each superblock's settings: set on it or above it, else the site's.
+    const own = new Map(superblocks.map(sb => [sb.id, settingsAt(k => attr(sb, k), SUBDISTRICTS_NAMES, s) as Settings & { subdistrictSize: number; openLand: number }]));
     for (const sb of superblocks) {
-      const a = area(sb.geometry.footprint) / 1e4;
-      const k = a > 1.5 * s.subdistrictSize ? Math.round(a / s.subdistrictSize) : 1;
+      const a = area(sb.geometry.footprint) / 1e4, size = own.get(sb.id)!.subdistrictSize;
+      const k = a > 1.5 * size ? Math.round(a / size) : 1;
       cutRegion(sb.geometry.footprint, k, rng).forEach((fp, i) => {
         const name = `sub:${i}`;
         pieces.push({ parent: sb, id: childId(sb.id, name), name, fp, type: attr(sb, 'district.type') as Developed, district: sb.id.slice(0, sb.id.lastIndexOf('/')) });
@@ -127,7 +129,7 @@ export const subdistricts: Stage = {
     const infos: SubInfo[] = pieces.map((p, i) => ({
       type: p.type, district: p.district, field: raw[i],
       local: nominal(p.type) + GAIN * (raw[i] - byDistrict.get(p.district)!.sum / byDistrict.get(p.district)!.area),
-      arterial: outlineSamples(p.fp).some(q => roads.at(q)), draw: drawRng(), pin: pins.get(i),
+      arterial: outlineSamples(p.fp).some(q => roads.at(q)), draw: drawRng(), pin: pins.get(i), openLand: own.get(p.parent.id)!.openLand,
     }));
     const { steps, openRefused } = assignSteps(infos, neighbours, s.openLand);
 

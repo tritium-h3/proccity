@@ -3,11 +3,24 @@ import { ancestry } from '../doc/tree.js';
 import { area } from '../grammar/polygon.js';
 import { STAGES } from '../stages/index.js';
 import { resolveAttr } from '../stages/settings.js';
+import { settable } from '../stages/values.js';
+import type { CityDoc, RegionNode } from '../doc/types.js';
+import type { SettingField as Field } from '../stages/types.js';
 import { overrideOn, renameFor, type CityEditor } from './useCityEditor.js';
 import { SettingField } from './SettingField.js';
 import styles from './editor.module.css';
 
 const fmtArea = (a: number) => `${Math.round(a).toLocaleString()} m²`;
+
+/** A setting's value at a piece, and where it was set: the piece itself, the nearest piece above it
+ *  that has it, else the site (the panel, or its default). */
+function valueAt(doc: CityDoc, path: RegionNode[], stageId: string, f: Field) {
+  for (let i = path.length - 1; i >= 0; i--) {
+    const o = overrideOn(doc, path[i], f.key);
+    if (o) return { value: o.settings[f.key], from: i === path.length - 1 ? null : path[i], here: i === path.length - 1 };
+  }
+  return { value: doc.stages.find(st => st.id === stageId)?.settings[f.key] ?? f.default, from: null, here: false };
+}
 
 export function Inspector({ editor }: { editor: CityEditor }) {
   const { doc, selectedId, actions } = editor;
@@ -102,6 +115,49 @@ export function Inspector({ editor }: { editor: CityEditor }) {
           })}
         </>
       )}
+      <SetHere doc={doc} path={path} node={node} editor={editor} />
     </aside>
+  );
+}
+
+/** Values of any setting used at or below this piece, set on it (Block size for one district): by the
+ *  stage that uses them, folded away. A value set here holds for every piece below it. */
+function SetHere({ doc, path, node, editor }: { doc: CityDoc; path: RegionNode[]; node: RegionNode; editor: CityEditor }) {
+  const all = settable(STAGES, node.kind);
+  if (!all.length) return null;
+  const stages = [...new Set(all.map(x => x.stage))];
+  return (
+    <>
+      <h3 className={styles.subheading}>Set here</h3>
+      <p className={styles.muted}>Holds for everything in this {node.kind}, over the site&apos;s.</p>
+      {stages.map(stage => {
+        const mine = all.filter(x => x.stage === stage);
+        const setCount = mine.filter(x => overrideOn(doc, node, x.field.key)).length;
+        return (
+          <details key={stage.id} className={styles.group}>
+            <summary>{stage.title}{setCount ? ` · ${setCount} set here` : ''}</summary>
+            {[...new Set(mine.map(x => x.field.group))].map(group => {
+              const fields = mine.filter(x => x.field.group === group).map(({ field: f }) => {
+                const v = valueAt(doc, path, stage.id, f), o = v.here ? overrideOn(doc, node, f.key) : undefined;
+                return (
+                  <div key={f.key} className={styles.overrideRow}>
+                    <SettingField field={f} value={v.value} onChange={x => editor.actions.setOverride(node.id, f.key, x)} />
+                    <div className={styles.row}>
+                      {o ? (
+                        <>
+                          <span className={styles.badge}>set here</span>
+                          <button className={styles.small} onClick={() => editor.actions.removeOverride(o.id)}>Remove</button>
+                        </>
+                      ) : v.from && <span className={styles.muted}>from {v.from.name}</span>}
+                    </div>
+                  </div>
+                );
+              });
+              return group ? <details key={group} className={styles.group}><summary>{group}</summary>{fields}</details> : fields;
+            })}
+          </details>
+        );
+      })}
+    </>
   );
 }

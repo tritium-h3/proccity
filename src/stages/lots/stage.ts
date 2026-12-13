@@ -2,7 +2,7 @@
 // ground in the middle of very deep blocks; each lot records what lies along each of its sides.
 // Design: docs/superpowers/specs/2026-11-27-lots-design.md
 
-import { settingsFrom, type Names } from '../settings.js';
+import { settingsAt, settingsFrom, type Names } from '../settings.js';
 import { childId, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
 import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js';
@@ -38,9 +38,10 @@ export const lots: Stage = {
 
   run({ tree, leaves, settings, attr, rng }) {
     const t0 = performance.now();
-    const { lotSize: scale, ruralVacancy, suburbanVacancy } = settingsFrom(settings, LOTS_NAMES) as Settings & { lotSize: number; ruralVacancy: number; suburbanVacancy: number };
+    const site = settingsFrom(settings, LOTS_NAMES); // the site's; each block reads its own
+    type Own = { lotSize: number; ruralVacancy: number; suburbanVacancy: number };
     // Empty lots within a block (the owner): each lot's chance, by its district's type.
-    const vacancy = (t: Developed | undefined) => (t === 'rural' ? ruralVacancy : t === 'suburban' ? suburbanVacancy : 0);
+    const vacancy = (s: Own, t: Developed | undefined) => (t === 'rural' ? s.ruralVacancy : t === 'suburban' ? s.suburbanVacancy : 0);
     const children = new Map<string, RegionNode[]>();
 
     let arterialHalf = 12.5;
@@ -64,6 +65,8 @@ export const lots: Stage = {
     for (const block of leaves.filter(n => n.kind === 'block' && typeof n.attrs['block.zone'] === 'string').sort((a, b) => a.id.localeCompare(b.id))) {
       const zone = block.attrs['block.zone'] as Zone, step = Number(attr(block, 'subdistrict.step') ?? 9);
       const type = attr(block, 'district.type') as Developed | undefined;
+      // This block's settings: set on it or above it, else the site's.
+      const own = settingsAt(k => attr(block, k), LOTS_NAMES, site) as unknown as Own, scale = own.lotSize;
       const allowedCats = FACES[zone];
       const out = cutBlock(block.geometry.footprint, {
         target: lotTarget(zone, step, scale, type),
@@ -92,7 +95,7 @@ export const lots: Stage = {
         const address = front?.road ? addressOf(front.road, centroid(fp)) : null;
         if (address) attrs.address = address; else stats.unaddressed = (stats.unaddressed ?? 0) + 1;
         // Drawn for every lot, so one type's share never moves another's.
-        if (rng() < vacancy(type)) { attrs['lot.empty'] = 'yes'; stats.vacant = (stats.vacant ?? 0) + 1; }
+        if (rng() < vacancy(own, type)) { attrs['lot.empty'] = 'yes'; stats.vacant = (stats.vacant ?? 0) + 1; }
         kids.push(node(`lot:${i}`, 'lot', fp, attrs));
       });
       if (out.open) {

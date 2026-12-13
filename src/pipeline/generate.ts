@@ -5,7 +5,7 @@
 
 import { createSite } from '../doc/create.js';
 import { ancestry, attachChildren, findById, leaves, pruneStages, walk } from '../doc/tree.js';
-import type { CityDoc, Override, RegionNode } from '../doc/types.js';
+import type { CityDoc, Override, RegionNode, Settings } from '../doc/types.js';
 import { checkPartition } from '../grammar/partition.js';
 import { defaultsFor, resolveAttr } from '../stages/settings.js';
 import type { Stage } from '../stages/types.js';
@@ -33,6 +33,12 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
   });
   const dropped: DroppedOverride[] = [];
   const partitionProblems: string[] = [];
+  // Values users set on pieces (Block size on one district), by piece id: landed afresh on every run,
+  // first on the pieces earlier stages left, then on each stage's as it makes them.
+  const layer = new Map<string, Settings>();
+  const land = (values: Map<string, Settings>) => { for (const [id, v] of values) layer.set(id, { ...layer.get(id), ...v }); };
+  const madeBy = (stageId: string) => { const out: RegionNode[] = []; walk(tree, n => { if (n.stage === stageId) out.push(n); }); return out; };
+  for (let i = 0; i < from && i <= doc.generatedThrough && i < stages.length; i++) land(resolveOverrides(stages[i], madeBy(stages[i].id), doc.overrides, stages).values);
 
   for (let i = from; i <= doc.generatedThrough && i < stages.length; i++) {
     yield { stageIndex: i };
@@ -45,7 +51,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
       leaves: leaves(current),
       settings,
       rng: createRng(stageSeed(doc.seed, stage.id, state?.seedOffset ?? 0)),
-      attr: (node, key) => resolveAttr(ancestry(current, node.id), key, settings),
+      attr: (node, key) => resolveAttr(ancestry(current, node.id), key, settings, layer),
       overridesForStage: doc.overrides.filter(o => o.stage === stage.id),
       naming: { ...siteNaming(doc), rng: namingRng(doc.seed, stage.id, state?.seedOffset ?? 0) },
     });
@@ -62,8 +68,9 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     for (const parentId of out.children.keys()) {
       for (const child of findById(tree, parentId)!.children) walk(child, n => { if (n.stage === stage.id) created.push(n); });
     }
-    const res = resolveOverrides(stage, created, doc.overrides);
+    const res = resolveOverrides(stage, created, doc.overrides, stages);
     for (const [nodeId, settingsApplied] of res.applied) Object.assign(findById(tree, nodeId)!.attrs, settingsApplied);
+    land(res.values);
     overrides = [...overrides, ...res.kept.filter(o => o.stage === stage.id)];
     dropped.push(...res.dropped);
 
