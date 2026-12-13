@@ -6,6 +6,7 @@
 // (shops, offices, apartments, from the ground up), then a flat roof. A compound footprint stacks
 // each part alike: its walls where parts meet are inside the building.
 
+import { checkFootprint } from './footprint.js';
 import { ZONE_CODES } from './layout.js';
 import { choices, HOUSE_STYLES, margins, range, standsIn, STYLES, type Weights } from './house.js';
 import { partsOf, setback, splitHeight } from './shape.js';
@@ -61,13 +62,14 @@ export const buildingLevels: Record<string, Level> = {
   building(s, k) {
     const zone = String(k.decide('building.zone', { values: ZONE_CODES.map(value => ({ value, weight: value === 'LR' ? 1 : 0 })), fixed: true }));
     const garage = k.decide('building.role', { values: ROLES.map(value => ({ value, weight: value === 'main' ? 1 : 0 })), fixed: true }) === 'garage';
-    const houses = (zone === 'LR' || zone === 'HR') && !s.parts;
+    // house styles need four corners near square (`checkFootprint`): their roofs assume it
+    const houses = (zone === 'LR' || zone === 'HR') && !s.parts && !checkFootprint(s.poly);
     let fit: Weights = {};
     if (houses) for (const name of HOUSE_STYLES) if (standsIn(STYLES[name], s.sides, s.poly, s.high, k.plinth, garage)) fit[name] = STYLES[name].weight;
     if (!Object.keys(fit).length) {
       if (zone === 'LR' || zone === 'HR') {
         if (s.parts) k.refuse('a house on several parts waits for wings');
-        if (!garage) fit = { stucco: 2, brick: 1 };
+        fit = { stucco: 2, brick: 1 };
       } else fit = stackWeights(zone);
     }
     if (!Object.keys(fit).length) k.refuse(`no style fits in ${s.high.toFixed(1)} m on this footprint`);

@@ -21,8 +21,9 @@ function city(): RegionNode {
 const lotsOf = () => { const out: { lot: RegionNode; block: RegionNode }[] = []; walk(city(), n => { if (n.kind === 'block') for (const c of n.children) if (c.kind === 'lot') out.push({ lot: c, block: n }); }); return out; };
 
 describe('layout stage', () => {
-  it('comes after lots, last', () => {
-    expect(STAGES.map(s => s.id).slice(-2)).toEqual(['lots', 'layout']);
+  it('comes right after lots', () => {
+    const ids = STAGES.map(s => s.id);
+    expect(ids.indexOf('layout')).toBe(ids.indexOf('lots') + 1);
   });
 
   it('lays out every zoned lot, its pieces partitioning it', { timeout: 120_000 }, () => {

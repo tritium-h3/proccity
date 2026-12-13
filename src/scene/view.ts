@@ -62,8 +62,12 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
 
   // The current stage's regions partition the site, so they cover it completely:
   // drawing the site ground underneath as well only z-fights with them.
+  // A stage that only annotates (buildings adds descriptions, no regions) shows the newest regions
+  // before it, through its own renderer.
   const current = v.stages[v.currentStage];
-  const currentNodes = current && v.currentStage <= v.generatedThrough ? nodesOfStage(v.tree, current.id) : [];
+  let currentNodes: RegionNode[] = [];
+  if (current && v.currentStage <= v.generatedThrough)
+    for (let i = v.currentStage; i >= 0 && !currentNodes.length; i--) currentNodes = nodesOfStage(v.tree, v.stages[i].id);
   if (currentNodes.length) add(current.id, currentNodes, true);
   else add('site', [v.tree], true);
 

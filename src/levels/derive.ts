@@ -5,7 +5,7 @@
 // terminal drew) for the bench and the tests, and compacts what's drawn.
 
 import { compact } from './compact.js';
-import { LEVELS } from './library.js';
+import { LEVELS, QUIET_LEVELS } from './library.js';
 import { ModelBuilder, toModel } from './mesh.js';
 import { isEmpty, startShape } from './shape.js';
 import type { AttrValue, Attrs, BuildInput, Candidates, Decision, Decisions, Level, Model, Shape } from './types.js';
@@ -146,7 +146,7 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
     const node: DerivationNode = { rule, shape, attrs: { ...attrs }, decided: [], children: [], parent, tris: [m.triangles, m.triangles], attempts: 0 };
     if (++count > MAX_NODES) throw new Error(`derivation over ${MAX_NODES} shapes`);
     if (++work > MAX_WORK) throw new Refusal(rule, `gave up after trying ${MAX_WORK} shapes`);
-    if (rule === VOID) return node;
+    if (rule === VOID || (input.draw === false && QUIET_LEVELS.has(rule))) return node;
     const level = levels[rule];
     if (!level) throw new Error(`no level ${JSON.stringify(rule)}`);
     // The configuration being tried: an index into each decision's options, in the order made.

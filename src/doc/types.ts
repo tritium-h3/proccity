@@ -1,6 +1,8 @@
 // The city document: the unit of saving, undo and export. Plain JSON.
 // Every region is a volume (a terrain-hugging slab); see the foundation design.
 
+import type { Shape } from '../levels/types.js';
+
 export type SettingValue = number | string | boolean;
 export type Settings = Record<string, SettingValue>;
 
@@ -63,6 +65,13 @@ export interface RegionData {
   layout?: Record<string, string | number>;
   /** the layout stage's numbers */
   layoutStats?: Record<string, number>;
+  /** a building's description (2026-12-12-buildings-stage-design.md): its shape as the layout made it
+   *  (in its lot's frame, around `origin`: what each side faces and how far, its doors), what the city
+   *  gave it from above, and the decisions its derivation made. Its model is derived from them when
+   *  drawn; the ground gives the plinth. */
+  building?: { origin: Point2; shape: Shape; given: Record<string, string | number>; decisions: Record<string, string | number> };
+  /** the buildings stage's numbers */
+  buildingStats?: Record<string, number>;
 }
 
 export interface RegionNode {

@@ -45,4 +45,6 @@ export const RENDERERS: Record<string, StageRenderer> = {
   blocks: renderBlocks,
   lots: renderLots,
   layout: renderLayout,
+  // until it draws its own: the layout's boxes
+  buildings: renderLayout,
 };

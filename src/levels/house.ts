@@ -204,7 +204,10 @@ const nums = (k: RuleKit, key: string) => k.attr(key) as number[];
 
 /** The solid part of a bay behind its air layer. */
 export function body(s: Shape, k: RuleKit) {
-  prism(k.m, inset(s, outerSide(s), AIR).back, wallColor(k));
+  const o = outerSide(s);
+  // a sliver of wall with no face of its own (at a sharp corner of an odd footprint): solid
+  if (o < 0) { prism(k.m, s, wallColor(k)); return; }
+  prism(k.m, inset(s, o, AIR).back, wallColor(k));
 }
 
 export const houseLevels: Record<string, Level> = {
@@ -321,6 +324,7 @@ export const houseLevels: Record<string, Level> = {
   'plain-bay': body,
   'window-bay'(s, k) {
     body(s, k);
+    if (outerSide(s) < 0) return;
     const { F, L } = shapeFrame(s, outerSide(s)), c = L / 2, win = windowsOf(k), g = win.glass / 2;
     const v = s.low + (win.sill ?? 0.9), h = win.sill === undefined ? 1.3 : s.high - s.low - win.sill - (win.head ?? 0);
     fbox(k.m, F, c - g - 0.07, c + g + 0.07, v - 0.07, v + h + 0.07, -AIR, -AIR + 0.03, TRIM);
@@ -329,12 +333,13 @@ export const houseLevels: Record<string, Level> = {
   // Each entrance's door, by kind: a main entrance gets a wider surround and a transom.
   'door-bay'(s, k) {
     body(s, k);
-    doors(s, k);
+    if (outerSide(s) >= 0) doors(s, k);
   },
   // A shop's street wall: glass between piers above a low sill, under a band for its sign, with the
   // doors at its entrances.
   storefront(s, k) {
     body(s, k);
+    if (outerSide(s) < 0) return;
     const o = outerSide(s), { F, L } = shapeFrame(s, o), ds = doors(s, k);
     const n = Math.max(1, Math.round(L / SHOP_BAY)), w = L / n, v0 = s.low + 0.45, v1 = Math.max(v0 + 1.5, s.high - 0.9);
     for (let j = 0; j < n; j++) {

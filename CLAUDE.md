@@ -16,7 +16,8 @@ v1's height-grid design is superseded), and **districts**
 (`docs/superpowers/specs/2026-11-27-subdistricts-design.md`), **blocks**
 (`docs/superpowers/specs/2026-11-25-blocks-design.md`), **lots**
 (`docs/superpowers/specs/2026-11-27-lots-design.md`) and **lot layout**
-(`docs/superpowers/specs/2026-12-06-structures-catalog-design.md`). Each real stage is designed with the
+(`docs/superpowers/specs/2026-12-06-structures-catalog-design.md`) and **buildings**
+(`docs/superpowers/specs/2026-12-12-buildings-stage-design.md`). Each real stage is designed with the
 owner one at a time.
 
 **Defaults (2026-11-25, the owner's numbers):** sites are **10 km** (the slider runs 5–60 km),
@@ -51,7 +52,7 @@ stage in the city; 5. more levels. Back in the city: structure footprints first,
 uses it and made by default at the lowest level whose pieces must agree on it, but **any level above may
 make it instead, and a decision made above always wins**. A dense block decides that its lots are
 townhomes, with their setback, height, roof form and pitch; a suburban subdivision mandates
-`house.style`. A mandate that doesn't fit makes the piece refuse, and **refusals climb**: each level
+`building.style`. A mandate that doesn't fit makes the piece refuse, and **refusals climb**: each level
 retries its own decisions, and **an empty lot is the last fallback**.
 **We're exploring: saved data is never kept compatible** (the owner, 2026-12-06). Change formats
 freely and regenerate; no versions or migrations.
@@ -397,6 +398,17 @@ update the document's list of departures.
     drives and paths pale, parking dark) and each building a massing box on the drawn ground (ground floor
     at the highest point, plinth to the lowest, real height), colored by use; a mixed-use building shows its
     ground floor's use in a 4.5 m band.
+- **`stages/buildings/`: buildings** (`2026-12-12-buildings-stage-design.md`; the owner: decisions made at
+  generation, models derived when drawn, detail by view). Adds **no regions**: each building region gets
+  `data.building = { origin, shape, given, decisions }`, its description (the shape and doors as the layout
+  made them, in the lot's frame; the city's givens stored alongside). Per lot the layout is rebuilt from
+  `data.layout`, the first main building derived first (**decide-only**, `draw: false`), and the lot's other
+  buildings given its `LOT_DECISIONS` (style, wall and roof color: a garage looks like its house). A row
+  block decides `building.row` (uniform, one style, eclectic) and so the style and colors for its lots. A
+  building refusing everything keeps no description (drawn as the layout's box). Plinths from a 5 m ground
+  raster. Seed 1: 20.3k of 21.7k buildings described (L and T houses wait for wings), 7 s; the save grows
+  to 62 MB (6.9 MB gzipped). `buildingStats` on the site. A stage adding no regions shows the newest
+  regions before it (`view.ts`); until it has its own renderer it uses the layout's boxes.
 - **`naming/`: names** (`docs/superpowers/specs/2026-11-29-naming-design.md`). Each stage names
   its own output from a **separate random stream** (`StageInput.naming`, `namingRng`), so naming
   never moves geometry (a seed-1 city hashes the same with and without it).
@@ -479,7 +491,9 @@ update the document's list of departures.
     inside an entrance), `shell` (mitered walls round an `inside` core), `setback` (the same ring, but
     the core keeps the facings, farther, with entrances carried across), `inset`, `clip` (the
     edge-tagging Sutherland–Hodgman under them all), `prism`, `overlap`.
-  - `derive.ts`: the interpreter, `derive(start, input, levels = LEVELS)`; keeps the **derivation
+  - `derive.ts`: the interpreter, `derive(start, input, levels = LEVELS)` (`input.shape` may stand for the
+    footprint and context: a compound from lot layout; `draw: false` decides only, skipping the levels in
+    `QUIET_LEVELS` that never decide or refuse: 7× faster for tall buildings); keeps the **derivation
     tree** (level, shape, attributes, decisions, parent, triangle range, attempts). `decide` takes, in
     order: **a decision made above** (an ancestor's attribute of that name: used as is, and the piece
     **refuses** if it isn't a candidate; never adjusted), the value already made by a piece of the same
@@ -491,7 +505,7 @@ update the document's list of departures.
     at 6 values), at most `MAX_ATTEMPTS` (12) configurations; with none left it refuses in turn, so
     refusals climb until a level finds one that works (overall capped by `MAX_WORK`). Only decisions
     actually reached are returned and stored (a hip stores no mansard pitches); a mandate is stored by
-    its maker. **General decisions high, refined lower** (the owner): `house.style` narrows the candidates
+    its maker. **General decisions high, refined lower** (the owner): `building.style` narrows the candidates
     of everything below it through a **style table** (`STYLES` in `house.ts`).
   - `compact.ts`: what's drawn. Terminals draw closed pieces, so most faces are hidden: a face lying
     on opposite opaque faces in its plane is dropped, the rest merge by plane, way, colour and
@@ -506,16 +520,24 @@ update the document's list of departures.
     (`fingerprints.ts`, per starting level): output that changes for the same decisions is recorded
     on purpose (`PRINT_FINGERPRINTS=1 npx vitest run src/levels`). **Replay**: generating with a stream
     and rebuilding from the recorded decisions give the same model. Mandates and retries are tested on
-    small made-up libraries (a subdivision mandating `house.style`, a block mandating `roof.pitch`).
+    small made-up libraries (a subdivision mandating `building.style`, a block mandating `roof.pitch`).
   - **The bridge** from the city: `BuildInput.given`, decisions made above the structure, held like any
     made above (not stored in the description: the city provides them, as the ground the plinth).
     `givenFrom(ancestry)` (`given.ts`) takes every attribute named `level.value` for a known level from
-    a lot and its ancestors, the nearest holding: a sub-district carrying `house.style` mandates its
+    a lot and its ancestors, the nearest holding: a sub-district carrying `building.style` mandates its
     houses' style. City attributes aren't `level.value` yet (`type`, `step`, `zone`): renamed as each
     stage is reworked.
-  - Levels by file: `massing.ts` (`massing`, decides `massing.color`; draws every structure type until it
-    has its own levels), `house.ts` (`house` decides `house.style` (colonial, craftsman, second empire,
-    southwestern; only those that fit the volume) and `house.overhang`, → `base`/`body`; **the body holds
+  - Levels by file: `massing.ts` (`massing`, decides `massing.color`; the layout's buildings until the
+    buildings stage), `building.ts` (**the start for every building**: `building.zone` and `building.role`,
+    **fixed** decisions (what the piece is: never drawn, never retried), then `building.style`: a house style
+    for a main building or garage in an LR or HR zone on one four-cornered part that fits, else brick, stucco,
+    concrete or glass weighted by density and use; those go to **`stack`**: a base, then stories in bands by
+    use from the ground up (C shops at every story; CR and CO shops below; COR shops, offices, apartments;
+    `stack.shop-height` 4–5 m, `.office-height` 3.5–4, `.home-height` 2.8–3.2, `stack.shop-stories`,
+    `stack.office-stories`), then the roof (form `flat`: a deck and a parapet, `roof.parapet`); compounds
+    stack part by part, walls where parts meet void or windowless; a shop story's street walls are
+    storefronts), `house.ts` (`house`, in the style the building decided (colonial, craftsman, second empire,
+    southwestern; a garage one story), decides `house.overhang`, → `base`/`body`; **the body holds
     the roof space** (so the gable ends take its wall color) and decides `roof.ridge` (across any party
     wall; made here because the stories need the roof's room), `body.stories`, `body.story-height`
     (2.6–3.6 m), `wall.color` and `wall.window-style`, then splits by height into stories and the roof.

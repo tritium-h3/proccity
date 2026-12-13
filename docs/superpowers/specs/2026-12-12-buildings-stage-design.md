@@ -1,6 +1,6 @@
 # The buildings stage — design
 
-Draft for the owner, 2026-12-12. Step 2 of `2026-12-06-structures-catalog-design.md`'s build order: each
+Draft for the owner, 2026-12-12; approved 2026-12-13 as "a first swag". Steps 1 and 2 are built: see As built. Step 2 of `2026-12-06-structures-catalog-design.md`'s build order: each
 building the layout made is derived with the finer grammar. That spec's section "The buildings stage" is
 the starting point; this one supersedes it where they differ.
 
@@ -228,3 +228,31 @@ keep, plain JSON downloads need not open, but it costs nothing to accept them.
 4. **Chunked detail in fly and walk**, with the worker pool and the three levels.
 5. **Compressed saves**, then measure: save size, generation time, triangles and frame time. Then decide
    whether the layout's pieces stop being stored.
+
+## As built: steps 1 and 2 (2026-12-13)
+
+- **`levels/building.ts`**: the start `building`. `building.zone` and `building.role` are **fixed** decisions
+  (a new `fixed` flag on candidates: what the piece is, never drawn and never retried, so a refusal below
+  can't turn a house into a store). House styles need a residential L or H zone, one part and four corners
+  near square (`checkFootprint`: the house's roofs assume it); a five-sided house lot takes stucco or brick.
+  `house` no longer decides the style: `building.style` replaces `house.style`.
+- **`stack`** decides `stack.shop-height`, `stack.office-height`, `stack.home-height` (one per use: a name
+  has one value per tree, so per band it can't be `body.story-height`), `stack.shop-stories` and
+  `stack.office-stories`; the stories fill the volume from the ground and what's left is the roof's.
+  `roof.parapet` belongs to the new `flat` form. Its pieces reuse the house's `story`, `wall`, bays and
+  `base`; a wall facing `inside` (where parts meet) is void, and a wall keeps windows off its joins.
+- **Garages** are 5.4 m tall (were 3.2: too low for a story under any house roof).
+- **Decide-only** (`draw: false`) draws nothing and doesn't expand `QUIET_LEVELS` (story, base, foundation,
+  steps: they never decide or refuse). Expanding them took the stage from 7 s to 48 s.
+- **`stages/buildings/`**: rebuilds each lot's layout from `data.layout` for its buildings' shapes and doors,
+  derives the first main building, then the rest given its `LOT_DECISIONS` (style, wall color, roof color),
+  each from its own stream, the plinth from a 5 m ground raster. `data.building` holds `{ origin, shape,
+  given, decisions }`: the city's givens are stored with the description, so drawing needs nothing else. A
+  stage that adds no regions shows the newest regions before it (`view.ts`), through the layout's renderer
+  until step 3.
+- **Row blocks** decide `building.row` (uniform 0.3, one style 0.4, eclectic 0.3) and, by it, the style and
+  colors (`blocks/layout.ts`, four more draws from the block's stream).
+- **Seed 1**: 21,669 buildings, 20,308 described. 1,361 refused: 1,244 at `building` (mostly L and T houses
+  waiting for wings), 117 in `stack`. Styles: brick 8.1k, stucco 5.6k, concrete 2.2k, craftsman 1.8k,
+  southwestern 1.3k, colonial 0.6k, glass 0.5k, second empire 0.3k. The stage takes 7 s; the whole city
+  26 s. The save grows from 44.7 to 62.2 MB (6.9 MB gzipped, from 4.9).
