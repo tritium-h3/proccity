@@ -101,6 +101,12 @@ update the document's list of departures.
   `*_NAMES` maps its code's field names to them, and `settingsFrom` reads them at the stage's boundary,
   throwing on a name the stage doesn't use (a test on an old name would otherwise run on the default);
   `byName` goes the other way for tests. A saved city's stale names are dropped on load (`normalize.ts`).
+  **Values set anywhere** (step 2): a user may set any setting on a piece at or above the level that
+  uses it (`stages/values.ts`; `setAt` where a stage reads it higher, e.g. site-wide arterial routing).
+  It's an override whose key is a setting name, landed in a **value layer** beside the tree (never in
+  attrs) on every generate; `resolveAttr` reads own attrs, the layer, then ancestors. Stages read their
+  settings per piece with `settingsAt`. A value regenerates from the stage that uses it. The inspector's
+  **Set here** edits them.
   **Adding a stage:** a module, a line in `stages/index.ts`, and a renderer in
   `scene/renderers/`. A stage inserted mid-pipeline steps older saved cities back to just before it
   (`editor/normalize.ts`), since `generatedThrough` is an index.

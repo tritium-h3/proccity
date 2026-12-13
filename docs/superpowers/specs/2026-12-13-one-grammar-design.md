@@ -190,3 +190,33 @@ Every step changes the generated city: no legacy data, so regenerate. Each step 
   building stores only what it took from above (`data.building.given`), not all its ancestry carries.
 - Every test passes unchanged in what it checks; the building fingerprints didn't move. A fresh city
   generated through every stage in Chrome.
+
+## As built: step 2 (2026-12-13)
+
+- **The layer.** A user's value is an override like a pin (`{ stage, kind, anchor, settings }`, made on
+  the piece's own stage), its keys setting names. `resolveOverrides` sorts what lands: a key in the
+  stage's `overridable` is a pin and goes into the piece's attributes as before; a setting goes into a
+  **value layer** beside the tree (`ValueLayer`, `stages/settings.ts`), never into attributes, so a
+  saved tree holds only what the generator made. The layer is landed afresh on every generate: the
+  values of the stages before the one regenerating, then each stage's as it runs. `resolveAttr` reads a
+  piece's own attributes, then the layer on it, then each ancestor's (attributes, then layer), then the
+  stage's setting.
+- **Where a value may be set** (`stages/values.ts`): on a piece of the setting's level or above, never on
+  the site (the panel is the site's). The city's kinds map to levels (`flat`, `slope`, `hills` are
+  regions; roads, water and a lot's ground pieces have none, and take only pins). A setting a stage
+  reads higher than its name's level says so with `setAt`: `subdistrict.collector-width` and the
+  arterials' routing (`district.spacing`, `.junction-angle`, `.curve-radius`, `.max-grade`,
+  `.usable-width`) are site-wide (`setAt: 'site'`), since one road crosses many districts; the row
+  shares (`block.row-*`) are read per sub-district. Terrain's are all `site.*`.
+- **Read per piece**: each stage reads its settings at the piece it divides (`settingsAt(attr, NAMES,
+  site)`): district size per region, border roads per district, sub-district size and open land per
+  superblock, every blocks setting but the site-wide ones per sub-district (the traced fields are
+  cached per family and grade), lot size and vacancy per block.
+- **Regenerating**: a value regenerates from the stage that uses its name (`settingNamed`), not the
+  stage of the piece it's on; a pin from its own stage.
+- **The inspector** lists under **Set here** every setting the selected piece may take, by stage and
+  folded by group, each showing its value here, inherited from the nearest piece above that sets it, or
+  the site's; set here it's marked, with Remove. In Chrome: Block size ×2 on one district doubled its
+  blocks and left the others alone.
+- Not yet: vacancy stays two names (one name, with a default by district type, comes with the kernel's
+  candidates); a value that's no candidate is dropped only by range (the kernel's step 3).

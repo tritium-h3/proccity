@@ -88,8 +88,10 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   are known names (`levels/city.ts`), so everything named reaches the structures. Computed attributes
   (`front`, `edges`, `faces`, `terrain`) and display ones (`districtName`, `address`) keep their names:
   they aren't decisions.
-- **Settings are still stage-wide.** Named now, but held per stage and read once per run: a value set
-  on a district doesn't reach its sub-districts yet (step 2: values set anywhere, read per piece).
+- **Settings are read per piece** (done 2026-12-13, step 2): a value set on a piece at or above the
+  level that uses it holds for everything below it, from a layer beside the tree (never its attributes).
+  Some stay site-wide where one road crosses many pieces (`setAt: 'site'`: arterial routing, collector
+  width), and terrain's are the site's.
 - **Pins work differently from stored decisions.** An override is anchored to a point and re-attached
   to whatever region lies under it. Where it no longer fits it's dropped with a toast (zone pins hold
   only where the generator could have chosen them). The owner (2026-12-13): a user's value that no
