@@ -108,8 +108,8 @@ describe('terrain v2 stage', () => {
       if (!rf) continue;
       const ring = rf.geometry.footprint[0][0];
       const anchor = rf.data!.ground!.points.find(p => !ring.some(q => q[0] === p[0] && q[1] === p[1])) ?? [ring[0][0], ring[0][1]];
-      const r = run({}, seed, 2000, [{ id: 'o', stage: 'terrain', kind: 'flat', anchor: [anchor[0], anchor[1]], settings: { elevation: 80 }, createdAt: 't' }]);
-      const f = r.children.find(c => c.kind === 'flat' && c.attrs.riverFlat && c.attrs.elevation === 80);
+      const r = run({}, seed, 2000, [{ id: 'o', stage: 'terrain', kind: 'flat', anchor: [anchor[0], anchor[1]], settings: { 'region.elevation': 80 }, createdAt: 't' }]);
+      const f = r.children.find(c => c.kind === 'flat' && c.attrs.riverFlat && c.attrs['region.elevation'] === 80);
       expect(f, `seed ${seed}`).toBeDefined();
       const river = r.children.find(c => c.kind === 'river')!;
       const nearRiver = offsetPolygons(river.geometry.footprint, 2);
@@ -148,7 +148,7 @@ describe('terrain v2 stage', () => {
         for (const piece of run({}, seed).children.filter(c => c.kind === 'flat')) {
           const parent = whole.find(w => containsPoint(w.geometry.footprint, interiorPoint(piece.geometry.footprint[0])))!;
           expect(parent, `seed ${seed} ${piece.id}`).toBeDefined();
-          if (!piece.attrs.coastal && !piece.attrs.riverFlat) expect(piece.attrs.elevation, `seed ${seed} ${piece.id}`).toBe(parent.attrs.elevation);
+          if (!piece.attrs.coastal && !piece.attrs.riverFlat) expect(piece.attrs['region.elevation'], `seed ${seed} ${piece.id}`).toBe(parent.attrs['region.elevation']);
           for (const [x, z, y] of piece.data!.ground!.points) {
             const h = heightOnSurface(parent.data!.ground!, x, z);
             if (h !== null) expect(Math.abs(h - y), `seed ${seed} ${piece.id} at ${x},${z}`).toBeLessThanOrEqual(0.5);
@@ -159,15 +159,15 @@ describe('terrain v2 stage', () => {
     it('makes the pieces of a flat one override target, where the newest edit wins', () => {
       for (const seed of [1, 2, 3, 4]) {
         const flats = run({}, seed).children.filter(c => c.kind === 'flat');
-        const a = flats.find(f => flats.some(g => g !== f && terrain.overrideScope!(g, ['elevation']) === terrain.overrideScope!(f, ['elevation'])));
+        const a = flats.find(f => flats.some(g => g !== f && terrain.overrideScope!(g, ['region.elevation']) === terrain.overrideScope!(f, ['region.elevation'])));
         if (!a) continue;
-        const b = flats.find(g => g !== a && terrain.overrideScope!(g, ['elevation']) === terrain.overrideScope!(a, ['elevation']))!;
-        expect(terrain.overrideScope!(a, ['elevation'])).not.toBe(a.id);
+        const b = flats.find(g => g !== a && terrain.overrideScope!(g, ['region.elevation']) === terrain.overrideScope!(a, ['region.elevation']))!;
+        expect(terrain.overrideScope!(a, ['region.elevation'])).not.toBe(a.id);
         const min = Math.max(Number(a.attrs.minElevation), Number(b.attrs.minElevation));
         const at = (n: RegionNode) => interiorPoint(n.geometry.footprint[0]);
-        const o = (n: RegionNode, elevation: number, t: string): Override => ({ id: t, stage: 'terrain', kind: 'flat', anchor: at(n), settings: { elevation }, createdAt: `2026-11-23T00:00:0${t}.000Z` });
+        const o = (n: RegionNode, elevation: number, t: string): Override => ({ id: t, stage: 'terrain', kind: 'flat', anchor: at(n), settings: { 'region.elevation': elevation }, createdAt: `2026-11-23T00:00:0${t}.000Z` });
         const kids = run({}, seed, 2000, [o(b, min + 30, '2'), o(a, min + 10, '1')]).children;
-        for (const n of [a, b]) expect(kids.find(k => containsPoint(k.geometry.footprint, at(n)) && k.kind === 'flat')!.attrs.elevation).toBe(min + 30);
+        for (const n of [a, b]) expect(kids.find(k => containsPoint(k.geometry.footprint, at(n)) && k.kind === 'flat')!.attrs['region.elevation']).toBe(min + 30);
         return;
       }
       throw new Error('no split flat in seeds 1–4');
@@ -254,7 +254,7 @@ describe('terrain v2 stage', () => {
     const doc: CityDoc = {
       ...createCityDoc({ name: 'T', seed: 5, now: 'n', id: 'c', stages: [{ id: 'terrain', defaults: defaultsFor(terrain.settings) }] }),
       generatedThrough: 0,
-      overrides: [{ id: 'o', stage: 'terrain', kind: 'flat', anchor: [990, -990], settings: { elevation: 40 }, createdAt: 't' }],
+      overrides: [{ id: 'o', stage: 'terrain', kind: 'flat', anchor: [990, -990], settings: { 'region.elevation': 40 }, createdAt: 't' }],
     };
     const r = generate({ doc: { ...doc, stages: [{ ...doc.stages[0], seedOffset: 3 }] }, fromStage: 0, stages: [terrain] });
     expect(r.overrides.length + r.dropped.length).toBe(1);
@@ -326,14 +326,14 @@ describe('terrain v2 review fixes', () => {
       const doc: CityDoc = {
         ...createCityDoc({ name: 'T', seed: 1, now: 'n', id: 'c', size: SMALL_SCALE.site, stages: [{ id: 'terrain', defaults: { ...defaultsFor(terrain.settings), ...SMALL_SCALE.terrain } }] }),
         generatedThrough: 0,
-        overrides: [{ id: 'o', stage: 'terrain', kind: 'flat', anchor: [inner[0], inner[1]], settings: { elevation: 1 }, createdAt: 't' }],
+        overrides: [{ id: 'o', stage: 'terrain', kind: 'flat', anchor: [inner[0], inner[1]], settings: { 'region.elevation': 1 }, createdAt: 't' }],
       };
       // run through the pipeline with the same stage seed as `base`
       const g = generate({ doc: { ...doc, seed: 0, stages: [{ ...doc.stages[0] }] }, fromStage: 0, stages: [{ ...terrain, run: input => terrain.run({ ...input, rng: createRng(seed) }) }] });
       expect(g.dropped.map(d => d.reason)).toEqual(['invalid-setting']);
       expect(g.dropped[0].detail).toMatch(/minimum/);
       const f = g.tree.children.find(c => c.name === rf.name)!;
-      expect(f.attrs.elevation).toBe(rf.attrs.elevation);
+      expect(f.attrs['region.elevation']).toBe(rf.attrs['region.elevation']);
       return;
     }
     throw new Error('no river flat with a raised minimum in seeds 1–6');

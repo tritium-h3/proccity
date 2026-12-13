@@ -10,7 +10,7 @@ const ALPHA = 0.85;
 
 export const renderDistricts: StageRenderer = (nodes, ctx) => {
   const polys = nodes.flatMap(n => {
-    const hex = DISTRICT_COLOUR[n.attrs.type as DistrictType];
+    const hex = DISTRICT_COLOUR[n.attrs['district.type'] as DistrictType];
     return hex ? [{ footprint: n.geometry.footprint, rgba: rgbaOf(hex, ALPHA) }] : [];
   });
   return tintedTerrain(ctx, polys, nodes);

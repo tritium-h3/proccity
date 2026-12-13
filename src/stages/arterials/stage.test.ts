@@ -101,7 +101,7 @@ describe('arterials stage', () => {
       for (let i = 0; i < roads.length; i++) for (let j = i + 1; j < roads.length; j++) if (area(intersect(bands[i], bands[j])) > 1) parent[find(i)] = find(j);
       expect(new Set(roads.map((_, i) => find(i))).size, `seed ${seed}`).toBe(1);
       const all = union(bands.flat(), []);
-      const untouched = districtsOf(tree).filter(d => d.attrs.type !== 'undeveloped' && area(intersect(d.geometry.footprint, all)) <= 1).length;
+      const untouched = districtsOf(tree).filter(d => d.attrs['district.type'] !== 'undeveloped' && area(intersect(d.geometry.footprint, all)) <= 1).length;
       // Districts with only one possible link go unlinked (counted as leaves): a road into one
       // would be a dead end.
       expect(untouched, `seed ${seed}`).toBeLessThanOrEqual(stats.unreachable + stats.leaves);
@@ -281,7 +281,7 @@ describe('arterials stage', () => {
       for (const seed of [1, 2, 3]) {
         const { tree, roads, settings } = get(seed);
         const ws = waterSegs(tree);
-        const wild = districtsOf(tree).filter(d => d.attrs.type === 'undeveloped');
+        const wild = districtsOf(tree).filter(d => d.attrs['district.type'] === 'undeveloped');
         for (const e of deadEnds(roads)) {
           // The stage aims for the Usable width plus a cell; a district along a shore may have
           // no cell that clear, so the bar is half the Usable width (ends used to touch water).
@@ -294,7 +294,7 @@ describe('arterials stage', () => {
     it('keeps a dead end only when it reaches a district no other road does, or carries a road', () => {
       for (const seed of [1, 2, 3]) {
         const { tree, roads, settings } = get(seed);
-        const developed = districtsOf(tree).filter(d => d.attrs.type !== 'undeveloped');
+        const developed = districtsOf(tree).filter(d => d.attrs['district.type'] !== 'undeveloped');
         const bands = roads.map(r => band(r.points, Number(settings.roadWidth)));
         const reaches = (i: number, d: RegionNode) => area(intersect(d.geometry.footprint, bands[i])) > 1;
         for (const i of new Set(deadEnds(roads).map(e => e.road))) {
@@ -505,7 +505,7 @@ describe('arterials stage', () => {
     it('keeps out of Undeveloped land where it can', () => {
       for (const seed of [1, 2, 3]) {
         const { tree, roads } = get(seed);
-        const wild = districtsOf(tree).filter(d => d.attrs.type === 'undeveloped');
+        const wild = districtsOf(tree).filter(d => d.attrs['district.type'] === 'undeveloped');
         let total = 0, inWild = 0;
         for (const r of roads) for (const [ax, az, bx, bz] of lineSegs(r.points)) {
           const L = Math.hypot(bx - ax, bz - az);

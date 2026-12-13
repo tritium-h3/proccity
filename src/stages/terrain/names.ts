@@ -32,7 +32,7 @@ export function terrainNeighbours(nodes: RegionNode[]): number[][] {
 
 function surface(n: RegionNode): { mean: number; sun: number } {
   const g = n.data?.ground;
-  if (!g || g.points.length < 3) return { mean: Number(n.attrs.elevation ?? 0), sun: 0 };
+  if (!g || g.points.length < 3) return { mean: Number(n.attrs['region.elevation'] ?? 0), sun: 0 };
   // Least-squares plane y = a x + b z + c; downhill is (−a, −b). Sunny faces south (+z: the map's
   // north is −z), shady north.
   let sx = 0, sz = 0, sy = 0, sxx = 0, szz = 0, sxz = 0, sxy = 0, szy = 0;

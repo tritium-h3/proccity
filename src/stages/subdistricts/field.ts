@@ -53,7 +53,7 @@ export function densityField(tree: RegionNode, o: { districtSize: number; variat
   const size = Math.max(sb.maxX - sb.minX, sb.maxZ - sb.minZ), cell = size / CELLS, n = CELLS;
   const width = Math.sqrt(o.districtSize * 1e4);
   const ds: { fp: MultiPolygon; b: ReturnType<typeof bounds>; v: number }[] = [];
-  walk(tree, d => { if (d.kind === 'district') ds.push({ fp: d.geometry.footprint, b: bounds(d.geometry.footprint), v: nominal(d.attrs.type as DistrictType) }); });
+  walk(tree, d => { if (d.kind === 'district') ds.push({ fp: d.geometry.footprint, b: bounds(d.geometry.footprint), v: nominal(d.attrs['district.type'] as DistrictType) }); });
 
   const value = new Float64Array(n * n), weight = new Float64Array(n * n);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {

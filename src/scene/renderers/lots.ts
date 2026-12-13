@@ -38,8 +38,8 @@ export const renderLots: StageRenderer = (nodes, ctx) => {
   for (const n of nodes) {
     if (n.kind === 'open') { polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(OPEN, ALPHA) }); continue; }
     if (n.kind !== 'lot') continue;
-    if (n.attrs.vacant) { polys.push({ footprint: n.geometry.footprint, rgba: nudge(rgbaOf(VACANT, ALPHA), JITTER * jitterOf(n.id)) }); continue; }
-    const zone = byId.get(n.id.slice(0, n.id.lastIndexOf('/')))?.attrs.zone as Zone | undefined;
+    if (n.attrs['lot.empty'] === 'yes') { polys.push({ footprint: n.geometry.footprint, rgba: nudge(rgbaOf(VACANT, ALPHA), JITTER * jitterOf(n.id)) }); continue; }
+    const zone = byId.get(n.id.slice(0, n.id.lastIndexOf('/')))?.attrs['block.zone'] as Zone | undefined;
     polys.push({ footprint: n.geometry.footprint, rgba: nudge(rgbaOf(ZONE_COLOUR[zone!] ?? UNZONED, ALPHA), JITTER * jitterOf(n.id)) });
   }
   return addBridges(tintedTerrain(ctx, polys, nodes, 4096), ctx);

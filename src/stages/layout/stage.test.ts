@@ -45,7 +45,7 @@ describe('layout stage', () => {
   it('gives every building a footprint, a height and a role; vacant lots none', () => {
     for (const { lot } of lotsOf()) {
       const bs = lot.children.filter(c => c.kind === 'building');
-      if (lot.attrs.vacant) { expect(bs, lot.id).toHaveLength(0); continue; }
+      if (lot.attrs['lot.empty'] === 'yes') { expect(bs, lot.id).toHaveLength(0); continue; }
       for (const b of bs) {
         expect(Number(b.attrs.height), b.id).toBeGreaterThan(2);
         expect(['main', 'garage']).toContain(b.attrs.role);
@@ -67,11 +67,11 @@ describe('layout stage', () => {
   });
 
   it('stores a lot\'s decisions, which rebuild the same pieces', () => {
-    const { lot, block } = lotsOf().find(x => !x.lot.attrs.vacant && x.block.attrs.zone === 'LR')!;
+    const { lot, block } = lotsOf().find(x => x.lot.attrs['lot.empty'] !== 'yes' && x.block.attrs['block.zone'] === 'LR')!;
     const ancestry: RegionNode[] = [];
     walk(city(), n => { if (lot.id.startsWith(n.id + '/') && n !== lot) ancestry.push(n); });
     // Rebuilt from its stored decisions, whatever the stream: the same pieces.
-    const rebuilt = piecesOf(lot, layLot(lot, ancestry, String(block.attrs.zone), 12345, lot.data!.layout));
+    const rebuilt = piecesOf(lot, layLot(lot, ancestry, String(block.attrs['block.zone']), 12345, lot.data!.layout));
     expect(rebuilt.map(c => [c.kind, c.geometry])).toEqual(lot.children.map(c => [c.kind, c.geometry]));
   });
 });

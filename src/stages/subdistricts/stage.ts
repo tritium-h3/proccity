@@ -52,14 +52,14 @@ export const subdistricts: Stage = {
 
   overridable: {
     subdistrict: [{
-      key: 'step', label: 'Density step', type: 'choice', default: '0',
+      key: 'subdistrict.step', label: 'Density step', type: 'choice', default: '0',
       options: Array.from({ length: 10 }, (_, k) => ({ value: String(9 - k), label: 9 - k === 0 ? 'Undeveloped' : `Step ${9 - k}` })),
     }],
   },
 
   validateOverride(node, key, value) {
-    if (node.kind !== 'subdistrict' || key !== 'step') return null;
-    const t = node.attrs.district as Developed, step = Number(value);
+    if (node.kind !== 'subdistrict' || key !== 'subdistrict.step') return null;
+    const t = node.attrs['district.type'] as Developed, step = Number(value);
     return allowed(t, step) ? null : `step ${step} in this district (${codeOf(t, step)} isn't a valid code)`;
   },
 
@@ -86,13 +86,13 @@ export const subdistricts: Stage = {
     // 1. Cut.
     interface Piece { parent: RegionNode; id: string; name: string; fp: MultiPolygon; type: Developed; district: string }
     const pieces: Piece[] = [];
-    const superblocks = leaves.filter(n => n.kind === 'superblock' && attr(n, 'type') !== 'undeveloped').sort((a, b) => a.id.localeCompare(b.id));
+    const superblocks = leaves.filter(n => n.kind === 'superblock' && attr(n, 'district.type') !== 'undeveloped').sort((a, b) => a.id.localeCompare(b.id));
     for (const sb of superblocks) {
       const a = area(sb.geometry.footprint) / 1e4;
       const k = a > 1.5 * s.subdistrictSize ? Math.round(a / s.subdistrictSize) : 1;
       cutRegion(sb.geometry.footprint, k, rng).forEach((fp, i) => {
         const name = `sub:${i}`;
-        pieces.push({ parent: sb, id: childId(sb.id, name), name, fp, type: attr(sb, 'type') as Developed, district: sb.id.slice(0, sb.id.lastIndexOf('/')) });
+        pieces.push({ parent: sb, id: childId(sb.id, name), name, fp, type: attr(sb, 'district.type') as Developed, district: sb.id.slice(0, sb.id.lastIndexOf('/')) });
       });
     }
 
@@ -108,9 +108,9 @@ export const subdistricts: Stage = {
     // 3. Pins (newest wins), then steps.
     const pins = new Map<number, number>();
     for (const o of [...overridesForStage].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-      if (o.kind !== 'subdistrict' || o.settings.step === undefined) continue;
+      if (o.kind !== 'subdistrict' || o.settings['subdistrict.step'] === undefined) continue;
       const i = pieces.findIndex(p => containsPoint(p.fp, o.anchor));
-      const step = Number(o.settings.step);
+      const step = Number(o.settings['subdistrict.step']);
       if (i >= 0 && allowed(pieces[i].type, step)) pins.set(i, step);
     }
     // A step is the type's nominal density moved by how far this piece's field is from its
@@ -139,7 +139,7 @@ export const subdistricts: Stage = {
       stats[`ha:${code}`] = Math.round((stats[`ha:${code}`] ?? 0) + ha);
       const node: RegionNode = {
         id: p.id, name: p.name, kind: 'subdistrict', stage: 'subdistricts', geometry: makeSlab(p.fp),
-        attrs: { district: p.type as DistrictType, step: String(step), code, label: labelOf(p.type, step) }, children: [],
+        attrs: { 'district.type': p.type as DistrictType, 'subdistrict.step': String(step), code, label: labelOf(p.type, step) }, children: [],
       };
       const kids = children.get(p.parent.id) ?? [];
       kids.push(node);

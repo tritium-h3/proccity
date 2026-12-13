@@ -148,12 +148,12 @@ export const terrain: Stage = {
     { key: TERRAIN_NAMES.regionSize, label: 'Region size', type: 'number', min: 1000, max: 22500, step: 500, default: 2500, unit: 'ha', help: 'Big areas are cut into regions of about this size' },
   ],
   overridable: {
-    flat: [{ key: 'elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, default: 3, unit: 'm' }, NAME_FIELD],
+    flat: [{ key: 'region.elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, default: 3, unit: 'm' }, NAME_FIELD],
     slope: [NAME_FIELD], hills: [NAME_FIELD], pond: [NAME_FIELD], river: [NAME_FIELD],
   },
 
   validateOverride(node, key, value) {
-    if (node.kind !== 'flat' || key !== 'elevation' || typeof value !== 'number') return null;
+    if (node.kind !== 'flat' || key !== 'region.elevation' || typeof value !== 'number') return null;
     const min = Number(node.attrs.minElevation ?? 1);
     return value < min ? `elevation: ${value} (the minimum here is ${min} m, beside the river)` : null;
   },
@@ -161,7 +161,7 @@ export const terrain: Stage = {
   // A split flat's pieces share one level, so an edit on any piece is an edit to all of them.
   overrideScope(node, keys) {
     // Only for the level: each piece keeps its own name.
-    return node.kind === 'flat' && keys.includes('elevation') && typeof node.attrs.levelGroup === 'number' ? `flat-level:${node.attrs.levelGroup}` : node.id;
+    return node.kind === 'flat' && keys.includes('region.elevation') && typeof node.attrs.levelGroup === 'number' ? `flat-level:${node.attrs.levelGroup}` : node.id;
   },
 
   run({ leaves, settings, rng, overridesForStage, naming }) {
@@ -224,7 +224,7 @@ export const terrain: Stage = {
       const overrides: { group: number; elevation: number }[] = [];
       // Oldest first, so the newest override on a flat (on any of its pieces) wins.
       for (const o of [...overridesForStage].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-        const e = o.settings.elevation;
+        const e = o.settings['region.elevation'];
         if (o.kind !== 'flat' || typeof e !== 'number') continue;
         const gi = groups.findIndex(g => g.kind === 'flat' && g.cells.some(ci => containsPoint([cells[ci].poly], o.anchor)));
         if (gi >= 0 && e >= minLevel[gi]) overrides.push({ group: gi, elevation: Math.max(1, Math.round(e)) });
@@ -365,7 +365,7 @@ export const terrain: Stage = {
       } else if (g.kind === 'flat') {
         const lv = g.cells.map(ci => levels.flatLevel[ci]!);
         out.push(node(name, 'flat', fp, {
-          elevation: Math.round(lv.reduce((a, b) => a + b, 0) / lv.length),
+          'region.elevation': Math.round(lv.reduce((a, b) => a + b, 0) / lv.length),
           minElevation: minLevel[gi], levelGroup: levelGroup[gi],
           coastal: g.flatType === 'coastal', riverFlat: g.flatType === 'river',
         }, { ground }));

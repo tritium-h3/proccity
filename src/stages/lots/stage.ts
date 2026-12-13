@@ -61,9 +61,9 @@ export const lots: Stage = {
     const rankOf = (r: RoadLine) => rankByKey.get(`${r.category}|${r.id}`) ?? 0;
 
     const stats: Record<string, number> = { blocks: 0, lots: 0, openGround: 0, openHa: 0, refused: 0 };
-    for (const block of leaves.filter(n => n.kind === 'block' && typeof n.attrs.zone === 'string').sort((a, b) => a.id.localeCompare(b.id))) {
-      const zone = block.attrs.zone as Zone, step = Number(attr(block, 'step') ?? 9);
-      const type = attr(block, 'type') as Developed | undefined;
+    for (const block of leaves.filter(n => n.kind === 'block' && typeof n.attrs['block.zone'] === 'string').sort((a, b) => a.id.localeCompare(b.id))) {
+      const zone = block.attrs['block.zone'] as Zone, step = Number(attr(block, 'subdistrict.step') ?? 9);
+      const type = attr(block, 'district.type') as Developed | undefined;
       const allowedCats = FACES[zone];
       const out = cutBlock(block.geometry.footprint, {
         target: lotTarget(zone, step, scale, type),
@@ -92,7 +92,7 @@ export const lots: Stage = {
         const address = front?.road ? addressOf(front.road, centroid(fp)) : null;
         if (address) attrs.address = address; else stats.unaddressed = (stats.unaddressed ?? 0) + 1;
         // Drawn for every lot, so one type's share never moves another's.
-        if (rng() < vacancy(type)) { attrs.vacant = true; stats.vacant = (stats.vacant ?? 0) + 1; }
+        if (rng() < vacancy(type)) { attrs['lot.empty'] = 'yes'; stats.vacant = (stats.vacant ?? 0) + 1; }
         kids.push(node(`lot:${i}`, 'lot', fp, attrs));
       });
       if (out.open) {

@@ -41,11 +41,11 @@ export const districts: Stage = {
     { key: DISTRICTS_NAMES.growth, label: 'Growth', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'From villages to a city' },
   ],
   overridable: {
-    district: [{ key: 'type', label: 'Type', type: 'choice', default: 'rural', options: TYPES.map(t => ({ value: t, label: TYPE_LABEL[t] })) }, NAME_FIELD],
+    district: [{ key: 'district.type', label: 'Type', type: 'choice', default: 'rural', options: TYPES.map(t => ({ value: t, label: TYPE_LABEL[t] })) }, NAME_FIELD],
   },
 
   validateOverride(node, key, value) {
-    if (node.kind !== 'district' || key !== 'type' || typeof value !== 'string') return null;
+    if (node.kind !== 'district' || key !== 'district.type' || typeof value !== 'string') return null;
     const t = value as DistrictType;
     return allowedOn(t, node.attrs.terrain as TerrainKind) ? null : `${TYPE_LABEL[t]} needs flat land`;
   },
@@ -86,7 +86,7 @@ export const districts: Stage = {
     // 4. The user's type overrides pin districts before the fill.
     const pins = new Map<number, DistrictType>();
     for (const o of [...overridesForStage].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-      const t = o.settings.type;
+      const t = o.settings['district.type'];
       if (o.kind !== 'district' || typeof t !== 'string' || !(TYPES as readonly string[]).includes(t)) continue;
       const i = infos.findIndex(d => containsPoint(d.footprint, o.anchor));
       if (i >= 0) pins.set(i, t as DistrictType);
@@ -117,7 +117,7 @@ export const districts: Stage = {
       const n = counters.get(p.parent.id) ?? 0;
       counters.set(p.parent.id, n + 1);
       const name = `district:${n}`;
-      const attrs: RegionNode['attrs'] = { type: fill.types[i], terrain: p.terrain };
+      const attrs: RegionNode['attrs'] = { 'district.type': fill.types[i], terrain: p.terrain };
       if (fill.anchor[i]) attrs.anchor = fill.anchor[i]!;
       const node: RegionNode = { id: childId(p.parent.id, name), name, kind: 'district', stage: 'districts', geometry: makeSlab(p.footprint), attrs, children: [] };
       children.set(p.parent.id, [...(children.get(p.parent.id) ?? []), node]);

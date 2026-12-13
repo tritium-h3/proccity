@@ -24,7 +24,7 @@ export const renderArterials: StageRenderer = (nodes, ctx) => {
   const blocks = nodes.flatMap(n => {
     if (n.kind === 'arterial') return [{ footprint: n.geometry.footprint, rgba: rgbaOf(ASPHALT, 0.9) }];
     if (n.kind !== 'superblock') return [];
-    const hex = DISTRICT_COLOUR[parentOf(n)?.attrs.type as DistrictType];
+    const hex = DISTRICT_COLOUR[parentOf(n)?.attrs['district.type'] as DistrictType];
     return hex ? [{ footprint: n.geometry.footprint, rgba: rgbaOf(hex, 0.85) }] : [];
   });
   const bridges = nodes.filter(n => n.kind === 'bridge');

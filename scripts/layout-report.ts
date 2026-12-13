@@ -25,12 +25,12 @@ for (const seed of seeds) {
   const bump = (o: Record<string, number>, k: string) => { o[k] = (o[k] ?? 0) + 1; };
   let ms = 0;
   const zoneOf = new Map<string, string>();
-  walk(tree, n => { if (n.kind === 'block' && typeof n.attrs.zone === 'string') for (const c of n.children) zoneOf.set(c.id, n.attrs.zone); });
+  walk(tree, n => { if (n.kind === 'block' && typeof n.attrs['block.zone'] === 'string') for (const c of n.children) zoneOf.set(c.id, n.attrs['block.zone']); });
   walk(tree, n => {
     const zone = zoneOf.get(n.id);
     if (n.kind !== 'lot' || !zone) return;
     bump(counts, 'lots');
-    if (n.attrs.vacant) { bump(counts, 'vacant (mandated empty)'); return; }
+    if (n.attrs['lot.empty'] === 'yes') { bump(counts, 'vacant (mandated empty)'); return; }
     const input = lotFromCity(n.geometry.footprint[0][0] as [number, number][], String(n.attrs.edges ?? ''), n.attrs.front as string | undefined);
     if (!input) { bump(counts, 'no usable footprint'); return; }
     const bad = checkConvexFootprint(input.footprint);

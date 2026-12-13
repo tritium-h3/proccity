@@ -49,7 +49,6 @@ export function layLot(lot: RegionNode, ancestry: RegionNode[], zone: string, se
   if (!input || checkConvexFootprint(input.footprint)) return null;
   const given: Decisions = { ...givenFrom([...ancestry, lot]), 'layout.zone': zone };
   if (input.front !== undefined) given['layout.front'] = input.front;
-  if (lot.attrs.vacant) given['lot.empty'] = 'yes';
   const r = derive('lot', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, given, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }) });
   const out: Laid = { buildings: [], barriers: [], ground: {}, decisions: r.decisions, origin: input.origin };
   const barriers: P2[][] = [], ground: Record<string, P2[][]> = {};
@@ -129,7 +128,7 @@ export const layout: Stage = {
     const children = new Map<string, RegionNode[]>(), data = new Map<string, RegionData>();
     const stats: Record<string, number> = { lots: 0, built: 0, empty: 0, vacant: 0, unusable: 0, buildings: 0, threw: 0 };
     for (const lot of leaves.filter(n => n.kind === 'lot').sort((a, b) => a.id.localeCompare(b.id))) {
-      const block = parent.get(lot.id), zone = block?.attrs.zone;
+      const block = parent.get(lot.id), zone = block?.attrs['block.zone'];
       if (typeof zone !== 'string') continue;
       stats.lots++;
       let laid: Laid | null = null;
@@ -138,7 +137,7 @@ export const layout: Stage = {
       if (!laid) stats.unusable++;
       else {
         data.set(lot.id, { layout: laid.decisions });
-        if (lot.attrs.vacant) stats.vacant++;
+        if (lot.attrs['lot.empty'] === 'yes') stats.vacant++;
         else if (laid.decisions['lot.empty'] === 'yes') { stats.empty++; stats[`empty:${zone}`] = (stats[`empty:${zone}`] ?? 0) + 1; }
         else stats.built++;
         stats.buildings += laid.buildings.length;

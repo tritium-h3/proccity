@@ -62,7 +62,7 @@ export const buildings: Stage = {
     for (const n of leaves) if (n.kind === 'building') { const lot = parent.get(n.id); if (lot?.data?.layout) lots.add(lot); }
 
     for (const lot of [...lots].sort((a, b) => a.id.localeCompare(b.id))) {
-      const zone = parent.get(lot.id)?.attrs.zone;
+      const zone = parent.get(lot.id)?.attrs['block.zone'];
       if (typeof zone !== 'string') continue;
       const above = ancestry(lot);
       // the layout rebuilt from its decisions: each building's shape and doors

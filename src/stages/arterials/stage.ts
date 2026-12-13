@@ -121,7 +121,7 @@ export const arterials: Stage = {
     const river = terrainKids.find(n => n.kind === 'river');
     const hills = dists.filter(d => d.attrs.terrain === 'hills').map(d => d.geometry.footprint);
     // Undeveloped land: dearer to cross, and no road ends in or beside it (the owner).
-    const wild = dists.filter(d => d.attrs.type === 'undeveloped').map(d => d.geometry.footprint);
+    const wild = dists.filter(d => d.attrs['district.type'] === 'undeveloped').map(d => d.geometry.footprint);
     const sb = bounds(tree.geometry.footprint);
     const size = Math.max(sb.maxX - sb.minX, sb.maxZ - sb.minZ);
     const onSiteEdge = (p: Point2) => Math.min(Math.abs(p[0] - sb.minX), Math.abs(p[0] - sb.maxX), Math.abs(p[1] - sb.minZ), Math.abs(p[1] - sb.maxZ)) < 0.5;
@@ -213,7 +213,7 @@ export const arterials: Stage = {
 
     // 2. The district graph (design: 2026-11-23-arterial-gateways-design.md).
     const n = dists.length;
-    const developed = dists.map(d => d.attrs.type !== 'undeveloped');
+    const developed = dists.map(d => d.attrs['district.type'] !== 'undeveloped');
     const boxes = dists.map(d => bounds(d.geometry.footprint));
     // Each district's own cells (centre inside), plus a margin of the Usable width (at least a
     // cell) its roads may stray into: confined to the district itself, routes couldn't follow

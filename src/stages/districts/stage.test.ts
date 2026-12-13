@@ -53,7 +53,7 @@ function run(over: Partial<Settings> = {}, seed = 1, terrainOver: Partial<Settin
 function check(all: RegionNode[]) {
   const infos: DistrictInfo[] = all.map(d => ({ footprint: d.geometry.footprint, terrain: d.attrs.terrain as TerrainKind, area: area(d.geometry.footprint), centroid: centroid(d.geometry.footprint) }));
   const g = buildGraph(infos, 60);
-  const types = all.map(d => d.attrs.type as DistrictType);
+  const types = all.map(d => d.attrs['district.type'] as DistrictType);
   const wide = (ids: number[]) => ids.some(i => infos[i].terrain === 'hills') || isWide(union(ids.map(i => infos[i].footprint).flat(), []));
   return tableViolations(types, g, wide);
 }
@@ -75,7 +75,7 @@ describe('districts stage', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const { all } = run({}, seed);
       expect(check(all), `seed ${seed}`).toEqual([]);
-      for (const d of all) expect(allowedOn(d.attrs.type as DistrictType, d.attrs.terrain as TerrainKind), `seed ${seed} ${d.id}`).toBe(true);
+      for (const d of all) expect(allowedOn(d.attrs['district.type'] as DistrictType, d.attrs.terrain as TerrainKind), `seed ${seed} ${d.id}`).toBe(true);
     }
   });
 
@@ -84,56 +84,56 @@ describe('districts stage', () => {
       const { all, out } = run({}, seed);
       const mains = all.filter(d => d.attrs.anchor === 'main');
       expect(mains, `seed ${seed}`).toHaveLength(1);
-      expect(mains[0].attrs.type).toBe('financial');
-      expect(all.some(d => d.attrs.type === 'rural')).toBe(true);
+      expect(mains[0].attrs['district.type']).toBe('financial');
+      expect(all.some(d => d.attrs['district.type'] === 'rural')).toBe(true);
       const land = all.reduce((s, d) => s + area(d.geometry.footprint), 0);
       const overflows = out.data!.get('site')!.stats!.overflows;
       const share: Record<string, number> = {};
-      for (const d of all) if (!d.attrs.anchor) share[d.attrs.type as string] = (share[d.attrs.type as string] ?? 0) + area(d.geometry.footprint) / land;
+      for (const d of all) if (!d.attrs.anchor) share[d.attrs['district.type'] as string] = (share[d.attrs['district.type'] as string] ?? 0) + area(d.geometry.footprint) / land;
       const maxDistrict = Math.max(...all.map(d => area(d.geometry.footprint))) / land;
       for (const [t, s] of Object.entries(share)) expect(s, `seed ${seed} ${t}`).toBeLessThanOrEqual(budgets(0.5)[t as DistrictType] + overflows * maxDistrict + 1e-9);
     }
   });
 
   it('has no city tier at growth 0', () => {
-    const types = run({ growth: 0 }).all.map(d => d.attrs.type);
+    const types = run({ growth: 0 }).all.map(d => d.attrs['district.type']);
     for (const t of ['low-urban', 'urban', 'financial']) expect(types).not.toContain(t);
   });
 
   it('is deterministic and varies by seed', () => {
-    const types = (seed: number) => run({}, seed).all.map(d => `${d.id}=${d.attrs.type}`);
+    const types = (seed: number) => run({}, seed).all.map(d => `${d.id}=${d.attrs['district.type']}`);
     expect(types(1)).toEqual(types(1));
     expect(types(1)).not.toEqual(types(2));
   });
 
   it('pins a district type from an override and refuses dense types on slopes', () => {
     const { all } = run();
-    const target = all.find(d => d.attrs.terrain === 'flat' && d.attrs.type !== 'rural' && !d.attrs.anchor)!;
-    const o: Override = { id: 'o1', stage: 'districts', kind: 'district', anchor: centroid(target.geometry.footprint), settings: { type: 'rural' }, createdAt: '2026-11-23T00:00:00.000Z' };
+    const target = all.find(d => d.attrs.terrain === 'flat' && d.attrs['district.type'] !== 'rural' && !d.attrs.anchor)!;
+    const o: Override = { id: 'o1', stage: 'districts', kind: 'district', anchor: centroid(target.geometry.footprint), settings: { 'district.type': 'rural' }, createdAt: '2026-11-23T00:00:00.000Z' };
     const pinned = run({}, 1, {}, [o]).all.find(d => d.id === target.id)!;
-    expect(pinned.attrs.type).toBe('rural');
+    expect(pinned.attrs['district.type']).toBe('rural');
     const slope = all.find(d => d.attrs.terrain === 'slope')!;
-    expect(districts.validateOverride!(slope, 'type', 'financial')).toBe('Financial needs flat land');
-    expect(districts.validateOverride!(slope, 'type', 'suburban')).toBeNull();
+    expect(districts.validateOverride!(slope, 'district.type', 'financial')).toBe('Financial needs flat land');
+    expect(districts.validateOverride!(slope, 'district.type', 'suburban')).toBeNull();
   });
 
   it('changes only the pinned district when the new type obeys the rules', () => {
     const { all } = run();
-    const types = all.map(d => d.attrs.type as DistrictType);
+    const types = all.map(d => d.attrs['district.type'] as DistrictType);
     let pick: { i: number; t: DistrictType } | null = null;
     for (let i = 0; i < all.length && !pick; i++) {
       if (all[i].attrs.anchor) continue;
       for (const t of ['rural', 'suburban', 'town-core'] as DistrictType[]) {
         if (t === types[i] || !allowedOn(t, all[i].attrs.terrain as TerrainKind)) continue;
-        const trial = all.map((d, j) => (j === i ? { ...d, attrs: { ...d.attrs, type: t } } : d));
+        const trial = all.map((d, j) => (j === i ? { ...d, attrs: { ...d.attrs, 'district.type': t } } : d));
         if (!check(trial).length) { pick = { i, t }; break; }
       }
     }
     expect(pick).not.toBeNull();
     const target = all[pick!.i];
-    const o: Override = { id: 'o2', stage: 'districts', kind: 'district', anchor: centroid(target.geometry.footprint), settings: { type: pick!.t }, createdAt: '2026-11-23T00:00:00.000Z' };
+    const o: Override = { id: 'o2', stage: 'districts', kind: 'district', anchor: centroid(target.geometry.footprint), settings: { 'district.type': pick!.t }, createdAt: '2026-11-23T00:00:00.000Z' };
     const after = run({}, 1, {}, [o]).all;
-    after.forEach((d, j) => expect(d.attrs.type, d.id).toBe(j === pick!.i ? pick!.t : types[j]));
+    after.forEach((d, j) => expect(d.attrs['district.type'], d.id).toBe(j === pick!.i ? pick!.t : types[j]));
   });
 
   it('survives extremes with the partition intact', () => {
@@ -147,7 +147,7 @@ describe('districts stage', () => {
         expect(partition(r, out.children.get(r.id) ?? []), JSON.stringify([over, terr])).toEqual([]);
       }
       const v = check(all);
-      expect(v.map(([a, b]) => `${all[a].id}:${all[a].attrs.type}/${all[a].attrs.terrain} ${all[b].id}:${all[b].attrs.type}/${all[b].attrs.terrain}`), JSON.stringify([over, terr])).toEqual([]);
+      expect(v.map(([a, b]) => `${all[a].id}:${all[a].attrs['district.type']}/${all[a].attrs.terrain} ${all[b].id}:${all[b].attrs['district.type']}/${all[b].attrs.terrain}`), JSON.stringify([over, terr])).toEqual([]);
     }
   }, 120_000);
 
@@ -161,7 +161,7 @@ describe('districts stage', () => {
       const small = run({}, seed).all;
       expect(Math.abs(all.length - small.length), `seed ${seed}: ${all.length} vs ${small.length}`).toBeLessThanOrEqual(0.25 * small.length);
       expect(check(all), `seed ${seed}`).toEqual([]);
-      expect(all.filter(d => d.attrs.anchor === 'main').map(d => d.attrs.type)).toEqual(['financial']);
+      expect(all.filter(d => d.attrs.anchor === 'main').map(d => d.attrs['district.type'])).toEqual(['financial']);
     }
   }, 120_000);
 

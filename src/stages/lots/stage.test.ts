@@ -33,7 +33,7 @@ describe('lots stage', () => {
     let blocks = 0, lots = 0;
     walk(city(), n => {
       if (n.kind !== 'block') return;
-      if (!n.attrs.zone) { expect(n.children, n.id).toHaveLength(0); return; }
+      if (!n.attrs['block.zone']) { expect(n.children, n.id).toHaveLength(0); return; }
       blocks++;
       expect(n.children.length, n.id).toBeGreaterThan(0);
       const edges = (outline(n) + n.children.reduce((m, k) => m + outline(k), 0)) / 2;
@@ -42,7 +42,7 @@ describe('lots stage', () => {
       for (const l of n.children) {
         if (l.kind !== 'lot') { expect(l.kind).toBe('open'); continue; }
         lots++;
-        expect(FACES[n.attrs.zone as Zone], `${l.id} ${l.attrs.edges}`).toContain(l.attrs.front);
+        expect(FACES[n.attrs['block.zone'] as Zone], `${l.id} ${l.attrs.edges}`).toContain(l.attrs.front);
         expect(String(l.attrs.edges).length).toBe(l.geometry.footprint.flat().reduce((m, r) => m + r.length, 0));
       }
     });
@@ -55,9 +55,9 @@ describe('lots stage', () => {
     const URBAN = ['low-urban', 'urban', 'financial'];
     let big = 0, single = 0, urban = 0, urbanLots = 0;
     walk(city(), n => {
-      if (n.kind !== 'block' || !BIG_LOT.has(n.attrs.zone as Zone)) return;
+      if (n.kind !== 'block' || !BIG_LOT.has(n.attrs['block.zone'] as Zone)) return;
       const lots = n.children.filter(k => k.kind === 'lot').length;
-      if (URBAN.includes(String(n.attrs.district))) { urban++; urbanLots += lots; return; }
+      if (URBAN.includes(String(n.attrs['district.type']))) { urban++; urbanLots += lots; return; }
       big++;
       if (lots === 1) single++;
     });
