@@ -17,7 +17,9 @@ v1's height-grid design is superseded), and **districts**
 (`docs/superpowers/specs/2026-11-25-blocks-design.md`), **lots**
 (`docs/superpowers/specs/2026-11-27-lots-design.md`) and **lot layout**
 (`docs/superpowers/specs/2026-12-06-structures-catalog-design.md`) and **buildings**
-(`docs/superpowers/specs/2026-12-12-buildings-stage-design.md`). Each real stage is designed with the
+(`docs/superpowers/specs/2026-12-12-buildings-stage-design.md`). **One grammar, site to window**
+(`docs/superpowers/specs/2026-12-13-one-grammar-design.md`, in progress) brings the stages under the
+levels' decisions model: one library of levels, stages as passes, refusals stopping at a stage. Each real stage is designed with the
 owner one at a time.
 
 **Defaults (2026-11-25, the owner's numbers):** sites are **10 km** (the slider runs 5–60 km),
@@ -94,6 +96,11 @@ update the document's list of departures.
   so a split flat's pieces, which share a level, can't hold conflicting elevations. Stages are pure: no DOM, no
   Three.js. Test-only fake stages live in `stages/testing.ts` and are never in `STAGES`. Attributes
   inherit down the tree through `resolveAttr` (own > ancestors > stage setting).
+  **Settings are named `level.value`** for the level that uses them (`site.cell-size`,
+  `subdistrict.block-size`, `district.max-grade`; `2026-12-13-one-grammar-design.md`): a stage's
+  `*_NAMES` maps its code's field names to them, and `settingsFrom` reads them at the stage's boundary,
+  throwing on a name the stage doesn't use (a test on an old name would otherwise run on the default);
+  `byName` goes the other way for tests. A saved city's stale names are dropped on load (`normalize.ts`).
   **Adding a stage:** a module, a line in `stages/index.ts`, and a renderer in
   `scene/renderers/`. A stage inserted mid-pipeline steps older saved cities back to just before it
   (`editor/normalize.ts`), since `generatedThrough` is an index.
@@ -278,8 +285,8 @@ update the document's list of departures.
     sparser, never reached its top level). Undeveloped is likelier where the raw field is low and
     in sparser types (`OPEN`; never Financial unpinned), refused if it cuts a developed piece off
     from the arterials or empties a district. Pins (`overridable.subdistrict.step`) apply first.
-  - Attrs `step` (a string: the pipeline writes choice overrides straight into attrs), `code`,
-    `label`, `district`. Site data `subdistrictStats`.
+  - Attrs `subdistrict.step` (a string: the pipeline writes choice overrides straight into attrs), `code`,
+    `label`, `district.type` (its district's, copied). Site data `subdistrictStats`.
 - **`stages/blocks/`:** each developed **sub-district** is divided by collectors, then local
   roads, by recursive cuts, into blocks, and each block gets a zone. The zone tables, district
   zones, road facing and use weights are in `rules.ts`, copied from the owner's notes
@@ -368,7 +375,7 @@ update the document's list of departures.
     land), for buildings to read; `front` (and the address's road), the highest-ranked allowed road
     the lot runs along for half its zone's target frontage, else the one it runs along furthest,
     sampled along the whole outline. Stats count fronts by category (`front:A`…).
-  - **Vacant lots** (the owner: empty lots within a block): each lot is `vacant: true` with its
+  - **Vacant lots** (the owner: empty lots within a block): each lot is `lot.empty: 'yes'` (a mandate on the layout's `lot` start) with its
     type's chance (Rural vacancy 0.4, Suburban vacancy 0.08, else 0), drawn per lot from the stage's
     stream. Still a lot (address, front); painted field green; buildings skip them.
   - `scripts/density-report.ts` measures blocks and lots by type and step (`npx tsx`).
@@ -382,9 +389,9 @@ update the document's list of departures.
   the sky, with `height` and `role` main or garage: the column above belongs to it), `barrier`, `parking`,
   `drive`, `path`, `garden`, `plaza`, and `yard` taking what's left (each piece is clipped to the lot and to the ones
   before it, so they partition it exactly). The layout's decisions are stored on the lot (`data.layout`),
-  and `layLot(…, stored)` rebuilds the same pieces from them. Given from above: the zone
-  (`layout.zone`), the city's front (`layout.front`), `lot.empty` for vacant lots, and anything named
-  `layout.value` on the lot's ancestors (`givenFrom`). Each lot draws from its own stream (a hash of its id).
+  and `layLot(…, stored)` rebuilds the same pieces from them. Given from above: the city's front
+  (`layout.front`) and everything named `level.value` on the lot and its ancestors (`givenFrom`): the
+  block's zone (`block.zone`), `lot.empty` on a vacant lot, a row block's `layout.*`. Each lot draws from its own stream (a hash of its id).
   - **Rows are the block's** (`blocks/layout.ts`): only H zones may have party walls; HC, HCR and HCO blocks
     are rows by the Row blocks: shops share (0.85), HR and HO by the other (0.3). A row block sets
     `layout.party-wall: both`, `layout.setback`, `layout.building-depth` and `layout.height` on itself (its own
@@ -530,10 +537,11 @@ update the document's list of departures.
     made above (not stored in the description: the city provides them, as the ground the plinth).
     `givenFrom(ancestry)` (`given.ts`) takes every attribute named `level.value` for a known level from
     a lot and its ancestors, the nearest holding: a sub-district carrying `building.style` mandates its
-    houses' style. City attributes aren't `level.value` yet (`type`, `step`, `zone`): renamed as each
-    stage is reworked.
+    houses' style. The city's levels are known names too (`levels/city.ts`: site, region, district,
+    superblock, subdistrict, block), so `district.type`, `subdistrict.step` and `block.zone` reach every
+    structure; on the bench the start stands in for the levels above it and may make their decisions.
   - Levels by file: `massing.ts` (`massing`, decides `massing.color`; the layout's buildings until the
-    buildings stage), `building.ts` (**the start for every building**: `building.zone` and `building.role`,
+    buildings stage), `building.ts` (**the start for every building**: `block.zone` and `building.role`,
     **fixed** decisions (what the piece is: never drawn, never retried), then `building.style`: a house style
     for a main building or garage in an LR or HR zone on one four-cornered part that fits, else brick, stucco,
     concrete or glass weighted by density and use; those go to **`stack`**: a base, then stories in bands by
@@ -557,7 +565,7 @@ update the document's list of departures.
     fence or hedge on a thin strip whose width is clearance, refusing anything else), `layout.ts` (**lot
     layout**; no forms, only decisions. The start is `lot`, deciding only `lot.empty`, the fallback that always works
     and what a vacant lot mandates: the `layout` level below retries its own decisions first, and only its
-    refusal, once they're spent, leaves the lot empty. `layout` decides `layout.front`, `layout.zone` (given by the city), `layout.party-wall`
+    refusal, once they're spent, leaves the lot empty. `layout` decides `layout.front`, `block.zone` (given by the city), `layout.party-wall`
     (none, left, right, both; H zones only), `layout.parking` (none, drive, front, side, rear), `layout.drive`
     (the lane's side), `layout.setback`, `layout.side-yard`, `layout.building-depth`, `layout.plan`
     (rectangle, L, T; houses), `layout.height`, `layout.garage`, `layout.fence`, `layout.garden`,

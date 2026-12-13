@@ -172,3 +172,21 @@ Every step changes the generated city: no legacy data, so regenerate. Each step 
 | blocks | zone (pin) | `block.zone` |
 | lots | lotSize | `block.lot-size` |
 | lots | ruralVacancy, suburbanVacancy | `block.vacancy` (one name; its default by district type) |
+
+## As built: step 1 (2026-12-13)
+
+- **Settings** go by the appendix's names. Each stage keeps its code's field names and maps them
+  (`TERRAIN_NAMES`, …, `BLOCKS_NAMES` with the per-step table) at its boundary: `settingsFrom` throws on
+  a name the stage doesn't use, which found every test still on an old name; `byName` maps the other way
+  for tests. A saved city's stale names are dropped on load (`editor/normalize.ts`), never in generation.
+  Vacancy kept two names (`block.vacancy-rural`, `block.vacancy-suburban`): one name with a default by
+  district type waits for values read per piece (step 2).
+- **What a piece is**: `district.type` (also on the sub-districts, blocks and streets that copied it as
+  `district`), `subdistrict.step`, `block.zone`, `region.elevation` (the flat's level and its pin), and a
+  vacant lot's `lot.empty: 'yes'`. Pins use the names as their keys.
+- **Known names**: the city's levels (`levels/city.ts`) are known to `derive`, `givenFrom` and the bench.
+  The zone is one decision, `block.zone`, in the layout and building levels alike (both took it by hand
+  as `layout.zone` and `building.zone`); on the bench the start stands in for the levels above it. A
+  building stores only what it took from above (`data.building.given`), not all its ancestry carries.
+- Every test passes unchanged in what it checks; the building fingerprints didn't move. A fresh city
+  generated through every stage in Chrome.

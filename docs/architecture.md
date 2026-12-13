@@ -82,21 +82,19 @@ the description: the city provides them, as the ground provides the plinth.
 Each item is fixed when its part is next reworked, unless it says otherwise.
 
 **The city**
-- **Attribute names aren't `level.value`.** The blocks stage's row decisions are (`layout.party-wall`,
-  `layout.setback`, …: the first city stage making decisions for a level below it). Otherwise the city uses `type`, `step`, `zone`, `vacant`, `front`,
-  `edges`, `address` and so on. They become `district.type`, `subdistrict.step`, `block.zone`,
-  `lot.vacant`, … when each stage is reworked. Until then only city attributes already named
-  `level.value` reach the structures. Display and naming attributes (`districtName`, `roadName`) may
-  stay as they are: they aren't decisions.
-- **Settings aren't decisions.** Stage settings (Block size, Growth, …) are global sliders read through
-  `resolveAttr`'s last step. They should become decisions made at the site level, with their schema as
-  the candidates.
+- **Names** (done 2026-12-13, `2026-12-13-one-grammar-design.md` step 1): what a piece is goes by
+  `level.value` (`district.type`, `subdistrict.step`, `block.zone`, `region.elevation`; a vacant lot is
+  `lot.empty`), and so does every setting (`site.cell-size`, `subdistrict.block-size`). The city's levels
+  are known names (`levels/city.ts`), so everything named reaches the structures. Computed attributes
+  (`front`, `edges`, `faces`, `terrain`) and display ones (`districtName`, `address`) keep their names:
+  they aren't decisions.
+- **Settings are still stage-wide.** Named now, but held per stage and read once per run: a value set
+  on a district doesn't reach its sub-districts yet (step 2: values set anywhere, read per piece).
 - **Pins work differently from stored decisions.** An override is anchored to a point and re-attached
   to whatever region lies under it. Where it no longer fits it's dropped with a toast (zone pins hold
-  only where the generator could have chosen them). Open question: should a pin adjust to the nearest
-  candidate, refuse and retry, or stay as it is?
-- **The layout stage's zone isn't a mandate yet**: it hands each lot `layout.zone` from the block's
-  `zone` attribute by hand, until blocks name it `block.zone` (or the layout reads it as such).
+  only where the generator could have chosen them). The owner (2026-12-13): a user's value that no
+  longer fits stays dropped with a toast, anywhere in the grammar; a stored value the generator replays
+  adjusts to the nearest candidate.
 - **Continuous random choices aren't decisions.** Voronoi seeds, cut positions and jitter come from the
   stage's stream. That's acceptable while the city stores resolved regions. It becomes a question only
   if the city is ever stored as descriptions.
@@ -135,5 +133,6 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   (`layout.ts`), and the city side is the layout stage, which reads a lot's ancestry (a row block's
   decisions reach its lots). The buildings stage comes next, on the layout's footprints.
 - **B: the stages adopt the kit as they're reworked.** Settings, pins and choices go through decisions
-  and mandates, and attribute names become `level.value`. No stage is reworked only for this.
+  and mandates, and attribute names become `level.value`. The owner (2026-12-13) reversed "no stage is
+  reworked only for this": `2026-12-13-one-grammar-design.md` does it for every stage, before streetscape.
 - **C: one derivation from site to window.** Not planned.
