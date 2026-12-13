@@ -187,7 +187,7 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
         return value;
       };
       const kit = {
-        plinth: input.plinth, attr: (k: string) => attrOf(node, k), decide, refuse, m,
+        plinth: input.plinth, attr: (k: string) => attrOf(node, k), decide, refuse, m, detail: input.detail ?? 'full',
         add: (r: string, s: Shape, a: Attrs = {}) => { if (!isEmpty(s)) pending.push([r, s, a]); },
       };
       try {
@@ -216,13 +216,15 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
   const given = input.given ?? {};
   for (const name of Object.keys(given)) if (!isName(name) || !(levelOf(name) in levels)) throw new Error(`a decision given from above is named level.value, for a known level: ${JSON.stringify(name)}`);
   const tree = expand(start, shape0, { ...given }, null);
-  return { model: toModel(compact(m.faces)), raw: m.build(), tree, decisions: made };
+  const facades = m.facades();
+  return { model: { ...toModel(compact(m.faces)), ...(facades ? { facades } : {}) }, raw: m.build(), tree, decisions: made };
 }
 
 /** Draws nothing: decisions only. */
 class NullBuilder extends ModelBuilder {
   override face() {}
   override tri() {}
+  override facade() {}
 }
 
 /** A shape (and each of its parts) moved to a height range. */

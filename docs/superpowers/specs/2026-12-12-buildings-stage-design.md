@@ -256,3 +256,26 @@ keep, plain JSON downloads need not open, but it costs nothing to accept them.
   waiting for wings), 117 in `stack`. Styles: brick 8.1k, stucco 5.6k, concrete 2.2k, craftsman 1.8k,
   southwestern 1.3k, colonial 0.6k, glass 0.5k, second empire 0.3k. The stage takes 7 s; the whole city
   26 s. The save grows from 44.7 to 62.2 MB (6.9 MB gzipped, from 4.9).
+
+## As built: steps 3 and 4 (2026-12-13)
+
+- **`scene/renderers/buildings.ts`**: the layout's painted lots (`paintLayout`, shared with the layout
+  renderer) and the buildings in **chunks of 200 m** (`scene/buildings/detail.ts`). Each chunk's box mesh is
+  built at once and colored from `appearance()` (`levels/building.ts`): walls in the wall color, a shop
+  story in glass, the top in the roof color. A building without a description keeps the layout's colors by
+  use. The box meshes also do the picking, hidden or not.
+- **Levels by on-screen size**: 10 m seen larger than 55 px is full, larger than 5 px coarse, else boxes,
+  20% easier to stay at a level than to reach it. At most 120 chunks in detail, nearest first. The map
+  view passes no camera, so every chunk is boxes there.
+- **Workers** (`scene/buildings/worker.ts`, `build.ts`): one pool for the page, up to 4, each job numbered
+  so a reply for a chunk that has moved on is dropped. A chunk derives its buildings from their descriptions
+  on the ground as drawn (floor at the highest point under the footprint, plinth to the lowest); a building
+  that won't derive there is drawn as a massing box. Out come three batches: solid, glass, facade panels.
+- **Coarse walls** are facade panels (`ModelBuilder.facade`) carrying their window row as vertex attributes
+  (along, up, wall length, story height; windows, glass width, sill, head); the facade material draws glass
+  in a light frame. Where a window cell narrows under a few pixels it blends to the wall's average (its share
+  of glass): procedural windows have no mipmaps and shimmered into speckle.
+- `Rendered.live` (`update(camera | null, height)`, `onChange`) carries anything that follows the camera
+  through `BuiltView` to the frame loop; a change redraws the shadows.
+- Seen in headless Chrome (WebGL 2, SwiftShader) in fly over the dense core and in walk in a suburb. Frame
+  time and triangles on a real GPU are still to measure (step 5).

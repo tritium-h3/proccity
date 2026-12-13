@@ -13,16 +13,16 @@ import { fbox, frame } from './mesh.js';
 import { DOOR, FOUNDATION, GLASS, TRIM } from './palette.js';
 import { openSpans } from './compound.js';
 import { inset, outerSide, partsOf, prism, setback, shapeFrame, sideAxes, shell, splitAlong, splitHeight } from './shape.js';
-import type { Candidates, Level, Opening, P2, RuleKit, Shape, Side, V3 } from './types.js';
+import type { Candidates, Level, Opening, P2, RuleKit, Shape, Side, V3, WindowRow } from './types.js';
 
-const WALLS: Record<string, number> = {
+export const WALLS: Record<string, number> = {
   white: 0xece8df, cream: 0xe6d9b8, sage: 0xa9b59a, blue: 0x8fa3b3, red: 0xa65446, gray: 0x9a9c99,
   brown: 0x8a6a4f, adobe: 0xc9a27e, sand: 0xdcc7a0, terracotta: 0xb8664a,
   // the styles that aren't houses
   brick: 0x9e5740, 'dark-brick': 0x70402f, 'tan-brick': 0xb58c69, pink: 0xd8b6a7,
   concrete: 0xb4b2ac, 'dark-concrete': 0x868789, 'blue-glass': 0x41596a, 'green-glass': 0x4a625f,
 };
-const ROOFS: Record<string, number> = {
+export const ROOFS: Record<string, number> = {
   charcoal: 0x45474b, brown: 0x6e5444, slate: 0x56636d, red: 0x8e4637, green: 0x4f6450,
   tar: 0x4d4e51, gravel: 0x8c8983, pale: 0xd4d3ce,
 };
@@ -289,14 +289,13 @@ export const houseLevels: Record<string, Level> = {
     const side = s.sides[0], L = sideAxes(s.poly, 0).L;
     // against another part of the building: inside it, so nothing to draw
     if (side.facing === 'inside') { k.add('void', s); return; }
+    // coarse: the wall whole, its windows a facade panel the shader draws
+    if (k.detail === 'coarse') { coarseWall(s, k, L); return; }
     // a shop's street wall is a storefront
     if (k.attr('stack.use') === 'shop' && side.facing.startsWith('street')) { k.add('storefront', s); return; }
     const joins = (side.joins ?? []).map(j => [j.left - 0.5, j.right + 0.5] as [number, number]);
     // No windows within a meter of a neighbor (a party wall), half as many within 2.5 m.
-    const near = side.facing === 'neighbor' ? side.distance : Infinity;
-    const win = windowsOf(k);
-    let n = near < 1 ? 0 : Math.max(0, Math.floor((L - 0.8) / win.spacing));
-    if (near < 2.5) n = Math.floor(n / 2);
+    const win = windowsOf(k), n = windowCount(side, L, win.spacing);
     const doors = side.entrances.filter(e => e.low >= s.low - 1e-6 && e.low < s.high - 1e-6)
       .map(e => [Math.max(0, e.left - DOOR_MARGIN), Math.min(L, e.right + DOOR_MARGIN)] as [number, number]);
     const features: { span: [number, number]; rule: string }[] = [];
@@ -361,6 +360,33 @@ export const houseLevels: Record<string, Level> = {
     forms: { gable, hip, mansard, flat },
   },
 };
+
+/** How many windows a wall takes along its length: spaced evenly, none within a meter of a neighbor
+ *  (a party wall), half as many within 2.5 m. */
+function windowCount(side: Side, L: number, spacing: number): number {
+  const near = side.facing === 'neighbor' ? side.distance : Infinity;
+  const n = near < 1 ? 0 : Math.max(0, Math.floor((L - 0.8) / spacing));
+  return near < 2.5 ? Math.floor(n / 2) : n;
+}
+
+/** A wall drawn coarse: its body whole, and a facade panel over its face with its windows (or a
+ *  storefront's glass) laid out as the full wall lays them, for the shader to draw. */
+function coarseWall(s: Shape, k: RuleKit, L: number) {
+  body(s, k);
+  const o = outerSide(s);
+  if (o < 0) return;
+  const side = s.sides[0], { F } = shapeFrame(s, o), h = s.high - s.low;
+  let row: WindowRow;
+  if (k.attr('stack.use') === 'shop' && side.facing.startsWith('street')) {
+    const n = Math.max(1, Math.round(L / SHOP_BAY));
+    row = { L, h, n, glass: L / n - SHOP_PIER, sill: 0.45, head: Math.max(0, Math.min(0.9, h - 1.95)) };
+  } else {
+    const win = windowsOf(k), sill = win.sill ?? 0.9;
+    row = { L, h, n: windowCount(side, L, win.spacing), glass: win.glass, sill, head: win.sill === undefined ? h - sill - 1.3 : (win.head ?? 0) };
+  }
+  // a little in from the corners, which the neighboring walls' miters take
+  k.m.facade(F, 0.06, L - 0.06, s.low, s.high, -AIR + 0.02, wallColor(k), row);
+}
 
 /** The doors of a bay's entrances that start on its story, by kind (a main entrance gets a wider
  *  surround and a transom): the spans they take, surrounds included. */

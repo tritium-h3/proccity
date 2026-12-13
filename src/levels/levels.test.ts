@@ -341,6 +341,28 @@ describe('buildings that aren\'t houses', () => {
     }
   });
 
+  it('draws coarse with the same decisions: walls whole, windows as facade panels, far fewer triangles', () => {
+    const fp2 = sampleFootprint(30, 26);
+    for (const [zone, height, ctx] of [['UCOR', 60, corner], ['HCR', 12, row], ['LR', 9, plain]] as const) {
+      const input = { footprint: fp2, context: ctx(fp2), height, plinth: 0.4, given: { 'building.zone': zone } };
+      const full = derive('building', input), coarse = derive('building', { ...input, detail: 'coarse' });
+      expect(coarse.decisions, zone).toEqual(full.decisions);
+      expect(full.model.facades, zone).toBeUndefined();
+      const f = coarse.model.facades!;
+      expect(f.colours.length, zone).toBeGreaterThan(0);
+      expect(coarse.model.colours.length + 2 * f.colours.length, zone).toBeLessThan(full.model.colours.length);
+      expect(closedAndOutward(coarse.raw), zone).toBeNull();
+      // every panel lies within the footprint and the height
+      for (let i = 0; i < f.positions.length; i += 3) {
+        expect(f.positions[i + 1]).toBeLessThanOrEqual(height + 1e-4);
+        for (let e = 0; e < 4; e++) {
+          const a = fp2[e], b = fp2[(e + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          expect(((f.positions[i] - a[0]) * -(b[1] - a[1]) + (f.positions[i + 2] - a[1]) * (b[0] - a[0])) / L).toBeLessThanOrEqual(1e-3);
+        }
+      }
+    }
+  });
+
   it('decides the same without drawing, and draws nothing', () => {
     for (let seed = 1; seed <= 8; seed++) {
       const input = { ...on(['MR', 'HCO'][seed % 2]), rng: stream(seed) };

@@ -278,6 +278,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     if (size && size !== cascadeSize) { cascade?.dispose(); cascade = new Cascade(size); cascadeSize = size; }
     built = buildView(v, cascade ?? undefined);
     scene.add(built.group);
+    if (built.live) built.live.onChange = refreshShadows;
     refreshShadows();
     if (b) fitToSite(size, groundHeightAt(v.tree, 0, 0) * v.exaggeration);
     clearOutline(selection);
@@ -376,6 +377,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       else if (onMap) map.update();
       else fly.update(dt);
       updateCascade();
+      built?.live?.update(onMap ? null : (camera() as THREE.PerspectiveCamera), dom.clientHeight);
       // No shadows on the map (the owner): looking straight down they only clutter it. Back in fly
       // or walk the map is redrawn, since the city may have changed meanwhile.
       if (sun.castShadow === onMap) { sun.castShadow = !onMap; if (!onMap) refreshShadows(); }

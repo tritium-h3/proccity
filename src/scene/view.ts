@@ -11,7 +11,7 @@ import type { DisplayNames } from '../naming/display.js';
 import type { Cascade } from './cascade/cascade.js';
 import { rasterise } from './rasterise.js';
 import { heightSampler } from './heightSampler.js';
-import { RENDERERS, type PickableMesh } from './renderers/index.js';
+import { RENDERERS, type Live, type PickableMesh } from './renderers/index.js';
 import { waterSurfaceAt } from './renderers/terrain.js';
 
 export interface ViewState {
@@ -35,6 +35,8 @@ export interface BuiltView {
   surfaceAt?: (x: number, z: number) => number;
   /** what a camera keeps above: `surfaceAt`, or the water surface where that's higher */
   floorAt?: (x: number, z: number) => number;
+  /** drawing that follows the camera */
+  live?: Live;
 }
 
 function nodesOfStage(tree: RegionNode, stageId: string): RegionNode[] {
@@ -50,6 +52,7 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
   const pickables: PickableMesh[] = [];
   let drawn: { pos: ArrayLike<number>; tris: ArrayLike<number> } | undefined;
   let decks: { footprint: MultiPolygon; top: number }[] = [];
+  let live: Live | undefined;
   const add = (stageId: string, nodes: RegionNode[], isCurrent: boolean) => {
     const render = RENDERERS[stageId];
     if (!render || nodes.length === 0) return;
@@ -58,6 +61,7 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
     pickables.push(...r.pickables);
     drawn = r.ground ?? drawn;
     decks = r.decks ?? decks;
+    live = r.live ?? live;
   };
 
   // The current stage's regions partition the site, so they cover it completely:
@@ -103,7 +107,9 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
     groundAt,
     surfaceAt,
     floorAt,
+    live,
     dispose() {
+      live?.dispose();
       group.traverse(o => {
         // Renderers attach userData.dispose for what materials don't own (baked textures).
         if (typeof o.userData.dispose === 'function') o.userData.dispose();

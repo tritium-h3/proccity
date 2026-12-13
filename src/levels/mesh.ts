@@ -1,7 +1,7 @@
 // The model builder the levels share. Every face is given an outward hint and reordered to face
 // it, so faces pointing the wrong way are designed out rather than fixed afterwards.
 
-import { MATERIALS, type Material, type Model, type V3 } from './types.js';
+import { MATERIALS, type Facades, type Material, type Model, type V3, type WindowRow } from './types.js';
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -28,6 +28,7 @@ export interface Face {
 export class ModelBuilder {
   readonly faces: Face[] = [];
   private count = 0;
+  private quads: { pts: V3[]; colour: number; row: WindowRow; u0: number }[] = [];
 
   /** A convex polygon facing along `hint`. */
   face(pts: V3[], colour: number, material: Material, hint: V3) {
@@ -69,12 +70,36 @@ export class ModelBuilder {
 
   get triangles() { return this.count; }
 
+  /** A facade panel on a side frame, over u0..u1 along it and v0..v1 up, at depth d: its windows
+   *  laid out by `row` from u = 0 (the wall's start). */
+  facade(F: Frame, u0: number, u1: number, v0: number, v1: number, d: number, colour: number, row: WindowRow) {
+    this.quads.push({ pts: [F.p(u0, v0, d), F.p(u1, v0, d), F.p(u1, v1, d), F.p(u0, v1, d)], colour, row, u0 });
+    this.count += 2;
+  }
+
   /** Where the drawing is now, to go back to when an attempt is abandoned. */
-  mark(): [number, number] { return [this.faces.length, this.count]; }
-  rollback([faces, count]: [number, number]) { this.faces.length = faces; this.count = count; }
+  mark(): [number, number, number] { return [this.faces.length, this.count, this.quads.length]; }
+  rollback([faces, count, quads]: [number, number, number]) { this.faces.length = faces; this.count = count; this.quads.length = quads; }
 
   /** Every face as drawn, a fan of triangles each. */
   build(): Model { return toModel(this.faces); }
+
+  /** The facade panels, or nothing when there are none. */
+  facades(): Facades | undefined {
+    if (!this.quads.length) return undefined;
+    const n = this.quads.length, positions = new Float32Array(n * 18), colours = new Uint32Array(n), params = new Float32Array(n * 48);
+    this.quads.forEach((q, i) => {
+      const { row, u0 } = q, len = Math.hypot(q.pts[1][0] - q.pts[0][0], q.pts[1][2] - q.pts[0][2]);
+      const uv = (k: number): [number, number] => [k === 0 || k === 3 ? u0 : u0 + len, k < 2 ? 0 : row.h];
+      // two triangles, 0 1 2 and 0 2 3
+      [0, 1, 2, 0, 2, 3].forEach((k, j) => {
+        positions.set(q.pts[k], i * 18 + j * 3);
+        params.set([...uv(k), row.L, row.h, row.n, row.glass, row.sill, row.head], i * 48 + j * 8);
+      });
+      colours[i] = q.colour;
+    });
+    return { positions, colours, params };
+  }
 }
 
 /** Faces as a model: each a fan from its first corner (turned where it's flipped). */

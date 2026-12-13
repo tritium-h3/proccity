@@ -408,7 +408,11 @@ update the document's list of departures.
   building refusing everything keeps no description (drawn as the layout's box). Plinths from a 5 m ground
   raster. Seed 1: 20.3k of 21.7k buildings described (L and T houses wait for wings), 7 s; the save grows
   to 62 MB (6.9 MB gzipped). `buildingStats` on the site. A stage adding no regions shows the newest
-  regions before it (`view.ts`); until it has its own renderer it uses the layout's boxes.
+  regions before it (`view.ts`). Drawn by `scene/renderers/buildings.ts`: the layout's painted lots, and the
+  buildings in 200 m chunks (`scene/buildings/detail.ts`), each boxes colored from the decisions
+  (`appearance()`), coarse (walls as facade panels whose windows a shader draws) or full, by how large 10 m
+  looks (55 px full, 5 px coarse), derived in a worker pool (`scene/buildings/worker.ts`); the map view is
+  boxes only. `Rendered.live` carries what follows the camera to the frame loop.
 - **`naming/`: names** (`docs/superpowers/specs/2026-11-29-naming-design.md`). Each stage names
   its own output from a **separate random stream** (`StageInput.naming`, `namingRng`), so naming
   never moves geometry (a seed-1 city hashes the same with and without it).

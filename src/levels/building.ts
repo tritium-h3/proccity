@@ -8,7 +8,8 @@
 
 import { checkFootprint } from './footprint.js';
 import { ZONE_CODES } from './layout.js';
-import { choices, HOUSE_STYLES, margins, range, standsIn, STYLES, type Weights } from './house.js';
+import { choices, HOUSE_STYLES, margins, range, ROOFS, standsIn, STYLES, WALLS, type Weights } from './house.js';
+import { GLASS } from './palette.js';
 import { partsOf, setback, splitHeight } from './shape.js';
 import type { Level, RuleKit, Shape, Start } from './types.js';
 
@@ -123,3 +124,13 @@ export const buildingLevels: Record<string, Level> = {
     k.add('roof', space);
   },
 };
+
+/** How a building looks from afar, from its decisions (those it made, else those given it): its walls'
+ *  and roof's colors, and a storefront's band along the ground floor (m; 0: none). Colors are sRGB. */
+export function appearance(d: Record<string, string | number>): { wall: number; roof: number; glass: number; shop: number } {
+  const style = STYLES[String(d['building.style'])];
+  const wall = WALLS[String(d['wall.color'])] ?? (style ? WALLS[Object.keys(style.walls)[0]] : WALLS.white);
+  const roof = ROOFS[String(d['roof.color'])] ?? ROOFS.charcoal;
+  const shop = style?.flat && usesOf(String(d['building.zone'] ?? 'LR'))[0] === 'shop' ? Number(d['stack.shop-height'] ?? 4.5) : 0;
+  return { wall, roof, glass: GLASS, shop };
+}
