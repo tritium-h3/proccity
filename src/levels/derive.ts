@@ -5,7 +5,7 @@
 // terminal drew) for the bench and the tests, and compacts what's drawn.
 
 import { compact } from './compact.js';
-import { LEVELS } from './library.js';
+import { LEVELS, QUIET_LEVELS } from './library.js';
 import { ModelBuilder, toModel } from './mesh.js';
 import { isEmpty, startShape } from './shape.js';
 import type { AttrValue, Attrs, BuildInput, Candidates, Decision, Decisions, Level, Model, Shape } from './types.js';
@@ -98,6 +98,7 @@ export function draw(c: Candidates, rng: () => number): Decision {
  *  without repeats; a range at a few values spread over it). */
 function order(c: Candidates, first: Decision, rng?: () => number): Decision[] {
   if ('values' in c) {
+    if (c.fixed) return [first];
     const rest = c.values.filter(x => x.value !== first);
     if (!rng) return [first, ...byWeight({ values: rest })];
     const out = [first];
@@ -137,15 +138,15 @@ export interface Derivation {
 /** Derives a structure from its starting level and top-level context. Throws a Refusal if no
  *  configuration of decisions works. */
 export function derive(start: string, input: BuildInput, levels: Record<string, Level> = LEVELS): Derivation {
-  const m = new ModelBuilder(), stored = input.decisions ?? {};
+  const m = input.draw === false ? new NullBuilder() : new ModelBuilder(), stored = input.decisions ?? {};
   let made: Decisions = {}, count = 0, work = 0;
-  const shape0 = startShape(input.footprint, input.context, -input.plinth, input.height);
+  const shape0 = input.shape ? heights(input.shape, -input.plinth, input.height) : startShape(input.footprint, input.context, -input.plinth, input.height);
 
   const expand = (rule: string, shape: Shape, attrs: Attrs, parent: DerivationNode | null): DerivationNode => {
     const node: DerivationNode = { rule, shape, attrs: { ...attrs }, decided: [], children: [], parent, tris: [m.triangles, m.triangles], attempts: 0 };
     if (++count > MAX_NODES) throw new Error(`derivation over ${MAX_NODES} shapes`);
     if (++work > MAX_WORK) throw new Refusal(rule, `gave up after trying ${MAX_WORK} shapes`);
-    if (rule === VOID) return node;
+    if (rule === VOID || (input.draw === false && QUIET_LEVELS.has(rule))) return node;
     const level = levels[rule];
     if (!level) throw new Error(`no level ${JSON.stringify(rule)}`);
     // The configuration being tried: an index into each decision's options, in the order made.
@@ -174,7 +175,8 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
         const have = name in made ? made[name] : stored[name];
         const i = calls++, key = `${i}|${name}|${JSON.stringify(c)}|${String(have)}`;
         if (!options.has(key)) {
-          const first = have !== undefined ? (fits(c, have) ? have : nearest(c, have)) : input.rng ? draw(c, input.rng) : fallback(c);
+          // a fixed decision (what the piece is) is never drawn
+          const first = have !== undefined ? (fits(c, have) ? have : nearest(c, have)) : input.rng && !('fixed' in c && c.fixed) ? draw(c, input.rng) : fallback(c);
           options.set(key, order(c, first, input.rng));
         }
         const opts = options.get(key)!, k = Math.min(picks[i] ?? 0, opts.length - 1), value = opts[k];
@@ -185,7 +187,7 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
         return value;
       };
       const kit = {
-        plinth: input.plinth, attr: (k: string) => attrOf(node, k), decide, refuse, m,
+        plinth: input.plinth, attr: (k: string) => attrOf(node, k), decide, refuse, m, detail: input.detail ?? 'full',
         add: (r: string, s: Shape, a: Attrs = {}) => { if (!isEmpty(s)) pending.push([r, s, a]); },
       };
       try {
@@ -214,8 +216,19 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
   const given = input.given ?? {};
   for (const name of Object.keys(given)) if (!isName(name) || !(levelOf(name) in levels)) throw new Error(`a decision given from above is named level.value, for a known level: ${JSON.stringify(name)}`);
   const tree = expand(start, shape0, { ...given }, null);
-  return { model: toModel(compact(m.faces)), raw: m.build(), tree, decisions: made };
+  const facades = m.facades();
+  return { model: { ...toModel(compact(m.faces)), ...(facades ? { facades } : {}) }, raw: m.build(), tree, decisions: made };
 }
+
+/** Draws nothing: decisions only. */
+class NullBuilder extends ModelBuilder {
+  override face() {}
+  override tri() {}
+  override facade() {}
+}
+
+/** A shape (and each of its parts) moved to a height range. */
+const heights = (s: Shape, low: number, high: number): Shape => ({ ...s, low, high, ...(s.parts ? { parts: s.parts.map(p => heights(p, low, high)) } : {}) });
 
 /** An attribute as a rule sees it: its own, else the nearest ancestor's. */
 export function attrOf(n: DerivationNode, key: string): AttrValue | undefined {

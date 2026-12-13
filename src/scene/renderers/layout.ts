@@ -14,7 +14,7 @@ import type { Zone } from '../../stages/blocks/rules.js';
 import { heightSampler } from '../heightSampler.js';
 import { addBridges } from './arterials.js';
 import { ZONE_COLOUR } from './blocks.js';
-import type { PickableMesh, StageRenderer } from './index.js';
+import type { PickableMesh, RenderContext, StageRenderer } from './index.js';
 import { rgbaOf, tintedTerrain, type Rgba } from './tint.js';
 
 const ARTERIAL = '#1c1c1e', COLLECTOR = '#4c4c52', LOCAL = '#a8a8ac', OPEN = '#9aa67e', UNZONED = '#d8d4c8';
@@ -28,7 +28,9 @@ const ALPHA = 0.95;
 
 type V3 = [number, number, number];
 
-export const renderLayout: StageRenderer = (nodes, ctx) => {
+/** The lots view with the layout's pieces painted, and what drawing buildings on it needs: the
+ *  buildings, each one's zone, and the ground's height as drawn. */
+export function paintLayout(nodes: RegionNode[], ctx: RenderContext) {
   const polys: { footprint: RegionNode['geometry']['footprint']; rgba: Rgba }[] = [];
   const zoneOf = new Map<string, string>();
   walk(ctx.tree, n => {
@@ -55,13 +57,29 @@ export const renderLayout: StageRenderer = (nodes, ctx) => {
   const sb = bounds(ctx.tree.geometry.footprint), size = Math.max(sb.maxX - sb.minX, sb.maxZ - sb.minZ);
   const heightAt = out.ground ? heightSampler(out.ground.pos, out.ground.tris, { minX: sb.minX, minZ: sb.minZ, size }, size / 1500)
     : (x: number, z: number) => groundHeightAt(ctx.tree, x, z) * ctx.exaggeration;
-  const boxes = boxMesh(buildings, n => zoneOf.get(n.id.slice(0, n.id.lastIndexOf('/'))) ?? 'LR', heightAt);
+  return { out, buildings, heightAt, zone: (n: RegionNode) => zoneOf.get(n.id.slice(0, n.id.lastIndexOf('/'))) ?? 'LR' };
+}
+
+export const renderLayout: StageRenderer = (nodes, ctx) => {
+  const { out, buildings, heightAt, zone } = paintLayout(nodes, ctx);
+  const boxes = boxMesh(buildings, b => bandsByUse(b, zone(b)), heightAt);
   if (boxes) { out.object.add(boxes.mesh); out.pickables.unshift(boxes); }
   return out;
 };
 
-/** One merged mesh of boxes, with a face → building lookup for picking. */
-function boxMesh(buildings: RegionNode[], zoneOf: (n: RegionNode) => string, heightAt: (x: number, z: number) => number): PickableMesh | null {
+/** A box's bands from the ground up, by use (a mixed-use building shows its ground floor's use below
+ *  the rest), and its top's color. */
+export interface Bands { bands: { to: number | null; color: string | number }[]; top: string | number }
+export function bandsByUse(b: RegionNode, zone: string): Bands {
+  const uses = zone.slice(1);
+  if (b.attrs.role === 'garage') return { bands: [{ to: null, color: USE.garage }], top: USE.garage };
+  if (uses.length > 1) return { bands: [{ to: GROUND_BAND, color: USE[uses[0]] }, { to: null, color: USE[uses.at(-1)!] }], top: USE[uses.at(-1)!] };
+  return { bands: [{ to: null, color: USE[uses] ?? USE.R }], top: USE[uses] ?? USE.R };
+}
+
+/** One merged mesh of boxes, with a face → building lookup for picking: each box from the lowest ground
+ *  under it to its height above the highest, in bands (`to`: meters above that floor; null, the top). */
+export function boxMesh(buildings: RegionNode[], bandsOf: (n: RegionNode) => Bands, heightAt: (x: number, z: number) => number): PickableMesh | null {
   if (!buildings.length) return null;
   const pos: number[] = [], col: number[] = [], starts: number[] = [], ids: string[] = [];
   const colour = new THREE.Color();
@@ -85,19 +103,20 @@ function boxMesh(buildings: RegionNode[], zoneOf: (n: RegionNode) => string, hei
     ids.push(b.id);
     const pts = b.geometry.footprint.flat(2), hs = pts.map(([x, z]) => heightAt(x, z));
     const floor = Math.max(...hs), base = Math.min(...hs) - 0.3, top = floor + Number(b.attrs.height ?? 6);
-    const zone = zoneOf(b), uses = zone.slice(1);
-    const bands: [number, number, string][] = b.attrs.role === 'garage' ? [[base, top, 'garage']]
-      : uses.length > 1 ? [[base, floor + GROUND_BAND, uses[0]], [floor + GROUND_BAND, top, uses.at(-1)!]]
-      : [[base, top, uses]];
-    for (const [lo, hi, use] of bands) {
-      colour.set(USE[use] ?? USE.R);
+    const look = bandsOf(b);
+    let lo = base;
+    for (const band of look.bands) {
+      const hi = band.to === null ? top : Math.min(top, floor + band.to);
+      if (hi <= lo) continue;
+      colour.set(band.color);
       for (const [outer, ...holes] of b.geometry.footprint) {
         if (!outer || outer.length < 3) continue;
         walls(outer, lo, hi, true);
         for (const h of holes) walls(h, lo, hi, false);
       }
+      lo = hi;
     }
-    colour.set(USE[bands.at(-1)![2]] ?? USE.R).multiplyScalar(0.9);
+    colour.set(look.top).multiplyScalar(0.9);
     for (const [outer, ...holes] of b.geometry.footprint) {
       if (!outer || outer.length < 3) continue;
       const all = [...outer, ...holes.flat()];

@@ -1,8 +1,9 @@
-// Download / open a city as a JSON file: the most direct "reproducible" save,
-// and the path to a Blender export later.
+// Download / open a city as a file: gzipped JSON (`pack.ts`), the most direct "reproducible" save and
+// the path to a Blender export later. Opening takes plain JSON too.
 
 import type { CityDoc } from '../doc/types.js';
 import { CityDocError, parseCityDoc } from '../doc/validate.js';
+import { pack, unpackText } from './pack.js';
 
 export function cityToJson(doc: CityDoc): string {
   return JSON.stringify(doc, null, 2);
@@ -10,11 +11,11 @@ export function cityToJson(doc: CityDoc): string {
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'city';
 
-export function downloadCity(doc: CityDoc): void {
-  const url = URL.createObjectURL(new Blob([cityToJson(doc)], { type: 'application/json' }));
+export async function downloadCity(doc: CityDoc): Promise<void> {
+  const url = URL.createObjectURL(new Blob([await pack(doc)], { type: 'application/gzip' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${slug(doc.name)}.proccity.json`;
+  a.download = `${slug(doc.name)}.proccity.json.gz`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
@@ -40,6 +41,7 @@ export async function importCityAndSave(
   return doc;
 }
 
-export function readFileText(file: File): Promise<string> {
-  return file.text();
+/** A city file's text, gzipped or plain. */
+export async function readFileText(file: File): Promise<string> {
+  return unpackText(new Uint8Array(await file.arrayBuffer()));
 }

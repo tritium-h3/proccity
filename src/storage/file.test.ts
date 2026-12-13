@@ -25,3 +25,12 @@ describe('JSON files', () => {
     expect(save).toHaveBeenCalledWith(out);
   });
 });
+
+describe('gzipped files', () => {
+  it('opens a gzipped city and a plain one alike', async () => {
+    const { pack, unpackText } = await import('./pack.js');
+    const gz = await pack(doc);
+    expect(importCity(await unpackText(gz), 'n', 't')).toEqual({ ...doc, id: 'n', modifiedAt: 't' });
+    expect(await unpackText(new TextEncoder().encode(cityToJson(doc)))).toBe(cityToJson(doc));
+  });
+});

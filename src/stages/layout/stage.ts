@@ -17,7 +17,7 @@ import { lotFromCity } from '../../levels/fromCity.js';
 import { givenFrom } from '../../levels/given.js';
 import { GROUND_LEVELS } from '../../levels/layout.js';
 import { partsOf } from '../../levels/shape.js';
-import type { Decisions, P2 } from '../../levels/types.js';
+import type { Decisions, P2, Shape } from '../../levels/types.js';
 import { blockStream } from '../blocks/layout.js';
 import type { Stage } from '../types.js';
 
@@ -28,7 +28,10 @@ const CRUMB = 0.05;
 
 /** What a layout made, in the city's coordinates: building footprints, and the rest by kind. */
 export interface Laid {
-  buildings: { footprint: MultiPolygon; height: number; role: string }[];
+  /** each with its shape as the layout made it, in the lot's own frame (`origin` is its zero): what it
+   *  faces and how far, and its doors, for the buildings stage */
+  buildings: { footprint: MultiPolygon; height: number; role: string; shape: Shape }[];
+  origin: P2;
   barriers: MultiPolygon;
   ground: Record<string, MultiPolygon>;
   decisions: Decisions;
@@ -48,11 +51,11 @@ export function layLot(lot: RegionNode, ancestry: RegionNode[], zone: string, se
   if (input.front !== undefined) given['layout.front'] = input.front;
   if (lot.attrs.vacant) given['lot.empty'] = 'yes';
   const r = derive('lot', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, given, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }) });
-  const out: Laid = { buildings: [], barriers: [], ground: {}, decisions: r.decisions };
+  const out: Laid = { buildings: [], barriers: [], ground: {}, decisions: r.decisions, origin: input.origin };
   const barriers: P2[][] = [], ground: Record<string, P2[][]> = {};
   const visit = (n: DerivationNode) => {
     if (n.rule === 'massing') {
-      out.buildings.push({ footprint: toCity(partsOf(n.shape).map(p => p.poly), input.origin), height: n.shape.high, role: String(n.attrs['layout.role'] ?? 'main') });
+      out.buildings.push({ footprint: toCity(partsOf(n.shape).map(p => p.poly), input.origin), height: n.shape.high, role: String(n.attrs['layout.role'] ?? 'main'), shape: n.shape });
       return;
     }
     if (n.rule === 'barrier') { barriers.push(...partsOf(n.shape).map(p => p.poly)); return; }

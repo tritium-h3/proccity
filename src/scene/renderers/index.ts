@@ -7,6 +7,7 @@ import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
 import { renderArterials } from './arterials.js';
 import { renderBlocks } from './blocks.js';
 import { renderDistricts } from './districts.js';
+import { renderBuildings } from './buildings.js';
 import { renderLayout } from './layout.js';
 import { renderLots } from './lots.js';
 import { renderSite } from './site.js';
@@ -33,6 +34,15 @@ export interface Rendered {
   ground?: { pos: ArrayLike<number>; tris: ArrayLike<number> };
   /** bridge decks: footprint and the deck's drawn height */
   decks?: { footprint: MultiPolygon; top: number }[];
+  /** what's drawn changes with the camera (buildings in detail where they're seen) */
+  live?: Live;
+}
+export interface Live {
+  /** each frame: the perspective camera, or null in the map view */
+  update(camera: THREE.PerspectiveCamera | null, viewportHeight: number): void;
+  /** called when what's drawn changes (shadows are redrawn) */
+  onChange: (() => void) | null;
+  dispose(): void;
 }
 export type StageRenderer = (nodes: RegionNode[], ctx: RenderContext) => Rendered;
 
@@ -45,4 +55,5 @@ export const RENDERERS: Record<string, StageRenderer> = {
   blocks: renderBlocks,
   lots: renderLots,
   layout: renderLayout,
+  buildings: renderBuildings,
 };

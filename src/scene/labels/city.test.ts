@@ -37,20 +37,29 @@ describe('map labels on a 10 km city', () => {
 });
 
 describe('the walking address on a 10 km city', () => {
-  it('gives a numbered address on most streets', () => {
+  it('gives a numbered address on most streets that lots front, else the street\'s name', () => {
     const at = locator(doc.tree, names);
-    const points: Point2[] = [];
+    // Lots front their highest-ranked road (a corner lot, a block-sized lot in M and U zones), so some
+    // streets have no lot of their own: there the walker sees the street's name.
+    const fronted = new Set<string>();
+    walk(doc.tree, n => { const m = n.kind === 'lot' && typeof n.attrs.address === 'string' ? /^\d+ (.+)$/.exec(n.attrs.address) : null; if (m) fronted.add(m[1]); });
+    const points: Point2[] = [], hasLots: boolean[] = [];
     // Halfway along each street (not a middle vertex: a two-point street's is its end, on a junction).
     for (const s of doc.tree.data?.streets ?? []) {
       const p = piece(s.points), half = p.along[p.along.length - 1] / 2;
       const i = p.along.findIndex(a => a >= half), a = s.points[i - 1], b = s.points[i], t = (half - p.along[i - 1]) / (p.along[i] - p.along[i - 1] || 1);
       points.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      hasLots.push(!!s.name && fronted.has(s.name));
     }
     const places = points.map(at);
-    const numbered = places.filter(p => p.street && /^\d+ /.test(p.street)).length;
+    const isNumbered = (p: { street?: string }) => !!p.street && /^\d+ /.test(p.street);
+    const numbered = places.filter((p, i) => hasLots[i] && isNumbered(p)).length, withLots = hasLots.filter(Boolean).length;
     const withDistrict = places.filter(p => p.district).length;
-    console.log(`${points.length} street midpoints: ${numbered} numbered, ${withDistrict} with a district; e.g. ${places.slice(0, 3).map(p => [p.street, p.district, p.city].join(', ')).join(' | ')}`);
-    expect(numbered / points.length).toBeGreaterThan(0.8);
+    console.log(`${points.length} street midpoints, ${withLots} with lots of their own: ${numbered} of those numbered, ${withDistrict} with a district; e.g. ${places.slice(0, 3).map(p => [p.street, p.district, p.city].join(', ')).join(' | ')}`);
+    expect(numbered / withLots).toBeGreaterThan(0.85);
+    expect(withLots / points.length).toBeGreaterThan(0.7);
+    // a street no lot fronts is named, never numbered
+    places.forEach((p, i) => { if (!hasLots[i]) expect(isNumbered(p)).toBe(false); });
     expect(withDistrict).toBe(points.length);
     let lots = 0; walk(doc.tree, n => { if (n.kind === 'lot') lots++; });
     expect(lots).toBeGreaterThan(1000);

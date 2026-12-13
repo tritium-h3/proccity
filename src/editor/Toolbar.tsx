@@ -77,7 +77,7 @@ export function Toolbar({ editor, backend, exaggeration, onExaggeration, mode, o
       {backend && <span className={styles.backend}>{backend}</span>}
       <button className={styles.small} onClick={actions.download} disabled={!doc}>Download</button>
       <button className={styles.small} onClick={() => fileRef.current?.click()}>Open</button>
-      <input ref={fileRef} type="file" accept=".json,application/json" hidden
+      <input ref={fileRef} type="file" accept=".json,.gz,application/json,application/gzip" hidden
         onChange={e => { const f = e.target.files?.[0]; if (f) void actions.importFile(f); e.target.value = ''; }} />
     </header>
   );

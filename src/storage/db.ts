@@ -1,13 +1,16 @@
-// Cities live in IndexedDB: `cities` holds whole documents, `index` holds the
+// Cities live in IndexedDB: `cities` holds whole documents, gzipped (`pack.ts`), `index` holds the
 // small { id, name, modifiedAt } rows the city list needs.
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { CityDoc } from '../doc/types.js';
+import { pack, unpackText } from './pack.js';
 
 export interface CityIndexEntry { id: string; name: string; modifiedAt: string }
+/** a stored city: its document as gzipped JSON (a city saved before that is the document itself) */
+interface Stored { id: string; gz: Uint8Array<ArrayBuffer> }
 
 interface ProccityDB extends DBSchema {
-  cities: { key: string; value: CityDoc };
+  cities: { key: string; value: Stored | CityDoc };
   index: { key: string; value: CityIndexEntry };
 }
 
@@ -27,12 +30,16 @@ export async function listCities(): Promise<CityIndexEntry[]> {
 }
 
 export async function loadCity(id: string): Promise<CityDoc | undefined> {
-  return (await db()).get('cities', id);
+  const v = await (await db()).get('cities', id);
+  if (!v || !('gz' in v)) return v;
+  return JSON.parse(await unpackText(v.gz)) as CityDoc;
 }
 
 export async function saveCity(doc: CityDoc): Promise<void> {
+  // Packed before the transaction opens: one left waiting on other work commits itself.
+  const gz = await pack(doc);
   const tx = (await db()).transaction(['cities', 'index'], 'readwrite');
-  await Promise.all([tx.objectStore('cities').put(doc), tx.objectStore('index').put(entryOf(doc)), tx.done]);
+  await Promise.all([tx.objectStore('cities').put({ id: doc.id, gz }), tx.objectStore('index').put(entryOf(doc)), tx.done]);
 }
 
 export async function deleteCity(id: string): Promise<void> {

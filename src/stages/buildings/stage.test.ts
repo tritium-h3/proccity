@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { createCityDoc } from '../../doc/create.js';
+import { walk } from '../../doc/tree.js';
+import type { RegionNode } from '../../doc/types.js';
+import { LOT_DECISIONS } from '../../levels/building.js';
+import { derive, nodes } from '../../levels/derive.js';
+import { generate } from '../../pipeline/generate.js';
+import { STAGES } from '../index.js';
+import { defaultsFor } from '../settings.js';
+
+let cached: RegionNode | undefined;
+function city(): RegionNode {
+  if (!cached) {
+    const base = createCityDoc({ name: 'buildings', seed: 1, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+    cached = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
+  }
+  return cached;
+}
+/** Every lot with buildings, with its block. */
+const lotsOf = () => {
+  const out: { lot: RegionNode; block: RegionNode; buildings: RegionNode[] }[] = [];
+  walk(city(), n => { if (n.kind === 'block') for (const c of n.children) { const bs = c.children.filter(x => x.kind === 'building'); if (bs.length) out.push({ lot: c, block: n, buildings: bs }); } });
+  return out;
+};
+/** A decision as the building took it: made by it, else given. */
+const valueOf = (b: RegionNode, name: string) => b.data?.building?.decisions[name] ?? b.data?.building?.given[name];
+
+describe('buildings stage', () => {
+  it('comes last, after the layout', () => {
+    expect(STAGES.map(s => s.id).slice(-2)).toEqual(['layout', 'buildings']);
+  });
+
+  it('describes most buildings, adding no regions', { timeout: 180_000 }, () => {
+    const s = city().data!.buildingStats!;
+    expect(s.buildings).toBeGreaterThan(10_000);
+    expect(s.threw).toBe(0);
+    // houses on L and T plans wait for wings; little else refuses
+    expect(s.refused / s.buildings).toBeLessThan(0.08);
+    walk(city(), n => { expect(n.stage, n.id).not.toBe('buildings'); });
+  });
+
+  it('rebuilds each building from its description: the same decisions, drawn or not', { timeout: 60_000 }, () => {
+    let checked = 0;
+    for (const { buildings } of lotsOf()) for (const b of buildings) {
+      const d = b.data?.building;
+      if (!d || checked++ % 97) continue;
+      const input = { footprint: [], context: { sides: [], entrances: [] }, shape: d.shape, height: Number(b.attrs.height), plinth: 0, given: d.given, decisions: d.decisions };
+      // on flat ground a stored value made for a plinth may be adjusted, never refused
+      const r = derive('building', input);
+      expect(r.model.colours.length, b.id).toBeGreaterThan(0);
+    }
+    expect(checked).toBeGreaterThan(1000);
+  });
+
+  it('gives a lot\'s buildings one style and one set of colors', () => {
+    let shared = 0;
+    for (const { buildings } of lotsOf()) {
+      const described = buildings.filter(b => b.data?.building);
+      if (described.length < 2) continue;
+      shared++;
+      for (const name of LOT_DECISIONS) {
+        const values = new Set(described.map(b => valueOf(b, name)).filter(v => v !== undefined));
+        expect(values.size, `${described[0].id} ${name}`).toBeLessThanOrEqual(1);
+      }
+    }
+    expect(shared).toBeGreaterThan(100);
+  });
+
+  it('builds a uniform row block in one style and one wall color', () => {
+    let rows = 0;
+    const byBlock = new Map<string, RegionNode[]>();
+    for (const { block, buildings } of lotsOf()) if (block.attrs['building.row'] === 'uniform') byBlock.set(block.id, [...(byBlock.get(block.id) ?? []), ...buildings.filter(b => b.data?.building)]);
+    for (const [id, bs] of byBlock) {
+      if (bs.length < 2) continue;
+      rows++;
+      expect(new Set(bs.map(b => valueOf(b, 'building.style'))).size, id).toBe(1);
+      expect(new Set(bs.map(b => valueOf(b, 'wall.color'))).size, id).toBe(1);
+    }
+    expect(rows).toBeGreaterThan(10);
+  });
+
+  it('stores a building\'s story heights within their use\'s range', () => {
+    for (const { buildings } of lotsOf().slice(0, 3000)) for (const b of buildings) {
+      const d = b.data?.building?.decisions;
+      if (!d) continue;
+      if (d['stack.shop-height'] !== undefined) expect(Number(d['stack.shop-height'])).toBeGreaterThanOrEqual(4);
+      if (d['stack.home-height'] !== undefined) expect(Number(d['stack.home-height'])).toBeLessThanOrEqual(3.2);
+    }
+    expect([...nodes(derive('building', { footprint: [[-5, 4], [5, 4], [5, -4], [-5, -4]], context: { sides: [0, 1, 2, 3].map(() => ({ facing: 'neighbor' as const, distance: 3 })), entrances: [] }, height: 9, plinth: 0 }).tree)].length).toBeGreaterThan(5);
+  });
+});

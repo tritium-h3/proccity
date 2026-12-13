@@ -24,3 +24,14 @@ describe('city database', () => {
     expect((await listCities()).map(c => c.id)).toEqual(['b']);
   });
 });
+
+describe('stored gzipped', () => {
+  it('keeps a city as gzipped JSON and reads it back whole', async () => {
+    const big = { ...city('z', '2026-11-20T03:00:00.000Z'), name: 'Big' };
+    await saveCity(big);
+    const { openDB } = await import('idb');
+    const raw = await (await openDB('proccity', 1)).get('cities', 'z');
+    expect(raw.gz[0]).toBe(0x1f);
+    expect(await loadCity('z')).toEqual(big);
+  });
+});

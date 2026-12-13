@@ -3,7 +3,8 @@
 // a decision's name starts with the level that uses it.
 
 import { barrierLevels, barrierStart } from './barrier.js';
-import { houseLevels, houseStart } from './house.js';
+import { buildingLevels, buildingStart } from './building.js';
+import { houseLevels } from './house.js';
 import { layoutLevels, layoutStart } from './layout.js';
 import { massingLevels, massingStart } from './massing.js';
 import type { Level, Start } from './types.js';
@@ -17,9 +18,13 @@ function merge(...groups: Record<string, Level>[]): Record<string, Level> {
   return out;
 }
 
-export const LEVELS: Record<string, Level> = merge(massingLevels, houseLevels, barrierLevels, layoutLevels);
+export const LEVELS: Record<string, Level> = merge(massingLevels, buildingLevels, houseLevels, barrierLevels, layoutLevels);
+
+/** Levels that never decide or refuse, nor does anything below them (they only draw): a derivation
+ *  that only decides (`draw: false`) doesn't expand them. Most of a tall building's pieces are here. */
+export const QUIET_LEVELS = new Set(['story', 'base', 'foundation', 'steps']);
 
 /** The levels a structure may start from (the bench's menu), until lot layout hands them out. */
-export const STARTS: Start[] = [massingStart, houseStart, barrierStart, layoutStart];
+export const STARTS: Start[] = [massingStart, buildingStart, barrierStart, layoutStart];
 const BY_LEVEL = new Map(STARTS.map(s => [s.level, s]));
 export const startOf = (level: string): Start | undefined => BY_LEVEL.get(level);

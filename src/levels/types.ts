@@ -89,15 +89,35 @@ export interface Model {
   colours: Uint32Array;
   /** an index into MATERIALS, one a triangle */
   materials: Uint8Array;
+  /** coarse detail only: wall panels whose windows a shader draws */
+  facades?: Facades;
 }
+
+/** Facade panels (coarse detail): quads over a wall's face, two triangles each, whose windows are drawn
+ *  by a shader from the panel's own measures rather than modeled. */
+export interface Facades {
+  /** 18 numbers a quad (two triangles, facing out) */
+  positions: Float32Array;
+  /** sRGB, one a quad: the wall's color between the windows */
+  colours: Uint32Array;
+  /** 8 numbers a vertex: u (m along the wall) and v (m above the story's floor) where it is, then the
+   *  wall's length, the story's height, how many windows, the glass's width, the sill's height and the
+   *  head's distance below the story's top */
+  params: Float32Array;
+}
+
+/** How a facade's windows lie: `n` evenly along a wall `L` long, each `glass` wide, from `sill` above
+ *  the story's floor to `head` below its top. */
+export interface WindowRow { L: number; h: number; n: number; glass: number; sill: number; head: number }
 
 /** A decision's value. */
 export type Decision = string | number;
 /** What a rule may decide among: weighted values, or a range on steps (drawn evenly). With
  *  nothing stored and nothing to draw from, the first heaviest value, or `fallback` (else the
- *  middle step) of a range. */
+ *  middle step) of a range. `fixed`: what the piece is rather than a choice it makes (a building's
+ *  zone), so a refusal below never makes it try another value. */
 export type Candidates =
-  | { values: { value: Decision; weight?: number }[] }
+  | { values: { value: Decision; weight?: number }[]; fixed?: boolean }
   | { min: number; max: number; step: number; fallback?: number };
 
 /** The decisions a description stores, by name: `level.value`, the level that uses it and what it
@@ -121,7 +141,16 @@ export interface BuildInput {
   given?: Decisions;
   /** where to draw decisions not stored (generating); without it, each decision's fallback */
   rng?: () => number;
+  /** the first shape, footprint and context together (a compound from lot layout); its heights are
+   *  replaced by the plinth and `height`. Then `footprint` and `context` are ignored. */
+  shape?: Shape;
+  /** false: make the decisions only, drawing nothing (the buildings stage, at generation) */
+  draw?: boolean;
+  /** how much to draw: everything (the default), or coarse (walls as facade panels, windows by shader) */
+  detail?: Detail;
 }
+
+export type Detail = 'full' | 'coarse';
 
 /** A value a rule hands down the derivation. Per-side values are arrays as long as the shape's
  *  sides. */
@@ -147,6 +176,8 @@ export interface RuleKit {
   add(rule: string, shape: Shape, attrs?: Attrs): void;
   /** draw a terminal's geometry, within the shape */
   m: ModelBuilder;
+  /** how much to draw: a level may draw less when coarse (never decide differently) */
+  detail: Detail;
 }
 export type Rule = (shape: Shape, kit: RuleKit) => void;
 /** A level with forms: it decides `<level>.form` among them (its candidates computed from the
