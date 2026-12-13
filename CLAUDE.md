@@ -412,7 +412,8 @@ update the document's list of departures.
   buildings in 200 m chunks (`scene/buildings/detail.ts`), each boxes colored from the decisions
   (`appearance()`), coarse (walls as facade panels whose windows a shader draws) or full, by how large 10 m
   looks (55 px full, 5 px coarse), derived in a worker pool (`scene/buildings/worker.ts`); the map view is
-  boxes only. `Rendered.live` carries what follows the camera to the frame loop.
+  boxes only. `Rendered.live` carries what follows the camera to the frame loop. `scripts/chunk-report.ts`
+  measures chunks (a chunk of towers in full is 184k triangles, 2.5 s: lighten them first).
 - **`naming/`: names** (`docs/superpowers/specs/2026-11-29-naming-design.md`). Each stage names
   its own output from a **separate random stream** (`StageInput.naming`, `namingRng`), so naming
   never moves geometry (a seed-1 city hashes the same with and without it).
@@ -622,7 +623,8 @@ update the document's list of departures.
 - **`editor/`:** `history.ts` (undo/redo of the editable state; `regenerateFrom` picks the
   earliest changed stage) and `useCityEditor.ts` (all editor state and actions).
   Components: Toolbar, StagePanel, Inspector, Toasts.
-- **`storage/`:** IndexedDB (`proccity` db), debounced autosave, JSON download/open.
+- **`storage/`:** IndexedDB (`proccity` db), debounced autosave, download/open; cities are stored and
+  downloaded as gzipped JSON (`pack.ts`: seed 1, 62 MB → 6.8 MB), and Open takes plain JSON too.
   **Loading a saved city shows its stored tree and does not regenerate.**
 - **`scene/`: three views** (`docs/superpowers/specs/2026-11-28-views-design.md`), each with its
   own camera and controls in `scene/controls/`; the toolbar switches them. The orbit camera is gone

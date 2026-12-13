@@ -279,3 +279,19 @@ keep, plain JSON downloads need not open, but it costs nothing to accept them.
   through `BuiltView` to the frame loop; a change redraws the shadows.
 - Seen in headless Chrome (WebGL 2, SwiftShader) in fly over the dense core and in walk in a suburb. Frame
   time and triangles on a real GPU are still to measure (step 5).
+
+## As built: step 5 (2026-12-13)
+
+- **Saves are gzipped JSON** (`storage/pack.ts`), in IndexedDB (`{ id, gz }`; a document stored whole still
+  loads) and as downloads (`.proccity.json.gz`); Open takes either. Seed 1 in Node: 62 MB of JSON, 6.8 MB
+  gzipped. Saving is stringify 0.3 s plus gzip 0.57 s (a stream), where IndexedDB's structured clone of the
+  document took 0.9 s; loading is gunzip 0.14 s plus parse 0.43 s. A city generated in Chrome took 8 MB of
+  IndexedDB and came back on reload without regenerating.
+- **The layout's pieces stay stored**: at 8 MB, rebuilding them on load isn't worth it yet.
+- **Chunks** (`scripts/chunk-report.ts`, seed 1): 1,152 chunks, median 8 buildings, at most 75. Coarse is
+  about 120 triangles and 1 ms a building (the densest chunk 8.9k triangles, 0.1 s). Full is about 500
+  triangles a building for houses and mid-rises (the densest chunk 35k, 0.25 s), but **towers are heavy**:
+  a chunk of 6 is 184k triangles and 2.5 s, nearly all curtain-wall windows. Full only reaches chunks within
+  about 140 m (10 m over 55 px), so a view holds a handful; at most 120 coarse chunks is about 1M
+  triangles. Towers in full are the first thing to lighten when the buildings are refined.
+- Frame time on a real GPU is still unmeasured: headless Chrome renders in software.

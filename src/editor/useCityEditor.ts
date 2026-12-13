@@ -304,7 +304,7 @@ export function useCityEditor() {
       }
     },
     download() {
-      if (docRef.current) downloadCity(docRef.current);
+      if (docRef.current) void downloadCity(docRef.current);
     },
     setSite(patch: Partial<{ size: number; seed: number; stems: string[]; familiarity: number }>, coalesceKey?: string) {
       edit(s => {
