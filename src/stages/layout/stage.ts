@@ -42,12 +42,13 @@ const toCity = (polys: P2[][], origin: P2): MultiPolygon => polys.map(p => [p.ma
 
 /** Lays out one lot, drawing from its own stream, or rebuilding from its stored decisions: null if
  *  the lot gives the grammar nothing to work with. */
-export function layLot(lot: RegionNode, ancestry: RegionNode[], zone: string, seed: number, stored?: Decisions): Laid | null {
+export function layLot(lot: RegionNode, ancestry: RegionNode[], seed: number, stored?: Decisions): Laid | null {
   const ring = lot.geometry.footprint[0]?.[0];
   if (!ring) return null;
   const input = lotFromCity(ring as P2[], String(lot.attrs.edges ?? ''), lot.attrs.front as string | undefined);
   if (!input || checkConvexFootprint(input.footprint)) return null;
-  const given: Decisions = { ...givenFrom([...ancestry, lot]), 'layout.zone': zone };
+  // The block's zone (`block.zone`) and anything else made above come down through `givenFrom`.
+  const given: Decisions = givenFrom([...ancestry, lot]);
   if (input.front !== undefined) given['layout.front'] = input.front;
   const r = derive('lot', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, given, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }) });
   const out: Laid = { buildings: [], barriers: [], ground: {}, decisions: r.decisions, origin: input.origin };
@@ -132,7 +133,7 @@ export const layout: Stage = {
       if (typeof zone !== 'string') continue;
       stats.lots++;
       let laid: Laid | null = null;
-      try { laid = layLot(lot, ancestry(lot), zone, seed); }
+      try { laid = layLot(lot, ancestry(lot), seed); }
       catch (e) { if (!(e instanceof Refusal) && !(e instanceof Error && /derivation|gave up/.test(e.message))) throw e; stats.threw++; }
       if (!laid) stats.unusable++;
       else {

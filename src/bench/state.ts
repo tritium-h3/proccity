@@ -1,6 +1,7 @@
 // The bench's state, all of it in the URL so a link reproduces what was on screen (and a
 // headless screenshot can check a structure). Pure.
 
+import { isLevel } from '../levels/city.js';
 import type { SettingsSchema } from '../stages/types.js';
 import { derive, isName, levelOf, nodes, Refusal, type DerivationNode } from '../levels/derive.js';
 import { checkContext, sampleFootprint, sideLength } from '../levels/footprint.js';
@@ -147,7 +148,7 @@ export function decode(search: string): BenchState {
     }
   };
   read('dec', s.decisions, isName);
-  read('given', s.given, k => isName(k) && levelOf(k) in LEVELS);
+  read('given', s.given, k => isName(k) && isLevel(levelOf(k), LEVELS));
   const fields = footprintFields(t);
   const num = (key: string, field: string, fallback: number) => {
     const v = q.get(key);

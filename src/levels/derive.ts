@@ -4,6 +4,7 @@
 // refuses, keeps the derivation (which level made which shape, what it decided, the triangles each
 // terminal drew) for the bench and the tests, and compacts what's drawn.
 
+import { isLevel } from './city.js';
 import { compact } from './compact.js';
 import { LEVELS, QUIET_LEVELS } from './library.js';
 import { ModelBuilder, toModel } from './mesh.js';
@@ -159,7 +160,7 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
       const pending: [string, Shape, Attrs][] = [];
       const refuse = (reason: string): never => { throw new Refusal(rule, reason); };
       const decide = (name: string, c: Candidates): Decision => {
-        if (!isName(name) || !(levelOf(name) in levels)) throw new Error(`${rule}: a decision is named level.value, for a known level: ${JSON.stringify(name)}`);
+        if (!isName(name) || !isLevel(levelOf(name), levels)) throw new Error(`${rule}: a decision is named level.value, for a known level: ${JSON.stringify(name)}`);
         // Made above: it holds, and this piece can only check it.
         const above = parent ? attrOf(parent, name) : undefined, given = name in attrs ? attrs[name] : above;
         if (given !== undefined) {
@@ -214,7 +215,7 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
   };
 
   const given = input.given ?? {};
-  for (const name of Object.keys(given)) if (!isName(name) || !(levelOf(name) in levels)) throw new Error(`a decision given from above is named level.value, for a known level: ${JSON.stringify(name)}`);
+  for (const name of Object.keys(given)) if (!isName(name) || !isLevel(levelOf(name), levels)) throw new Error(`a decision given from above is named level.value, for a known level: ${JSON.stringify(name)}`);
   const tree = expand(start, shape0, { ...given }, null);
   const facades = m.facades();
   return { model: { ...toModel(compact(m.faces)), ...(facades ? { facades } : {}) }, raw: m.build(), tree, decisions: made };

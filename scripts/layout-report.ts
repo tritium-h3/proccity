@@ -37,7 +37,7 @@ for (const seed of seeds) {
     if (bad) { bump(counts, 'footprint refused'); bump(why, `footprint: ${bad.replace(/[\d.]+/g, '#')}`); return; }
     const t0 = performance.now();
     try {
-      const given = { 'layout.zone': zone, ...(input.front !== undefined ? { 'layout.front': input.front } : {}) };
+      const given = { 'block.zone': zone, ...(input.front !== undefined ? { 'layout.front': input.front } : {}) };
       const r = derive('lot', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, rng: stream(hash(n.id)), given });
       ms += performance.now() - t0;
       const empty = r.decisions['lot.empty'] === 'yes';

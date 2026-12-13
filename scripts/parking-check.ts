@@ -32,7 +32,7 @@ walk(tree, n => {
   const input = lotFromCity(n.geometry.footprint[0][0] as P2[], String(n.attrs.edges ?? ''), n.attrs.front as string | undefined);
   if (!input) return;
   let r;
-  try { r = derive('lot', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, rng: stream(hash(n.id)), given: { 'layout.zone': zone, ...(input.front !== undefined ? { 'layout.front': input.front } : {}) } }); } catch { return; }
+  try { r = derive('lot', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, rng: stream(hash(n.id)), given: { 'block.zone': zone, ...(input.front !== undefined ? { 'layout.front': input.front } : {}) } }); } catch { return; }
   const g = groundOf(r.tree), pieces = g.filter(x => x.level === "parking" || x.level === "drive"), polys = pieces.map(x => x.poly);
   if (!g.some(x => x.level === 'parking')) return;
   const key = `${zone} ${r.decisions['layout.fill'] ?? ''} ${r.decisions['layout.parking'] ?? ''}`.replace(/  +/g, ' ');

@@ -67,11 +67,11 @@ describe('layout stage', () => {
   });
 
   it('stores a lot\'s decisions, which rebuild the same pieces', () => {
-    const { lot, block } = lotsOf().find(x => x.lot.attrs['lot.empty'] !== 'yes' && x.block.attrs['block.zone'] === 'LR')!;
+    const { lot } = lotsOf().find(x => x.lot.attrs['lot.empty'] !== 'yes' && x.block.attrs['block.zone'] === 'LR')!;
     const ancestry: RegionNode[] = [];
     walk(city(), n => { if (lot.id.startsWith(n.id + '/') && n !== lot) ancestry.push(n); });
     // Rebuilt from its stored decisions, whatever the stream: the same pieces.
-    const rebuilt = piecesOf(lot, layLot(lot, ancestry, String(block.attrs['block.zone']), 12345, lot.data!.layout));
+    const rebuilt = piecesOf(lot, layLot(lot, ancestry, 12345, lot.data!.layout));
     expect(rebuilt.map(c => [c.kind, c.geometry])).toEqual(lot.children.map(c => [c.kind, c.geometry]));
   });
 });
