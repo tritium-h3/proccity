@@ -43,8 +43,15 @@ function fromTree(tree: PolyPath64): MultiPolygon {
   for (const hole of rings.filter(r => signedArea(r) < 0)) {
     // A point surely inside the hole: its centroid works for the simple rings Clipper returns;
     // fall back to a vertex nudged inward.
-    const probe = holeProbe(hole);
-    const home = outers.filter(o => inRing(o.ring, probe)).sort((x, y) => x.area - y.area)[0];
+    // Its home is bigger than it: an island inside the hole (a strip of parking between two buildings
+    // the hole takes in) contains the probe too, and holding the hole it came out negative and was lost,
+    // and the parking covered the buildings. A probe can sit on a boundary: try the longest edges.
+    const size = -signedArea(hole);
+    let home: (typeof outers)[number] | undefined;
+    for (const probe of holeProbes(hole)) {
+      home = outers.filter(o => o.area > size && inRing(o.ring, probe)).sort((x, y) => x.area - y.area)[0];
+      if (home) break;
+    }
     if (home) home.holes.push(hole);
   }
   return outers.map(o => [o.ring, ...o.holes]);
@@ -59,13 +66,14 @@ function inRing(ring: Ring, p: Point2): boolean {
   return inside;
 }
 
-function holeProbe(hole: Ring): Point2 {
-  // Midpoint of an edge, nudged a hair to its inner side (left of travel for a CW hole is
-  // outside, so step right).
-  const [a, b] = [hole[0], hole[1]];
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+/** Points surely inside a hole, from its longest edges first: an edge's midpoint nudged a hair to its
+ *  inner side (left of travel for a CW hole is outside, so step right). */
+function holeProbes(hole: Ring): Point2[] {
   const e = 1e-3;
-  return [(a[0] + b[0]) / 2 + ((b[1] - a[1]) / len) * e, (a[1] + b[1]) / 2 - ((b[0] - a[0]) / len) * e];
+  return hole.map((a, i) => ({ a, b: hole[(i + 1) % hole.length] }))
+    .map(({ a, b }) => ({ a, b, len: Math.hypot(b[0] - a[0], b[1] - a[1]) }))
+    .filter(x => x.len > 10 * e).sort((x, y) => y.len - x.len).slice(0, 6)
+    .map(({ a, b, len }) => [(a[0] + b[0]) / 2 + ((b[1] - a[1]) / len) * e, (a[1] + b[1]) / 2 - ((b[0] - a[0]) / len) * e] as Point2);
 }
 
 function boolean(type: ClipType, a: Paths64, b: Paths64 | null): MultiPolygon {

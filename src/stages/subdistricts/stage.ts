@@ -6,9 +6,8 @@
 import { settingsAt, settingsFrom, type Names } from '../settings.js';
 import { childId, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
-import { area, bounds, containsPoint } from '../../grammar/polygon.js';
+import { area, bounds } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
-import { createRng } from '../../pipeline/seeds.js';
 import type { Developed } from '../blocks/rules.js';
 import { RoadIndex } from '../blocks/roads.js';
 import { cutRegion } from '../districts/cut.js';
@@ -17,7 +16,9 @@ import type { DistrictType } from '../districts/rules.js';
 import type { Stage } from '../types.js';
 import { assignSteps, type SubInfo } from './assign.js';
 import { densityField } from './field.js';
-import { allowed, codeOf, labelOf, nominal } from './rules.js';
+import { codeOf, labelOf, nominal, STEPS } from './rules.js';
+import { kernelOf } from '../kernel.js';
+import { pieceStream } from '../../levels/decide.js';
 
 const SAMPLE = 20; // m between outline samples when looking for an arterial alongside
 // How strongly a piece's difference from its district's mean field moves its step (measured: 1.5
@@ -50,24 +51,19 @@ export const subdistricts: Stage = {
     { key: SUBDISTRICTS_NAMES.openLand, label: 'Open land', type: 'number', min: 0, max: 2, step: 0.1, default: 1, unit: '×', help: 'How often sub-districts are left Undeveloped' },
   ],
 
-  overridable: {
-    subdistrict: [{
-      key: 'subdistrict.step', label: 'Density step', type: 'choice', default: '0',
-      options: Array.from({ length: 10 }, (_, k) => ({ value: String(9 - k), label: 9 - k === 0 ? 'Undeveloped' : `Step ${9 - k}` })),
-    }],
-  },
+  // A sub-district's step, among its district type's (or Undeveloped): set by the user on a
+  // sub-district, or above it for every sub-district there, it holds where the type allows it.
+  decisions: [{
+    key: 'subdistrict.step', label: 'Density step', type: 'choice', default: '0',
+    options: Array.from({ length: 10 }, (_, k) => ({ value: String(9 - k), label: 9 - k === 0 ? 'Undeveloped' : `Step ${9 - k}` })),
+  }],
 
-  validateOverride(node, key, value) {
-    if (node.kind !== 'subdistrict' || key !== 'subdistrict.step') return null;
-    const t = node.attrs['district.type'] as Developed, step = Number(value);
-    return allowed(t, step) ? null : `step ${step} in this district (${codeOf(t, step)} isn't a valid code)`;
-  },
-
-  run({ tree, leaves, settings, rng, attr, overridesForStage }) {
+  run(input) {
+    const { tree, leaves, settings, rng, attr } = input, kernel = kernelOf(input), seed = input.seed ?? 0;
     const t0 = performance.now();
     const s = settingsFrom(settings, SUBDISTRICTS_NAMES) as Settings & { subdistrictSize: number; variation: number; openLand: number };
     const children = new Map<string, RegionNode[]>();
-    const drawRng = createRng(Math.floor(rng() * 2 ** 32));
+    rng(); // (the draws were the stage's stream; now each piece's own, and the field keeps its seed)
     const fieldSeed = Math.floor(rng() * 2 ** 31);
 
     // The field's blur follows the districts' size (the districts stage's setting isn't visible
@@ -107,14 +103,13 @@ export const subdistricts: Stage = {
       if (sharedLength(pieces[i].fp, pieces[j].fp) >= TOUCH) { neighbours[i].push(j); neighbours[j].push(i); }
     }
 
-    // 3. Pins (newest wins), then steps.
+    // 3. Steps set by the user (on the piece or above it), where the type allows them; then the rest.
     const pins = new Map<number, number>();
-    for (const o of [...overridesForStage].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-      if (o.kind !== 'subdistrict' || o.settings['subdistrict.step'] === undefined) continue;
-      const i = pieces.findIndex(p => containsPoint(p.fp, o.anchor));
-      const step = Number(o.settings['subdistrict.step']);
-      if (i >= 0 && allowed(pieces[i].type, step)) pins.set(i, step);
-    }
+    pieces.forEach((p, i) => {
+      const steps = [0, ...STEPS[p.type]].map(k => ({ value: String(k) }));
+      const set = kernel.given({ id: p.id, kind: 'subdistrict', parent: p.parent, footprint: p.fp }, 'subdistrict.step', { values: steps });
+      if (set !== undefined) pins.set(i, Number(set));
+    });
     // A step is the type's nominal density moved by how far this piece's field is from its
     // district's mean: the side towards a denser neighbour is denser, but no type is pulled off
     // its own range (the densest type's neighbours are always sparser, so the raw field never
@@ -129,7 +124,7 @@ export const subdistricts: Stage = {
     const infos: SubInfo[] = pieces.map((p, i) => ({
       type: p.type, district: p.district, field: raw[i],
       local: nominal(p.type) + GAIN * (raw[i] - byDistrict.get(p.district)!.sum / byDistrict.get(p.district)!.area),
-      arterial: outlineSamples(p.fp).some(q => roads.at(q)), draw: drawRng(), pin: pins.get(i), openLand: own.get(p.parent.id)!.openLand,
+      arterial: outlineSamples(p.fp).some(q => roads.at(q)), draw: pieceStream(seed, p.id, 'subdistrict.step')(), pin: pins.get(i), openLand: own.get(p.parent.id)!.openLand,
     }));
     const { steps, openRefused } = assignSteps(infos, neighbours, s.openLand);
 

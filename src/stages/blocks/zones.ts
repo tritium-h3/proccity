@@ -5,6 +5,8 @@
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
 import type { DistrictType } from '../districts/rules.js';
 import type { RoadIndex } from './roads.js';
+import { draw, none } from '../../levels/decide.js';
+import type { Candidates } from '../../levels/types.js';
 import { DISTRICT_ZONES, FACES, zoneWeight, type Category, type Developed, type Zone } from './rules.js';
 
 const ORDER: Category[] = ['A', 'C', 'L'];
@@ -28,15 +30,16 @@ export function facesOf(block: MultiPolygon, roads: RoadIndex, step = 5): Catego
 export const zoneFits = (t: DistrictType, faces: Category[], z: Zone) =>
   t !== 'undeveloped' && DISTRICT_ZONES[t].includes(z) && FACES[z].some(c => faces.includes(c));
 
-/** Pick with one draw `r` in [0, 1). `restricted`: the facing rules ruled out some district zones. */
-export function pickZone(t: Developed, faces: Category[], r: number): { zone: Zone | null; restricted: boolean } {
+/** A block's zone candidates: its district's zones whose lots may face a road it borders, by the
+ *  district's use weights. `restricted`: the facing rules ruled out some district zones. */
+export function zoneCandidates(t: Developed, faces: Category[]): { candidates: Candidates; restricted: boolean } {
   const all = DISTRICT_ZONES[t];
   const ok = all.filter(z => zoneFits(t, faces, z));
-  const restricted = ok.length < all.length;
-  const weights = ok.map(z => zoneWeight(t, z));
-  const total = weights.reduce((s, w) => s + w, 0);
-  if (!ok.length || total <= 0) return { zone: null, restricted };
-  let x = r * total;
-  for (let i = 0; i < ok.length; i++) { x -= weights[i]; if (x < 0) return { zone: ok[i], restricted }; }
-  return { zone: ok[ok.length - 1], restricted };
+  return { candidates: { values: ok.map(z => ({ value: z, weight: zoneWeight(t, z) })) }, restricted: ok.length < all.length };
+}
+
+/** Pick with one draw `r` in [0, 1) (the kernel draws the same way). */
+export function pickZone(t: Developed, faces: Category[], r: number): { zone: Zone | null; restricted: boolean } {
+  const { candidates, restricted } = zoneCandidates(t, faces);
+  return { zone: none(candidates) ? null : (draw(candidates, () => r) as Zone), restricted };
 }

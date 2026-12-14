@@ -10,10 +10,11 @@ import { nameDistricts, type DistrictToName } from './names.js';
 import { childId } from '../../doc/tree.js';
 import type { MultiPolygon, RegionNode, Settings } from '../../doc/types.js';
 import { intersect, offsetPolygons, union } from '../../grammar/clipper.js';
-import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js';
+import { area, bounds, centroid } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { createRng } from '../../pipeline/seeds.js';
 import type { Stage } from '../types.js';
+import { kernelOf } from '../kernel.js';
 import { cutRegion } from './cut.js';
 import { assignStable } from './fill.js';
 import { buildGraph, isWide, type DistrictInfo } from './graph.js';
@@ -40,17 +41,13 @@ export const districts: Stage = {
     { key: DISTRICTS_NAMES.settlements, label: 'Settlements', type: 'number', min: 1, max: 8, step: 1, default: 4, help: 'Centres, including the main one' },
     { key: DISTRICTS_NAMES.growth, label: 'Growth', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'From villages to a city' },
   ],
-  overridable: {
-    district: [{ key: 'district.type', label: 'Type', type: 'choice', default: 'rural', options: TYPES.map(t => ({ value: t, label: TYPE_LABEL[t] })) }, NAME_FIELD],
-  },
+  overridable: { district: [NAME_FIELD] },
+  // A district's type: the site's puzzle decides them all, taking the user's (set on the district, or
+  // on its region for every district there) where the terrain allows it.
+  decisions: [{ key: 'district.type', label: 'Type', type: 'choice', default: 'rural', options: TYPES.map(t => ({ value: t, label: TYPE_LABEL[t] })) }],
 
-  validateOverride(node, key, value) {
-    if (node.kind !== 'district' || key !== 'district.type' || typeof value !== 'string') return null;
-    const t = value as DistrictType;
-    return allowedOn(t, node.attrs.terrain as TerrainKind) ? null : `${TYPE_LABEL[t]} needs flat land`;
-  },
-
-  run({ tree, leaves, settings, rng, attr, overridesForStage, naming }) {
+  run(input) {
+    const { tree, leaves, settings, rng, attr, naming } = input, kernel = kernelOf(input);
     const s = settingsFrom(settings, DISTRICTS_NAMES) as Settings & { districtSize: number; settlements: number; growth: number };
     const children = new Map<string, RegionNode[]>();
     const land = leaves.filter(n => n.stage === 'terrain' && LAND.has(n.kind));
@@ -58,12 +55,17 @@ export const districts: Stage = {
     if (!land.length) return { children };
 
     // 1. Cut regions into districts.
-    const parts: { parent: RegionNode; footprint: MultiPolygon; terrain: TerrainKind }[] = [];
+    const parts: { parent: RegionNode; footprint: MultiPolygon; terrain: TerrainKind; id: string; name: string }[] = [];
+    const counters = new Map<string, number>();
     for (const r of land) {
       // The region's own District size, if set on it; the site's sets the puzzle's distances.
       const size = Number(attr(r, DISTRICTS_NAMES.districtSize) ?? s.districtSize);
       const k = r.kind === 'hills' ? 1 : Math.max(1, Math.round(area(r.geometry.footprint) / (size * 1e4)));
-      for (const footprint of cutRegion(r.geometry.footprint, k, rng)) parts.push({ parent: r, footprint, terrain: r.kind as TerrainKind });
+      for (const footprint of cutRegion(r.geometry.footprint, k, rng)) {
+        const n = counters.get(r.id) ?? 0, name = `district:${n}`;
+        counters.set(r.id, n + 1);
+        parts.push({ parent: r, footprint, terrain: r.kind as TerrainKind, id: childId(r.id, name), name });
+      }
     }
     const infos: DistrictInfo[] = parts.map(p => ({ footprint: p.footprint, terrain: p.terrain, area: area(p.footprint), centroid: centroid(p.footprint) }));
 
@@ -85,14 +87,13 @@ export const districts: Stage = {
       return (flat / (s.districtSize * 1e4)) * 8 + (nearWater.length && area(intersect(nearWater, infos[i].footprint)) > 0 ? 40 : 0) - (edge < edgeMargin ? 30 : 0);
     });
 
-    // 4. The user's type overrides pin districts before the fill.
+    // 4. The user's types pin districts before the fill, where the terrain allows them.
     const pins = new Map<number, DistrictType>();
-    for (const o of [...overridesForStage].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-      const t = o.settings['district.type'];
-      if (o.kind !== 'district' || typeof t !== 'string' || !(TYPES as readonly string[]).includes(t)) continue;
-      const i = infos.findIndex(d => containsPoint(d.footprint, o.anchor));
-      if (i >= 0) pins.set(i, t as DistrictType);
-    }
+    parts.forEach((p, i) => {
+      const types = TYPES.filter(t => allowedOn(t, p.terrain)).map(t => ({ value: t }));
+      const t = kernel.given({ id: p.id, kind: 'district', parent: p.parent, footprint: p.footprint }, 'district.type', { values: types });
+      if (t !== undefined) pins.set(i, t as DistrictType);
+    });
 
     const wideMemo = new Map<string, boolean>();
     const isWidePatch = (ids: number[]) => {
@@ -113,15 +114,12 @@ export const districts: Stage = {
       growth: s.growth, settlements: s.settlements, pins, isWidePatch, unit: width / 283,
     }, () => createRng(fillSeed));
 
-    const counters = new Map<string, number>();
     const toName: DistrictToName[] = [];
     parts.forEach((p, i) => {
-      const n = counters.get(p.parent.id) ?? 0;
-      counters.set(p.parent.id, n + 1);
-      const name = `district:${n}`;
+      const name = p.name;
       const attrs: RegionNode['attrs'] = { 'district.type': fill.types[i], terrain: p.terrain };
       if (fill.anchor[i]) attrs.anchor = fill.anchor[i]!;
-      const node: RegionNode = { id: childId(p.parent.id, name), name, kind: 'district', stage: 'districts', geometry: makeSlab(p.footprint), attrs, children: [] };
+      const node: RegionNode = { id: p.id, name, kind: 'district', stage: 'districts', geometry: makeSlab(p.footprint), attrs, children: [] };
       children.set(p.parent.id, [...(children.get(p.parent.id) ?? []), node]);
       toName.push({ node, parent: p.parent, centroid: infos[i].centroid, neighbours: graph.neighbours[i] });
     });

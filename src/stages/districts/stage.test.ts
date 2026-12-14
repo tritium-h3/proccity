@@ -1,3 +1,4 @@
+import { cityKernel } from '../kernel.js';
 import { DISTRICTS_NAMES } from './stage.js';
 import { TERRAIN_NAMES } from '../terrain/stage.js';
 import { byName } from '../settings.js';
@@ -112,9 +113,17 @@ describe('districts stage', () => {
     const o: Override = { id: 'o1', stage: 'districts', kind: 'district', anchor: centroid(target.geometry.footprint), settings: { 'district.type': 'rural' }, createdAt: '2026-11-23T00:00:00.000Z' };
     const pinned = run({}, 1, {}, [o]).all.find(d => d.id === target.id)!;
     expect(pinned.attrs['district.type']).toBe('rural');
+    // On a slope a dense type isn't a candidate: the kernel drops it, and reports it.
     const slope = all.find(d => d.attrs.terrain === 'slope')!;
-    expect(districts.validateOverride!(slope, 'district.type', 'financial')).toBe('Financial needs flat land');
-    expect(districts.validateOverride!(slope, 'district.type', 'suburban')).toBeNull();
+    const at = (t: string, id: string): Override => ({ ...o, id, anchor: centroid(slope.geometry.footprint), settings: { 'district.type': t } });
+    const tree = withTerrain({}, 1);
+    const kernel = cityKernel({ tree, overrides: [at('financial', 'o2')], seed: 0 });
+    const settings = { ...defaultsFor(districts.settings), ...SMALL_SCALE.districts } as Settings;
+    const out = [...districts.run({ tree, leaves: leaves(tree), settings, rng: createRng(8), attr: (n, k) => resolveAttr(ancestry(tree, n.id), k, settings), overridesForStage: [], kernel }).children.values()].flat();
+    expect(out.find(d => d.id === slope.id)!.attrs['district.type']).not.toBe('financial');
+    expect(kernel.report()).toMatchObject([{ override: 'o2', own: true, missed: 1, held: 0 }]);
+    const ok = run({}, 1, {}, [at('suburban', 'o3')]).all.find(d => d.id === slope.id)!;
+    expect(ok.attrs['district.type']).toBe('suburban');
   });
 
   it('changes only the pinned district when the new type obeys the rules', () => {

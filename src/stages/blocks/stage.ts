@@ -12,8 +12,7 @@ import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types
 import { difference, intersect, offsetPolyline, union } from '../../grammar/clipper.js';
 import { area, bounds, containsPoint } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
-import { TYPE_LABEL, type DistrictType } from '../districts/rules.js';
-import { createRng } from '../../pipeline/seeds.js';
+import { TYPE_LABEL } from '../districts/rules.js';
 import type { SettingField, Stage } from '../types.js';
 import { STEP_BLOCKS, STEPS } from '../subdistricts/rules.js';
 import { divideAll, HARD_GRADE, type BlockSettings, type DivideCtx, type Item, type Street } from './divide.js';
@@ -23,8 +22,10 @@ import { makeField } from './field.js';
 import { heightRaster } from './height.js';
 import { extend, offsetPath } from './geometry.js';
 import { RoadIndex } from './roads.js';
-import { DISTRICT_ZONES, FACES, familyOf, smallestLot, ZONES, type Category, type Developed, type Zone } from './rules.js';
-import { facesOf, pickZone, zoneFits } from './zones.js';
+import { familyOf, smallestLot, ZONES, type Developed, type Zone } from './rules.js';
+import { facesOf, zoneCandidates } from './zones.js';
+import { kernelOf } from '../kernel.js';
+import { none } from '../../levels/decide.js';
 import { blockLayout, blockStream } from './layout.js';
 
 /** Each density step's block depth, length and collector spacing, densest first, grouped per step
@@ -78,7 +79,6 @@ export const blocks: Stage = {
   ],
 
   overridable: {
-    block: [{ key: 'block.zone', label: 'Zone', type: 'choice', default: 'LR', options: ZONES.map(z => ({ value: z, label: z })) }],
     collector: [NAME_FIELD], local: [NAME_FIELD],
   },
   // A rename applies to the whole route, whichever strip it was made on.
@@ -86,21 +86,16 @@ export const blocks: Stage = {
     return keys.includes('name') && typeof node.attrs.route === 'string' ? `route:${node.attrs.route}` : node.id;
   },
 
-  // A pin holds only where the generator could have picked it: the district allows the zone and the
-  // block borders a road its lots may face.
-  validateOverride(node, key, value) {
-    if (node.kind !== 'block' || key !== 'block.zone' || typeof value !== 'string') return null;
-    const t = node.attrs['district.type'] as DistrictType, faces = String(node.attrs.faces ?? '').split(',').filter(Boolean) as Category[];
-    if (t === 'undeveloped' || !DISTRICT_ZONES[t].includes(value as Zone)) return `${value} in a ${TYPE_LABEL[t]} district`;
-    if (!zoneFits(t, faces, value as Zone)) return `${value} here (its lots face ${FACES[value as Zone].join(' or ')} roads; this block borders ${faces.join(', ') || 'none'})`;
-    return null;
-  },
+  // A block's zone, among its district's zones whose lots may face a road it borders: the user's holds
+  // only where the generator could have picked it (set on a sub-district or above, it holds on the
+  // blocks that can take it).
+  decisions: [{ key: 'block.zone', label: 'Zone', type: 'choice', default: 'LR', options: ZONES.map(z => ({ value: z, label: z })) }],
 
-  run({ tree, leaves, settings, rng, attr, naming }) {
-    // Zones draw from their own stream, one value per block in id order, so cuts never shift them.
-    const zoneSeed = Math.floor(rng() * 2 ** 32), zoneRng = createRng(zoneSeed);
-    // Layout decisions draw per block from a stream of their own, so they move neither cuts nor zones.
-    const layoutSeed = (zoneSeed ^ 0x9e3779b9) >>> 0;
+  run(input) {
+    const { tree, leaves, settings, rng, attr, naming } = input, kernel = kernelOf(input);
+    // Zones are the kernel's, each block's from its own stream. Layout decisions draw per block from a
+    // stream of their own, so they move neither cuts nor zones.
+    const layoutSeed = (Math.floor(rng() * 2 ** 32) ^ 0x9e3779b9) >>> 0;
     const t0 = performance.now();
     const s = settingsFrom(settings, BLOCKS_NAMES) as Settings & BlockSettings;
     const children = new Map<string, RegionNode[]>();
@@ -263,7 +258,9 @@ export const blocks: Stage = {
       if (out.streets.some(st => st.category === 'C')) stats.withCollectors++;
       out.blocks.forEach((b, i) => {
         const faces = facesOf(b, roads);
-        const { zone, restricted } = pickZone(type, faces, zoneRng());
+        const { candidates, restricted } = zoneCandidates(type, faces);
+        const piece = { id: childId(sb.id, `block:${i}`), kind: 'block', parent: sb, footprint: b };
+        const zone = none(candidates) ? null : kernel.decide(piece, 'block.zone', candidates) as Zone;
         const attrs: Settings = { 'district.type': type, faces: faces.join(',') };
         if (zone) {
           attrs['block.zone'] = zone; stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1;

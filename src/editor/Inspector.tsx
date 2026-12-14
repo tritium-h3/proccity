@@ -3,7 +3,7 @@ import { ancestry } from '../doc/tree.js';
 import { area } from '../grammar/polygon.js';
 import { STAGES } from '../stages/index.js';
 import { resolveAttr } from '../stages/settings.js';
-import { settable } from '../stages/values.js';
+import { isDecision, settable } from '../stages/values.js';
 import type { CityDoc, RegionNode } from '../doc/types.js';
 import type { SettingField as Field } from '../stages/types.js';
 import { overrideOn, renameFor, type CityEditor } from './useCityEditor.js';
@@ -20,6 +20,16 @@ function valueAt(doc: CityDoc, path: RegionNode[], stageId: string, f: Field) {
     if (o) return { value: o.settings[f.key], from: i === path.length - 1 ? null : path[i], here: i === path.length - 1 };
   }
   return { value: doc.stages.find(st => st.id === stageId)?.settings[f.key] ?? f.default, from: null, here: false };
+}
+
+/** A decision nobody set: what the generator made here, if anything; a choice gets a blank, "left to
+ *  the generator", to pick and to go back to. */
+const UNSET = '';
+function asDecision(f: Field, node: RegionNode, v: ReturnType<typeof valueAt>, set: boolean) {
+  if (set) return { field: f, value: v.value };
+  const made = node.attrs[f.key];
+  if (f.type === 'choice') return { field: { ...f, options: [{ value: UNSET, label: '—' }, ...f.options] }, value: made === undefined ? UNSET : String(made) };
+  return { field: f, value: (made as number | undefined) ?? f.default };
 }
 
 export function Inspector({ editor }: { editor: CityEditor }) {
@@ -139,9 +149,13 @@ function SetHere({ doc, path, node, editor }: { doc: CityDoc; path: RegionNode[]
             {[...new Set(mine.map(x => x.field.group))].map(group => {
               const fields = mine.filter(x => x.field.group === group).map(({ field: f }) => {
                 const v = valueAt(doc, path, stage.id, f), o = v.here ? overrideOn(doc, node, f.key) : undefined;
+                const shown = isDecision(stage, f.key) ? asDecision(f, node, v, v.here || !!v.from) : { field: f, value: v.value };
                 return (
                   <div key={f.key} className={styles.overrideRow}>
-                    <SettingField field={f} value={v.value} onChange={x => editor.actions.setOverride(node.id, f.key, x)} />
+                    <SettingField field={shown.field} value={shown.value} onChange={x => {
+                      if (x !== UNSET) editor.actions.setOverride(node.id, f.key, x);
+                      else if (o) editor.actions.removeOverride(o.id);
+                    }} />
                     <div className={styles.row}>
                       {o ? (
                         <>

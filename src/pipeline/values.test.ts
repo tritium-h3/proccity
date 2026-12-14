@@ -27,14 +27,18 @@ const districts: Stage = {
 const blocks: Stage = {
   id: 'fake-blocks', title: 'Blocks',
   settings: [{ key: NAMES.limit, label: 'Height limit', type: 'number', min: 0, max: 200, step: 5, default: 60, unit: 'm' }],
-  run({ leaves, settings, attr }) {
+  decisions: [{ key: 'block.use', label: 'Use', type: 'choice', default: 'b', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] }],
+  run({ leaves, settings, attr, kernel }) {
     const children = new Map<string, RegionNode[]>();
     for (const d of leaves.filter(l => l.kind === 'district')) {
       const own = settingsAt(k => attr(d, k), NAMES, { limit: settings[NAMES.limit] as number });
-      children.set(d.id, split(d.geometry, 'z', ['1r', '1r']).map((geometry, i) => ({
-        id: childId(d.id, `block:${i}`), name: `block:${i}`, kind: 'block', stage: 'fake-blocks', geometry,
-        attrs: { limit: own.limit }, children: [],
-      })));
+      // The first district's blocks may be either use, the second's only b.
+      const uses = d.name === 'district:0' ? [{ value: 'a' }, { value: 'b' }] : [{ value: 'b' }];
+      children.set(d.id, split(d.geometry, 'z', ['1r', '1r']).map((geometry, i) => {
+        const id = childId(d.id, `block:${i}`);
+        const use = kernel!.decide({ id, kind: 'block', parent: d, footprint: geometry.footprint }, 'block.use', { values: uses });
+        return { id, name: `block:${i}`, kind: 'block', stage: 'fake-blocks', geometry, attrs: { limit: own.limit, 'block.use': use }, children: [] };
+      }));
     }
     return { children };
   },
@@ -52,6 +56,11 @@ const onDistrict = (x: number, value: unknown): Override => ({
   id: `v${x}`, stage: 'fake-districts', kind: 'district', anchor: [x, 0],
   settings: { [NAMES.limit]: value as number }, createdAt: '2026-12-13T01:00:00.000Z',
 });
+const uses = (tree: RegionNode) => {
+  const out: Record<string, unknown> = {};
+  walk(tree, n => { if (n.kind === 'block') out[n.id] = n.attrs['block.use']; });
+  return out;
+};
 const limits = (tree: RegionNode) => {
   const out: Record<string, unknown> = {};
   walk(tree, n => { if (n.kind === 'block') out[n.id] = n.attrs.limit; });
@@ -67,7 +76,7 @@ describe('values set anywhere', () => {
     expect(settableOn(f, 'site')).toBe(false);
     expect(settableOn(f, 'strip')).toBe(false);
     expect(settableOn({ ...f, setAt: 'site' }, 'district')).toBe(false);
-    expect(settable(STAGES, 'district').map(x => x.field.key)).toEqual([NAMES.limit]);
+    expect(settable(STAGES, 'district').map(x => x.field.key)).toEqual([NAMES.limit, 'block.use']);
   });
 
   it('a value set on a district holds for its blocks, the others keep the site’s', () => {
@@ -99,5 +108,31 @@ describe('values set anywhere', () => {
   it('regenerates from the stage that uses it, not the stage of the piece it is on', () => {
     const a = editStateOf(doc()), b = editStateOf(doc([onDistrict(-500, 120)]));
     expect(regenerateFrom(a, b, STAGES)).toBe(1);
+  });
+
+  it('a decision set on a district holds on its blocks', () => {
+    const o = { ...onDistrict(-500, 0), settings: { 'block.use': 'a' } };
+    const r = generate({ doc: doc([o]), fromStage: 0, stages: STAGES });
+    expect(r.dropped).toEqual([]);
+    expect(uses(r.tree)).toMatchObject({ 'site/district:0/block:0': 'a', 'site/district:0/block:1': 'a', 'site/district:1/block:0': 'b' });
+    expect(regenerateFrom(editStateOf(doc()), editStateOf(doc([o])), STAGES)).toBe(1);
+  });
+
+  it('tells the user where a decision set above doesn’t hold, and keeps it', () => {
+    const o = { ...onDistrict(500, 0), settings: { 'block.use': 'a' } };
+    const r = generate({ doc: doc([o]), fromStage: 0, stages: STAGES });
+    expect(r.dropped.map(d => [d.reason, d.detail])).toEqual([['not-held', 'on 2 of 2 blocks (here: b)']]);
+    expect(r.overrides.map(x => x.id)).toEqual([o.id]);
+    expect(Object.values(uses(r.tree))).not.toContain(undefined);
+  });
+
+  it('drops a decision set on a piece that can’t take it, with why', () => {
+    const o: Override = { id: 'b1', stage: 'fake-blocks', kind: 'block', anchor: [500, -500], settings: { 'block.use': 'a' }, createdAt: '2026-12-13T02:00:00.000Z' };
+    const r = generate({ doc: doc([o]), fromStage: 0, stages: STAGES });
+    expect(r.dropped.map(d => [d.reason, d.detail])).toEqual([['invalid-setting', 'block.use: a (here: b)']]);
+    expect(r.overrides).toEqual([]);
+    const ok = generate({ doc: doc([{ ...o, anchor: [-500, -500] }]), fromStage: 0, stages: STAGES });
+    expect(ok.dropped).toEqual([]);
+    expect(Object.values(uses(ok.tree)).filter(u => u === 'a').length).toBeGreaterThanOrEqual(1);
   });
 });

@@ -12,6 +12,7 @@ import { difference, offsetPolygons, union } from '../../grammar/clipper.js';
 import { area, containsPoint } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import type { Stage } from '../types.js';
+import { kernelOf } from '../kernel.js';
 import type { RegionGroup } from './rules.js';
 import { buildCells, vkey } from './cells.js';
 import { computeLevels, riverSurfaceAt } from './elevation.js';
@@ -148,15 +149,12 @@ export const terrain: Stage = {
     { key: TERRAIN_NAMES.regionSize, label: 'Region size', type: 'number', min: 1000, max: 22500, step: 500, default: 2500, unit: 'ha', help: 'Big areas are cut into regions of about this size' },
   ],
   overridable: {
-    flat: [{ key: 'region.elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, default: 3, unit: 'm' }, NAME_FIELD],
+    flat: [NAME_FIELD],
     slope: [NAME_FIELD], hills: [NAME_FIELD], pond: [NAME_FIELD], river: [NAME_FIELD],
   },
 
-  validateOverride(node, key, value) {
-    if (node.kind !== 'flat' || key !== 'region.elevation' || typeof value !== 'number') return null;
-    const min = Number(node.attrs.minElevation ?? 1);
-    return value < min ? `elevation: ${value} (the minimum here is ${min} m, beside the river)` : null;
-  },
+  // A flat's level: the user's holds where it's not below the river beside it.
+  decisions: [{ key: 'region.elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, default: 3, unit: 'm', on: ['flat'] }],
 
   // A split flat's pieces share one level, so an edit on any piece is an edit to all of them.
   overrideScope(node, keys) {
@@ -164,7 +162,8 @@ export const terrain: Stage = {
     return node.kind === 'flat' && keys.includes('region.elevation') && typeof node.attrs.levelGroup === 'number' ? `flat-level:${node.attrs.levelGroup}` : node.id;
   },
 
-  run({ leaves, settings, rng, overridesForStage, naming }) {
+  run(input) {
+    const { leaves, settings, rng, naming } = input, kernel = kernelOf(input);
     const site = leaves.find(l => l.kind === 'site');
     if (!site) return { children: new Map() };
     const s = settingsFrom(settings, TERRAIN_NAMES) as Settings & { relief: number; hilliness: number; shore: Shore; river: boolean;
@@ -219,16 +218,15 @@ export const terrain: Stage = {
       const minLevel = groups.map(g => (g.kind === 'flat' && course && profile && g.cells.some(ci => cells[ci].touchesRiver || cells[ci].nearest === 'river')
         ? Math.ceil(Math.max(...g.cells.flatMap(ci => cells[ci].poly[0].map(p => riverSurfaceAt(course, profile, p)))) + 0.5)
         : 1));
-      // This stage's own overrides shape its output: flat elevation, matched by anchor. One
-      // below the flat's minimum is ignored here and dropped (with a toast) by resolution.
+      // The user's levels shape this stage's own output: each flat's, found by anchor, where it's not
+      // below the flat's minimum (else dropped, with a toast).
       const overrides: { group: number; elevation: number }[] = [];
-      // Oldest first, so the newest override on a flat (on any of its pieces) wins.
-      for (const o of [...overridesForStage].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-        const e = o.settings['region.elevation'];
-        if (o.kind !== 'flat' || typeof e !== 'number') continue;
-        const gi = groups.findIndex(g => g.kind === 'flat' && g.cells.some(ci => containsPoint([cells[ci].poly], o.anchor)));
-        if (gi >= 0 && e >= minLevel[gi]) overrides.push({ group: gi, elevation: Math.max(1, Math.round(e)) });
-      }
+      groups.forEach((g, gi) => {
+        if (g.kind !== 'flat' || !site) return;
+        const piece = { id: `${site.id}/flat-level`, kind: 'flat', parent: site, footprint: g.cells.map(ci => cells[ci].poly) };
+        const e = kernel.given(piece, 'region.elevation', { min: minLevel[gi], max: 400, step: 1 });
+        if (e !== undefined) overrides.push({ group: gi, elevation: Math.max(1, Math.round(Number(e))) });
+      });
       let i = 0;
       const levels = computeLevels(cells, classified, groups, {
         relief: s.relief, hilliness: s.hilliness, flatWidth: s.flatWidth, course, profile,
