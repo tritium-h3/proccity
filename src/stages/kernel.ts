@@ -5,7 +5,7 @@
 // attribute). Each piece draws from its own stream. A user's value that isn't a candidate is dropped,
 // and the kernel keeps count, so the pipeline can tell the user.
 
-import { ancestry } from '../doc/tree.js';
+import { ancestry, walk } from '../doc/tree.js';
 import type { Override, RegionNode, SettingValue } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { choose, pieceStream, type Set } from '../levels/decide.js';
@@ -31,6 +31,12 @@ export function cityKernel(o: {
   const newestFirst = [...o.overrides].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const fared = new Map<string, Fared>();
   const paths = new Map<string, RegionNode[]>();
+  // A piece already in the tree (a block, when the layout stage decides its row) holds values itself.
+  let byId: Map<string, RegionNode> | undefined;
+  const existing = (id: string) => {
+    if (!byId) { byId = new Map(); const m = byId; walk(o.tree, n => { m.set(n.id, n); }); }
+    return byId.get(id);
+  };
   const pathOf = (n: RegionNode) => {
     let p = paths.get(n.id);
     if (!p) { p = ancestry(o.tree, n.id); paths.set(n.id, p); }
@@ -51,7 +57,7 @@ export function cityKernel(o: {
     const own = newestFirst.find(x => x.kind === piece.kind && x.settings[name] !== undefined && containsPoint(piece.footprint, x.anchor));
     if (own) { set = { value: own.settings[name], by: 'user' }; from = { id: own.id, own: true }; }
     else {
-      const path = pathOf(piece.parent);
+      const self = existing(piece.id), path = self ? pathOf(self) : pathOf(piece.parent);
       for (let i = path.length - 1; i >= 0 && !set; i--) {
         const u = o.userAt?.(path[i], name);
         if (u) { set = { value: u.value, by: 'user' }; from = { id: u.id, own: false }; }

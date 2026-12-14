@@ -26,7 +26,6 @@ import { familyOf, smallestLot, ZONES, type Developed, type Zone } from './rules
 import { facesOf, zoneCandidates } from './zones.js';
 import { kernelOf } from '../kernel.js';
 import { none } from '../../levels/decide.js';
-import { blockLayout, blockStream } from './layout.js';
 
 /** Each density step's block depth, length and collector spacing, densest first, grouped per step
  *  (the panel folds each group away). Defaults: `STEP_BLOCKS`. */
@@ -58,8 +57,6 @@ export const BLOCKS_NAMES: Names = {
   localWidth: 'subdistrict.local-width',
   blockSize: 'subdistrict.block-size',
   localGrade: 'subdistrict.max-grade',
-  rowStorefront: 'block.row-shops',
-  rowOther: 'block.row-other',
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => i + 1).flatMap(k => [
     [`depth${k}`, `subdistrict.block-depth-${k}`], [`length${k}`, `subdistrict.block-length-${k}`], [`collectors${k}`, `subdistrict.collector-spacing-${k}`],
   ])),
@@ -74,8 +71,6 @@ export const blocks: Stage = {
     { key: BLOCKS_NAMES.blockSize, label: 'Block size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every step’s block depth, length and collector spacing' },
     { key: BLOCKS_NAMES.localGrade, label: 'Max grade', type: 'number', min: 4, max: 20, step: 1, default: 10, unit: '%', help: 'For collectors and local roads' },
     ...stepFields(),
-    { key: BLOCKS_NAMES.rowStorefront, label: 'Row blocks: shops', type: 'number', min: 0, max: 1, step: 0.05, default: 0.85, help: 'Share of HC, HCR and HCO blocks built as rows (party walls, one setback)', group: 'Rows', setAt: 'subdistrict' },
-    { key: BLOCKS_NAMES.rowOther, label: 'Row blocks: houses, offices', type: 'number', min: 0, max: 1, step: 0.05, default: 0.3, help: 'Share of HR and HO blocks built as rows', group: 'Rows', setAt: 'subdistrict' },
   ],
 
   overridable: {
@@ -93,9 +88,8 @@ export const blocks: Stage = {
 
   run(input) {
     const { tree, leaves, settings, rng, attr, naming } = input, kernel = kernelOf(input);
-    // Zones are the kernel's, each block's from its own stream. Layout decisions draw per block from a
-    // stream of their own, so they move neither cuts nor zones.
-    const layoutSeed = (Math.floor(rng() * 2 ** 32) ^ 0x9e3779b9) >>> 0;
+    // Zones are the kernel's, each block's from its own stream, so they never move the cuts.
+    rng(); // (the rows' seed, drawn here before rows moved to the layout stage: the cuts keep theirs)
     const t0 = performance.now();
     const s = settingsFrom(settings, BLOCKS_NAMES) as Settings & BlockSettings;
     const children = new Map<string, RegionNode[]>();
@@ -262,11 +256,8 @@ export const blocks: Stage = {
         const piece = { id: childId(sb.id, `block:${i}`), kind: 'block', parent: sb, footprint: b };
         const zone = none(candidates) ? null : kernel.decide(piece, 'block.zone', candidates) as Zone;
         const attrs: Settings = { 'district.type': type, faces: faces.join(',') };
-        if (zone) {
-          attrs['block.zone'] = zone; stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1;
-          Object.assign(attrs, blockLayout(zone, blockStream(layoutSeed, childId(sb.id, `block:${i}`)), { storefront: Number(own.get(sb.id)!.rowStorefront ?? 0.85), other: Number(own.get(sb.id)!.rowOther ?? 0.3) }));
-          if (attrs['layout.party-wall'] === 'both') stats.rowBlocks = (stats.rowBlocks ?? 0) + 1;
-        } else stats.unzoned++;
+        if (zone) { attrs['block.zone'] = zone; stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1; }
+        else stats.unzoned++;
         if (restricted) stats.zoneRestricted++;
         kids.push(node(`block:${i}`, 'block', b, attrs));
       });

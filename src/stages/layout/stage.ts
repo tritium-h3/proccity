@@ -18,7 +18,9 @@ import { givenFrom } from '../../levels/given.js';
 import { GROUND_LEVELS } from '../../levels/layout.js';
 import { partsOf } from '../../levels/shape.js';
 import type { Decisions, P2, Shape } from '../../levels/types.js';
-import { blockStream } from '../blocks/layout.js';
+import { blockRow, blockStream, ROW_TRIES } from './rows.js';
+import { kernelOf } from '../kernel.js';
+import { settingsAt, settingsFrom, type Names } from '../settings.js';
 import type { Stage } from '../types.js';
 
 /** the volume a layout may fill: above any building's height range */
@@ -42,13 +44,13 @@ const toCity = (polys: P2[][], origin: P2): MultiPolygon => polys.map(p => [p.ma
 
 /** Lays out one lot, drawing from its own stream, or rebuilding from its stored decisions: null if
  *  the lot gives the grammar nothing to work with. */
-export function layLot(lot: RegionNode, ancestry: RegionNode[], seed: number, stored?: Decisions): Laid | null {
+export function layLot(lot: RegionNode, ancestry: RegionNode[], seed: number, stored?: Decisions, row?: Decisions): Laid | null {
   const ring = lot.geometry.footprint[0]?.[0];
   if (!ring) return null;
   const input = lotFromCity(ring as P2[], String(lot.attrs.edges ?? ''), lot.attrs.front as string | undefined);
   if (!input || checkConvexFootprint(input.footprint)) return null;
-  // The block's zone (`block.zone`) and anything else made above come down through `givenFrom`.
-  const given: Decisions = givenFrom([...ancestry, lot]);
+  // The block's zone (`block.zone`), its row, and anything else made above.
+  const given: Decisions = givenAt(lot, ancestry, row);
   if (input.front !== undefined) given['layout.front'] = input.front;
   const r = derive('lot', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, given, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }) });
   const out: Laid = { buildings: [], barriers: [], ground: {}, decisions: r.decisions, origin: input.origin };
@@ -66,6 +68,12 @@ export function layLot(lot: RegionNode, ancestry: RegionNode[], seed: number, st
   out.barriers = toCity(barriers, input.origin);
   for (const [k, v] of Object.entries(ground)) out.ground[k] = toCity(v, input.origin);
   return out;
+}
+
+/** What a lot is given from above: every `level.value` on it and its ancestors (`givenFrom`), and its
+ *  block's row (the layout stage's, `data.row`; or the one being tried). */
+export function givenAt(lot: RegionNode, ancestry: RegionNode[], row?: Decisions): Decisions {
+  return { ...givenFrom([...ancestry, lot]), ...(row ?? ancestry.at(-1)?.data?.row) };
 }
 
 /** The lot's children: each piece clipped to the lot and to what came before it, so they partition
@@ -115,35 +123,73 @@ export function piecesOf(lot: RegionNode, laid: Laid | null): RegionNode[] {
   return out;
 }
 
+/** This stage's settings under the names they go by. */
+export const LAYOUT_NAMES = { rowStorefront: 'block.row-shops', rowOther: 'block.row-other' } satisfies Names;
+
 export const layout: Stage = {
   id: 'layout',
   title: 'Lot layout',
-  settings: [],
+  settings: [
+    { key: LAYOUT_NAMES.rowStorefront, label: 'Row blocks: shops', type: 'number', min: 0, max: 1, step: 0.05, default: 0.85, help: 'Share of HC, HCR and HCO blocks built as rows (party walls, one setback)', group: 'Rows' },
+    { key: LAYOUT_NAMES.rowOther, label: 'Row blocks: houses, offices', type: 'number', min: 0, max: 1, step: 0.05, default: 0.3, help: 'Share of HR and HO blocks built as rows', group: 'Rows' },
+  ],
+  // A row: a block's lots built side line to side line. A user may say no rows (or rows) for a block or
+  // anything above it; rows only in H zones.
+  decisions: [{ key: 'layout.party-wall', label: 'Rows (party walls)', type: 'choice', default: 'none', options: [{ value: 'none', label: 'No' }, { value: 'both', label: 'Yes' }], setAt: 'block', help: 'Every lot of a block built side line to side line (H zones only)' }],
 
-  run({ tree, leaves, rng }) {
+  run(input) {
+    const { tree, leaves, rng, settings, attr } = input, kernel = kernelOf(input);
     const t0 = performance.now();
     const seed = Math.floor(rng() * 2 ** 32);
+    const site = settingsFrom(settings, LAYOUT_NAMES);
     const parent = new Map<string, RegionNode>();
     walk(tree, n => { for (const c of n.children) parent.set(c.id, n); });
     const ancestry = (n: RegionNode) => { const out: RegionNode[] = []; for (let p = parent.get(n.id); p; p = parent.get(p.id)) out.unshift(p); return out; };
     const children = new Map<string, RegionNode[]>(), data = new Map<string, RegionData>();
-    const stats: Record<string, number> = { lots: 0, built: 0, empty: 0, vacant: 0, unusable: 0, buildings: 0, threw: 0 };
+    const stats: Record<string, number> = { lots: 0, built: 0, empty: 0, vacant: 0, unusable: 0, buildings: 0, threw: 0, rowBlocks: 0, rowRetries: 0, rowsDropped: 0 };
+    const lay = (lot: RegionNode, row: Decisions | undefined): Laid | null | 'threw' => {
+      try { return layLot(lot, ancestry(lot), seed, undefined, row); }
+      catch (e) { if (!(e instanceof Refusal) && !(e instanceof Error && /derivation|gave up/.test(e.message))) throw e; return 'threw'; }
+    };
+    // A lot its row left empty: one that the row made refuse (laid without the row, it builds).
+    const refused = (lot: RegionNode, laid: Laid | null | 'threw') =>
+      lot.attrs['lot.empty'] !== 'yes' && (laid === 'threw' || laid?.decisions['lot.empty'] === 'yes') && (() => { const free = lay(lot, { 'layout.party-wall': 'none' }); return free !== 'threw' && free?.decisions['lot.empty'] === 'no'; })();
+
+    const byBlock = new Map<RegionNode, RegionNode[]>();
     for (const lot of leaves.filter(n => n.kind === 'lot').sort((a, b) => a.id.localeCompare(b.id))) {
-      const block = parent.get(lot.id), zone = block?.attrs['block.zone'];
-      if (typeof zone !== 'string') continue;
-      stats.lots++;
-      let laid: Laid | null = null;
-      try { laid = layLot(lot, ancestry(lot), seed); }
-      catch (e) { if (!(e instanceof Refusal) && !(e instanceof Error && /derivation|gave up/.test(e.message))) throw e; stats.threw++; }
-      if (!laid) stats.unusable++;
-      else {
-        data.set(lot.id, { layout: laid.decisions });
-        if (lot.attrs['lot.empty'] === 'yes') stats.vacant++;
-        else if (laid.decisions['lot.empty'] === 'yes') { stats.empty++; stats[`empty:${zone}`] = (stats[`empty:${zone}`] ?? 0) + 1; }
-        else stats.built++;
-        stats.buildings += laid.buildings.length;
+      const block = parent.get(lot.id);
+      if (block && typeof block.attrs['block.zone'] === 'string') byBlock.set(block, [...(byBlock.get(block) ?? []), lot]);
+    }
+    for (const [block, lots] of byBlock) {
+      const zone = String(block.attrs['block.zone']);
+      // The block's level first: its row, retried while its lots refuse it.
+      const own = settingsAt(k => attr(block, k), LAYOUT_NAMES, site);
+      const piece = { id: block.id, kind: 'block', parent: parent.get(block.id)!, footprint: block.geometry.footprint };
+      let row: Decisions = {}, laid: (Laid | null | 'threw')[] = [];
+      for (let k = 0; k < ROW_TRIES; k++) {
+        const tried = blockRow(zone, piece, kernel, { storefront: Number(own.rowStorefront), other: Number(own.rowOther) }, k);
+        row = tried.row;
+        laid = lots.map(lot => lay(lot, row));
+        if (row['layout.party-wall'] !== 'both' || tried.mandated || !lots.some((lot, i) => refused(lot, laid[i]))) break;
+        stats.rowRetries++;
+        if (k === ROW_TRIES - 2) stats.rowsDropped++;
       }
-      children.set(lot.id, piecesOf(lot, laid));
+      if (Object.keys(row).length) data.set(block.id, { row });
+      if (row['layout.party-wall'] === 'both') stats.rowBlocks++;
+      lots.forEach((lot, i) => {
+        stats.lots++;
+        const l = laid[i] === 'threw' ? null : laid[i];
+        if (laid[i] === 'threw') stats.threw++;
+        if (!l) stats.unusable++;
+        else {
+          data.set(lot.id, { layout: l.decisions });
+          if (lot.attrs['lot.empty'] === 'yes') stats.vacant++;
+          else if (l.decisions['lot.empty'] === 'yes') { stats.empty++; stats[`empty:${zone}`] = (stats[`empty:${zone}`] ?? 0) + 1; }
+          else stats.built++;
+          stats.buildings += l.buildings.length;
+        }
+        children.set(lot.id, piecesOf(lot, l));
+      });
     }
     stats.ms = Math.round(performance.now() - t0);
     data.set(tree.id, { layoutStats: stats });

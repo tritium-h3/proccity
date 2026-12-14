@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
 import { walk } from '../../doc/tree.js';
-import type { RegionNode } from '../../doc/types.js';
+import type { Override, RegionNode } from '../../doc/types.js';
 import { checkPartition } from '../../grammar/partition.js';
 import { area } from '../../grammar/polygon.js';
-import { blockLayout, blockStream } from '../blocks/layout.js';
+import { blockRow } from './rows.js';
+import { cityKernel } from '../kernel.js';
+import { rect } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
 import { STAGES } from '../index.js';
 import { defaultsFor } from '../settings.js';
@@ -56,7 +58,7 @@ describe('layout stage', () => {
   it('builds a row block\'s lots side line to side line, at its setback', () => {
     let rows = 0;
     for (const { lot, block } of lotsOf()) {
-      if (block.attrs['layout.party-wall'] !== 'both' || lot.data?.layout?.['lot.empty'] !== 'no') continue;
+      if (block.data?.row?.['layout.party-wall'] !== 'both' || lot.data?.layout?.['lot.empty'] !== 'no') continue;
       rows++;
       expect(lot.children.some(c => c.kind === 'building'), lot.id).toBe(true);
       // made above: the lot stores none of the block's decisions
@@ -77,13 +79,23 @@ describe('layout stage', () => {
 });
 
 describe('the block\'s row decisions', () => {
-  it('only in H zones, and every draw made whatever the outcome', () => {
-    expect(blockLayout('LR', blockStream(1, 'b'), { storefront: 1, other: 1 })).toEqual({});
-    expect(blockLayout('MCR', blockStream(1, 'b'), { storefront: 1, other: 1 })).toEqual({});
-    const row = blockLayout('HCR', blockStream(1, 'b'), { storefront: 1, other: 1 });
-    expect(row).toMatchObject({ 'layout.party-wall': 'both', 'layout.setback': 0 });
-    expect(blockLayout('HCR', blockStream(1, 'b'), { storefront: 0, other: 0 })).toEqual({ 'layout.party-wall': 'none' });
-    const hr = blockLayout('HR', blockStream(2, 'c'), { storefront: 0, other: 1 });
-    expect(Number(hr['layout.setback'])).toBeGreaterThanOrEqual(2);
+  const site = createCityDoc({ name: 'r', seed: 1, now: 'n', id: 'o', stages: [] }).tree;
+  const piece = (id: string) => ({ id, kind: 'block', parent: site, footprint: rect(0, 0, 50, 50) });
+  const k = (overrides: Override[] = []) => cityKernel({ tree: site, overrides, seed: 1 });
+  it('only in H zones, as shared', () => {
+    expect(blockRow('LR', piece('site/b'), k(), { storefront: 1, other: 1 }).row).toEqual({});
+    expect(blockRow('MCR', piece('site/b'), k(), { storefront: 1, other: 1 }).row).toEqual({});
+    expect(blockRow('HCR', piece('site/b'), k(), { storefront: 1, other: 1 }).row).toMatchObject({ 'layout.party-wall': 'both', 'layout.setback': 0 });
+    expect(blockRow('HCR', piece('site/b'), k(), { storefront: 0, other: 0 }).row).toEqual({ 'layout.party-wall': 'none' });
+    expect(Number(blockRow('HR', piece('site/c'), k(), { storefront: 0, other: 1 }).row['layout.setback'])).toBeGreaterThanOrEqual(2);
+  });
+  it('retries shallower, then without a row, unless a user set it', () => {
+    const tries = [0, 1, 2, 3].map(t => blockRow('HR', piece('site/c'), k(), { storefront: 0, other: 1 }, t).row);
+    expect(tries[1]['layout.building-depth']).toBe(9);
+    expect(tries[2]).toMatchObject({ 'layout.building-depth': 9, 'layout.setback': 2 });
+    expect(tries[3]).toEqual({ 'layout.party-wall': 'none' });
+    const set: Override = { id: 'u', stage: 'lots', kind: 'block', anchor: [25, 25], settings: { 'layout.party-wall': 'both' }, createdAt: 't' };
+    const mandated = blockRow('HR', piece('site/c'), k([set]), { storefront: 0, other: 0 }, 3);
+    expect(mandated).toMatchObject({ mandated: true, row: { 'layout.party-wall': 'both' } });
   });
 });

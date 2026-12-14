@@ -65,6 +65,8 @@ export interface RegionData {
   layout?: Record<string, string | number>;
   /** the layout stage's numbers */
   layoutStats?: Record<string, number>;
+  /** a block's row (the layout stage's): what its lots are given, party walls, setback, depth, … */
+  row?: Record<string, string | number>;
   /** a building's description (2026-12-12-buildings-stage-design.md): its shape as the layout made it
    *  (in its lot's frame, around `origin`: what each side faces and how far, its doors), what the city
    *  gave it from above, and the decisions its derivation made. Its model is derived from them when
