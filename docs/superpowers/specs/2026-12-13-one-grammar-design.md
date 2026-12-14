@@ -220,3 +220,43 @@ Every step changes the generated city: no legacy data, so regenerate. Each step 
   blocks and left the others alone.
 - Not yet: vacancy stays two names (one name, with a default by district type, comes with the kernel's
   candidates); a value that's no candidate is dropped only by range (the kernel's step 3).
+
+## As built: step 3 (2026-12-13)
+
+- **The kernel** is `levels/decide.ts`: `choose(rule, name, candidates, { set, stored, rng })` in the
+  spec's order (a value set on the piece or above it: a rule's refuses if it isn't a candidate, a user's
+  is dropped and the decision made without it; stored, else the nearest candidate; drawn; the fallback),
+  with `fits`, `nearest`, `draw` (a weight of 0 is never drawn but may be set), `options` and
+  `pieceStream(seed, id, name)`. `derive` uses it for each decision and keeps its retries on top (the
+  value chosen is a piece's first option); the building fingerprints didn't move.
+- **The city's binding** is `stages/kernel.ts` (`StageInput.kernel`, and `seed` for the streams;
+  `kernelOf(input)` makes one for a stage run alone in a test). `given(piece, name, candidates)` finds a
+  value set on the piece by its anchor among the stage's overrides (the piece is being made, so it isn't
+  in the tree), else on the nearest piece above it: a user's in the layer, a rule's in the attributes.
+  `decide` adds the piece's own stream and the fallback. It counts, per user's value, the pieces it held
+  on and missed (the last time each piece was asked: terrain asks for levels several times), with why.
+- **A stage's decisions are fields** (`Stage.decisions`), settable like settings (`values.ts`;
+  `SettingField.on` limits one to some kinds at its level: an elevation only on a flat):
+  `region.elevation` (terrain), `district.type` (districts), `subdistrict.step` (sub-districts),
+  `block.zone` (blocks), `lot.empty` (lots). Their pins and `validateOverride` are gone: the kernel
+  decides what fits (a flat's elevation within its minimum and 400 m, a district's type among those its
+  terrain allows, a step among its type's or Undeveloped, a zone among its district's that face a road it
+  borders, an empty lot always). The puzzle and the steps' assignment still coordinate (principle 7):
+  they take the given values as pins (`given`) and fill the rest with their own rules.
+- **Telling the user**: a value on a piece that can't take it is dropped, with why (`block.zone: HC
+  (here: UO, UCO, UCOR)`); one set above that some pieces below can't take stays, with a toast
+  (`"block.zone: HC" on a district doesn't hold on 475 of 475 blocks (here: …)`, `not-held`).
+- **Streams**: a zone, an empty lot and a sub-district's Undeveloped draw are each the piece's own. The
+  districts' fill keeps its one seed (a coordinating rule, replayed for each refill). The stage streams
+  that cut geometry are untouched, so cuts didn't move; zones, empty lots and Undeveloped sub-districts
+  were drawn again (seed 1: 5 Undeveloped sub-districts instead of 10, 4,240 blocks instead of 3,811; the
+  zone mix is the same).
+- **The inspector**'s Set here lists decisions with the settings; a choice nobody set shows "—" (left
+  to the generator), and picking "—" removes the value set here.
+- **Found on the way**: `fromTree` (`clipper.ts`) gave a hole to an island inside it (the smallest outer
+  around its probe), so the island came out negative, was filtered out, and the hole was lost: a campus
+  lot's parking covered its two buildings. A hole's home is now bigger than it, and its probe tries the
+  longest edges.
+- Not yet: what the kernel decided isn't stored with its source and candidates (the inspector, step 5,
+  needs it); the structures' decisions (`building.style`, `layout.*`) aren't fields yet, so a user can't
+  set them on a sub-district (step 5); vacancy stays two settings (the owner has concerns, for later).

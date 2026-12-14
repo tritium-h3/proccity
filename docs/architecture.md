@@ -92,11 +92,12 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   level that uses it holds for everything below it, from a layer beside the tree (never its attributes).
   Some stay site-wide where one road crosses many pieces (`setAt: 'site'`: arterial routing, collector
   width), and terrain's are the site's.
-- **Pins work differently from stored decisions.** An override is anchored to a point and re-attached
-  to whatever region lies under it. Where it no longer fits it's dropped with a toast (zone pins hold
-  only where the generator could have chosen them). The owner (2026-12-13): a user's value that no
-  longer fits stays dropped with a toast, anywhere in the grammar; a stored value the generator replays
-  adjusts to the nearest candidate.
+- **One kernel** (done 2026-12-13, step 3): the city's decisions (`region.elevation`, `district.type`,
+  `subdistrict.step`, `block.zone`, `lot.empty`) go through `levels/decide.ts` as the structures' do,
+  through `stages/kernel.ts`: set by a user on the piece or above it, used where they're candidates,
+  else dropped (on the piece) or reported (above it); each piece draws from its own stream. A stored
+  value the generator replays adjusts to the nearest candidate. What the kernel decided isn't yet kept
+  with its source and candidates for the inspector (step 5).
 - **Continuous random choices aren't decisions.** Voronoi seeds, cut positions and jitter come from the
   stage's stream. That's acceptable while the city stores resolved regions. It becomes a question only
   if the city is ever stored as descriptions.

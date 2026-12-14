@@ -107,6 +107,12 @@ update the document's list of departures.
   attrs) on every generate; `resolveAttr` reads own attrs, the layer, then ancestors. Stages read their
   settings per piece with `settingsAt`. A value regenerates from the stage that uses it. The inspector's
   **Set here** edits them.
+  **One kernel** (step 3): `levels/decide.ts` (`choose`, `pieceStream`) makes every decision, `derive`'s
+  and the city's. A stage's decisions are fields too (`Stage.decisions`: `region.elevation`,
+  `district.type`, `subdistrict.step`, `block.zone`, `lot.empty`), set like settings on a piece or above
+  it; the stage asks `kernelOf(input)` (`stages/kernel.ts`: `given`, `decide` from the piece's own
+  stream). A user's value that isn't a candidate is dropped on its own piece (with why) and reported where
+  it doesn't hold below (`not-held`). There are no pins for decisions and no `validateOverride`.
   **Adding a stage:** a module, a line in `stages/index.ts`, and a renderer in
   `scene/renderers/`. A stage inserted mid-pipeline steps older saved cities back to just before it
   (`editor/normalize.ts`), since `generatedThrough` is an index.
@@ -290,7 +296,8 @@ update the document's list of departures.
     **district's mean** field (on the raw field the densest type, whose neighbours are always
     sparser, never reached its top level). Undeveloped is likelier where the raw field is low and
     in sparser types (`OPEN`; never Financial unpinned), refused if it cuts a developed piece off
-    from the arterials or empties a district. Pins (`overridable.subdistrict.step`) apply first.
+    from the arterials or empties a district. Steps a user set (`subdistrict.step`, on the piece or
+    above it, through the kernel's `given`) apply first; the Undeveloped draw is each piece's own stream.
   - Attrs `subdistrict.step` (a string: the pipeline writes choice overrides straight into attrs), `code`,
     `label`, `district.type` (its district's, copied). Site data `subdistrictStats`.
 - **`stages/blocks/`:** each developed **sub-district** is divided by collectors, then local
@@ -347,8 +354,8 @@ update the document's list of departures.
     use it smoothed over 200 m (the terrain's facets kinked every streamline).
   - `zones.ts`: a block's faces are the road categories along its outline (`roads.ts` indexes
     every centreline); its zone is a weighted pick among its district's zones whose lots may face
-    one of them, one draw per block from its own stream. Zone pins (`overridable.block`) hold only
-    where the generator could have chosen them.
+    one of them, decided by the kernel from the block's own stream. A user's zone (`block.zone`, on the
+    block or above it) holds only where the generator could have chosen it.
   - Site data: `streets` (centrelines) and `blockStats` (its own key: the arterials own `stats`).
 - **`stages/lots/`:** every zoned block is cut into lots (and open ground), each lot facing at
   least one road its zone allows; other sides may face anything. Lot size comes from the zone
@@ -382,7 +389,7 @@ update the document's list of departures.
     the lot runs along for half its zone's target frontage, else the one it runs along furthest,
     sampled along the whole outline. Stats count fronts by category (`front:A`…).
   - **Vacant lots** (the owner: empty lots within a block): each lot is `lot.empty: 'yes'` (a mandate on the layout's `lot` start) with its
-    type's chance (Rural vacancy 0.4, Suburban vacancy 0.08, else 0), drawn per lot from the stage's
+    type's chance (Rural vacancy 0.4, Suburban vacancy 0.08, else 0), decided per lot by the kernel from the lot's own
     stream. Still a lot (address, front); painted field green; buildings skip them.
   - `scripts/density-report.ts` measures blocks and lots by type and step (`npx tsx`).
   - Site data `lotStats`. About 17–29k lots in a 10 km city and 10–17 MB saved: the owner's call
