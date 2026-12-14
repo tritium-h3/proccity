@@ -404,12 +404,17 @@ update the document's list of departures.
   before it, so they partition it exactly). The layout's decisions are stored on the lot (`data.layout`),
   and `layLot(…, stored)` rebuilds the same pieces from them. Given from above: the city's front
   (`layout.front`) and everything named `level.value` on the lot and its ancestors (`givenFrom`): the
-  block's zone (`block.zone`), `lot.empty` on a vacant lot, a row block's `layout.*`. Each lot draws from its own stream (a hash of its id).
-  - **Rows are the block's** (`blocks/layout.ts`): only H zones may have party walls; HC, HCR and HCO blocks
-    are rows by the Row blocks: shops share (0.85), HR and HO by the other (0.3). A row block sets
-    `layout.party-wall: both`, `layout.setback`, `layout.building-depth` and `layout.height` on itself (its own
-    stream per block, so neither cuts nor zones move). About 4% of row lots can't take the row (end lots
-    too shallow) and end empty.
+  block's zone (`block.zone`), `lot.empty` on a vacant lot, its block's row (`data.row`). Each lot draws from its own stream (a hash of its id).
+  - **Rows are the block's level, run first in the layout stage** (`layout/rows.ts`, step 4 of the one
+    grammar): only H zones may have party walls; HC, HCR and HCO blocks are rows by the Row blocks: shops
+    share (0.85), HR and HO by the other (0.3), both layout settings (`block.row-*`). A row decides, through
+    the kernel from the block's own stream, `layout.party-wall: both`, `layout.setback`,
+    `layout.building-depth`, `layout.height` and how alike its buildings are (`building.row`, style,
+    colors); a user may set `layout.party-wall` (Rows) on a block or above. Its lots are laid under it, and
+    while a lot the row made refuse would end empty (laid without the row, it builds) the row is retried:
+    the shallowest building, the shallowest setback, then no row (unless a user set it). The row is stored
+    on the block (`data.row`, the layout stage's) and given to its lots by `givenAt` (the buildings stage
+    too). Seed 1: 0.8% of lots end empty (2.9% before the retries), 40 of 1,221 row blocks give up their row.
   - Seed 1: 22.9k lots, 1.8% end empty (5% counting rows), 5 s, about 100k regions; the save grows from 14 to
     48 MB. If that's too much, the pieces can be rebuilt from `data.layout` on load instead.
     `scripts/layout-report.ts` (by zone, why empty) and `scripts/layout-stage-check.ts` (partition, regions,

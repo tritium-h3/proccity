@@ -260,3 +260,21 @@ Every step changes the generated city: no legacy data, so regenerate. Each step 
 - Not yet: what the kernel decided isn't stored with its source and candidates (the inspector, step 5,
   needs it); the structures' decisions (`building.style`, `layout.*`) aren't fields yet, so a user can't
   set them on a sub-district (step 5); vacancy stays two settings (the owner has concerns, for later).
+
+## As built: step 4 (2026-12-13)
+
+- **Rows moved to the layout stage** as the block's level (`stages/layout/rows.ts`, `blockRow`): the
+  blocks stage decides zones and shapes only (it still draws the rows' old seed, so its cuts didn't
+  move). Per block the layout stage decides the row through the kernel (each decision from the block's
+  own stream), lays out its lots under it, and while a lot that the row made refuse would end empty (laid
+  without the row it builds), tries again: the shallowest building, then the shallowest setback too, then
+  no row. A row a user set (`layout.party-wall`, "Rows", a decision of the layout stage settable on a
+  block or above, `setAt: 'block'`) isn't retried away. The Row blocks shares are the layout stage's
+  settings now (`block.row-shops`, `block.row-other`).
+- The row is stored on the block as the layout stage's data (`data.row`, pruned with the stage), and a
+  lot is given it with everything named above it (`givenAt`), in the layout and buildings stages alike.
+- The kernel's `given` looks at the piece itself when it's already in the tree (a block, when its row is
+  decided a stage after it was made).
+- Seed 1: empty lots 701 → 188 (2.9% → 0.8%); 1,181 row blocks, 304 retries, 40 rows given up. Seed 2:
+  280 → 43. The layout stage takes about 8% longer (a lot left empty is laid again without the row, to
+  tell whether the row was why).

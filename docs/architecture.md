@@ -101,7 +101,8 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
 - **Continuous random choices aren't decisions.** Voronoi seeds, cut positions and jitter come from the
   stage's stream. That's acceptable while the city stores resolved regions. It becomes a question only
   if the city is ever stored as descriptions.
-- **No refuse-and-retry.** A stage that can't satisfy its rules repairs and counts it: the districts'
+- **Refuse-and-retry, within a stage, only for rows so far** (step 4): the layout stage retries a block's
+  row before its lots go empty. Elsewhere a stage that can't satisfy its rules repairs and counts it: the districts'
   budget overflows and repairs, the arterials' `localLoops`, `askew` and `extended`. Retries at city
   scale cost whole subtrees, so they should stay near the bottom (blocks into lots). The empty or
   undeveloped piece is the fallback that always works.
