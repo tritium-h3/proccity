@@ -2,6 +2,7 @@
 // ground in the middle of very deep blocks; each lot records what lies along each of its sides.
 // Design: docs/superpowers/specs/2026-11-27-lots-design.md
 
+import { settingsAt, settingsFrom, type Names } from '../settings.js';
 import { childId, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
 import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js';
@@ -11,28 +12,41 @@ import { makeSlab } from '../../grammar/slab.js';
 import { RoadIndex, type RoadLine } from '../blocks/roads.js';
 import { FACES, type Category, type Developed, type Zone } from '../blocks/rules.js';
 import type { Stage } from '../types.js';
+import { kernelOf } from '../kernel.js';
 import { cutBlock } from './cut.js';
 import { edgesOf, frontOf } from './faces.js';
 import { lotTarget, openReach } from './rules.js';
 
 const ORDER: Category[] = ['A', 'C', 'L'];
 
+/** This stage's settings under the names they go by (`level.value`: the level that uses each). */
+export const LOTS_NAMES = {
+  lotSize: 'block.lot-size',
+  ruralVacancy: 'block.vacancy-rural',
+  suburbanVacancy: 'block.vacancy-suburban',
+} satisfies Names;
+
 export const lots: Stage = {
   id: 'lots',
   title: 'Lots',
   settings: [
-    { key: 'lotSize', label: 'Lot size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every zone’s target lot' },
-    { key: 'ruralVacancy', label: 'Rural vacancy', type: 'number', min: 0, max: 0.9, step: 0.05, default: 0.4, help: 'Share of rural lots left empty' },
-    { key: 'suburbanVacancy', label: 'Suburban vacancy', type: 'number', min: 0, max: 0.5, step: 0.01, default: 0.08, help: 'Share of suburban lots left empty' },
+    { key: LOTS_NAMES.lotSize, label: 'Lot size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every zone’s target lot' },
+    { key: LOTS_NAMES.ruralVacancy, label: 'Rural vacancy', type: 'number', min: 0, max: 0.9, step: 0.05, default: 0.4, help: 'Share of rural lots left empty' },
+    { key: LOTS_NAMES.suburbanVacancy, label: 'Suburban vacancy', type: 'number', min: 0, max: 0.5, step: 0.01, default: 0.08, help: 'Share of suburban lots left empty' },
   ],
   // A lot's name sits alongside its address, never replacing it (The Berkowitz Building, 123 Main St).
   overridable: { lot: [{ ...NAME_FIELD, help: 'Shown with the address, never instead of it' }] },
+  // An empty lot (`lot.empty`), by its district type's vacancy: the user may set it on a lot, or on a
+  // block or anything above it for every lot there.
+  decisions: [{ key: 'lot.empty', label: 'Empty', type: 'choice', default: 'no', options: [{ value: 'no', label: 'No' }, { value: 'yes', label: 'Yes' }], help: 'Left empty: a field, no buildings' }],
 
-  run({ tree, leaves, settings, attr, rng }) {
+  run(input) {
+    const { tree, leaves, settings, attr } = input, kernel = kernelOf(input);
     const t0 = performance.now();
-    const { lotSize: scale, ruralVacancy, suburbanVacancy } = settings as Settings & { lotSize: number; ruralVacancy: number; suburbanVacancy: number };
+    const site = settingsFrom(settings, LOTS_NAMES); // the site's; each block reads its own
+    type Own = { lotSize: number; ruralVacancy: number; suburbanVacancy: number };
     // Empty lots within a block (the owner): each lot's chance, by its district's type.
-    const vacancy = (t: Developed | undefined) => (t === 'rural' ? ruralVacancy : t === 'suburban' ? suburbanVacancy : 0);
+    const vacancy = (s: Own, t: Developed | undefined) => (t === 'rural' ? s.ruralVacancy : t === 'suburban' ? s.suburbanVacancy : 0);
     const children = new Map<string, RegionNode[]>();
 
     let arterialHalf = 12.5;
@@ -53,9 +67,11 @@ export const lots: Stage = {
     const rankOf = (r: RoadLine) => rankByKey.get(`${r.category}|${r.id}`) ?? 0;
 
     const stats: Record<string, number> = { blocks: 0, lots: 0, openGround: 0, openHa: 0, refused: 0 };
-    for (const block of leaves.filter(n => n.kind === 'block' && typeof n.attrs.zone === 'string').sort((a, b) => a.id.localeCompare(b.id))) {
-      const zone = block.attrs.zone as Zone, step = Number(attr(block, 'step') ?? 9);
-      const type = attr(block, 'type') as Developed | undefined;
+    for (const block of leaves.filter(n => n.kind === 'block' && typeof n.attrs['block.zone'] === 'string').sort((a, b) => a.id.localeCompare(b.id))) {
+      const zone = block.attrs['block.zone'] as Zone, step = Number(attr(block, 'subdistrict.step') ?? 9);
+      const type = attr(block, 'district.type') as Developed | undefined;
+      // This block's settings: set on it or above it, else the site's.
+      const own = settingsAt(k => attr(block, k), LOTS_NAMES, site) as unknown as Own, scale = own.lotSize;
       const allowedCats = FACES[zone];
       const out = cutBlock(block.geometry.footprint, {
         target: lotTarget(zone, step, scale, type),
@@ -83,8 +99,11 @@ export const lots: Stage = {
         if (front) { attrs.front = front.category; stats[`front:${front.category}`] = (stats[`front:${front.category}`] ?? 0) + 1; } else stats.unfronted = (stats.unfronted ?? 0) + 1;
         const address = front?.road ? addressOf(front.road, centroid(fp)) : null;
         if (address) attrs.address = address; else stats.unaddressed = (stats.unaddressed ?? 0) + 1;
-        // Drawn for every lot, so one type's share never moves another's.
-        if (rng() < vacancy(type)) { attrs.vacant = true; stats.vacant = (stats.vacant ?? 0) + 1; }
+        // Each lot from its own stream, so one lot's value never moves another's. Only an empty lot
+        // carries it: a lot not empty leaves its layout free to fall back to empty.
+        const p = vacancy(own, type);
+        const empty = kernel.decide({ id: childId(block.id, `lot:${i}`), kind: 'lot', parent: block, footprint: fp }, 'lot.empty', { values: [{ value: 'yes', weight: p }, { value: 'no', weight: 1 - p }] });
+        if (empty === 'yes') { attrs['lot.empty'] = 'yes'; stats.vacant = (stats.vacant ?? 0) + 1; }
         kids.push(node(`lot:${i}`, 'lot', fp, attrs));
       });
       if (out.open) {

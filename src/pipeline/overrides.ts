@@ -1,23 +1,42 @@
 // Override resolution: after a stage runs, each of its overrides re-attaches to
 // whichever created region of its kind covers its anchor point. If it can't
 // land, it's dropped and reported (the editor shows a toast with Undo).
+// An override holds pins and renames (the stage's `overridable` fields: written into the region's attrs)
+// and values of any setting used at or below the region (`values.ts`: held in a layer beside the tree).
 
 import type { Override, RegionNode, Settings } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { isValidValue } from '../stages/settings.js';
+import { settableOn, settingNamed } from '../stages/values.js';
 import type { Stage } from '../stages/types.js';
 
-export type DropReason = 'no-region' | 'invalid-setting' | 'superseded';
+export type DropReason = 'no-region' | 'invalid-setting' | 'superseded' | 'not-held';
+/** `not-held`: a value set above that some of the pieces below couldn't take (the override stays). */
 export interface DroppedOverride { override: Override; reason: DropReason; detail: string }
-export interface Resolution { applied: Map<string, Settings>; kept: Override[]; dropped: DroppedOverride[] }
+export interface Resolution {
+  /** pins and renames, by region: written into its attrs */
+  applied: Map<string, Settings>;
+  /** values of settings and decisions, by region: the layer */
+  values: Map<string, Settings>;
+  /** the override each value came from, by region and name */
+  valueIds: Map<string, Record<string, string>>;
+  kept: Override[]; dropped: DroppedOverride[];
+}
 
 const pairs = (s: Settings) => Object.entries(s).map(([k, v]) => `${k}: ${v}`).join(', ');
 
-export function resolveOverrides(stage: Stage, created: RegionNode[], overrides: Override[]): Resolution {
+export function resolveOverrides(stage: Stage, created: RegionNode[], overrides: Override[], stages: Stage[] = [stage]): Resolution {
   const kept: Override[] = [];
   const dropped: DroppedOverride[] = [];
   const mine = overrides.filter(o => o.stage === stage.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const landed = new Map<string, { o: Override; nodeId: string }[]>(); // scope → overrides on it, oldest first
+  const nodeKind = new Map<string, string>();
+  const isPin = (k: string, kind: string) => !!stage.overridable?.[kind]?.some(f => f.key === k);
+  // A setting's value, where this kind of piece may take it.
+  const valueField = (k: string, kind: string) => {
+    const named = settingNamed(stages, k);
+    return named && settableOn(named.field, kind) ? named.field : undefined;
+  };
 
   for (const o of mine) {
     const under = created.filter(n => containsPoint(n.geometry.footprint, o.anchor));
@@ -29,23 +48,19 @@ export function resolveOverrides(stage: Stage, created: RegionNode[], overrides:
     }
     const schema = stage.overridable?.[node.kind] ?? [];
     const bad = Object.entries(o.settings).find(([k, v]) => {
-      const field = schema.find(f => f.key === k);
+      const field = schema.find(f => f.key === k) ?? valueField(k, node.kind);
       return !field || !isValidValue(field, v);
     });
     if (bad) {
       dropped.push({ override: o, reason: 'invalid-setting', detail: `${bad[0]}: ${bad[1]}` });
       continue;
     }
-    const regional = Object.entries(o.settings).map(([k, v]) => stage.validateOverride?.(node, k, v) ?? null).find(r => r);
-    if (regional) {
-      dropped.push({ override: o, reason: 'invalid-setting', detail: regional });
-      continue;
-    }
+    nodeKind.set(node.id, node.kind);
     const scope = stage.overrideScope?.(node, Object.keys(o.settings)) ?? node.id;
     landed.set(scope, [...(landed.get(scope) ?? []), { o, nodeId: node.id }]);
   }
 
-  const applied = new Map<string, Settings>();
+  const applied = new Map<string, Settings>(), values = new Map<string, Settings>(), valueIds = new Map<string, Record<string, string>>();
   const survivors = new Set<Override>();
   for (const list of landed.values()) {
     // Newest first: an override loses if a newer one already claimed any of its keys.
@@ -59,11 +74,17 @@ export function resolveOverrides(stage: Stage, created: RegionNode[], overrides:
       keys.forEach(k => claimed.add(k));
       survivors.add(o);
     }
-    for (const { o, nodeId } of list) if (survivors.has(o)) applied.set(nodeId, { ...applied.get(nodeId), ...o.settings });
+    for (const { o, nodeId } of list) if (survivors.has(o)) {
+      for (const [k, v] of Object.entries(o.settings)) {
+        const pin = isPin(k, nodeKind.get(nodeId)!), into = pin ? applied : values;
+        into.set(nodeId, { ...into.get(nodeId), [k]: v });
+        if (!pin) valueIds.set(nodeId, { ...valueIds.get(nodeId), [k]: o.id });
+      }
+    }
   }
 
   for (const o of overrides) if (o.stage !== stage.id || survivors.has(o)) kept.push(o);
-  return { applied, kept, dropped };
+  return { applied, values, valueIds, kept, dropped };
 }
 
 export function describeDrop(d: DroppedOverride): string {
@@ -78,5 +99,7 @@ export function describeDrop(d: DroppedOverride): string {
       return `Dropped "${s}" on a ${k}: that ${k} doesn't accept ${d.detail}.`;
     case 'superseded':
       return `Dropped "${s}" on a ${k}: a newer override on the same ${k} replaced it.`;
+    case 'not-held':
+      return `"${s}" on a ${k} doesn't hold ${d.detail}.`;
   }
 }

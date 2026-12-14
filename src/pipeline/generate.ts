@@ -5,10 +5,11 @@
 
 import { createSite } from '../doc/create.js';
 import { ancestry, attachChildren, findById, leaves, pruneStages, walk } from '../doc/tree.js';
-import type { CityDoc, Override, RegionNode } from '../doc/types.js';
+import type { CityDoc, Override, RegionNode, Settings } from '../doc/types.js';
 import { checkPartition } from '../grammar/partition.js';
 import { defaultsFor, resolveAttr } from '../stages/settings.js';
 import type { Stage } from '../stages/types.js';
+import { cityKernel, type LayerValue } from '../stages/kernel.js';
 import { resolveOverrides, type DroppedOverride } from './overrides.js';
 import { createRng, stageSeed } from './seeds.js';
 import { namingRng, siteNaming } from '../naming/site.js';
@@ -33,6 +34,19 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
   });
   const dropped: DroppedOverride[] = [];
   const partitionProblems: string[] = [];
+  // Values users set on pieces (Block size on one district), by piece id: landed afresh on every run,
+  // first on the pieces earlier stages left, then on each stage's as it makes them.
+  const layer = new Map<string, Settings>(), layerIds = new Map<string, Record<string, string>>();
+  const land = (r: { values: Map<string, Settings>; valueIds: Map<string, Record<string, string>> }) => {
+    for (const [id, v] of r.values) layer.set(id, { ...layer.get(id), ...v });
+    for (const [id, v] of r.valueIds) layerIds.set(id, { ...layerIds.get(id), ...v });
+  };
+  const userAt = (node: RegionNode, name: string): LayerValue | undefined => {
+    const v = layer.get(node.id)?.[name];
+    return v === undefined ? undefined : { value: v, id: layerIds.get(node.id)![name] };
+  };
+  const madeBy = (stageId: string) => { const out: RegionNode[] = []; walk(tree, n => { if (n.stage === stageId) out.push(n); }); return out; };
+  for (let i = 0; i < from && i <= doc.generatedThrough && i < stages.length; i++) land(resolveOverrides(stages[i], madeBy(stages[i].id), doc.overrides, stages));
 
   for (let i = from; i <= doc.generatedThrough && i < stages.length; i++) {
     yield { stageIndex: i };
@@ -40,13 +54,18 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     const state = doc.stages.find(s => s.id === stage.id);
     const settings = { ...defaultsFor(stage.settings), ...state?.settings };
     const current = tree;
+    const seed = stageSeed(doc.seed, stage.id, state?.seedOffset ?? 0);
+    const mine = doc.overrides.filter(o => o.stage === stage.id);
+    const kernel = cityKernel({ tree: current, overrides: mine, seed, userAt });
     const out = stage.run({
       tree: current,
       leaves: leaves(current),
       settings,
-      rng: createRng(stageSeed(doc.seed, stage.id, state?.seedOffset ?? 0)),
-      attr: (node, key) => resolveAttr(ancestry(current, node.id), key, settings),
-      overridesForStage: doc.overrides.filter(o => o.stage === stage.id),
+      rng: createRng(seed),
+      seed,
+      kernel,
+      attr: (node, key) => resolveAttr(ancestry(current, node.id), key, settings, layer),
+      overridesForStage: mine,
       naming: { ...siteNaming(doc), rng: namingRng(doc.seed, stage.id, state?.seedOffset ?? 0) },
     });
     tree = attachChildren(tree, out.children);
@@ -62,8 +81,19 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     for (const parentId of out.children.keys()) {
       for (const child of findById(tree, parentId)!.children) walk(child, n => { if (n.stage === stage.id) created.push(n); });
     }
-    const res = resolveOverrides(stage, created, doc.overrides);
+    // The kernel's report: a user's value on a piece that it couldn't take is dropped; one set above
+    // that some pieces below couldn't take stays, and the user is told.
+    const byId = new Map(doc.overrides.map(o => [o.id, o]));
+    const refused = new Set<string>();
+    for (const f of kernel.report()) {
+      const o = byId.get(f.override);
+      if (!o || !f.missed) continue;
+      if (f.own) { refused.add(o.id); dropped.push({ override: o, reason: 'invalid-setting', detail: `${f.name}: ${f.value}${f.why ? ` ${f.why}` : ''}` }); }
+      else dropped.push({ override: o, reason: 'not-held', detail: `on ${f.missed} of ${f.held + f.missed} ${f.kind}s${f.why ? ` ${f.why}` : ''}` });
+    }
+    const res = resolveOverrides(stage, created, doc.overrides.filter(o => !refused.has(o.id)), stages);
     for (const [nodeId, settingsApplied] of res.applied) Object.assign(findById(tree, nodeId)!.attrs, settingsApplied);
+    land(res);
     overrides = [...overrides, ...res.kept.filter(o => o.stage === stage.id)];
     dropped.push(...res.dropped);
 

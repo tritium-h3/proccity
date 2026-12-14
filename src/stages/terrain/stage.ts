@@ -3,6 +3,7 @@
 // elevation. Each region stores its own constrained triangulation (data.ground). Fine
 // detail is cosmetic and lives in the renderer's shader.
 
+import { settingsFrom, type Names } from '../settings.js';
 import { NAME_FIELD } from '../../naming/fields.js';
 import { nameRegions } from './names.js';
 import { childId } from '../../doc/tree.js';
@@ -11,6 +12,7 @@ import { difference, offsetPolygons, union } from '../../grammar/clipper.js';
 import { area, containsPoint } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import type { Stage } from '../types.js';
+import { kernelOf } from '../kernel.js';
 import type { RegionGroup } from './rules.js';
 import { buildCells, vkey } from './cells.js';
 import { computeLevels, riverSurfaceAt } from './elevation.js';
@@ -113,45 +115,58 @@ function surfaceStats(g: GroundSurface) {
   return { minElevation: r1(min), maxElevation: r1(max), meanSteepness: r1(asum ? wsum / asum : 0) };
 }
 
+/** This stage's settings under the names they go by (`level.value`: the level that uses each). */
+export const TERRAIN_NAMES = {
+  relief: 'site.relief',
+  hilliness: 'site.hilliness',
+  shore: 'site.shore',
+  river: 'site.river',
+  riverWidth: 'site.river-width',
+  flatWidth: 'site.flat-width',
+  ponds: 'site.ponds',
+  pondSize: 'site.pond-size',
+  cellSize: 'site.cell-size',
+  irregularity: 'site.irregularity',
+  regionSize: 'site.region-size',
+} satisfies Names;
+
 export const terrain: Stage = {
   id: 'terrain',
   title: 'Terrain',
   settings: [
-    { key: 'relief', label: 'Relief', type: 'number', min: 100, max: 1600, step: 50, default: 600, unit: 'm', help: 'Height range across the site' },
-    { key: 'hilliness', label: 'Hilliness', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'More hills, and bumpier ground' },
-    { key: 'shore', label: 'Shore', type: 'choice', default: 'south', options: [
+    { key: TERRAIN_NAMES.relief, label: 'Relief', type: 'number', min: 100, max: 1600, step: 50, default: 600, unit: 'm', help: 'Height range across the site' },
+    { key: TERRAIN_NAMES.hilliness, label: 'Hilliness', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'More hills, and bumpier ground' },
+    { key: TERRAIN_NAMES.shore, label: 'Shore', type: 'choice', default: 'south', options: [
       { value: 'none', label: 'None' }, { value: 'north', label: 'North' }, { value: 'east', label: 'East' },
       { value: 'south', label: 'South' }, { value: 'west', label: 'West' }] },
-    { key: 'river', label: 'River', type: 'boolean', default: true },
-    { key: 'riverWidth', label: 'River width', type: 'number', min: 40, max: 450, step: 10, default: 150, unit: 'm' },
-    { key: 'flatWidth', label: 'Flat width', type: 'number', min: 0, max: 5, step: 1, default: 3, help: 'How many cells deep the coastal and river flats run' },
-    { key: 'ponds', label: 'Ponds', type: 'number', min: 0, max: 6, step: 1, default: 2 },
-    { key: 'pondSize', label: 'Pond size', type: 'number', min: 100, max: 2250, step: 50, default: 200, unit: 'ha', help: 'Roughly how big each pond grows' },
-    { key: 'cellSize', label: 'Cell size', type: 'number', min: 900, max: 3750, step: 150, default: 1800, unit: 'm', help: 'How finely the land is divided' },
-    { key: 'irregularity', label: 'Irregularity', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'How many cells are cut into wedges and triangles' },
-    { key: 'regionSize', label: 'Region size', type: 'number', min: 1000, max: 22500, step: 500, default: 2500, unit: 'ha', help: 'Big areas are cut into regions of about this size' },
+    { key: TERRAIN_NAMES.river, label: 'River', type: 'boolean', default: true },
+    { key: TERRAIN_NAMES.riverWidth, label: 'River width', type: 'number', min: 40, max: 450, step: 10, default: 150, unit: 'm' },
+    { key: TERRAIN_NAMES.flatWidth, label: 'Flat width', type: 'number', min: 0, max: 5, step: 1, default: 3, help: 'How many cells deep the coastal and river flats run' },
+    { key: TERRAIN_NAMES.ponds, label: 'Ponds', type: 'number', min: 0, max: 6, step: 1, default: 2 },
+    { key: TERRAIN_NAMES.pondSize, label: 'Pond size', type: 'number', min: 100, max: 2250, step: 50, default: 200, unit: 'ha', help: 'Roughly how big each pond grows' },
+    { key: TERRAIN_NAMES.cellSize, label: 'Cell size', type: 'number', min: 900, max: 3750, step: 150, default: 1800, unit: 'm', help: 'How finely the land is divided' },
+    { key: TERRAIN_NAMES.irregularity, label: 'Irregularity', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'How many cells are cut into wedges and triangles' },
+    { key: TERRAIN_NAMES.regionSize, label: 'Region size', type: 'number', min: 1000, max: 22500, step: 500, default: 2500, unit: 'ha', help: 'Big areas are cut into regions of about this size' },
   ],
   overridable: {
-    flat: [{ key: 'elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, default: 3, unit: 'm' }, NAME_FIELD],
+    flat: [NAME_FIELD],
     slope: [NAME_FIELD], hills: [NAME_FIELD], pond: [NAME_FIELD], river: [NAME_FIELD],
   },
 
-  validateOverride(node, key, value) {
-    if (node.kind !== 'flat' || key !== 'elevation' || typeof value !== 'number') return null;
-    const min = Number(node.attrs.minElevation ?? 1);
-    return value < min ? `elevation: ${value} (the minimum here is ${min} m, beside the river)` : null;
-  },
+  // A flat's level: the user's holds where it's not below the river beside it.
+  decisions: [{ key: 'region.elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, default: 3, unit: 'm', on: ['flat'] }],
 
   // A split flat's pieces share one level, so an edit on any piece is an edit to all of them.
   overrideScope(node, keys) {
     // Only for the level: each piece keeps its own name.
-    return node.kind === 'flat' && keys.includes('elevation') && typeof node.attrs.levelGroup === 'number' ? `flat-level:${node.attrs.levelGroup}` : node.id;
+    return node.kind === 'flat' && keys.includes('region.elevation') && typeof node.attrs.levelGroup === 'number' ? `flat-level:${node.attrs.levelGroup}` : node.id;
   },
 
-  run({ leaves, settings, rng, overridesForStage, naming }) {
+  run(input) {
+    const { leaves, settings, rng, naming } = input, kernel = kernelOf(input);
     const site = leaves.find(l => l.kind === 'site');
     if (!site) return { children: new Map() };
-    const s = settings as Settings & { relief: number; hilliness: number; shore: Shore; river: boolean;
+    const s = settingsFrom(settings, TERRAIN_NAMES) as Settings & { relief: number; hilliness: number; shore: Shore; river: boolean;
       riverWidth: number; flatWidth: number; ponds: number; pondSize: number; cellSize: number; irregularity: number; regionSize: number };
     const footprint = site.geometry.footprint;
     const xs = footprint[0][0].map(p => p[0]);
@@ -203,16 +218,15 @@ export const terrain: Stage = {
       const minLevel = groups.map(g => (g.kind === 'flat' && course && profile && g.cells.some(ci => cells[ci].touchesRiver || cells[ci].nearest === 'river')
         ? Math.ceil(Math.max(...g.cells.flatMap(ci => cells[ci].poly[0].map(p => riverSurfaceAt(course, profile, p)))) + 0.5)
         : 1));
-      // This stage's own overrides shape its output: flat elevation, matched by anchor. One
-      // below the flat's minimum is ignored here and dropped (with a toast) by resolution.
+      // The user's levels shape this stage's own output: each flat's, found by anchor, where it's not
+      // below the flat's minimum (else dropped, with a toast).
       const overrides: { group: number; elevation: number }[] = [];
-      // Oldest first, so the newest override on a flat (on any of its pieces) wins.
-      for (const o of [...overridesForStage].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-        const e = o.settings.elevation;
-        if (o.kind !== 'flat' || typeof e !== 'number') continue;
-        const gi = groups.findIndex(g => g.kind === 'flat' && g.cells.some(ci => containsPoint([cells[ci].poly], o.anchor)));
-        if (gi >= 0 && e >= minLevel[gi]) overrides.push({ group: gi, elevation: Math.max(1, Math.round(e)) });
-      }
+      groups.forEach((g, gi) => {
+        if (g.kind !== 'flat' || !site) return;
+        const piece = { id: `${site.id}/flat-level`, kind: 'flat', parent: site, footprint: g.cells.map(ci => cells[ci].poly) };
+        const e = kernel.given(piece, 'region.elevation', { min: minLevel[gi], max: 400, step: 1 });
+        if (e !== undefined) overrides.push({ group: gi, elevation: Math.max(1, Math.round(Number(e))) });
+      });
       let i = 0;
       const levels = computeLevels(cells, classified, groups, {
         relief: s.relief, hilliness: s.hilliness, flatWidth: s.flatWidth, course, profile,
@@ -349,7 +363,7 @@ export const terrain: Stage = {
       } else if (g.kind === 'flat') {
         const lv = g.cells.map(ci => levels.flatLevel[ci]!);
         out.push(node(name, 'flat', fp, {
-          elevation: Math.round(lv.reduce((a, b) => a + b, 0) / lv.length),
+          'region.elevation': Math.round(lv.reduce((a, b) => a + b, 0) / lv.length),
           minElevation: minLevel[gi], levelGroup: levelGroup[gi],
           coastal: g.flatType === 'coastal', riverFlat: g.flatType === 'river',
         }, { ground }));

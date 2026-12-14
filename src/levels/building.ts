@@ -37,7 +37,7 @@ function stackWeights(zone: string): Weights {
   return offices ? { glass: 3, concrete: 2 } : { concrete: 3, glass: 1, brick: 1 };
 }
 
-const zoneOf = (k: RuleKit) => String(k.attr('building.zone'));
+const zoneOf = (k: RuleKit) => String(k.attr('block.zone'));
 
 /** What a lot's buildings share (2026-12-12: a garage looks like its house, a campus like one
  *  development): its first main building decides them, and the rest are given them. */
@@ -61,7 +61,7 @@ export const buildingLevels: Record<string, Level> = {
   // houses stand (a main building or its garage in a residential zone of low or high density, on one
   // part) and one fits the volume, else one of the others.
   building(s, k) {
-    const zone = String(k.decide('building.zone', { values: ZONE_CODES.map(value => ({ value, weight: value === 'LR' ? 1 : 0 })), fixed: true }));
+    const zone = String(k.decide('block.zone', { values: ZONE_CODES.map(value => ({ value, weight: value === 'LR' ? 1 : 0 })), fixed: true }));
     const garage = k.decide('building.role', { values: ROLES.map(value => ({ value, weight: value === 'main' ? 1 : 0 })), fixed: true }) === 'garage';
     // house styles need four corners near square (`checkFootprint`): their roofs assume it
     const houses = (zone === 'LR' || zone === 'HR') && !s.parts && !checkFootprint(s.poly);
@@ -131,6 +131,6 @@ export function appearance(d: Record<string, string | number>): { wall: number; 
   const style = STYLES[String(d['building.style'])];
   const wall = WALLS[String(d['wall.color'])] ?? (style ? WALLS[Object.keys(style.walls)[0]] : WALLS.white);
   const roof = ROOFS[String(d['roof.color'])] ?? ROOFS.charcoal;
-  const shop = style?.flat && usesOf(String(d['building.zone'] ?? 'LR'))[0] === 'shop' ? Number(d['stack.shop-height'] ?? 4.5) : 0;
+  const shop = style?.flat && usesOf(String(d['block.zone'] ?? 'LR'))[0] === 'shop' ? Number(d['stack.shop-height'] ?? 4.5) : 0;
   return { wall, roof, glass: GLASS, shop };
 }

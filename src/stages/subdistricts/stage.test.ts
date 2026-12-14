@@ -19,7 +19,7 @@ const cache = new Map<number, RegionNode>();
 const city = (seed: number) => { if (!cache.has(seed)) cache.set(seed, gen(seed).tree); return cache.get(seed)!; };
 const typeOf = (tree: RegionNode, n: RegionNode) => {
   let t: string | undefined;
-  walk(tree, d => { if (d.kind === 'district' && n.id.startsWith(`${d.id}/`)) t = d.attrs.type as string; });
+  walk(tree, d => { if (d.kind === 'district' && n.id.startsWith(`${d.id}/`)) t = d.attrs['district.type'] as string; });
   return t!;
 };
 const subs = (tree: RegionNode) => { const out: RegionNode[] = []; walk(tree, n => { if (n.kind === 'subdistrict') out.push(n); }); return out; };
@@ -50,7 +50,7 @@ describe('sub-districts stage', () => {
       const tree = city(seed);
       let off = 0, open = 0;
       for (const s of subs(tree)) {
-        const t = typeOf(tree, s) as Developed, step = Number(s.attrs.step);
+        const t = typeOf(tree, s) as Developed, step = Number(s.attrs['subdistrict.step']);
         expect(allowed(t, step), `${s.id} ${t} ${step}`).toBe(true);
         expect(s.attrs.code).toBe(codeOf(t, step));
         expect(typeof s.attrs.label).toBe('string');
@@ -66,23 +66,23 @@ describe('sub-districts stage', () => {
   it('holds a pin and leaves the other sub-districts as they were', () => {
     const tree = city(1);
     const target = subs(tree).find(s => typeOf(tree, s) === 'financial')!;
-    const want = Number(target.attrs.step) === 9 ? '8' : '9';
-    const pinned = gen(1, [pin('subdistrict', centroid(target.geometry.footprint), { step: want })]).tree;
-    const after = new Map(subs(pinned).map(s => [s.id, s.attrs.step]));
+    const want = Number(target.attrs['subdistrict.step']) === 9 ? '8' : '9';
+    const pinned = gen(1, [pin('subdistrict', centroid(target.geometry.footprint), { 'subdistrict.step': want })]).tree;
+    const after = new Map(subs(pinned).map(s => [s.id, s.attrs['subdistrict.step']]));
     expect(after.get(target.id)).toBe(want);
-    const changed = subs(tree).filter(s => s.id !== target.id && after.get(s.id) !== s.attrs.step);
+    const changed = subs(tree).filter(s => s.id !== target.id && after.get(s.id) !== s.attrs['subdistrict.step']);
     expect(changed).toEqual([]);
   });
 
   it('drops a pin its district no longer allows', () => {
     const tree = city(1);
-    const target = subs(tree).find(s => typeOf(tree, s) === 'financial' && Number(s.attrs.step) > 0)!;
+    const target = subs(tree).find(s => typeOf(tree, s) === 'financial' && Number(s.attrs['subdistrict.step']) > 0)!;
     const at = centroid(target.geometry.footprint);
     expect(containsPoint(target.geometry.footprint, at)).toBe(true);
-    const res = gen(1, [pin('district', at, { type: 'urban' }), pin('subdistrict', at, { step: '9' })]);
+    const res = gen(1, [pin('district', at, { 'district.type': 'urban' }), pin('subdistrict', at, { 'subdistrict.step': '9' })]);
     expect(res.dropped.length).toBeGreaterThan(0);
     const now = subs(res.tree).find(s => containsPoint(s.geometry.footprint, at))!;
-    expect(Number(now.attrs.step)).not.toBe(9);
+    expect(Number(now.attrs['subdistrict.step'])).not.toBe(9);
     expect(area(now.geometry.footprint)).toBeGreaterThan(0);
   });
 });

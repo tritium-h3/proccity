@@ -20,10 +20,10 @@ for (const seed of seeds) {
   const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
   const tree = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
   const typeOf = new Map<string, string>();
-  walk(tree, n => { if (n.kind === 'district' && typeof n.attrs.type === 'string') typeOf.set(n.id, n.attrs.type); });
+  walk(tree, n => { if (n.kind === 'district' && typeof n.attrs['district.type'] === 'string') typeOf.set(n.id, n.attrs['district.type']); });
   const visit = (n: RegionNode, type: string | undefined, step: unknown) => {
-    const t = typeOf.get(n.id) ?? type, s = n.attrs.step ?? step;
-    if (n.kind === 'block' && n.attrs.zone) {
+    const t = typeOf.get(n.id) ?? type, s = n.attrs['subdistrict.step'] ?? step;
+    if (n.kind === 'block' && n.attrs['block.zone']) {
       const key = `${t} ${s}`;
       const r = rows.get(key) ?? { vacant: 0, nlots: 0, blocks: 0, blockHa: [], lots: [], lotM2: [], openShare: [], zones: {} };
       rows.set(key, r);
@@ -31,8 +31,8 @@ for (const seed of seeds) {
       const lots = n.children.filter(k => k.kind === 'lot');
       const open = n.children.filter(k => k.kind === 'open').reduce((m, k) => m + area(k.geometry.footprint), 0);
       r.blocks++; r.blockHa.push(a / 1e4); r.lots.push(lots.length); r.openShare.push(open / a);
-      for (const l of lots) { r.lotM2.push(area(l.geometry.footprint)); r.nlots++; if (l.attrs.vacant) r.vacant++; }
-      r.zones[String(n.attrs.zone)] = (r.zones[String(n.attrs.zone)] ?? 0) + 1;
+      for (const l of lots) { r.lotM2.push(area(l.geometry.footprint)); r.nlots++; if (l.attrs['lot.empty'] === 'yes') r.vacant++; }
+      r.zones[String(n.attrs['block.zone'])] = (r.zones[String(n.attrs['block.zone'])] ?? 0) + 1;
       return;
     }
     for (const k of n.children) visit(k, t, s);

@@ -6,7 +6,7 @@
 //
 // Each lot's buildings are derived in turn, its first main building first: it decides what the lot's
 // buildings share (style, wall and roof color) and the rest are given them. A row block may decide
-// them for all its lots (`building.row`, `blocks/layout.ts`). A building that refuses every
+// them for all its lots (`building.row`: its row, `layout/rows.ts`, stored on the block as `data.row`). A building that refuses every
 // configuration keeps no description and is drawn as the layout's box. The ground under it gives the
 // plinth; each building draws from its own stream.
 
@@ -14,11 +14,10 @@ import { walk } from '../../doc/tree.js';
 import type { RegionData, RegionNode } from '../../doc/types.js';
 import { LOT_DECISIONS } from '../../levels/building.js';
 import { derive, nodes, Refusal } from '../../levels/derive.js';
-import { givenFrom } from '../../levels/given.js';
 import type { Decisions, Shape } from '../../levels/types.js';
 import { heightRaster } from '../blocks/height.js';
-import { blockStream } from '../blocks/layout.js';
-import { layLot } from '../layout/stage.js';
+import { blockStream } from '../layout/rows.js';
+import { givenAt, layLot } from '../layout/stage.js';
 import type { Stage } from '../types.js';
 
 /** Raster cell for the ground under buildings, m. */
@@ -62,15 +61,15 @@ export const buildings: Stage = {
     for (const n of leaves) if (n.kind === 'building') { const lot = parent.get(n.id); if (lot?.data?.layout) lots.add(lot); }
 
     for (const lot of [...lots].sort((a, b) => a.id.localeCompare(b.id))) {
-      const zone = parent.get(lot.id)?.attrs.zone;
+      const zone = parent.get(lot.id)?.attrs['block.zone'];
       if (typeof zone !== 'string') continue;
       const above = ancestry(lot);
       // the layout rebuilt from its decisions: each building's shape and doors
-      const laid = layLot(lot, above, zone, 0, lot.data!.layout);
+      const laid = layLot(lot, above, 0, lot.data!.layout);
       if (!laid) continue;
       const regions = new Map(lot.children.filter(c => c.kind === 'building').map(c => [c.name, c]));
       const order = laid.buildings.map((b, i) => ({ b, i })).sort((x, y) => Number(x.b.role !== 'main') - Number(y.b.role !== 'main'));
-      const fromAbove: Decisions = { ...givenFrom([...above, lot]), 'building.zone': zone };
+      const fromAbove: Decisions = givenAt(lot, above);
       let shared: Decisions | null = null;
       for (const { b, i } of order) {
         const region = regions.get(`building:${i}`);
@@ -80,7 +79,10 @@ export const buildings: Stage = {
         const given: Decisions = { ...fromAbove, ...shared, 'building.role': b.role };
         try {
           const r = derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape, height: mm(b.height), plinth, given, rng: blockStream(seed, region.id), draw: false });
-          data.set(region.id, { building: { origin: laid.origin, shape, given, decisions: r.decisions } });
+          // Stored with it: what it took from above (its zone, its lot's style), not all the city gave it.
+          const took: Decisions = {};
+          for (const n of nodes(r.tree)) for (const d of n.decided) if (d.above) took[d.name] = d.value;
+          data.set(region.id, { building: { origin: laid.origin, shape, given: took, decisions: r.decisions } });
           stats.derived++;
           const style = String(r.decisions['building.style'] ?? given['building.style']);
           stats[`style:${style}`] = (stats[`style:${style}`] ?? 0) + 1;

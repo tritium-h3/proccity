@@ -32,8 +32,8 @@ describe('blocks stage', () => {
     let developed = 0, divided = 0;
     walk(tree, n => {
       if (n.kind !== 'subdistrict') return;
-      const type = n.attrs.district as string;
-      if (n.attrs.step === '0') { expect(n.children, n.id).toHaveLength(0); return; }
+      const type = n.attrs['district.type'] as string;
+      if (n.attrs['subdistrict.step'] === '0') { expect(n.children, n.id).toHaveLength(0); return; }
       developed++;
       expect(n.children.length, n.id).toBeGreaterThan(0);
       if (n.children.length > 1) divided++;
@@ -43,7 +43,7 @@ describe('blocks stage', () => {
       const tol = (edges * 1e-3) / area(n.geometry.footprint);
       const check = checkPartition(n.geometry, n.children.map(k => k.geometry), Math.max(1e-6, tol));
       expect(check.problems.map(p => p.slice(0, 300)), n.id).toEqual([]);
-      const lot = smallestLot(type as Developed, Number(n.attrs.step));
+      const lot = smallestLot(type as Developed, Number(n.attrs['subdistrict.step']));
       const blocks = n.children.filter(k => k.kind === 'block');
       if (blocks.length > 1) for (const b of blocks) expect(area(b.geometry.footprint), b.id).toBeGreaterThanOrEqual(lot.area);
     });
@@ -96,16 +96,16 @@ describe('blocks stage', () => {
     const tree = city(1);
     expect(tree.data!.blockStats!.edgeStreets).toBeGreaterThan(0);
     walk(tree, n => {
-      if (n.kind === 'collector' && n.attrs.edge) expect(['suburban', 'rural'], n.id).not.toContain(n.attrs.district);
+      if (n.kind === 'collector' && n.attrs.edge) expect(['suburban', 'rural'], n.id).not.toContain(n.attrs['district.type']);
     });
   }, 120_000);
 
   it('makes bigger blocks where the step is lower', () => {
     const sizes = new Map<number, number[]>();
     walk(city(1), n => {
-      if (n.kind !== 'subdistrict' || n.attrs.step === '0') return;
+      if (n.kind !== 'subdistrict' || n.attrs['subdistrict.step'] === '0') return;
       const bs = n.children.filter(k => k.kind === 'block').map(k => area(k.geometry.footprint));
-      const step = Number(n.attrs.step);
+      const step = Number(n.attrs['subdistrict.step']);
       sizes.set(step, [...(sizes.get(step) ?? []), ...bs]);
     });
     const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
@@ -120,15 +120,15 @@ describe('zone pins', () => {
     const tree = city(1);
     const blocks: RegionNode[] = [];
     walk(tree, n => { if (n.kind === 'block' && containsPoint(n.geometry.footprint, centroid(n.geometry.footprint))) blocks.push(n); });
-    const tb = blocks.find(b => b.attrs.district === 'town-business' && String(b.attrs.faces).includes('L') && b.attrs.zone !== 'HO')!;
-    const sub = blocks.find(b => b.attrs.district === 'suburban')!;
+    const tb = blocks.find(b => b.attrs['district.type'] === 'town-business' && String(b.attrs.faces).includes('L') && b.attrs['block.zone'] !== 'HO')!;
+    const sub = blocks.find(b => b.attrs['district.type'] === 'suburban')!;
     expect(tb && sub).toBeTruthy();
     const base = createCityDoc({ name: 'pins', seed: 1, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
-    const pin = (b: RegionNode, zone: string, k: number) => ({ id: `o${k}`, stage: 'blocks', kind: 'block', anchor: centroid(b.geometry.footprint), settings: { zone }, createdAt: `2026-11-25T00:00:0${k}Z` });
+    const pin = (b: RegionNode, zone: string, k: number) => ({ id: `o${k}`, stage: 'blocks', kind: 'block', anchor: centroid(b.geometry.footprint), settings: { 'block.zone': zone }, createdAt: `2026-11-25T00:00:0${k}Z` });
     const res = generate({ doc: { ...base, generatedThrough: THROUGH, overrides: [pin(tb, 'HO', 1), pin(sub, 'UO', 2)] }, fromStage: 0, stages: STAGES });
     let pinned: RegionNode | undefined;
     walk(res.tree, n => { if (n.id === tb.id) pinned = n; });
-    expect(pinned?.attrs.zone).toBe('HO');
+    expect(pinned?.attrs['block.zone']).toBe('HO');
     expect(res.dropped.map(d => d.override.id)).toEqual(['o2']);
     expect(res.dropped[0].reason).toBe('invalid-setting');
   }, 120_000);
@@ -139,10 +139,10 @@ describe('zone pins', () => {
     walk(city(1), n => {
       if (n.kind !== 'block') return;
       all++;
-      if (n.attrs.zone === undefined) return;
+      if (n.attrs['block.zone'] === undefined) return;
       zoned++;
       const faces = String(n.attrs.faces).split(',').filter(Boolean) as ('A' | 'C' | 'L')[];
-      expect(zoneFits(n.attrs.district as 'urban', faces, n.attrs.zone as 'MR'), n.id).toBe(true);
+      expect(zoneFits(n.attrs['district.type'] as 'urban', faces, n.attrs['block.zone'] as 'MR'), n.id).toBe(true);
     });
     expect(zoned / all).toBeGreaterThan(0.8);
   }, 120_000);

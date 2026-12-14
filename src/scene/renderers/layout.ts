@@ -40,10 +40,10 @@ export function paintLayout(nodes: RegionNode[], ctx: RenderContext) {
     else if (n.kind === 'open' && n.stage === 'lots') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(OPEN, ALPHA) });
     else if (n.kind === 'block') {
       if (!n.children.length) polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(UNZONED, ALPHA) });
-      for (const lot of n.children) if (typeof n.attrs.zone === 'string') {
-        zoneOf.set(lot.id, n.attrs.zone);
+      for (const lot of n.children) if (typeof n.attrs['block.zone'] === 'string') {
+        zoneOf.set(lot.id, n.attrs['block.zone']);
         // A lot the layout couldn't use keeps its zone's color.
-        if (lot.kind === 'lot' && !lot.children.length) polys.push({ footprint: lot.geometry.footprint, rgba: rgbaOf(ZONE_COLOUR[n.attrs.zone as Zone] ?? UNZONED, ALPHA) });
+        if (lot.kind === 'lot' && !lot.children.length) polys.push({ footprint: lot.geometry.footprint, rgba: rgbaOf(ZONE_COLOUR[n.attrs['block.zone'] as Zone] ?? UNZONED, ALPHA) });
       }
     }
   });

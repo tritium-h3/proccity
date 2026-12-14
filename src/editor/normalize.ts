@@ -11,7 +11,13 @@ import type { Stage } from '../stages/types.js';
  *  superblocks then), and the next-stage button rebuilds them. */
 export function normalizeStages(doc: CityDoc, stages: Stage[]): CityDoc {
   const byId = new Map(doc.stages.map(s => [s.id, s]));
-  const known: StageState[] = stages.map(st => byId.get(st.id) ?? { id: st.id, settings: defaultsFor(st.settings), seedOffset: 0 });
+  // A setting under a name the stage no longer uses (renamed, retired) is dropped: its default holds.
+  const known: StageState[] = stages.map(st => {
+    const saved = byId.get(st.id);
+    if (!saved) return { id: st.id, settings: defaultsFor(st.settings), seedOffset: 0 };
+    const names = new Set(st.settings.map(f => f.key));
+    return { ...saved, settings: Object.fromEntries(Object.entries(saved.settings).filter(([k]) => names.has(k))) };
+  });
   const unknown = doc.stages.filter(s => !stages.some(st => st.id === s.id));
   let generatedThrough = Math.max(-1, Math.min(Math.trunc(doc.generatedThrough), stages.length - 1));
   let tree = doc.tree;

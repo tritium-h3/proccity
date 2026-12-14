@@ -22,3 +22,19 @@ describe('ring nesting', () => {
     expect(u).toHaveLength(2);
   });
 });
+
+describe('a hole holding an island', () => {
+  // Found in a campus lot: parking round two buildings and in the gap between them came back as an
+  // outer with one hole (both buildings and the gap) and the gap's strip as an island inside it. The
+  // hole went to the island (the smallest outer around its probe), so its polygon was negative.
+  it('puts the hole under the outer it lies in, not the island inside it', () => {
+    const lot: MultiPolygon = [[[[-2239.426, -1255.413], [-2292.233, -1140.348], [-2338.995, -1152.744], [-2301.306, -1271.815]]]];
+    const buildings: MultiPolygon[] = [[[[[-2282.692, -1214.778], [-2268.068, -1210.902], [-2272.936, -1192.536], [-2287.561, -1196.413]]]], [[[[-2308.916, -1221.729], [-2294.292, -1217.853], [-2299.16, -1199.487], [-2313.784, -1203.363]]]]];
+    const parking: MultiPolygon = [[[[-2242.601, -1248.495], [-2260.744, -1208.961], [-2316.521, -1223.745], [-2303.572, -1264.657]]], [[[-2268.068, -1210.902], [-2260.744, -1208.961], [-2268.787, -1191.436], [-2272.936, -1192.536]]], [[[-2294.292, -1217.853], [-2282.692, -1214.778], [-2287.561, -1196.413], [-2299.16, -1199.487]]], [[[-2308.916, -1221.729], [-2313.784, -1203.363], [-2322.261, -1205.61], [-2316.521, -1223.745]]], [[[-2268.787, -1191.436], [-2292.233, -1140.348], [-2338.995, -1152.744], [-2322.261, -1205.61]]]];
+    let left = lot;
+    for (const b of buildings) left = difference(left, intersect(b, left));
+    const own = intersect(union(parking, []), left);
+    expect(area(own)).toBeCloseTo(area(parking), 0);
+    for (const p of own) expect(area([p]), JSON.stringify(p)).toBeGreaterThan(0);
+  });
+});

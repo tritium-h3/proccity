@@ -1,3 +1,4 @@
+import { isLevel } from './city.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { build, derive, isName, levelOf, makerOf, MAX_ATTEMPTS, nodes, Refusal, type DerivationNode } from './derive.js';
 import { checkDescription } from './descriptions.js';
@@ -49,14 +50,14 @@ function cases(t: Start): { name: string; input: BuildInput }[] {
     { name: 'craftsman hip, ridge across', input: on(skewed, corner(skewed), 0.3, { 'building.style': 'craftsman', 'roof.form': 'hip', 'roof.ridge': 'across' }) },
     { name: 'southwestern', input: on(fp, plain(fp), 0, { 'building.style': 'southwestern' }) },
     // buildings that aren't houses (other starts ignore the zone)
-    { name: 'shops and apartments in a row', input: on(fp, row(fp), 0, { 'building.zone': 'HCR' }) },
-    { name: 'shops and offices on a corner, on a plinth', input: on(skewed, corner(skewed), 0.7, { 'building.zone': 'HCO' }) },
-    { name: 'a store', input: on(fp, plain(fp), 0.3, { 'building.zone': 'LC' }) },
+    { name: 'shops and apartments in a row', input: on(fp, row(fp), 0, { 'block.zone': 'HCR' }) },
+    { name: 'shops and offices on a corner, on a plinth', input: on(skewed, corner(skewed), 0.7, { 'block.zone': 'HCO' }) },
+    { name: 'a store', input: on(fp, plain(fp), 0.3, { 'block.zone': 'LC' }) },
     { name: 'a garage', input: on(fp, corner(fp), 0, { 'building.role': 'garage' }) },
-    { name: 'a tower', input: on(fp, corner(fp), 0, { 'building.zone': 'UCOR' }, undefined, 45) },
+    { name: 'a tower', input: on(fp, corner(fp), 0, { 'block.zone': 'UCOR' }, undefined, 45) },
   ];
   const zones = ['HCR', 'HO', 'MR', 'MCO', 'UO', 'LO'];
-  zones.forEach((zone, j) => all.push({ name: `draw ${20 + j}`, input: on(j % 2 ? fp : skewed, [plain, corner, row][j % 3](j % 2 ? fp : skewed), (j % 3) * 0.4, { 'building.zone': zone }, stream(20 + j), 8 + 4 * j) }));
+  zones.forEach((zone, j) => all.push({ name: `draw ${20 + j}`, input: on(j % 2 ? fp : skewed, [plain, corner, row][j % 3](j % 2 ? fp : skewed), (j % 3) * 0.4, { 'block.zone': zone }, stream(20 + j), 8 + 4 * j) }));
   for (let seed = 1; seed <= 12; seed++) {
     const ctx = [plain, corner, row][seed % 3];
     all.push({ name: `draw ${seed}`, input: on(seed % 2 ? fp : skewed, ctx(seed % 2 ? fp : skewed), (seed % 4) * 0.3, {}, stream(seed)) });
@@ -292,7 +293,7 @@ describe('buildings that aren\'t houses', () => {
     if (!g.parts) throw new Error('not a compound');
     return g;
   };
-  const on = (zone: string, rng?: () => number): BuildInput => ({ footprint: fp, context: plain(fp), shape: ell(), height: 12, plinth: 0.5, decisions: {}, given: { 'building.zone': zone }, rng });
+  const on = (zone: string, rng?: () => number): BuildInput => ({ footprint: fp, context: plain(fp), shape: ell(), height: 12, plinth: 0.5, decisions: {}, given: { 'block.zone': zone }, rng });
 
   it('stacks a compound part by part: closed, tiled, within its shape, no windows where the parts meet', () => {
     for (let seed = 1; seed <= 6; seed++) {
@@ -311,7 +312,7 @@ describe('buildings that aren\'t houses', () => {
   it('bands stories by use from the ground up, each within its height range', () => {
     const fp2 = sampleFootprint(16, 14);
     for (const [zone, want] of [['HCR', ['shop', 'home']], ['UCOR', ['shop', 'office', 'home']], ['HO', ['office']], ['HC', ['shop']]] as const) {
-      const r = derive('building', { footprint: fp2, context: row(fp2), height: zone === 'UCOR' ? 60 : 13, plinth: 0, given: { 'building.zone': zone } });
+      const r = derive('building', { footprint: fp2, context: row(fp2), height: zone === 'UCOR' ? 60 : 13, plinth: 0, given: { 'block.zone': zone } });
       const stories = [...nodes(r.tree)].filter(n => n.rule === 'story').sort((a, b) => a.shape.low - b.shape.low);
       const uses = stories.map(n => String(n.attrs['stack.use']));
       expect([...new Set(uses)], zone).toEqual(want);
@@ -324,7 +325,7 @@ describe('buildings that aren\'t houses', () => {
   });
 
   it('fronts a shop story on a street with a storefront, and draws no windows on party walls', () => {
-    const fp2 = sampleFootprint(16, 14), r = derive('building', { footprint: fp2, context: row(fp2), height: 12, plinth: 0, given: { 'building.zone': 'HCR' } });
+    const fp2 = sampleFootprint(16, 14), r = derive('building', { footprint: fp2, context: row(fp2), height: 12, plinth: 0, given: { 'block.zone': 'HCR' } });
     const all = [...nodes(r.tree)];
     expect(all.some(n => n.rule === 'storefront' && n.shape.sides[0].facing === 'street-C')).toBe(true);
     for (const n of all) if (n.rule === 'window-bay' || n.rule === 'storefront') {
@@ -344,7 +345,7 @@ describe('buildings that aren\'t houses', () => {
   it('draws coarse with the same decisions: walls whole, windows as facade panels, far fewer triangles', () => {
     const fp2 = sampleFootprint(30, 26);
     for (const [zone, height, ctx] of [['UCOR', 60, corner], ['HCR', 12, row], ['LR', 9, plain]] as const) {
-      const input = { footprint: fp2, context: ctx(fp2), height, plinth: 0.4, given: { 'building.zone': zone } };
+      const input = { footprint: fp2, context: ctx(fp2), height, plinth: 0.4, given: { 'block.zone': zone } };
       const full = derive('building', input), coarse = derive('building', { ...input, detail: 'coarse' });
       expect(coarse.decisions, zone).toEqual(full.decisions);
       expect(full.model.facades, zone).toBeUndefined();
@@ -566,12 +567,12 @@ describe('house reads its context', () => {
 });
 
 describe('names', () => {
-  it('every decision is named level.value, for a level in the library', () => {
+  it('every decision is named level.value, for a known level (the library\'s, or one above the lot)', () => {
     for (const t of STARTS) for (const { name, input } of cases(t)) {
       const { tree } = derive(t.level, input);
       for (const n of nodes(tree)) for (const d of n.decided) {
         expect(isName(d.name), `${name}: ${d.name}`).toBe(true);
-        expect(LEVELS[levelOf(d.name)], `${name}: ${d.name}`).toBeDefined();
+        expect(isLevel(levelOf(d.name), LEVELS), `${name}: ${d.name}`).toBe(true);
       }
     }
   });
@@ -723,7 +724,7 @@ describe('lot layout: the layout level', () => {
     expect(Math.min(...sides.filter(s => s.facing === 'street-L').map(s => s.distance))).toBeGreaterThan(10 - 1e-6);
   });
   const row = (zone: string, given: Decisions = {}, footprint = sampleFootprint(16, 30)) =>
-    derive('lot', { footprint, context: lotCtx, height: 150, plinth: 0, given: { 'layout.zone': zone, ...given } });
+    derive('lot', { footprint, context: lotCtx, height: 150, plinth: 0, given: { 'block.zone': zone, ...given } });
 
   it('builds from side line to side line where the block mandates party walls (a row)', () => {
     const r = row('HCR', { 'layout.party-wall': 'both', 'layout.setback': 0, 'layout.building-depth': 14 });
@@ -748,7 +749,7 @@ describe('lot layout: the layout level', () => {
   it('gives a rear path a back door, only where it leads somewhere, and parking behind a drive and a back door', () => {
     const doors = (t: DerivationNode) => partsOf(building(t).shape).flatMap(p => p.sides.flatMap(x => x.entrances));
     const backStreet: Context = { ...lotCtx, sides: lotCtx.sides.map((x, i) => (i === 2 ? { facing: 'street-L', distance: 0 } : x)) };
-    const given = { 'layout.zone': 'HR', 'layout.party-wall': 'both', 'layout.rear-path': 'yes', 'layout.garden': 'no' };
+    const given = { 'block.zone': 'HR', 'layout.party-wall': 'both', 'layout.rear-path': 'yes', 'layout.garden': 'no' };
     const r = derive('lot', { footprint: sampleFootprint(16, 30), context: backStreet, height: 150, plinth: 0, given });
     expect(doors(r.tree)).toHaveLength(2);
     // backing onto a neighbor, a rear path would end at the lot line: none is offered

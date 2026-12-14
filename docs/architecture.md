@@ -82,25 +82,27 @@ the description: the city provides them, as the ground provides the plinth.
 Each item is fixed when its part is next reworked, unless it says otherwise.
 
 **The city**
-- **Attribute names aren't `level.value`.** The blocks stage's row decisions are (`layout.party-wall`,
-  `layout.setback`, …: the first city stage making decisions for a level below it). Otherwise the city uses `type`, `step`, `zone`, `vacant`, `front`,
-  `edges`, `address` and so on. They become `district.type`, `subdistrict.step`, `block.zone`,
-  `lot.vacant`, … when each stage is reworked. Until then only city attributes already named
-  `level.value` reach the structures. Display and naming attributes (`districtName`, `roadName`) may
-  stay as they are: they aren't decisions.
-- **Settings aren't decisions.** Stage settings (Block size, Growth, …) are global sliders read through
-  `resolveAttr`'s last step. They should become decisions made at the site level, with their schema as
-  the candidates.
-- **Pins work differently from stored decisions.** An override is anchored to a point and re-attached
-  to whatever region lies under it. Where it no longer fits it's dropped with a toast (zone pins hold
-  only where the generator could have chosen them). Open question: should a pin adjust to the nearest
-  candidate, refuse and retry, or stay as it is?
-- **The layout stage's zone isn't a mandate yet**: it hands each lot `layout.zone` from the block's
-  `zone` attribute by hand, until blocks name it `block.zone` (or the layout reads it as such).
+- **Names** (done 2026-12-13, `2026-12-13-one-grammar-design.md` step 1): what a piece is goes by
+  `level.value` (`district.type`, `subdistrict.step`, `block.zone`, `region.elevation`; a vacant lot is
+  `lot.empty`), and so does every setting (`site.cell-size`, `subdistrict.block-size`). The city's levels
+  are known names (`levels/city.ts`), so everything named reaches the structures. Computed attributes
+  (`front`, `edges`, `faces`, `terrain`) and display ones (`districtName`, `address`) keep their names:
+  they aren't decisions.
+- **Settings are read per piece** (done 2026-12-13, step 2): a value set on a piece at or above the
+  level that uses it holds for everything below it, from a layer beside the tree (never its attributes).
+  Some stay site-wide where one road crosses many pieces (`setAt: 'site'`: arterial routing, collector
+  width), and terrain's are the site's.
+- **One kernel** (done 2026-12-13, step 3): the city's decisions (`region.elevation`, `district.type`,
+  `subdistrict.step`, `block.zone`, `lot.empty`) go through `levels/decide.ts` as the structures' do,
+  through `stages/kernel.ts`: set by a user on the piece or above it, used where they're candidates,
+  else dropped (on the piece) or reported (above it); each piece draws from its own stream. A stored
+  value the generator replays adjusts to the nearest candidate. What the kernel decided isn't yet kept
+  with its source and candidates for the inspector (step 5).
 - **Continuous random choices aren't decisions.** Voronoi seeds, cut positions and jitter come from the
   stage's stream. That's acceptable while the city stores resolved regions. It becomes a question only
   if the city is ever stored as descriptions.
-- **No refuse-and-retry.** A stage that can't satisfy its rules repairs and counts it: the districts'
+- **Refuse-and-retry, within a stage, only for rows so far** (step 4): the layout stage retries a block's
+  row before its lots go empty. Elsewhere a stage that can't satisfy its rules repairs and counts it: the districts'
   budget overflows and repairs, the arterials' `localLoops`, `askew` and `extended`. Retries at city
   scale cost whole subtrees, so they should stay near the bottom (blocks into lots). The empty or
   undeveloped piece is the fallback that always works.
@@ -135,5 +137,6 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   (`layout.ts`), and the city side is the layout stage, which reads a lot's ancestry (a row block's
   decisions reach its lots). The buildings stage comes next, on the layout's footprints.
 - **B: the stages adopt the kit as they're reworked.** Settings, pins and choices go through decisions
-  and mandates, and attribute names become `level.value`. No stage is reworked only for this.
+  and mandates, and attribute names become `level.value`. The owner (2026-12-13) reversed "no stage is
+  reworked only for this": `2026-12-13-one-grammar-design.md` does it for every stage, before streetscape.
 - **C: one derivation from site to window.** Not planned.

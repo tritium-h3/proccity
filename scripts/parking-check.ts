@@ -24,15 +24,15 @@ const touch = (a: P2[], b: P2[]) => [[a, b], [b, a]].some(([x, y]) => x.some((p,
 const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
 const tree = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
 const zoneOf = new Map<string, string>();
-walk(tree, n => { if (n.kind === 'block' && typeof n.attrs.zone === 'string') for (const c of n.children) zoneOf.set(c.id, n.attrs.zone); });
+walk(tree, n => { if (n.kind === 'block' && typeof n.attrs['block.zone'] === 'string') for (const c of n.children) zoneOf.set(c.id, n.attrs['block.zone']); });
 const bad: Record<string, number> = {}, all: Record<string, number> = {}, examples: string[] = [];
 walk(tree, n => {
   const zone = zoneOf.get(n.id);
-  if (n.kind !== 'lot' || !zone || n.attrs.vacant) return;
+  if (n.kind !== 'lot' || !zone || n.attrs['lot.empty'] === 'yes') return;
   const input = lotFromCity(n.geometry.footprint[0][0] as P2[], String(n.attrs.edges ?? ''), n.attrs.front as string | undefined);
   if (!input) return;
   let r;
-  try { r = derive('lot', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, rng: stream(hash(n.id)), given: { 'layout.zone': zone, ...(input.front !== undefined ? { 'layout.front': input.front } : {}) } }); } catch { return; }
+  try { r = derive('lot', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, rng: stream(hash(n.id)), given: { 'block.zone': zone, ...(input.front !== undefined ? { 'layout.front': input.front } : {}) } }); } catch { return; }
   const g = groundOf(r.tree), pieces = g.filter(x => x.level === "parking" || x.level === "drive"), polys = pieces.map(x => x.poly);
   if (!g.some(x => x.level === 'parking')) return;
   const key = `${zone} ${r.decisions['layout.fill'] ?? ''} ${r.decisions['layout.parking'] ?? ''}`.replace(/  +/g, ' ');

@@ -69,7 +69,7 @@ describe('buildings stage', () => {
   it('builds a uniform row block in one style and one wall color', () => {
     let rows = 0;
     const byBlock = new Map<string, RegionNode[]>();
-    for (const { block, buildings } of lotsOf()) if (block.attrs['building.row'] === 'uniform') byBlock.set(block.id, [...(byBlock.get(block.id) ?? []), ...buildings.filter(b => b.data?.building)]);
+    for (const { block, buildings } of lotsOf()) if (block.data?.row?.['building.row'] === 'uniform') byBlock.set(block.id, [...(byBlock.get(block.id) ?? []), ...buildings.filter(b => b.data?.building)]);
     for (const [id, bs] of byBlock) {
       if (bs.length < 2) continue;
       rows++;

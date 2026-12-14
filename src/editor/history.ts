@@ -2,6 +2,7 @@
 // snapshot and the editor regenerates from the earliest stage that differs —
 // per-stage seeds make that exact.
 
+import { settingNamed } from '../stages/values.js';
 import type { CityDoc, Override, StageState } from '../doc/types.js';
 import type { Stage } from '../stages/types.js';
 
@@ -92,9 +93,13 @@ export function regenerateFrom(a: EditState, b: EditState, stages: Stage[]): num
   for (const id of new Set([...ao.keys(), ...bo.keys()])) {
     if (same(ao.get(id), bo.get(id))) continue;
     if (displayOnly(ao.get(id)) && displayOnly(bo.get(id))) continue;
-    const stageId = (ao.get(id) ?? bo.get(id))!.stage;
-    const i = stages.findIndex(s => s.id === stageId);
-    if (i >= 0) candidates.push(i);
+    // A pin regenerates from the stage it's on; a setting's value from the stage that uses it (Block
+    // size set on a district regenerates the blocks, not the districts).
+    for (const o of [ao.get(id), bo.get(id)]) if (o) for (const key of Object.keys(o.settings)) {
+      const named = settingNamed(stages, key);
+      const i = named && !stages.find(st => st.id === o.stage)?.overridable?.[o.kind]?.some(f => f.key === key) ? named.index : stages.findIndex(st => st.id === o.stage);
+      if (i >= 0) candidates.push(i);
+    }
   }
   if (a.generatedThrough !== b.generatedThrough) candidates.push(Math.min(a.generatedThrough, b.generatedThrough) + 1);
   return candidates.length ? Math.min(...candidates) : null;

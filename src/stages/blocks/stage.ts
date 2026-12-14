@@ -3,6 +3,7 @@
 // gets a zone.
 // Design: docs/superpowers/specs/2026-11-25-blocks-design.md (zones: docs/notes/zoningBlocks.md)
 
+import { settingsAt, settingsFrom, type Names } from '../settings.js';
 import { NAME_FIELD } from '../../naming/fields.js';
 import { nameStreets, type StreetToName } from './names.js';
 import { chainRoutes } from '../../naming/routes.js';
@@ -11,8 +12,7 @@ import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types
 import { difference, intersect, offsetPolyline, union } from '../../grammar/clipper.js';
 import { area, bounds, containsPoint } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
-import { TYPE_LABEL, type DistrictType } from '../districts/rules.js';
-import { createRng } from '../../pipeline/seeds.js';
+import { TYPE_LABEL } from '../districts/rules.js';
 import type { SettingField, Stage } from '../types.js';
 import { STEP_BLOCKS, STEPS } from '../subdistricts/rules.js';
 import { divideAll, HARD_GRADE, type BlockSettings, type DivideCtx, type Item, type Street } from './divide.js';
@@ -22,9 +22,10 @@ import { makeField } from './field.js';
 import { heightRaster } from './height.js';
 import { extend, offsetPath } from './geometry.js';
 import { RoadIndex } from './roads.js';
-import { DISTRICT_ZONES, FACES, familyOf, smallestLot, ZONES, type Category, type Developed, type Zone } from './rules.js';
-import { facesOf, pickZone, zoneFits } from './zones.js';
-import { blockLayout, blockStream } from './layout.js';
+import { familyOf, smallestLot, ZONES, type Developed, type Zone } from './rules.js';
+import { facesOf, zoneCandidates } from './zones.js';
+import { kernelOf } from '../kernel.js';
+import { none } from '../../levels/decide.js';
 
 /** Each density step's block depth, length and collector spacing, densest first, grouped per step
  *  (the panel folds each group away). Defaults: `STEP_BLOCKS`. */
@@ -34,9 +35,9 @@ function stepFields(): SettingField[] {
     const types = (Object.keys(STEPS) as Developed[]).filter(t => STEPS[t].includes(k)).map(t => TYPE_LABEL[t]);
     const group = `Step ${k} · ${types.join(' / ')}`, d = STEP_BLOCKS[k];
     out.push(
-      { key: `depth${k}`, group, label: 'Block depth', type: 'number', min: 30, max: 600, step: 5, default: d.depth, unit: 'm' },
-      { key: `length${k}`, group, label: 'Block length', type: 'number', min: 50, max: 1500, step: 10, default: d.length, unit: 'm' },
-      { key: `collectors${k}`, group, label: 'Collector spacing', type: 'number', min: 200, max: 4000, step: 25, default: d.collectors, unit: 'm' },
+      { key: `subdistrict.block-depth-${k}`, group, label: 'Block depth', type: 'number', min: 30, max: 600, step: 5, default: d.depth, unit: 'm' },
+      { key: `subdistrict.block-length-${k}`, group, label: 'Block length', type: 'number', min: 50, max: 1500, step: 10, default: d.length, unit: 'm' },
+      { key: `subdistrict.collector-spacing-${k}`, group, label: 'Collector spacing', type: 'number', min: 200, max: 4000, step: 25, default: d.collectors, unit: 'm' },
     );
   }
   return out;
@@ -49,21 +50,30 @@ const STREET_JOG = 25; // m: or jogging this far sideways across a road
 
 export interface StreetData { id: string; points: Point2[]; category: 'C' | 'L'; width: number; route?: string; name?: string }
 
+/** This stage's settings under the names they go by (`level.value`: the level that uses each), the
+ *  per-step table's included (`depth5` is `subdistrict.block-depth-5`). */
+export const BLOCKS_NAMES: Names = {
+  collectorWidth: 'subdistrict.collector-width',
+  localWidth: 'subdistrict.local-width',
+  blockSize: 'subdistrict.block-size',
+  localGrade: 'subdistrict.max-grade',
+  ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => i + 1).flatMap(k => [
+    [`depth${k}`, `subdistrict.block-depth-${k}`], [`length${k}`, `subdistrict.block-length-${k}`], [`collectors${k}`, `subdistrict.collector-spacing-${k}`],
+  ])),
+};
+
 export const blocks: Stage = {
   id: 'blocks',
   title: 'Blocks',
   settings: [
-    { key: 'collectorWidth', label: 'Collector width', type: 'number', min: 12, max: 30, step: 1, default: 18, unit: 'm', help: 'Including verges' },
-    { key: 'localWidth', label: 'Local road width', type: 'number', min: 8, max: 20, step: 1, default: 12, unit: 'm', help: 'Including verges' },
-    { key: 'blockSize', label: 'Block size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every step’s block depth, length and collector spacing' },
-    { key: 'localGrade', label: 'Max grade', type: 'number', min: 4, max: 20, step: 1, default: 10, unit: '%', help: 'For collectors and local roads' },
+    { key: BLOCKS_NAMES.collectorWidth, label: 'Collector width', type: 'number', min: 12, max: 30, step: 1, default: 18, unit: 'm', help: 'Including verges', setAt: 'site' },
+    { key: BLOCKS_NAMES.localWidth, label: 'Local road width', type: 'number', min: 8, max: 20, step: 1, default: 12, unit: 'm', help: 'Including verges' },
+    { key: BLOCKS_NAMES.blockSize, label: 'Block size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every step’s block depth, length and collector spacing' },
+    { key: BLOCKS_NAMES.localGrade, label: 'Max grade', type: 'number', min: 4, max: 20, step: 1, default: 10, unit: '%', help: 'For collectors and local roads' },
     ...stepFields(),
-    { key: 'rowStorefront', label: 'Row blocks: shops', type: 'number', min: 0, max: 1, step: 0.05, default: 0.85, help: 'Share of HC, HCR and HCO blocks built as rows (party walls, one setback)', group: 'Rows' },
-    { key: 'rowOther', label: 'Row blocks: houses, offices', type: 'number', min: 0, max: 1, step: 0.05, default: 0.3, help: 'Share of HR and HO blocks built as rows', group: 'Rows' },
   ],
 
   overridable: {
-    block: [{ key: 'zone', label: 'Zone', type: 'choice', default: 'LR', options: ZONES.map(z => ({ value: z, label: z })) }],
     collector: [NAME_FIELD], local: [NAME_FIELD],
   },
   // A rename applies to the whole route, whichever strip it was made on.
@@ -71,23 +81,17 @@ export const blocks: Stage = {
     return keys.includes('name') && typeof node.attrs.route === 'string' ? `route:${node.attrs.route}` : node.id;
   },
 
-  // A pin holds only where the generator could have picked it: the district allows the zone and the
-  // block borders a road its lots may face.
-  validateOverride(node, key, value) {
-    if (node.kind !== 'block' || key !== 'zone' || typeof value !== 'string') return null;
-    const t = node.attrs.district as DistrictType, faces = String(node.attrs.faces ?? '').split(',').filter(Boolean) as Category[];
-    if (t === 'undeveloped' || !DISTRICT_ZONES[t].includes(value as Zone)) return `${value} in a ${TYPE_LABEL[t]} district`;
-    if (!zoneFits(t, faces, value as Zone)) return `${value} here (its lots face ${FACES[value as Zone].join(' or ')} roads; this block borders ${faces.join(', ') || 'none'})`;
-    return null;
-  },
+  // A block's zone, among its district's zones whose lots may face a road it borders: the user's holds
+  // only where the generator could have picked it (set on a sub-district or above, it holds on the
+  // blocks that can take it).
+  decisions: [{ key: 'block.zone', label: 'Zone', type: 'choice', default: 'LR', options: ZONES.map(z => ({ value: z, label: z })) }],
 
-  run({ tree, leaves, settings, rng, attr, naming }) {
-    // Zones draw from their own stream, one value per block in id order, so cuts never shift them.
-    const zoneSeed = Math.floor(rng() * 2 ** 32), zoneRng = createRng(zoneSeed);
-    // Layout decisions draw per block from a stream of their own, so they move neither cuts nor zones.
-    const layoutSeed = (zoneSeed ^ 0x9e3779b9) >>> 0;
+  run(input) {
+    const { tree, leaves, settings, rng, attr, naming } = input, kernel = kernelOf(input);
+    // Zones are the kernel's, each block's from its own stream, so they never move the cuts.
+    rng(); // (the rows' seed, drawn here before rows moved to the layout stage: the cuts keep theirs)
     const t0 = performance.now();
-    const s = settings as Settings & BlockSettings;
+    const s = settingsFrom(settings, BLOCKS_NAMES) as Settings & BlockSettings;
     const children = new Map<string, RegionNode[]>();
 
     // Arterials, as the roads every first cut must end on.
@@ -101,7 +105,7 @@ export const blocks: Stage = {
     const streets: StreetData[] = [];
     const stats: Record<string, number> = { subdistricts: 0, blocks: 0, collectors: 0, locals: 0, borderStreets: 0, edgeStreets: 0, withCollectors: 0, unzoned: 0, zoneRestricted: 0, roadless: 0, roadlessHa: 0 };
     const superblocks = leaves
-      .filter(n => n.kind === 'subdistrict' && n.attrs.step !== '0')
+      .filter(n => n.kind === 'subdistrict' && n.attrs['subdistrict.step'] !== '0')
       .sort((a, b) => a.id.localeCompare(b.id));
 
     // 1. Shared border streets, for every sub-district before any is divided: each side cuts half a
@@ -113,8 +117,8 @@ export const blocks: Stage = {
     const areaOf = (n: RegionNode, developed: boolean): Area => ({ id: n.id, developed, fp: n.geometry.footprint, b: bounds(n.geometry.footprint) });
     const dists: Area[] = [], subs: Area[] = [];
     walk(tree, n => {
-      if (n.kind === 'district') dists.push(areaOf(n, n.attrs.type !== 'undeveloped'));
-      if (n.kind === 'subdistrict') subs.push(areaOf(n, n.attrs.step !== '0'));
+      if (n.kind === 'district') dists.push(areaOf(n, n.attrs['district.type'] !== 'undeveloped'));
+      if (n.kind === 'subdistrict') subs.push(areaOf(n, n.attrs['subdistrict.step'] !== '0'));
     });
     const find = (list: Area[], p: Point2) => list.find(d => p[0] >= d.b.minX && p[0] <= d.b.maxX && p[1] >= d.b.minZ && p[1] <= d.b.maxZ && containsPoint(d.fp, p));
     const half = s.collectorWidth / 2;
@@ -128,7 +132,7 @@ export const blocks: Stage = {
     const toName: StreetToName[] = [];
     const key = (line: Point2[]) => [line[0], line[line.length - 1]].map(p => `${Math.round(p[0])},${Math.round(p[1])}`).sort().join('|');
     for (const sb of superblocks) {
-      const dense = familyOf(attr(sb, 'type') as Developed) === 'dense';
+      const dense = familyOf(attr(sb, 'district.type') as Developed) === 'dense';
       const runs = classifyBoundary(sb.geometry.footprint, (mid, out) => {
         if (roads.at(mid)) return 'A';
         const p: Point2 = [mid[0] + out[0] * PROBE, mid[1] + out[1] * PROBE];
@@ -185,16 +189,19 @@ export const blocks: Stage = {
     const junctions = new Junctions();
     const fields = new Map<string, ReturnType<typeof makeField>>();
     const items: Item[] = [];
+    // Each sub-district's settings: set on it or above it (Block size for one district), else the site's.
+    const own = new Map(superblocks.map(sb => [sb.id, settingsAt(k => attr(sb, k), BLOCKS_NAMES, s) as Settings & BlockSettings]));
     for (const sb of superblocks) {
-      const type = attr(sb, 'type') as Developed, family = familyOf(type);
-      const step = Number(sb.attrs.step);
-      if (!fields.has(family)) fields.set(family, makeField(height, family, s.localGrade / 100, (HARD_GRADE * s.localGrade) / 100));
+      const type = attr(sb, 'district.type') as Developed, family = familyOf(type);
+      const step = Number(sb.attrs['subdistrict.step']), mine = own.get(sb.id)!;
+      const fieldKey = `${family}|${mine.localGrade}`;
+      if (!fields.has(fieldKey)) fields.set(fieldKey, makeField(height, family, mine.localGrade / 100, (HARD_GRADE * mine.localGrade) / 100));
       // A block must hold one lot of its district's smallest zone (the lots stage's table).
       const lot = smallestLot(type, step);
       const open = borders.get(sb.id)!.open;
       const ctx: DivideCtx = {
-        family, step, s, minBlockArea: lot.area, minDepth: lot.depth, rng, roads, junctions,
-        field: fields.get(family), height, openAt: p => !!open.at(p),
+        family, step, s: mine, minBlockArea: lot.area, minDepth: lot.depth, rng, roads, junctions,
+        field: fields.get(fieldKey), height, openAt: p => !!open.at(p),
       };
       for (const piece of borders.get(sb.id)!.pieces) items.push({ owner: sb.id, piece, ctx });
     }
@@ -202,7 +209,7 @@ export const blocks: Stage = {
     for (const [k, v] of Object.entries(divided.stats)) stats[k] = (stats[k] ?? 0) + v;
 
     for (const sb of superblocks) {
-      const type = attr(sb, 'type') as Developed;
+      const type = attr(sb, 'district.type') as Developed;
       const border = borders.get(sb.id)!;
       const out = divided.byOwner.get(sb.id) ?? { streets: [], strips: [], blocks: [] };
       stats.subdistricts++;
@@ -224,7 +231,7 @@ export const blocks: Stage = {
           toName.push({ id, route, category: st.category, points: st.points, type, stem: typeof stem === 'string' && stem ? stem : undefined });
           streetIds.set(key(st.points), id);
         }
-        kids.push(node(`${kind}:${count[kind]++}`, kind, strip, { road: id, width: st.width, district: type, ...extra }));
+        kids.push(node(`${kind}:${count[kind]++}`, kind, strip, { road: id, width: st.width, 'district.type': type, ...extra }));
       };
       border.lines.forEach((line, i) => {
         // A strip earlier strips took all of (or that missed the footprint) makes no region.
@@ -245,13 +252,12 @@ export const blocks: Stage = {
       if (out.streets.some(st => st.category === 'C')) stats.withCollectors++;
       out.blocks.forEach((b, i) => {
         const faces = facesOf(b, roads);
-        const { zone, restricted } = pickZone(type, faces, zoneRng());
-        const attrs: Settings = { district: type, faces: faces.join(',') };
-        if (zone) {
-          attrs.zone = zone; stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1;
-          Object.assign(attrs, blockLayout(zone, blockStream(layoutSeed, childId(sb.id, `block:${i}`)), { storefront: Number(s.rowStorefront ?? 0.85), other: Number(s.rowOther ?? 0.3) }));
-          if (attrs['layout.party-wall'] === 'both') stats.rowBlocks = (stats.rowBlocks ?? 0) + 1;
-        } else stats.unzoned++;
+        const { candidates, restricted } = zoneCandidates(type, faces);
+        const piece = { id: childId(sb.id, `block:${i}`), kind: 'block', parent: sb, footprint: b };
+        const zone = none(candidates) ? null : kernel.decide(piece, 'block.zone', candidates) as Zone;
+        const attrs: Settings = { 'district.type': type, faces: faces.join(',') };
+        if (zone) { attrs['block.zone'] = zone; stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1; }
+        else stats.unzoned++;
         if (restricted) stats.zoneRestricted++;
         kids.push(node(`block:${i}`, 'block', b, attrs));
       });

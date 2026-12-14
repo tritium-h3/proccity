@@ -186,8 +186,9 @@ const layout: Rule = (s, k) => {
     .sort((a, b) => b.r - a.r || b.L - a.L);
   if (!streets.length) k.refuse('no street to face');
   const f = Number(k.decide('layout.front', { values: streets.map((x, j) => ({ value: x.i, weight: j === 0 ? 8 : 1 })) }));
-  // The zone is the block's: given from above in the city, chosen on the bench.
-  const zone = String(k.decide('layout.zone', { values: ZONE_CODES.map(z => ({ value: z, weight: z === 'LR' ? 1 : 0 })) }));
+  // The zone is the block's (`block.zone`): given from above in the city; on the bench, where the lot
+  // stands in for the levels above it, chosen here.
+  const zone = String(k.decide('block.zone', { values: ZONE_CODES.map(z => ({ value: z, weight: z === 'LR' ? 1 : 0 })) }));
   const P = profileOf(zone);
   const { a, d, n } = sideAxes(s.poly, f), vf = dot(a, n);
   /** depth behind the front line */

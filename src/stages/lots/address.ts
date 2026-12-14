@@ -34,12 +34,12 @@ export function addressing(tree: RegionNode, arterialHalf: number): (route: stri
   const districtType = new Map<string, unknown>();
   walk(tree, n => {
     // Parents come before children, so an arterial strip's district is already recorded.
-    if (n.kind === 'district') districtType.set(n.id, n.attrs.type);
+    if (n.kind === 'district') districtType.set(n.id, n.attrs['district.type']);
     if (typeof n.attrs.route !== 'string' || !['arterial', 'collector', 'local'].includes(n.kind)) return;
     const a = area(n.geometry.footprint), id = n.attrs.route;
     allArea.set(id, (allArea.get(id) ?? 0) + a);
     // Arterial strips are children of their district; street strips carry its type.
-    const t = n.kind === 'arterial' ? districtType.get(n.id.slice(0, n.id.lastIndexOf('/'))) : n.attrs.district;
+    const t = n.kind === 'arterial' ? districtType.get(n.id.slice(0, n.id.lastIndexOf('/'))) : n.attrs['district.type'];
     if (t === 'rural') ruralArea.set(id, (ruralArea.get(id) ?? 0) + a);
   });
 

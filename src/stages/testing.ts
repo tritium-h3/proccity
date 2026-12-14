@@ -82,15 +82,15 @@ export const FAKE_STAGES: Stage[] = [fakeGrid, fakeSplit];
  *  2 km scale: with these, a 2 km site generates as it always did. */
 export const SMALL_SCALE = {
   site: 2000,
-  terrain: { cellSize: 120, regionSize: 20, pondSize: 4, relief: 150, riverWidth: 40, flatWidth: 2 },
-  districts: { districtSize: 8 },
-  arterials: { spacing: 700, usableWidth: 60, curveRadius: 60 },
+  terrain: { 'site.cell-size': 120, 'site.region-size': 20, 'site.pond-size': 4, 'site.relief': 150, 'site.river-width': 40, 'site.flat-width': 2 },
+  districts: { 'region.district-size': 8 },
+  arterials: { 'district.spacing': 700, 'district.usable-width': 60, 'district.curve-radius': 60 },
 };
 
 /** The 30 km defaults before the 10 km defaults (2026-11-25), for tests of the 30 km scale. */
 export const LARGE_SCALE = {
   site: 30000,
-  terrain: { cellSize: 1800, regionSize: 4500, pondSize: 900, relief: 600, riverWidth: 150, flatWidth: 2 },
-  districts: { districtSize: 1800 },
-  arterials: { spacing: 2000, usableWidth: 300, curveRadius: 150 },
+  terrain: { 'site.cell-size': 1800, 'site.region-size': 4500, 'site.pond-size': 900, 'site.relief': 600, 'site.river-width': 150, 'site.flat-width': 2 },
+  districts: { 'region.district-size': 1800 },
+  arterials: { 'district.spacing': 2000, 'district.usable-width': 300, 'district.curve-radius': 150 },
 };
