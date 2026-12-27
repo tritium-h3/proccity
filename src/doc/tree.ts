@@ -1,4 +1,5 @@
-import type { RegionData, RegionNode } from './types.js';
+import { containsPoint } from '../grammar/polygon.js';
+import type { Point2, RegionData, RegionNode } from './types.js';
 
 export function childId(parentId: string, name: string): string {
   return `${parentId}/${name}`;
@@ -35,6 +36,13 @@ export function heldBy(root: RegionNode, kind: string, key: string): (id: string
     for (let i = id.length; i > 0; i = id.lastIndexOf('/', i - 1)) { const k = id.slice(0, i); if (at.has(k)) return at.get(k); }
     return undefined;
   };
+}
+
+/** The deepest piece at a point (where several overlap, the first). */
+export function deepestAt(root: RegionNode, p: Point2): RegionNode | undefined {
+  let at: RegionNode | undefined;
+  for (let n: RegionNode | undefined = root; n; n = n.children.find(c => containsPoint(c.geometry.footprint, p))) at = n;
+  return at === root ? undefined : at;
 }
 
 export function leaves(root: RegionNode): RegionNode[] {

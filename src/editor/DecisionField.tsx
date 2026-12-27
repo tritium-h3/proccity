@@ -66,14 +66,14 @@ export function DecisionField({ row, here, place, onDeclare, onSelect, lost, onS
       case 'choice': {
         const offered = e.perPiece && row.options && 'values' in row.options ? row.options.values.map(x => ({ value: String(x.value), label: String(x.value) })) : e.options;
         const allowed = offered.filter(o => free || !limit || within(limit.value, o.value));
-        const text = (o: { value: string; label: string }) => `${o.label}${here && !fits(row.options, o.value) ? ' (not here)' : here && unusual(row.options, o.value) ? ' (unusual)' : ''}`;
+        const text = (o: { value: string; label: string }) => `${o.label}${here && unusual(row.options, o.value) ? ' (unusual)' : ''}`;
         const off = (o: { value: string }) => here && !fits(row.options, o.value);
         if (many) {
           const picked = Array.isArray(mine) ? mine : typeof mine === 'string' ? [mine] : [];
           return (
             <div className={styles.checks}>
-              {allowed.map(o => (
-                <label key={o.value}><input type="checkbox" checked={picked.includes(o.value)} disabled={off(o) && !picked.includes(o.value)} onChange={x => {
+              {allowed.filter(o => !off(o) || picked.includes(o.value)).map(o => (
+                <label key={o.value}><input type="checkbox" checked={picked.includes(o.value)} onChange={x => {
                   const next = x.target.checked ? [...picked, o.value] : picked.filter(p => p !== o.value);
                   onDeclare(next.length ? next : undefined);
                 }} /> {text(o)}</label>
@@ -84,7 +84,12 @@ export function DecisionField({ row, here, place, onDeclare, onSelect, lost, onS
         return (
           <select aria-label={e.label} value={typeof mine === 'string' ? mine : ''} onChange={x => onDeclare(x.target.value === '' ? undefined : x.target.value)}>
             <option value="">{here ? 'leave it' : 'not set here'}</option>
-            {allowed.map(o => <option key={o.value} value={o.value} disabled={off(o) && o.value !== mine}>{text(o)}</option>)}
+            {allowed.filter(o => !off(o)).map(o => <option key={o.value} value={o.value}>{text(o)}</option>)}
+            {allowed.some(off) && (
+              <optgroup label="Not possible here">
+                {allowed.filter(off).map(o => <option key={o.value} value={o.value} disabled={o.value !== mine}>{o.label}</option>)}
+              </optgroup>
+            )}
           </select>
         );
       }

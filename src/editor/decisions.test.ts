@@ -111,6 +111,23 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
     for (const o of others) expect(row(sheet(doc, o.id), 'building.style').value).toBe('brick');
   });
 
+  it('any building of a lot may take a style of its own, and its colors with it', () => {
+    const lots = gather(base.tree, 'lot').filter(l => l.children.filter(c => c.data?.building && containsPoint(c.geometry.footprint, centroid(c.geometry.footprint))).length > 1).slice(0, 5);
+    expect(lots.length).toBeGreaterThan(0);
+    // the first main building leads: the others are like it
+    const lead = (l: RegionNode) => l.children.find(c => c.data?.building && c.attrs.role === 'main') ?? l.children.find(c => c.data?.building)!;
+    const firsts = lots.map(lead), second = lots.map(l => l.children.find(c => c.data?.building && c !== lead(l))!);
+    const doc = run(second.map((b, i) => on(b, { 'building.style': 'glass' }, `g${i}`)));
+    for (const b of second) {
+      const s = sheet(doc, b.id), wall = row(s, 'wall.color');
+      expect(row(s, 'building.style'), b.id).toMatchObject({ source: 'here', value: 'glass' });
+      // drawn as it was generated: its stored color fits its own style
+      expect(wall.options && 'values' in wall.options && wall.options.values.some(v => v.value === wall.value)).toBe(true);
+      expect(at(doc, b.id).data!.building!.decisions['wall.color']).toBe(wall.value);
+    }
+    for (const b of firsts) expect(row(sheet(doc, b.id), 'building.style').value).toBe(row(sheet(base, b.id), 'building.style').value);
+  });
+
   it('a new value clears the user’s own below it that it newly goes against, not what was already deliberate', () => {
     const lot = gather(base.tree, 'lot').find(l => containsPoint(l.geometry.footprint, centroid(l.geometry.footprint)))!, near = on(lot, { 'layout.setback': 3 }, 'low', 2);
     const doc = { ...base, overrides: [near] };

@@ -85,7 +85,9 @@ export const buildings: Stage = {
         const shape = roundShape(b.shape), plinth = plinthOf(region.geometry.footprint.flat(2) as [number, number][], ground.at);
         // What the lot's buildings share holds like any rule's answer made on the lot.
         const own = ownOf(kernel.declaredOn(region), region.id);
-        const given: Given = chained({ ...fromAbove, 'building.role': b.role, ...shared }, own);
+        // One declared on this building frees it from those that follow from it: its own style, its own colors.
+        const from = LOT_DECISIONS.findIndex(name => name in own), like = Object.fromEntries(Object.entries(shared ?? {}).filter(([name]) => from < 0 || (LOT_DECISIONS as readonly string[]).indexOf(name) <= from));
+        const given: Given = chained({ ...fromAbove, 'building.role': b.role, ...like }, own);
         try {
           const r = givingWay(given, g => derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape, height: mm(b.height), plinth, given: g, rng: blockStream(seed, region.id), draw: false }));
           fare(kernel, { id: region.id, kind: 'building' }, given, r.built.tree, r.gaveWay);

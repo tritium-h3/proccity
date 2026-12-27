@@ -17,7 +17,8 @@ import { SettingField } from './SettingField.js';
 import { renameFor, type CityEditor } from './useCityEditor.js';
 
 const fmtArea = (a: number) => (a >= 20_000 ? `${(a / 1e4).toFixed(a >= 1e6 ? 0 : 1)} ha` : `${Math.round(a).toLocaleString()} m²`);
-const plural = (kind: string) => ({ site: 'the whole city', flat: 'this region', slope: 'this region', hills: 'this region' })[kind] ?? `this ${kind}`;
+const KIND: Record<string, string> = { site: 'the whole city', subdistrict: 'sub-district' };
+const plural = (kind: string) => ({ site: 'the whole city', flat: 'this region', slope: 'this region', hills: 'this region' })[kind] ?? `this ${KIND[kind] ?? kind}`;
 
 export function Inspector({ editor }: { editor: CityEditor }) {
   const { doc, selectedId, actions } = editor;
@@ -60,7 +61,7 @@ function Piece({ doc, node, editor }: { doc: CityDoc; node: RegionNode; editor: 
       </nav>
       <div className={styles.title}>
         <div className={styles.titleName}>{names.of(node.id)}</div>
-        <div className={styles.titleSub}>{node.kind === 'site' ? 'the whole city' : node.kind}{rename && generated ? ` · generated as ${generated}` : ''}</div>
+        <div className={styles.titleSub}>{KIND[node.kind] ?? node.kind}{rename && generated ? ` · generated as ${generated}` : ''}</div>
       </div>
       {nameField && (
         <SettingField field={{ ...nameField, label: node.kind === 'lot' ? 'Lot name' : 'Rename' }} value={rename ?? ''} onChange={v => actions.setName(node.id, String(v))} />
@@ -79,7 +80,7 @@ function Piece({ doc, node, editor }: { doc: CityDoc; node: RegionNode; editor: 
         </details>
       )}
 
-      {sheet.here.length > 0 && <><h3 className={styles.subheading}>Decided here</h3>{sheet.here.map(r => field(r, true))}</>}
+      {sheet.here.length > 0 && <><h3 className={styles.subheading}>Decided here</h3><Groups rows={sheet.here} field={r => field(r, true)} /></>}
       {sheet.inside.length > 0 && <Inside rows={sheet.inside} kind={node.kind} field={r => field(r, false)} />}
     </aside>
   );
@@ -105,6 +106,21 @@ function Declarable({ row, here, doc, node, declared, names, editor }: { row: Ro
   );
 }
 const SHOWN = 50;
+/** Levels whose names mean little outside the grammar. */
+const LEVEL_LABEL: Record<string, string> = { subdistrict: 'Sub-district', layout: 'Lot layout', stack: 'Stories by use', body: 'House stories', house: 'House eaves' };
+
+/** Decisions sharing a group fold together, after the rest. */
+function Groups({ rows, field, open = false }: { rows: Row[]; field(r: Row): React.ReactNode; open?: boolean }) {
+  return (
+    <>
+      {rows.filter(r => !r.entry.group).map(field)}
+      {[...new Set(rows.flatMap(r => r.entry.group ?? []))].map(g => {
+        const mine = rows.filter(r => r.entry.group === g), set = mine.filter(r => r.mine !== undefined).length;
+        return <details key={g} className={styles.group} {...(open ? { open: true } : {})}><summary>{g}{set ? ` · ${set} set here` : ''}</summary>{mine.map(field)}</details>;
+      })}
+    </>
+  );
+}
 
 /** What's used further down, by the level that uses it, folded away, with a filter. */
 function Inside({ rows, kind, field }: { rows: Row[]; kind: string; field(r: Row): React.ReactNode }) {
@@ -121,11 +137,8 @@ function Inside({ rows, kind, field }: { rows: Row[]; kind: string; field(r: Row
         const mine = found.filter(r => levelOf(r.entry.key) === level), set = mine.filter(r => r.mine !== undefined).length;
         return (
           <details key={level} className={styles.group} {...(words.length ? { open: true } : {})}>
-            <summary>{labelOf(level)}{set ? ` · ${set} set here` : ''}</summary>
-            {[...new Set(mine.map(r => r.entry.group))].map(g => {
-              const fields = mine.filter(r => r.entry.group === g).map(field);
-              return g ? <details key={g} className={styles.group} {...(words.length ? { open: true } : {})}><summary>{g}</summary>{fields}</details> : fields;
-            })}
+            <summary>{LEVEL_LABEL[level] ?? labelOf(level)}{set ? ` · ${set} set here` : ''}</summary>
+            <Groups rows={mine} field={field} open={words.length > 0} />
           </details>
         );
       })}
