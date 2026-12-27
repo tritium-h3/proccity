@@ -7,8 +7,8 @@ import type { Declaration, Declarations, Entry } from '../levels/types.js';
 import { declaredIn } from '../pipeline/declaredIn.js';
 import { generate } from '../pipeline/generate.js';
 import { STAGES } from '../stages/index.js';
-import { partsIn, wayTo } from '../levels/parts.js';
-import { derivationOf, editIdOf, exceptions, newlyConflicting, partSheet, rowOf, sheetOf, within, type Sheet } from './decisions.js';
+import { levelsIn, partsIn, wayTo, type LevelPiece } from '../levels/parts.js';
+import { derivationOf, editIdOf, exceptions, newlyConflicting, partSheet, placed, rowOf, rowsByLevel, sheetOf, within, type Sheet } from './decisions.js';
 
 const setback: Entry = { key: 'layout.setback', label: 'Setback', type: 'number', min: 0, max: 60, step: 0.5, unit: 'm' };
 const path = ['site', 'site/d', 'site/d/l'].map(id => ({ id, attrs: {} }) as RegionNode);
@@ -149,6 +149,31 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
     // the building's own is untouched, and nothing else moved
     expect(row(sheet(doc, b.id), 'wall.color').mine).toBeUndefined();
     expect(at(doc, b.id).data).toEqual(at(base, b.id).data);
+  });
+
+  it('lists each of a building’s variables once, on the level where it’s set', () => {
+    const b = built(base);
+    const setOn = (overrides: Override[]) => {
+      const doc = run(overrides), declared = declaredIn(doc, STAGES), given = declared(at(doc, b.id)), s = sheet(doc, b.id);
+      const root = levelsIn(derivationOf(doc, ancestry(doc.tree, b.id), declared)!), rows = rowsByLevel(b.id, root, s, given), out = new Map<string, string[]>();
+      const visit = (p: LevelPiece) => { for (const r of rows.get(p.key) ?? []) out.set(r.entry.key, [...(out.get(r.entry.key) ?? []), p.part ? p.path : p.label]); p.children.forEach(visit); };
+      visit(root);
+      return { out, above: placed([...s.here, ...s.inside]).above, made: s.here.map(r => r.entry.key) };
+    };
+    const plain = setOn([]);
+    expect(plain.out.get('body.stories')).toEqual(['body']);
+    expect(plain.out.get('house.overhang')).toEqual(['house']);
+    expect(plain.out.get('roof.form')).toEqual(['roof']);
+    for (const [key, places] of plain.out) expect(places, key).toHaveLength(1);
+    // all it made are there, or listed under what they came from
+    const from = new Set(plain.above.flatMap(a => a.rows.map(r => r.entry.key)));
+    for (const key of plain.made) expect(plain.out.has(key) !== from.has(key), key).toBe(true);
+    // declared on a wall, on the building, and above it
+    const wall = { ...on(b, { 'wall.color': 'terracotta' }, 'wall'), piece: 'story:1/wall:front' };
+    const { out, above } = setOn([wall, on(b, { 'body.story-height': 3 }, 'own'), on(suburb, { 'roof.color': 'red' }, 'sub')]);
+    expect(out.get('wall.color')).toContain('story:1/wall:front');
+    expect(out.get('body.story-height')).toEqual(['body']);
+    if (above.some(a => a.rows.some(r => r.entry.key === 'roof.color'))) expect(out.has('roof.color')).toBe(false);
   });
 
   it('a new value clears the user’s own below it that it newly goes against, not what was already deliberate', () => {

@@ -1,6 +1,6 @@
 .app {
   display: grid;
-  grid-template-columns: 260px 1fr 300px;
+  grid-template-columns: 260px 1fr 340px;
   grid-template-rows: auto 1fr;
   grid-template-areas: 'bar bar bar' 'left view right';
   height: 100%;

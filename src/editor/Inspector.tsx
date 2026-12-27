@@ -1,26 +1,26 @@
-// The inspector (2026-12-27-decisions-inspector-design.md): the selected piece by name, the way down to
-// it, the decisions made on it, and those further down it may declare for everything inside it.
+// The inspector (2026-12-27-decisions-inspector-design.md, "The inspector: raw variables"): the selected
+// piece by name, the way down to it, and every variable by its own name, shown and set where it's set: on
+// this piece, on each piece above it that holds one for it, or on the levels inside it.
 
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ancestry } from '../doc/tree.js';
 import type { CityDoc, RegionNode } from '../doc/types.js';
 import { area } from '../grammar/polygon.js';
 import { isName, levelOf } from '../levels/decide.js';
-import { labelOf } from '../levels/entries.js';
-import { partsIn, pathLabel, wayTo, type Part } from '../levels/parts.js';
-import { pieceNames, SEP, type PieceNames } from '../naming/nameOf.js';
+import { levelsIn, partsIn, pathLabel, wayTo, type LevelPiece, type Part } from '../levels/parts.js';
+import type { Declared } from '../levels/types.js';
+import { pieceNames, SEP } from '../naming/nameOf.js';
 import { declaredIn, type DeclaredOn } from '../pipeline/declaredIn.js';
 import type { PartShape } from '../scene/view.js';
 import { STAGES } from '../stages/index.js';
-import { DecisionField } from './DecisionField.js';
-import { derivationOf, editIdOf, exceptions, partSheet, sheetOf, type Row } from './decisions.js';
+import { derivationOf, editIdOf, exceptions, partSheet, placed, rowsByLevel, sheetOf, type From, type Placed, type Row, type Sheet } from './decisions.js';
 import styles from './editor.module.css';
 import { SettingField } from './SettingField.js';
 import { renameFor, type CityEditor } from './useCityEditor.js';
+import { Variable } from './Variable.js';
 
 const fmtArea = (a: number) => (a >= 20_000 ? `${(a / 1e4).toFixed(a >= 1e6 ? 0 : 1)} ha` : `${Math.round(a).toLocaleString()} m²`);
 const KIND: Record<string, string> = { site: 'the whole city', subdistrict: 'sub-district' };
-const plural = (kind: string) => ({ site: 'the whole city', flat: 'this region', slope: 'this region', hills: 'this region' })[kind] ?? `this ${KIND[kind] ?? kind}`;
 
 type OnPart = (p: PartShape | null) => void;
 
@@ -39,6 +39,9 @@ export function Inspector({ editor, onPart }: { editor: CityEditor; /** outlines
   return <Piece key={node.id} doc={doc} node={node} editor={editor} onPart={onPart} />;
 }
 
+/** What a list of variables needs to draw one. `path`: the piece inside a building it's on. */
+type Draw = (row: Row, path?: string, /** setting it moves it to another list */ moves?: boolean) => React.ReactNode;
+
 function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; editor: CityEditor; onPart: OnPart }) {
   const { actions } = editor;
   const { tree, overrides, parameters, name: cityName } = doc;
@@ -46,26 +49,44 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
   const declared = useMemo(() => declaredIn({ tree, overrides, parameters }, STAGES), [tree, overrides, parameters]);
   const sheet = useMemo(() => sheetOf(doc, node, declared), [doc, node, declared]);
   // Inside a building the way down carries on: its floors, walls and windows, from its derivation.
-  const [path, setPath] = useState<string | null>(null), [over, setOver] = useState<Part | null>(null);
-  // Finding them takes a while (a tower has thousands), so the decisions show first; and they follow the
-  // city as generated, so a value just set waits for what it changes.
-  const partsOf = useDeferredValue(node.kind === 'building' ? node : null, null);
-  const parts = useMemo(() => {
-    const tree2 = partsOf ? derivationOf(doc, ancestry(tree, partsOf.id), declared) : null;
-    return tree2 ? partsIn(tree2) : [];
-  }, [partsOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [path, setPath] = useState<string | null>(null), [over, setOver] = useState<LevelPiece | null>(null);
+  // The variables with their details showing, kept here since setting one may move it to another list.
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (k: string) => setOpen(x => { const y = new Set(x); if (!y.delete(k)) y.add(k); return y; });
+  // Walls and windows take a while (a tower has thousands), so the levels that decide show first; and they
+  // follow the city as generated, so a value just set waits for what it changes.
+  const wholeOf = useDeferredValue(node.kind === 'building' ? node : null, null);
+  const whole = useMemo(() => (wholeOf ? derivationOf(doc, ancestry(tree, wholeOf.id), declared) : null), [wholeOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  const parts = useMemo(() => (whole ? partsIn(whole) : []), [whole]);
+  const levels = useMemo(() => { const t = whole ?? sheet.tree; return t ? levelsIn(t) : null; }, [whole, sheet.tree]);
+  const set = useMemo(() => (levels ? rowsByLevel(node.id, levels, sheet, declared(node)) : new Map<string, Row[]>()), [levels, sheet, declared, node]);
   const way = path ? wayTo(parts, path) : [], part = way.at(-1)?.path === path ? way.at(-1) : undefined;
+  const inside = part && levels ? find(levels, part.path) : undefined;
   const outlined = over ?? part, origin = node.data?.building?.origin;
   useEffect(() => {
     onPart(outlined && origin ? { building: node.id, origin, shape: outlined.node.shape } : null);
     return () => onPart(null);
   }, [onPart, outlined, origin, node.id]);
+  const lists = listsOf(node, sheet, declared, part);
   const nameField = STAGES.find(s => s.id === node.stage)?.overridable?.[node.kind]?.find(f => f.key === 'name');
   const rename = renameFor(doc, node)?.settings.name as string | undefined;
   const generated = [node.attrs.districtName, node.attrs.regionName, node.attrs.roadName].find(v => typeof v === 'string') as string | undefined;
   const { low, high } = node.geometry.height;
   const facts = Object.entries(node.attrs).filter(([k]) => !isName(k));
-  const field = (row: Row, here: boolean) => <Declarable key={row.entry.key} row={row} here={here} doc={doc} node={node} declared={declared} names={names} editor={editor} />;
+
+  const place = (f: From) => (f.piece ? pathLabel(f.piece) : f.id === null ? 'the whole city' : f.id === node.id ? 'the building' : names.of(f.id));
+  const go = (f: From) => {
+    if (f.id === node.id) setPath(f.piece ?? null);
+    else actions.selectNode(f.id ?? tree.id);
+  };
+  const draw: Draw = (row, at = '', moves = false) => {
+    const key = row.entry.key, k = `${at}|${key}`;
+    const shared = {
+      row, moves, place, open: open.has(k), onToggle: () => toggle(k), onSelect: go,
+      onDeclare: (v: Declared | undefined, drag?: string) => actions.declare(node.id, key, v, drag && `${node.id}#${k}|${drag}`, at || undefined),
+    };
+    return at ? <Variable key={k} {...shared} answersOnly /> : <OnPiece key={k} {...shared} doc={doc} node={node} declared={declared} nameOf={names.of} />;
+  };
 
   return (
     <aside className={styles.right}>
@@ -83,86 +104,92 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
         <div className={styles.titleName}>{[names.of(node.id), ...(part ? way.map(p => p.label) : [])].join(SEP)}</div>
         <div className={styles.titleSub}>{part ? `in this ${node.kind}` : KIND[node.kind] ?? node.kind}{rename && generated ? ` · generated as ${generated}` : ''}</div>
       </div>
-      {part && (
+      {!part && (
         <>
-          <PartDecisions doc={doc} node={node} part={part} declared={declared} names={names} editor={editor} onPath={setPath} />
-          {part.children.length > 0 && <h3 className={styles.subheading}>Inside it</h3>}
-          <PartTree parts={part.children} selected={part.path} onSelect={setPath} onHover={setOver} />
+          {nameField && (
+            <SettingField field={{ ...nameField, label: node.kind === 'lot' ? 'Lot name' : 'Rename' }} value={rename ?? ''} onChange={v => actions.setName(node.id, String(v))} />
+          )}
+          <dl className={styles.facts}>
+            <dt>Area</dt><dd>{fmtArea(area(node.geometry.footprint))}</dd>
+            {high !== null && <><dt>Height</dt><dd>{low}–{high} m</dd></>}
+            {node.data?.stats && node.data.stats.pondsPlaced < node.data.stats.pondsRequested && (
+              <><dt>Ponds placed</dt><dd>{node.data.stats.pondsPlaced} of {node.data.stats.pondsRequested}</dd></>
+            )}
+          </dl>
+          {facts.length > 0 && (
+            <details className={styles.group}>
+              <summary>Facts</summary>
+              <dl className={styles.facts}>{facts.map(([k, v]) => [<dt key={k}>{k}</dt>, <dd key={`${k}=`}>{String(v)}</dd>])}</dl>
+            </details>
+          )}
         </>
       )}
-      {!part && <>
-      {nameField && (
-        <SettingField field={{ ...nameField, label: node.kind === 'lot' ? 'Lot name' : 'Rename' }} value={rename ?? ''} onChange={v => actions.setName(node.id, String(v))} />
-      )}
-      <dl className={styles.facts}>
-        <dt>Area</dt><dd>{fmtArea(area(node.geometry.footprint))}</dd>
-        {high !== null && <><dt>Height</dt><dd>{low}–{high} m</dd></>}
-        {node.data?.stats && node.data.stats.pondsPlaced < node.data.stats.pondsRequested && (
-          <><dt>Ponds placed</dt><dd>{node.data.stats.pondsPlaced} of {node.data.stats.pondsRequested}</dd></>
-        )}
-      </dl>
-      {facts.length > 0 && (
-        <details className={styles.group}>
-          <summary>Facts</summary>
-          <dl className={styles.facts}>{facts.map(([k, v]) => [<dt key={k}>{k}</dt>, <dd key={`${k}=`}>{String(v)}</dd>])}</dl>
-        </details>
-      )}
 
-      {sheet.here.length > 0 && <><h3 className={styles.subheading}>Decided here</h3><Groups rows={sheet.here} field={r => field(r, true)} /></>}
-      {sheet.inside.length > 0 && <Inside rows={sheet.inside} kind={node.kind} field={r => field(r, false)} />}
-      {parts.length > 0 && <><h3 className={styles.subheading}>Inside it</h3><PartTree parts={parts} selected="" onSelect={setPath} onHover={setOver} /></>}
-      </>}
+      {lists.here.length > 0 && <><h3 className={styles.subheading}>Set here</h3>{lists.here.map(r => draw(r, part?.path))}</>}
+      {levels && sheet.tree && !part && <><h3 className={styles.subheading}>Set in this building</h3><Levels key="all" roots={[levels]} set={set} draw={draw} onSelect={setPath} onHover={setOver} /></>}
+      {lists.above.map(({ from, rows }) => (
+        <div key={`${from.id}#${from.piece ?? ''}`}>
+          <h3 className={styles.subheading}>Set on <button className={styles.link} onClick={() => go(from)}>{place(from)}</button></h3>
+          {rows.map(r => draw(r, part?.path, true))}
+        </div>
+      ))}
+      {part && !lists.here.length && !lists.above.length && <p className={styles.muted}>Nothing to set here.</p>}
+      {inside && inside.children.length > 0 && <><h3 className={styles.subheading}>Inside it</h3><Levels key={inside.key} roots={inside.children} set={set} draw={draw} onSelect={setPath} onHover={setOver} /></>}
+      {lists.rest.length > 0 && <Unset rows={lists.rest} heading={levels ? 'Not used by this building' : 'Not set here'} draw={draw} />}
     </aside>
   );
 }
 
-/** What a piece inside a building may hold for itself. */
-function PartDecisions({ doc, node, part, declared, names, editor, onPath }: { doc: CityDoc; node: RegionNode; part: Part; declared: DeclaredOn; names: PieceNames; editor: CityEditor; onPath(p: string | null): void }) {
-  const rows = useMemo(() => partSheet(node.id, part, declared(node)), [node, part, declared]);
-  if (!rows.length) return <p className={styles.muted}>Nothing to set here: it follows what it’s in.</p>;
-  return (
-    <>
-      <h3 className={styles.subheading}>Decided here</h3>
-      {rows.map(row => (
-        <DecisionField key={`${part.path} ${row.entry.key}`} row={row} here answersOnly
-          place={f => (f.piece ? pathLabel(f.piece) : f.id === node.id ? 'the building' : f.id === null ? 'the whole city' : names.of(f.id))}
-          onSelect={f => (f.id === node.id ? onPath(f.piece ?? null) : f.id && editor.actions.selectNode(f.id))}
-          onDeclare={(v, k) => editor.actions.declare(node.id, row.entry.key, v, k && `${node.id}#${part.path}|${k}`, part.path)} />
-      ))}
-      {doc.overrides.some(o => o.piece?.startsWith(`${part.path}/`)) && <p className={styles.muted}>Some pieces inside it hold values of their own.</p>}
-    </>
-  );
+/** The variables to show by where they're set: a building's own are on its levels instead. */
+function listsOf(node: RegionNode, sheet: Sheet, declared: DeclaredOn, part?: Part): Placed {
+  if (part) return placed(partSheet(node.id, part, declared(node), sheet));
+  const p = placed([...sheet.here, ...sheet.inside]);
+  return sheet.tree ? { ...p, here: [] } : p;
 }
 
-/** A building's pieces, folded; hovering one outlines it in the view. */
-function PartTree({ parts, selected, onSelect, onHover }: { parts: Part[]; selected: string; onSelect(path: string): void; onHover(p: Part | null): void }) {
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const toggle = (path: string) => setOpen(x => { const y = new Set(x); if (!y.delete(path)) y.add(path); return y; });
-  const item = (p: Part): React.ReactNode => (
-    <li key={p.path}>
-      <span className={styles.part} onMouseEnter={() => onHover(p)}>
-        <button className={styles.twist} disabled={!p.children.length} aria-label={open.has(p.path) ? 'Fold' : 'Unfold'} onClick={() => toggle(p.path)}>{p.children.length ? (open.has(p.path) ? '▾' : '▸') : ''}</button>
-        <button className={selected === p.path ? styles.crumbCurrent : styles.crumb} onClick={() => { onHover(null); onSelect(p.path); }}>{p.label}</button>
-      </span>
-      {open.has(p.path) && p.children.length > 0 && <ul>{p.children.map(item)}</ul>}
-    </li>
-  );
-  return <ul className={styles.parts} onMouseLeave={() => onHover(null)}>{parts.map(item)}</ul>;
+function find(p: LevelPiece, path: string): LevelPiece | undefined {
+  if (p.part && p.path === path) return p;
+  for (const c of p.children) { const f = find(c, path); if (f) return f; }
+  return undefined;
 }
 
-/** One decision, with how the value declared here fared (worked out when there is one). */
-function Declarable({ row, here, doc, node, declared, names, editor }: { row: Row; here: boolean; doc: CityDoc; node: RegionNode; declared: DeclaredOn; names: PieceNames; editor: CityEditor }) {
+/** A building's levels, each with the variables set on it. Those holding any start unfolded; hovering one
+ *  outlines it in the view, and a part's name opens it. */
+function Levels({ roots, set, draw, onSelect, onHover }: { roots: LevelPiece[]; set: Map<string, Row[]>; draw: Draw; onSelect(path: string): void; onHover(p: LevelPiece | null): void }) {
+  const [turned, setTurned] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const holding = useMemo(() => {
+    const out = new Set<string>();
+    const visit = (p: LevelPiece): boolean => { const any = p.children.map(visit).includes(true) || set.has(p.key); if (any) out.add(p.key); return any; };
+    roots.forEach(visit);
+    return out;
+  }, [roots, set]);
+  const item = (p: LevelPiece): React.ReactNode => {
+    const rows = set.get(p.key) ?? [], more = rows.length + p.children.length > 0, open = turned.get(p.key) ?? holding.has(p.key);
+    const turn = () => setTurned(new Map(turned).set(p.key, !open));
+    return (
+      <li key={p.key}>
+        <span className={styles.part} onMouseEnter={() => onHover(p)}>
+          <button className={styles.twist} disabled={!more} aria-label={`${open ? 'Fold' : 'Unfold'} ${p.label}`} onClick={turn}>{more ? (open ? '▾' : '▸') : ''}</button>
+          <button className={styles.crumb} onClick={p.part ? () => { onHover(null); onSelect(p.path); } : turn}>{p.label}</button>
+        </span>
+        {open && more && <ul>{rows.length > 0 && <li>{rows.map(r => draw(r, p.path))}</li>}{p.children.map(item)}</ul>}
+      </li>
+    );
+  };
+  return <ul className={styles.parts} onMouseLeave={() => onHover(null)}>{roots.map(item)}</ul>;
+}
+
+/** A variable on a piece of the city, with how the value declared here fared (worked out when there is one). */
+function OnPiece({ doc, node, declared, nameOf, ...field }: { doc: CityDoc; node: RegionNode; declared: DeclaredOn; nameOf(id: string): string } & React.ComponentProps<typeof Variable>) {
   const [shown, setShown] = useState(false);
-  const key = row.entry.key, id = row.mine === undefined ? undefined : editIdOf(doc, node, key);
+  const key = field.row.entry.key, id = field.row.mine === undefined ? undefined : editIdOf(doc, node, key);
   const lost = useMemo(() => (id ? exceptions(node, key, id, declared).filter(x => x !== node.id) : []), [id, node, key, declared]);
   return (
     <>
-      <DecisionField row={row} here={here} lost={lost.length} onShowLost={() => setShown(!shown)}
-        place={f => (f.id === null ? 'the whole city' : names.of(f.id))} onSelect={f => f.id && editor.actions.selectNode(f.id)}
-        onDeclare={(v, k) => editor.actions.declare(node.id, key, v, k && `${node.id}|${k}`)} />
+      <Variable {...field} lost={lost.length} onShowLost={() => setShown(!shown)} />
       {shown && lost.length > 0 && (
         <ul className={styles.places}>
-          {lost.slice(0, SHOWN).map(x => <li key={x}><button className={styles.link} onClick={() => editor.actions.selectNode(x)}>{names.of(x)}</button></li>)}
+          {lost.slice(0, SHOWN).map(x => <li key={x}><button className={styles.link} onClick={() => field.onSelect({ id: x, by: 'user' })}>{nameOf(x)}</button></li>)}
           {lost.length > SHOWN && <li>and {lost.length - SHOWN} more</li>}
         </ul>
       )}
@@ -170,41 +197,25 @@ function Declarable({ row, here, doc, node, declared, names, editor }: { row: Ro
   );
 }
 const SHOWN = 50;
-/** Levels whose names mean little outside the grammar. */
-const LEVEL_LABEL: Record<string, string> = { subdistrict: 'Sub-district', layout: 'Lot layout', stack: 'Stories by use', body: 'House stories', house: 'House eaves' };
 
-/** Decisions sharing a group fold together, after the rest. */
-function Groups({ rows, field, open = false }: { rows: Row[]; field(r: Row): React.ReactNode; open?: boolean }) {
-  return (
-    <>
-      {rows.filter(r => !r.entry.group).map(field)}
-      {[...new Set(rows.flatMap(r => r.entry.group ?? []))].map(g => {
-        const mine = rows.filter(r => r.entry.group === g), set = mine.filter(r => r.mine !== undefined).length;
-        return <details key={g} className={styles.group} {...(open ? { open: true } : {})}><summary>{g}{set ? ` · ${set} set here` : ''}</summary>{mine.map(field)}</details>;
-      })}
-    </>
-  );
-}
-
-/** What's used further down, by the level that uses it, folded away, with a filter. */
-function Inside({ rows, kind, field }: { rows: Row[]; kind: string; field(r: Row): React.ReactNode }) {
+/** What isn't set here or above, by the level that uses it, folded away, with a filter: setting one holds
+ *  for everything inside. */
+function Unset({ rows, heading, draw }: { rows: Row[]; heading: string; draw: Draw }) {
   const [text, setText] = useState('');
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = (r: Row) => { const s = `${r.entry.label} ${r.entry.key} ${r.entry.group ?? ''}`.toLowerCase(); return words.every(w => s.includes(w)); };
-  const found = rows.filter(matches);
-  const levels = [...new Set(found.map(r => levelOf(r.entry.key)))];
+  const found = rows.filter(r => { const s = `${r.entry.key} ${r.entry.label} ${r.entry.group ?? ''}`.toLowerCase(); return words.every(w => s.includes(w)); });
+  const unfold = words.length > 0 ? { open: true } : {};
+  const fold = (name: string, inside: React.ReactNode) => <details key={name} className={styles.group} {...unfold}><summary>{name}</summary>{inside}</details>;
   return (
     <>
-      <h3 className={styles.subheading}>Set for everything in {plural(kind)}</h3>
+      <h3 className={styles.subheading}>{heading}</h3>
       <input className={styles.filter} type="search" placeholder={`Find among ${rows.length}…`} value={text} onChange={e => setText(e.target.value)} />
-      {levels.map(level => {
-        const mine = found.filter(r => levelOf(r.entry.key) === level), set = mine.filter(r => r.mine !== undefined).length;
-        return (
-          <details key={level} className={styles.group} {...(words.length ? { open: true } : {})}>
-            <summary>{LEVEL_LABEL[level] ?? labelOf(level)}{set ? ` · ${set} set here` : ''}</summary>
-            <Groups rows={mine} field={field} open={words.length > 0} />
-          </details>
-        );
+      {[...new Set(found.map(r => levelOf(r.entry.key)))].map(level => {
+        const mine = found.filter(r => levelOf(r.entry.key) === level);
+        return fold(level, <>
+          {mine.filter(r => !r.entry.group).map(r => draw(r, '', true))}
+          {[...new Set(mine.flatMap(r => r.entry.group ?? []))].map(g => fold(g, mine.filter(r => r.entry.group === g).map(r => draw(r, '', true))))}
+        </>);
       })}
       {!found.length && <p className={styles.muted}>Nothing by that name.</p>}
     </>
