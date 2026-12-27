@@ -160,6 +160,8 @@ export const LAYOUT_NAMES = { rowStorefront: 'block.row-shops', rowOther: 'block
 
 export const layout: Stage = {
   id: 'layout',
+  // a row holds its whole block together
+  local: 'block',
   title: 'Lot layout',
   settings: [
     { key: LAYOUT_NAMES.rowStorefront, label: 'Row blocks: shops', type: 'number', min: 0, max: 1, step: 0.05, default: 0.85, help: 'Share of HC, HCR and HCO blocks built as rows (party walls, one setback)', group: 'Rows' },

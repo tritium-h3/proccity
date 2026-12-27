@@ -148,7 +148,7 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
     expect(color('story:1')).toMatchObject({ source: 'above', from: { id: b.id, by: 'rule' } });
     // the building's own is untouched, and nothing else moved
     expect(row(sheet(doc, b.id), 'wall.color').mine).toBeUndefined();
-    expect(at(doc, b.id).data).toEqual(at(base, b.id).data!.gaveWay ? expect.anything() : { ...at(base, b.id).data, gaveWay: [{ name: 'wall.color', id: 'gone', value: 'pink' }] });
+    expect(at(doc, b.id).data).toEqual(at(base, b.id).data);
   });
 
   it('a new value clears the user’s own below it that it newly goes against, not what was already deliberate', () => {

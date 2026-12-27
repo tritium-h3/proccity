@@ -9,9 +9,14 @@ export function createAutosaver(save: (doc: CityDoc) => Promise<void>, delayMs =
   const listeners = new Set<(s: SaveState) => void>();
   const emit = (s: SaveState) => listeners.forEach(fn => fn(s));
 
-  async function flush(): Promise<void> {
+  // One save at a time: they take a while, and an older one must never land after a newer.
+  let last: Promise<void> = Promise.resolve();
+  function flush(): Promise<void> {
     if (timer) clearTimeout(timer);
     timer = null;
+    return last = last.then(write);
+  }
+  async function write(): Promise<void> {
     const doc = pendingDoc;
     pendingDoc = null;
     if (!doc) return;

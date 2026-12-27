@@ -5,7 +5,7 @@
 
 import type { CityDoc, Override, RegionNode, SettingValue } from '../doc/types.js';
 import { groundHeightAt } from '../doc/ground.js';
-import { ancestry, walk } from '../doc/tree.js';
+import { ancestry, near, walk } from '../doc/tree.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { effective, isLimit, isRange, levelOf } from '../levels/decide.js';
 import { derive, nodes, Refusal, type Decided, type DerivationNode } from '../levels/derive.js';
@@ -53,16 +53,17 @@ export function within(above: Declared, below: Declared): boolean {
   return below === above;
 }
 
-/** A lot's or a building's derivation, from its stored decisions; null if it has none (or an edit
+/** A lot's or a building's derivation, from its stored decisions (`whole`: with a building's walls and
+ *  windows, which decide nothing and take most of the time); null if it has none (or an edit
  *  that isn't generated yet makes it refuse). */
-export function derivationOf(doc: CityDoc, path: RegionNode[], declared: DeclaredOn): DerivationNode | null {
+export function derivationOf(doc: CityDoc, path: RegionNode[], declared: DeclaredOn, whole = true): DerivationNode | null {
   const n = path.at(-1)!, lot = path.at(-2);
   try {
     if (n.kind === 'lot') return n.data?.layout ? layLot(n, givenOn(declared, n), 0, n.data.layout)?.tree ?? null : null;
     const d = n.kind === 'building' && lot ? describe(n, lot, declared) : null;
     if (!d) return null;
     const plinth = plinthOf(n.geometry.footprint.flat(2) as [number, number][], (x, z) => groundHeightAt(doc.tree, x, z));
-    return derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape: d.shape, height: Number(n.attrs.height), plinth, given: d.given, decisions: d.decisions }).tree;
+    return derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape: d.shape, height: Number(n.attrs.height), plinth, given: d.given, decisions: d.decisions, draw: whole }).tree;
   } catch (e) {
     if (e instanceof Refusal) return null;
     throw e;
@@ -114,7 +115,7 @@ export function sheetOf(doc: CityDoc, node: RegionNode, declared: DeclaredOn): S
     return { here: [], inside };
   }
   const given: Given = declared(node), level = levelOfKind(node.kind);
-  const tree = node.kind === 'lot' || node.kind === 'building' ? derivationOf(doc, path, declared) : null;
+  const tree = node.kind === 'lot' || node.kind === 'building' ? derivationOf(doc, path, declared, false) : null;
   const made = new Map<string, Decided>();
   if (tree) for (const n of nodes(tree)) for (const d of n.decided) if (!made.has(d.name)) made.set(d.name, d);
   const here: Row[] = [], inside: Row[] = [], seen = new Set<string>();
@@ -193,7 +194,7 @@ export function newlyConflicting(doc: CityDoc, node: RegionNode | null, name: st
 /** Whether the piece one edit is on holds the spot of another. */
 function covers(tree: RegionNode, a: Override, b: Override): boolean {
   let yes = false;
-  walk(tree, n => { if (!yes && n.stage === a.stage && n.kind === a.kind && containsPoint(n.geometry.footprint, a.anchor)) yes = containsPoint(n.geometry.footprint, b.anchor); });
+  near(tree, a.anchor, n => { if (!yes && n.stage === a.stage && n.kind === a.kind && containsPoint(n.geometry.footprint, a.anchor)) yes = containsPoint(n.geometry.footprint, b.anchor); });
   return yes;
 }
 

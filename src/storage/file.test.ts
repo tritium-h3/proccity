@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createCityDoc } from '../doc/create.js';
+import type { RegionNode } from '../doc/types.js';
 import { CityDocError } from '../doc/validate.js';
 import { cityToJson, importCity, importCityAndSave } from './file.js';
 
@@ -27,6 +28,13 @@ describe('JSON files', () => {
 });
 
 describe('gzipped files', () => {
+  it('writes a city in pieces, the same text as all at once', async () => {
+    const { jsonPieces } = await import('./pack.js');
+    const kid = (id: string, kind: string, children: RegionNode[] = []): RegionNode => ({ ...doc.tree, id, kind, attrs: { address: '1 “Elm” St' }, children });
+    const tree = { ...doc.tree, data: undefined, children: [kid('site/a', 'block', [kid('site/a/l', 'lot', [kid('site/a/l/y', 'yard')]), kid('site/a/m', 'lot')]), kid('site/b', 'flat')] };
+    for (const d of [doc, { ...doc, tree }]) expect([...jsonPieces(d)].join('')).toBe(JSON.stringify(d));
+  });
+
   it('opens a gzipped city and a plain one alike', async () => {
     const { pack, unpackText } = await import('./pack.js');
     const gz = await pack(doc);

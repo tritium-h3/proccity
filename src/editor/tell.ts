@@ -2,14 +2,13 @@
 // how it fared (2026-12-27-decisions-inspector-design.md, "Toasts"). Places go by their names, looked up
 // as they're told.
 
-import type { CityDoc, Override, RegionNode } from '../doc/types.js';
-import { walk } from '../doc/tree.js';
-import { containsPoint } from '../grammar/polygon.js';
+import type { CityDoc } from '../doc/types.js';
 import { isRange, showDeclared } from '../levels/decide.js';
 import { pathLabel } from '../levels/parts.js';
 import type { Declared, Entry } from '../levels/types.js';
 import { pieceNames, type PieceNames } from '../naming/nameOf.js';
 import type { DroppedOverride } from '../pipeline/overrides.js';
+import { pieceUnder } from '../pipeline/within.js';
 import { CATALOG } from '../stages/catalog.js';
 
 export const list = (xs: string[], last = 'or') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${last} ${xs.at(-1)}`);
@@ -25,11 +24,7 @@ export const labelFor = (name: string) => CATALOG.get(name)?.label ?? name;
 export const told = (name: string, v: Declared) => `${labelFor(name)}: ${valueLabel(CATALOG.get(name), v)}`;
 
 /** The piece an edit is on. */
-export function pieceOf(tree: RegionNode, o: Pick<Override, 'stage' | 'kind' | 'anchor'>): RegionNode | undefined {
-  let found: RegionNode | undefined;
-  walk(tree, n => { if (n.stage === o.stage && n.kind === o.kind && containsPoint(n.geometry.footprint, o.anchor) && (!found || n.geometry.height.low < found.geometry.height.low)) found = n; });
-  return found;
-}
+export const pieceOf = pieceUnder;
 
 const PLACES = 3;
 /** What to say of a value that was dropped, or didn't hold everywhere. */

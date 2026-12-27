@@ -178,7 +178,9 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
   }
   const tree = expand(start, shape0, attrs0, null);
   const facades = m.facades();
-  return { model: { ...toModel(compact(m.faces)), ...(facades ? { facades } : {}) }, raw: m.build(), tree, decisions: made, missing: [...onPiece.keys()].filter(p => !met.has(p)) };
+  // compacted when it's asked for: the inspector only reads the tree
+  let model: Derivation['model'] | undefined;
+  return { get model() { return model ??= { ...toModel(compact(m.faces)), ...(facades ? { facades } : {}) }; }, raw: m.build(), tree, decisions: made, missing: [...onPiece.keys()].filter(p => !met.has(p)) };
 }
 
 /** Draws nothing: decisions only. */

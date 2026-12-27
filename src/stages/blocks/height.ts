@@ -32,8 +32,16 @@ function boxBlur(a: Float32Array, cols: number, rows: number, r: number): Float3
   return out;
 }
 
-export function heightRaster(tree: RegionNode, cell: number): HeightRaster {
-  const b = bounds(tree.geometry.footprint);
+type Box = { minX: number; minZ: number; maxX: number; maxZ: number };
+/** `over`: only the grid points about there (the same points, holding the same heights). */
+export function heightRaster(tree: RegionNode, cell: number, over?: Box): HeightRaster {
+  const whole = bounds(tree.geometry.footprint), b = { ...whole };
+  if (over) {
+    // a margin for the points filled from their neighbors
+    const lo = (v: number, from: number) => from + Math.max(0, Math.floor((v - from) / cell) - 8) * cell, hi = (v: number, from: number, to: number) => Math.min(to, from + (Math.ceil((v - from) / cell) + 8) * cell);
+    b.minX = lo(over.minX, whole.minX); b.minZ = lo(over.minZ, whole.minZ);
+    b.maxX = hi(over.maxX, whole.minX, whole.maxX); b.maxZ = hi(over.maxZ, whole.minZ, whole.maxZ);
+  }
   const cols = Math.ceil((b.maxX - b.minX) / cell) + 1, rows = Math.ceil((b.maxZ - b.minZ) / cell) + 1;
   const h = new Float32Array(cols * rows).fill(NaN);
   walk(tree, n => {
@@ -67,8 +75,11 @@ export function heightRaster(tree: RegionNode, cell: number): HeightRaster {
   for (let i = 0; i < h.length; i++) if (Number.isNaN(h[i])) h[i] = 0;
   // Three box blurs ≈ a Gaussian.
   const radius = Math.max(1, Math.round(SMOOTH / cell / 2));
-  let sm: Float32Array = h.slice();
-  for (let pass = 0; pass < 3; pass++) sm = boxBlur(sm, cols, rows, radius);
+  let sm: Float32Array | undefined;
+  const smooth = () => {
+    if (!sm) { sm = h.slice(); for (let pass = 0; pass < 3; pass++) sm = boxBlur(sm, cols, rows, radius); }
+    return sm;
+  };
   const sample = (a: Float32Array, x: number, z: number) => {
     const fx = Math.min(cols - 1.001, Math.max(0, (x - b.minX) / cell)), fz = Math.min(rows - 1.001, Math.max(0, (z - b.minZ) / cell));
     const c = Math.floor(fx), r = Math.floor(fz), tx = fx - c, tz = fz - r;
@@ -77,7 +88,7 @@ export function heightRaster(tree: RegionNode, cell: number): HeightRaster {
   };
   return {
     at: (x, z) => sample(h, x, z),
-    smoothAt: (x, z) => sample(sm, x, z),
-    slope: (x, z) => [(sample(sm, x + cell, z) - sample(sm, x - cell, z)) / (2 * cell), (sample(sm, x, z + cell) - sample(sm, x, z - cell)) / (2 * cell)],
+    smoothAt: (x, z) => sample(smooth(), x, z),
+    slope: (x, z) => { const s = smooth(); return [(sample(s, x + cell, z) - sample(s, x - cell, z)) / (2 * cell), (sample(s, x, z + cell) - sample(s, x, z - cell)) / (2 * cell)]; },
   };
 }

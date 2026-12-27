@@ -74,6 +74,18 @@ export class History {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** What moving a → b makes again: from which stage, and the overrides that changed when nothing else did
+ *  (null: the whole city's). */
+export interface Rework { from: number; overrides: Override[] | null }
+export function rework(a: EditState, b: EditState, stages: Stage[]): Rework | null {
+  const from = regenerateFrom(a, b, stages);
+  if (from === null) return null;
+  const elsewhere = regenerateFrom({ ...a, overrides: [] }, { ...b, overrides: [] }, stages) !== null;
+  const had = new Map(a.overrides.map(o => [o.id, o])), has = new Map(b.overrides.map(o => [o.id, o]));
+  const changed = [...new Set([...had.keys(), ...has.keys()])].filter(id => !same(had.get(id), has.get(id)));
+  return { from, overrides: elsewhere ? null : changed.flatMap(id => [had.get(id) ?? [], has.get(id) ?? []].flat()) };
+}
+
 /** Stage index to regenerate from when moving a → b; null = nothing to do. */
 export function regenerateFrom(a: EditState, b: EditState, stages: Stage[]): number | null {
   const candidates: number[] = [];
