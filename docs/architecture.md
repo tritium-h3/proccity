@@ -1,142 +1,210 @@
-# proccity architecture
+# proccity architecture: how it works
 
-The shape of the whole system: the principles every part should follow, how the two halves (the city
-stages and the levels) stand against them today, and where the code still departs from them. It's a
-living document. Design specs (`docs/superpowers/specs/`) record how each part got its shape; this says
-where it all is heading. Update it when a part moves towards the target or a principle changes.
+How the whole system works, from the world down to a window bay: the words, the model and the
+principles. **It describes the target.** Where the code isn't there yet is listed under "Where the code
+departs". It's a living document: design specs (`docs/superpowers/specs/`) record how each part got its
+shape, and use the words defined here.
 
 The owner (2026-12-06): one architecture for the city and its buildings, reached **by rearchitecting as
-we go**, not by a rewrite. A single derivation from the site down to a window was considered and set
-aside as too big to be worth it.
+we go**, not by a rewrite.
+
+## In short
+
+A city is made by dividing. The world holds a site; the site is divided into regions, regions into
+districts, and so on down to lots, buildings, stories, walls and window bays. At each piece, a rule
+answers some questions (what type of district? how deep a setback?) and divides the piece accordingly.
+Anyone, a user or a rule, may answer or limit a question early, at any piece above the one that needs the
+answer. Whatever is left open is drawn at random. If the answers can't be built, the rule tries others.
+
+## Definitions
+
+**What there is**
+
+- **Piece**: any part of the city. Each is divided into smaller pieces.
+- **Level**: a kind of piece (district, block, wall) and the rule that divides it.
+- **Rule**: the code at a level: it settles decisions about a piece, then divides it.
+- **World**: the level above the site. It isn't a place: it's where whatever holds everywhere is
+  declared. (The name is provisional.)
+- **Type**: an answer that says what a piece is (a Rural district, a craftsman house).
+- **Stage**: a pass that runs some levels' rules over the whole site. A person can stop, look and adjust
+  after each.
+
+**Decisions**
+
+- **Decision**: a named question about a piece, `level.value`, named for the level, or the type, whose
+  rule uses the answer: `building.style`, `rural.vacancy`.
+- **Value**: what's put on a decision: one answer, several (perhaps weighted), or a range.
+- **Declare**: put a value on a decision at a piece. It holds for that piece and everything below it.
+- **Undeclared**: nobody has. Every decision starts so, and the rule that uses it supplies the range.
+- **Default range**: what that rule draws from when the decision is undeclared: a usual range, or every
+  option.
+- **Restriction**: a limit one answer puts on another decision (craftsman: one or two stories).
+- **Option**: an answer that can be built on this piece and that no restriction rules out.
+- **Settle**: reach one answer, because only one is left or because one is drawn.
+- **Draw**: pick one at random, by weight, from the piece's own random stream.
+- **Catalog**: the list of every decision, with its label and the widest value it can take.
+
+**When it doesn't work**
+
+- **Refuse**: a rule can't build the piece from the answers it has.
+- **Retry**: build it again with other draws, holding whatever the user declared.
+- **Give way**: once the retries run out, a user's value is ignored on that one piece.
+- **Fallback**: what's done when nothing works (an empty lot, a plain box).
+- **Note**: the record on a piece that a value gave way there, and why.
+
+There is no "setting": a slider declares a decision on the world.
+
+## How a decision is settled
+
+It's settled at the lowest level whose pieces must agree on it: a house's walls share a color, so the
+body settles `wall.color`. There, the rule:
+
+1. **Works out the options**: what can be built on this piece, less what's ruled out by the restrictions
+   of answers already settled, here or above.
+2. **Looks for what's been declared** on the piece or above it, and keeps the options it allows.
+3. **If it's undeclared, uses its default range** instead.
+4. **Draws one** of what's left.
+
+**Rules narrow; users replace.** A rule may declare too, but only within what's declared above it: a
+district allows three styles, and a row block picks one of them for all its lots. A user's declaration
+takes the place of whatever was declared above, for that piece and those below.
+
+**A default range is what's usual; a restriction is what's possible.** Each rule says which it means, and
+the difference is what a user may do about it. Low-density houses usually sit 3–10 m back, so that's a default range,
+and a user may declare 15 m. A rural lot can't have no setback at all, so that's a restriction: a declared
+0 gives way there, with a toast.
+
+**Restrictions work both ways.** Craftsman allows one or two stories, so once a house is craftsman, three
+isn't an option. And where three stories have been declared, craftsman isn't an option. Checking this
+before drawing avoids most dead ends; the retries catch the rest.
+
+An example, for `building.style`:
+
+| at | what happens | left |
+|---|---|---|
+| world | undeclared | every style |
+| district | its type's rule declares three | colonial, craftsman, brick |
+| block | it's a row in one style: its rule draws and declares it | craftsman |
+| building | its style is settled | craftsman |
+| body | craftsman restricts the stories | `body.stories`: 1 or 2 |
+
+## The world, and defaults for types
+
+A default range may itself depend on decisions, and those are declared like any other. A rural district's
+rule makes 40% of its lots empty because `rural.vacancy` is 0.4. That's a decision named for the Rural
+type; undeclared, it's 0.4. The slider in the panel declares it on the world. Declared on one region
+instead, it holds for the rural districts there.
+
+It only shapes a default, so declaring the thing itself is stronger: `lot.empty: no` on a block means no
+empty lots there, whatever `rural.vacancy` says.
+
+So the panel needs no mechanism of its own. If the world's list grows too long to read, it can have its
+own screen, but underneath it's declarations on a piece.
+
+## When the answers can't be built
+
+A rule that can't build its piece refuses, and the level above tries its other draws, climbing until
+something works. What the user declared is held throughout. If nothing works, the user's declarations
+give way on that piece only, the most distant first. If it can't be built even without them, the piece
+takes its fallback. **Refusals never leave their stage**: a person may have approved the one before.
 
 ## Principles
 
-1. **Everything divides.** Each step divides the pieces the step above produced and never adds. The
-   children of a piece tile it: the subtractive invariant (`checkPartition` in the city, the tiling
-   tests in the levels).
-2. **One channel.** What a piece knows comes down the tree as attributes: its own, else its nearest
-   ancestor's. There are no global parameters. A decision is an attribute.
-3. **Decisions are named for the level that uses them**, as `level.value` (`roof.pitch`,
-   `body.story-height`, `wall.color`). Where a decision is made is a separate question.
-4. **A decision is made by default at the lowest level whose pieces must agree on it.** The walls of a
-   house share a color, so the body makes `wall.color`. **Any level above may make it instead, and a
-   decision made above always wins** (a mandate): a subdivision mandates `house.style`, a dense block
-   its townhomes' setback and roof pitch.
-5. **Rules propose and the interpreter picks.** A rule computes its candidates from its context (a
-   weighted list, or a range on steps). The interpreter takes, in order:
-   - a decision made above (the piece refuses if it isn't a candidate);
-   - a stored value (if it no longer fits, the nearest candidate, marked adjusted);
-   - a draw from the caller's stream;
-   - the fallback.
-
-   **General decisions are made high and refined lower**: a style narrows the candidates of everything
-   below it.
-6. **Refuse and retry.** A piece that can't be built refuses. Its parent tries its own decisions again,
-   and refusals climb until some level finds a configuration that works. Every level needs a fallback
-   that always works: **a lot can always be empty**.
-7. **Coordination lives where it must.** A rule that has to see several pieces at once (the district
+1. **Everything divides.** The pieces of a piece tile it: nothing is added and nothing overlaps
+   (`checkPartition` in the city, the tiling tests in the levels).
+2. **One channel.** What a piece knows comes down the tree. There are no global parameters.
+3. **Any decision may be declared at any level, by anyone**, at or above where it's settled. It never
+   reaches upward: a building can't ask for a bigger block.
+4. **Rules propose and the kernel picks.** A rule gives options, restrictions and default ranges, never
+   an answer of its own.
+5. **Coordination lives where it must.** A rule that has to see several pieces at once (the district
    puzzle, the arterial network, a road carrying on across blocks) belongs to the lowest level that
-   contains them all. That's principle 4 applied to rules, and it's why the top of the city is a few
-   heavy rules.
-8. **A saved thing is a description, never a seed**: its start, its top-level context and the decisions
-   made. It rebuilds deterministically. Resolved geometry may be stored instead where that's cheaper
-   (the city's regions are, for now).
-9. **Generation is pure; drawing is separate.** No DOM or Three.js in generation (it runs in a worker).
+   contains them all. That's why the top of the city is a few heavy rules.
+6. **A saved thing is a description, never a seed**: its start, its context and its answers. It rebuilds
+   the same every time. A stored answer that no longer fits moves to the nearest that does. Resolved
+   geometry may be stored instead where that's cheaper (the city's regions are, for now).
+7. **What can be derived isn't stored**: names, options, where a value came from.
+8. **Generation is pure; drawing is separate.** No DOM or Three.js in generation (it runs in a worker).
    Renderers live in `scene/`. Fine detail is cosmetic and belongs in the shaders, not in the geometry.
    Geometry has a triangle budget.
-10. **We're exploring.** Saved data isn't kept compatible: no versions and no migrations. Regenerate.
+9. **We're exploring.** Saved data isn't kept compatible: no versions and no migrations. Regenerate.
 
-## The two halves
+## As built
 
-**The city** (`src/stages/`, run by `src/pipeline/`): terrain → districts → arterials → sub-districts →
-blocks → lots → lot layout. Each stage divides the leaves the last one left, over the whole site at once,
-and stores the resolved regions in the city document. The layout stage is the first to run the levels
-inside the city: it lays out each lot with the `layout` level and stores its pieces as regions, and its
-decisions on the lot. There's a per-stage random stream. Settings and pins come
-from the editor.
+Checked against the code 2026-12-27. The words above are the target's; where the code uses others, they're
+given here.
 
-**The levels** (`src/levels/`): one library of rules (`house`, `body`, `wall`, `roof`, `barrier`, …) that
-divides a structure's volume, from a starting level down to terminals that draw. Decisions, mandates and
-refuse-and-retry work as the principles say. A structure is stored as a description.
+**The stages** (`src/stages/`, run by `src/pipeline/`) run in this order, each over the whole site:
 
-**The bridge**: a structure's derivation is given the decisions made above it in the city. Any city
-attribute named `level.value` on a lot or its ancestors (`givenFrom` in `levels/given.ts`) reaches the
-structure as a decision made above, like a mandate from one of its own levels. So a sub-district
-carrying `house.style` mandates the style of every house in it. These given decisions aren't stored in
-the description: the city provides them, as the ground provides the plinth.
+| stage | divides | into | stored as |
+|---|---|---|---|
+| terrain | the site | regions, water | regions |
+| districts | regions | districts | regions |
+| arterials | districts, the river | superblocks, roads, bridges | regions |
+| sub-districts | superblocks | sub-districts | regions |
+| blocks | sub-districts | blocks, streets | regions |
+| lots | blocks | lots, open ground | regions |
+| layout | lots | buildings' footprints, yards, drives, parking, … | regions, and each lot's answers (`data.layout`) |
+| buildings | buildings | stories, walls, roofs, bays | each building's description (`data.building`), derived when drawn |
 
-| concept | the levels | the city today |
-|---|---|---|
-| a piece | `Shape`: a convex polygon, a height range, a facing per side | `RegionNode`: a multipolygon slab, edge facings worked out afterwards |
-| a rule | a level in `LEVELS` | a stage's `run`, over all its leaves |
-| attributes | `kit.attr`, own then ancestors | `resolveAttr`: own, ancestors, then the stage's setting |
-| a decision | `kit.decide(name, candidates)` | a setting, a draw from the stage's stream, or a pin |
-| a mandate | a decision made above | the stage setting, as a top-level default; pins on a region |
-| user changes | stored decisions (adjusted to the nearest if they no longer fit) | overrides at an anchor point, re-checked, dropped with a toast if invalid |
-| can't build | `refuse`, then the parent retries | repairs and compromises, counted in the stats |
-| saved | description: start, context, decisions | resolved regions and the settings |
-| randomness | used up in decisions, never stored | a seed per stage, `stageSeed(city, stage)` |
+**Two kinds of piece.** In the city a piece is a `RegionNode`: a multipolygon with a height range, kept in
+the saved tree. In a lot or a building it's a `Shape`: a convex polygon with a height range and what each
+side faces, made while deriving and not kept. An L-shaped footprint is several convex shapes together
+(`compound.ts`).
 
-## Where the code departs from the principles
+**Two ways of running rules.** Below the lot, each level in the library (`src/levels/`, `LEVELS`) has a
+rule, and `derive` runs them from a starting level down, retrying when one refuses. Above it, a stage's
+`run` does the work of its levels' rules for every piece at once.
+
+**One kernel.** `levels/decide.ts` settles decisions for both: `derive` calls it for structures, and
+`stages/kernel.ts` for the city's `region.elevation`, `district.type`, `subdistrict.step`, `block.zone`,
+`lot.empty` and a block's row. Each city piece draws from its own stream; a stage's geometry (cuts,
+Voronoi seeds) draws from the stage's.
+
+**What a user declares** is an override: a name, a value, and the ground point where it was made, which
+finds its piece again after a regenerate. It's kept in a layer beside the tree. A city decision that can't
+take one drops it, or reports where it doesn't hold, in a toast.
+
+**From the city into a structure**: every attribute named `level.value` on a lot or above it is given to
+its derivation (`givenFrom`), with its block's row (`givenAt`).
+
+## Where the code departs
 
 Each item is fixed when its part is next reworked, unless it says otherwise.
 
+**Decisions** (planned in `2026-12-27-decisions-inspector-design.md`)
+- **A value is one answer.** The kernel can't take several, or a range, from above and narrow them.
+- **Settings are separate from decisions**: 62 of them, held per stage, with their defaults in the
+  stage's schema. There is no world: the panel's values belong to the stages.
+- **Default ranges and restrictions aren't told apart.** A rule gives one list of candidates holding
+  both, so a user can't go beyond what's usual (a 15 m setback).
+- **Restrictions work one way.** The style table (`STYLES`) limits stories and pitch once a style is
+  chosen, but stories declared first don't limit the styles: the retries have to find out.
+- **Lots and buildings don't see what the user declared**, and treat all they're given as a rule's: what
+  doesn't fit makes them refuse. A block's row can't be overridden on one lot.
+- **One answer per name in a building.** It can't have shops in one style and the apartments above in
+  another, nor one wall with other windows.
+- **A declared name a form doesn't use doesn't limit the form**: a declared `roof.pitch` still allows a
+  mansard, which has none. Whether it should is open.
+- **The inspector shows no options or sources.** The bench, a dev tool, does.
+
 **The city**
-- **Names** (done 2026-12-13, `2026-12-13-one-grammar-design.md` step 1): what a piece is goes by
-  `level.value` (`district.type`, `subdistrict.step`, `block.zone`, `region.elevation`; a vacant lot is
-  `lot.empty`), and so does every setting (`site.cell-size`, `subdistrict.block-size`). The city's levels
-  are known names (`levels/city.ts`), so everything named reaches the structures. Computed attributes
-  (`front`, `edges`, `faces`, `terrain`) and display ones (`districtName`, `address`) keep their names:
-  they aren't decisions.
-- **Settings are read per piece** (done 2026-12-13, step 2): a value set on a piece at or above the
-  level that uses it holds for everything below it, from a layer beside the tree (never its attributes).
-  Some stay site-wide where one road crosses many pieces (`setAt: 'site'`: arterial routing, collector
-  width), and terrain's are the site's.
-- **One kernel** (done 2026-12-13, step 3): the city's decisions (`region.elevation`, `district.type`,
-  `subdistrict.step`, `block.zone`, `lot.empty`) go through `levels/decide.ts` as the structures' do,
-  through `stages/kernel.ts`: set by a user on the piece or above it, used where they're candidates,
-  else dropped (on the piece) or reported (above it); each piece draws from its own stream. A stored
-  value the generator replays adjusts to the nearest candidate. What the kernel decided isn't yet kept
-  with its source and candidates for the inspector (step 5).
-- **Continuous random choices aren't decisions.** Voronoi seeds, cut positions and jitter come from the
-  stage's stream. That's acceptable while the city stores resolved regions. It becomes a question only
-  if the city is ever stored as descriptions.
-- **Refuse-and-retry, within a stage, only for rows so far** (step 4): the layout stage retries a block's
-  row before its lots go empty. Elsewhere a stage that can't satisfy its rules repairs and counts it: the districts'
-  budget overflows and repairs, the arterials' `localLoops`, `askew` and `extended`. Retries at city
-  scale cost whole subtrees, so they should stay near the bottom (blocks into lots). The empty or
-  undeveloped piece is the fallback that always works.
-- **Edge facings aren't carried through cuts.** Clipper doesn't keep track of which original edge each
-  new edge came from, so blocks and lots work facings out afterwards (`blocks/edges.ts`,
-  `lots/faces.ts`). A lot's facings are what a structure's context is made from.
-- **Accepted, not to be fixed:**
-  - stages run over all their leaves at once, and terrain is field-based (cells, smoothing votes),
-    since both are coordinating rules (principle 7);
-  - the pipeline counts stages by index (`generatedThrough`), and the editor steps through stages
-    rather than tree depths.
+- **Refuse and retry only for rows**: the layout stage retries a block's row before its lots go empty.
+  Elsewhere a stage that can't satisfy its rules repairs and counts it: the districts' overflows and
+  repairs, the arterials' `localLoops`, `askew` and `extended`. Retries high in the city would redo whole
+  subtrees, so they should stay near the bottom.
+- **Facings aren't carried through cuts.** Clipper doesn't track which edge a new edge came from, so
+  blocks and lots work out what they face afterwards (`blocks/edges.ts`, `lots/faces.ts`).
 
-**The levels**
-- Shapes are convex. A footprint that isn't (an L or T house, a concave lot) is several convex parts
-  (`compound.ts`): accepted, not a departure (general concave shapes were a dead end,
-  `2026-12-06-shapes-design.md`). The house still takes one quad of 85–95°: it takes wings in phase 3
-  of `2026-12-06-lot-layout-design.md`, and until then lot layout hands its buildings to `massing`.
-- One value per decision name per tree. The owner's mixed-use building (a commercial part below and a
-  residential part above, each with its own style) will need names scoped to where they were made.
-- A mandate on a name a form doesn't use doesn't constrain that form: a mandated `roof.pitch` leaves a
-  mansard free. Whether a mandate should rule out forms that ignore it is open.
+**Buildings**
+- **A house is one four-cornered part.** L and T houses wait for wings, and are drawn as boxes until
+  then.
 
-**The tools**
-- The bench (a dev tool, the levels) and the editor (the user's, the city) are separate UIs. In time the
-  user's inspector should show decisions the way the bench does: candidates, where each was made, and
-  what's mandated from above.
+**Accepted, not to be fixed**
+- Stages run over the whole site at once, and terrain is a field rather than cuts (principle 5).
+- The editor steps through stages, not levels, and the pipeline counts them (`generatedThrough`).
+- Random geometry (Voronoi seeds, cut positions) isn't made of decisions: the regions are stored, so it
+  needn't be rebuilt.
+- Shapes are convex, and anything else is several of them.
 
-## The path
-
-- **A: the bridge.** Done for the levels' side: `BuildInput.given`, `givenFrom` and the bench's "made
-  above" decisions, and `lotFromCity`, which turns a city lot into a lot's context. Lot layout is a level
-  (`layout.ts`), and the city side is the layout stage, which reads a lot's ancestry (a row block's
-  decisions reach its lots). The buildings stage comes next, on the layout's footprints.
-- **B: the stages adopt the kit as they're reworked.** Settings, pins and choices go through decisions
-  and mandates, and attribute names become `level.value`. The owner (2026-12-13) reversed "no stage is
-  reworked only for this": `2026-12-13-one-grammar-design.md` does it for every stage, before streetscape.
-- **C: one derivation from site to window.** Not planned.
+A single derivation from the world to a window isn't planned: stages leave a person a place to stop.

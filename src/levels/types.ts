@@ -136,7 +136,7 @@ export interface BuildInput {
   plinth: number;
   /** decisions already made: used where they still fit */
   decisions?: Decisions;
-  /** decisions made above the structure (by the city: a sub-district's `house.style`), held like any
+  /** decisions made above the structure (by the city: a sub-district's `building.style`), held like any
    *  made above. Not part of the description: the city provides them, as the ground the plinth. */
   given?: Decisions;
   /** where to draw decisions not stored (generating); without it, each decision's fallback */

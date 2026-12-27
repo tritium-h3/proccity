@@ -18,8 +18,9 @@ v1's height-grid design is superseded), and **districts**
 (`docs/superpowers/specs/2026-11-27-lots-design.md`) and **lot layout**
 (`docs/superpowers/specs/2026-12-06-structures-catalog-design.md`) and **buildings**
 (`docs/superpowers/specs/2026-12-12-buildings-stage-design.md`). **One grammar, site to window**
-(`docs/superpowers/specs/2026-12-13-one-grammar-design.md`, in progress) brings the stages under the
-levels' decisions model: one library of levels, stages as passes, refusals stopping at a stage. Each real stage is designed with the
+(`docs/superpowers/specs/2026-12-13-one-grammar-design.md`, steps 1–4 done) brought the stages under the
+levels' decisions model: one library of levels, stages as passes, refusals stopping at a stage. Its last
+step is `2026-12-27-decisions-inspector-design.md` (a draft, being discussed). Each real stage is designed with the
 owner one at a time.
 
 **Defaults (2026-11-25, the owner's numbers):** sites are **10 km** (the slider runs 5–60 km),
@@ -52,7 +53,8 @@ grammar (main structure, outbuildings, yard, decorations), as boxes; 3. other zo
 stage in the city; 5. more levels. Back in the city: structure footprints first, then buildings.
 **Decisions span the whole grammar** (the owner, 2026-12-06): a decision is named for the level that
 uses it and made by default at the lowest level whose pieces must agree on it, but **any level above may
-make it instead, and a decision made above always wins**. A dense block decides that its lots are
+make it instead**. The owner (2026-12-27) refined "a decision made above always wins": rules narrow what's
+declared above them, a user's value replaces it (`docs/architecture.md`; not built yet). A dense block decides that its lots are
 townhomes, with their setback, height, roof form and pitch; a suburban subdivision mandates
 `building.style`. A mandate that doesn't fit makes the piece refuse, and **refusals climb**: each level
 retries its own decisions, and **an empty lot is the last fallback**.
@@ -64,10 +66,9 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
 
 ## Architecture (`src/`)
 
-**`docs/architecture.md` is the overall architecture**: the principles the city and its structures
-share (everything divides; one channel; decisions named `level.value`, made where their pieces must
-agree or mandated from above; refuse and retry; descriptions, not seeds), how the two halves stand
-against them, and **where the code still departs**. The owner (2026-12-06): get there by
+**`docs/architecture.md` is how it works, overall**: the definitions (piece, level, rule, decision,
+declare, undeclared, default range, restriction, option, settle, give way), how a decision is settled, the
+principles, and **where the code still departs**. Use its words. The owner (2026-12-06): get there by
 rearchitecting as we go, not by a rewrite. When you rework a stage, move it towards the principles and
 update the document's list of departures.
 
@@ -415,7 +416,7 @@ update the document's list of departures.
     the shallowest building, the shallowest setback, then no row (unless a user set it). The row is stored
     on the block (`data.row`, the layout stage's) and given to its lots by `givenAt` (the buildings stage
     too). Seed 1: 0.8% of lots end empty (2.9% before the retries), 40 of 1,221 row blocks give up their row.
-  - Seed 1: 22.9k lots, 1.8% end empty (5% counting rows), 5 s, about 100k regions; the save grows from 14 to
+  - Seed 1: 23.8k lots, about 8 s, about 100k regions; the save grows from 14 to
     48 MB. If that's too much, the pieces can be rebuilt from `data.layout` on load instead.
     `scripts/layout-report.ts` (by zone, why empty) and `scripts/layout-stage-check.ts` (partition, regions,
     triangles, size).
