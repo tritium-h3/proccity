@@ -3,7 +3,7 @@
 // regions look lives in src/scene/renderers/, keyed by stage id.
 
 import type { MultiPolygon, Override, RegionData, RegionNode, SettingValue, Settings } from '../doc/types.js';
-import type { Candidates, Decision, Entry } from '../levels/types.js';
+import type { Candidates, Declaration, Decision, Decisions, Entry, Given } from '../levels/types.js';
 
 /** A decision with its rule's default, for the stages' own (an `Entry`, plus what it is undeclared). */
 export type SettingField =
@@ -41,11 +41,16 @@ export interface Piece { id: string; kind: string; parent: RegionNode; footprint
 
 /** The kernel (`levels/decide.ts`) as the city's stages use it. */
 export interface CityKernel {
-  /** A value set on the piece or above it, if it's a candidate. A user's that isn't is dropped (and
-   *  reported to the user); a rule's that isn't makes the piece refuse (throws a Refusal). */
+  /** What's declared on the piece or above it, if it leaves a candidate (a limit: a draw within it). A
+   *  user's that doesn't gives way (and is reported); a rule's makes the piece refuse (throws a Refusal). */
   given(piece: Piece, name: string, candidates: Candidates): Decision | undefined;
   /** The decision: given, else drawn from the piece's own stream, else the fallback. */
   decide(piece: Piece, name: string, candidates: Candidates): Decision;
+  /** everything declared on the way down to a piece already in the tree, itself included (`row`: a row
+   *  being tried on its block): what a structure is given */
+  declaredOn(node: RegionNode, row?: Decisions): Given;
+  /** records whether a user's declaration held on a piece (a structure's, found while deriving it) */
+  count(piece: { id: string; kind: string }, name: string, d: Declaration, held: boolean, why?: string): void;
 }
 
 export interface StageOutput {

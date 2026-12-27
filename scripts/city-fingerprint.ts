@@ -3,6 +3,10 @@
 import { createHash } from 'node:crypto';
 import { createCityDoc } from '../src/doc/create.js';
 import { walk } from '../src/doc/tree.js';
+import type { RegionNode } from '../src/doc/types.js';
+import { derive, nodes, Refusal } from '../src/levels/derive.js';
+import { declaredIn } from '../src/pipeline/declaredIn.js';
+import { describe } from '../src/stages/buildings/describe.js';
 import { generate } from '../src/pipeline/generate.js';
 import { STAGES } from '../src/stages/index.js';
 
@@ -16,13 +20,20 @@ const text = (v: unknown) => (v === true ? 'yes' : v === false ? 'no' : String(v
 const sorted = (o: object) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, text(v)] as const).sort(([a], [b]) => (a < b ? -1 : 1)));
 const hashes = { geometry: createHash('sha256'), attrs: createHash('sha256'), layouts: createHash('sha256'), rows: createHash('sha256'), buildings: createHash('sha256') };
 let pieces = 0;
+const declared = declaredIn({ ...base, tree: doc.tree }, STAGES), lotOf = new Map<string, RegionNode>();
+walk(doc.tree, n => { if (n.kind === 'lot') for (const c of n.children) lotOf.set(c.id, n); });
 walk(doc.tree, n => {
   pieces++;
   hashes.geometry.update(n.id + JSON.stringify(n.geometry));
   hashes.attrs.update(n.id + JSON.stringify(sorted(n.attrs)));
   if (n.data?.layout) hashes.layouts.update(n.id + JSON.stringify(sorted(n.data.layout)));
   if (n.data?.row) hashes.rows.update(n.id + JSON.stringify(sorted(n.data.row)));
-  const b = n.data?.building;
-  if (b) hashes.buildings.update(n.id + JSON.stringify([b.origin, b.shape, sorted({ ...b.given, ...b.decisions })]));
+  // a building's answers, wherever they're stored, that its derivation used
+  const b = n.kind === 'building' ? describe(n, lotOf.get(n.id)!, declared) : null;
+  if (b) {
+    // on flat ground, so a few don't stand in the style they took on a slope
+    let tree; try { tree = derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape: b.shape, height: Number(n.attrs.height), plinth: 0, given: b.given, decisions: b.decisions, draw: false }).tree; } catch (e) { if (!(e instanceof Refusal)) throw e; }
+    hashes.buildings.update(n.id + JSON.stringify([b.origin, b.shape, sorted(Object.fromEntries((tree ? [...nodes(tree)] : []).flatMap(x => x.decided.map(d => [d.name, d.value]))))]));
+  }
 });
 console.log(JSON.stringify({ seed, ms, pieces, MB: +(JSON.stringify(doc).length / 1e6).toFixed(1), ...Object.fromEntries(Object.entries(hashes).map(([k, h]) => [k, h.digest('hex').slice(0, 12)])) }));

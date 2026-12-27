@@ -5,6 +5,7 @@ import { Toasts } from './editor/Toasts.js';
 import { Toolbar, type ViewMode } from './editor/Toolbar.js';
 import { useCityEditor } from './editor/useCityEditor.js';
 import { createCityScene, type CityScene, type WalkPlace } from './scene/cityScene.js';
+import { declaredIn } from './pipeline/declaredIn.js';
 import { displayNames } from './naming/display.js';
 import { STAGES } from './stages/index.js';
 import styles from './App.module.css';
@@ -57,7 +58,7 @@ export default function App() {
     if (!doc) return;
     sceneRef.current?.setView({
       tree: doc.tree, stages: STAGES, generatedThrough: doc.generatedThrough, currentStage, selectedId,
-      exaggeration: shownHeight, names,
+      exaggeration: shownHeight, names, declared: declaredIn(doc, STAGES),
     });
   }, [doc, currentStage, selectedId, shownHeight, names]);
 

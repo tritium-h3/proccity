@@ -9,7 +9,8 @@ import { cityKernel } from '../kernel.js';
 import { rect } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
 import { STAGES } from '../index.js';
-import { layLot, piecesOf } from './stage.js';
+import { declaredIn } from '../../pipeline/declaredIn.js';
+import { givenOn, layLot, piecesOf } from './stage.js';
 
 let cached: RegionNode | undefined;
 function city(): RegionNode {
@@ -69,10 +70,9 @@ describe('layout stage', () => {
 
   it('stores a lot\'s decisions, which rebuild the same pieces', () => {
     const { lot } = lotsOf().find(x => x.lot.attrs['lot.empty'] !== true && x.block.attrs['block.zone'] === 'LR')!;
-    const ancestry: RegionNode[] = [];
-    walk(city(), n => { if (lot.id.startsWith(n.id + '/') && n !== lot) ancestry.push(n); });
     // Rebuilt from its stored decisions, whatever the stream: the same pieces.
-    const rebuilt = piecesOf(lot, layLot(lot, ancestry, 12345, lot.data!.layout));
+    const declared = declaredIn({ tree: city(), parameters: {}, overrides: [] }, STAGES);
+    const rebuilt = piecesOf(lot, layLot(lot, givenOn(declared, lot), 12345, lot.data!.layout));
     expect(rebuilt.map(c => [c.kind, c.geometry])).toEqual(lot.children.map(c => [c.kind, c.geometry]));
   });
 });
@@ -88,7 +88,7 @@ describe('the block\'s row decisions', () => {
     expect(blockRow('HCR', piece('site/b'), k(), { storefront: 0, other: 0 }).row).toEqual({ 'layout.party-wall': 'none' });
     expect(Number(blockRow('HR', piece('site/c'), k(), { storefront: 0, other: 1 }).row['layout.setback'])).toBeGreaterThanOrEqual(2);
   });
-  it('retries shallower, then without a row, unless a user set it', () => {
+  it('retries shallower, then without a row, unless it was declared', () => {
     const tries = [0, 1, 2, 3].map(t => blockRow('HR', piece('site/c'), k(), { storefront: 0, other: 1 }, t).row);
     expect(tries[1]['layout.building-depth']).toBe(9);
     expect(tries[2]).toMatchObject({ 'layout.building-depth': 9, 'layout.setback': 2 });

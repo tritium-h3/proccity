@@ -12,7 +12,7 @@ import { choices, HOUSE_STYLES, margins, range, ROOFS, standsIn, STYLES, WALLS, 
 import { GLASS } from './palette.js';
 import { partsOf, setback, splitHeight } from './shape.js';
 import { choice, number } from './entries.js';
-import type { Decisions, Entry, Level, RuleKit, Shape, Start } from './types.js';
+import type { Candidates, Decisions, Entry, Level, RuleKit, Shape, Start } from './types.js';
 
 export const ROLES = ['main', 'garage'] as const;
 type Use = 'shop' | 'office' | 'home';
@@ -46,8 +46,15 @@ export const LOT_DECISIONS = ['building.style', 'wall.color', 'roof.color'] as c
 
 /** The styles a row block of this zone chooses among, by weight: house styles for houses, else the
  *  others by density and use. */
-export const rowStyles = (zone: string): Weights =>
-  (zone === 'LR' || zone === 'HR' ? Object.fromEntries(HOUSE_STYLES.map(n => [n, STYLES[n].weight])) : stackWeights(zone));
+export const rowStyles = (zone: string): Candidates =>
+  withUnusual(zone === 'LR' || zone === 'HR' ? Object.fromEntries(HOUSE_STYLES.map(n => [n, STYLES[n].weight])) : stackWeights(zone));
+
+/** The usual styles, and any other that stands anywhere (stories under a flat roof): unusual here, but a
+ *  user may declare it. */
+const withUnusual = (usual: Weights): Candidates => ({ values: [
+  ...Object.entries(usual).map(([value, weight]) => ({ value, weight })),
+  ...Object.keys(STYLES).filter(n => STYLES[n].flat && !(n in usual)).map(value => ({ value, unusual: true })),
+] });
 
 export const buildingStart: Start = {
   level: 'building',
@@ -86,7 +93,7 @@ export const buildingLevels: Record<string, Level> = {
       } else fit = stackWeights(zone);
     }
     if (!Object.keys(fit).length) k.refuse(`no style fits in ${s.high.toFixed(1)} m on this footprint`);
-    const style = String(k.decide('building.style', choices(fit)));
+    const style = String(k.decide('building.style', withUnusual(fit)));
     k.add(STYLES[style]?.flat ? 'stack' : 'house', s);
   },
   // Stories in bands by use, from the ground up, then the roof's space; a base where the ground falls,

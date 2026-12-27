@@ -1,17 +1,20 @@
 import { useRef } from 'react';
 import type { SettingValue } from '../doc/types.js';
-import type { Entry } from '../levels/types.js';
+import { isLimit } from '../levels/decide.js';
+import type { Declared, Entry } from '../levels/types.js';
 import styles from './editor.module.css';
 
 interface Props {
   /** its `default` shows while it has no value */
   field: Entry & { default?: SettingValue };
-  value: SettingValue | undefined;
+  /** a limit (a selection or a range) shows as no value yet */
+  value: Declared | undefined;
   /** coalesceKey groups one drag of a slider into one undo step */
   onChange(value: SettingValue, coalesceKey?: string): void;
 }
 
-export function SettingField({ field, value, onChange }: Props) {
+export function SettingField({ field, value: declared, onChange }: Props) {
+  const value = isLimit(declared) ? undefined : declared;
   // A fresh token per interaction: each drag is one undo step, but two drags are two.
   const session = useRef(0);
   const begin = () => { session.current += 1; };

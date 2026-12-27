@@ -8,6 +8,7 @@ import type { MultiPolygon, Point2, RegionNode } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
 import type { Stage } from '../stages/types.js';
 import type { DisplayNames } from '../naming/display.js';
+import { declaredIn, type DeclaredOn } from '../pipeline/declaredIn.js';
 import type { Cascade } from './cascade/cascade.js';
 import { rasterise } from './rasterise.js';
 import { heightSampler } from './heightSampler.js';
@@ -25,6 +26,8 @@ export interface ViewState {
   exaggeration: number;
   /** names as shown (renames applied), for map labels and the walking address */
   names?: DisplayNames;
+  /** everything declared on the way down to a piece (default: only what the tree holds) */
+  declared?: DeclaredOn;
 }
 
 export interface BuiltView {
@@ -53,10 +56,11 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
   let drawn: { pos: ArrayLike<number>; tris: ArrayLike<number> } | undefined;
   let decks: { footprint: MultiPolygon; top: number }[] = [];
   let live: Live | undefined;
+  const declared = v.declared ?? declaredIn({ tree: v.tree, parameters: {}, overrides: [] }, v.stages);
   const add = (stageId: string, nodes: RegionNode[], isCurrent: boolean) => {
     const render = RENDERERS[stageId];
     if (!render || nodes.length === 0) return;
-    const r = render(nodes, { tree: v.tree, isCurrent, exaggeration: v.exaggeration, cascade });
+    const r = render(nodes, { tree: v.tree, isCurrent, exaggeration: v.exaggeration, cascade, declared });
     group.add(r.object);
     pickables.push(...r.pickables);
     drawn = r.ground ?? drawn;

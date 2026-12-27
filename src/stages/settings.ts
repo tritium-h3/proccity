@@ -1,5 +1,6 @@
 import type { RegionNode, SettingValue, Settings } from '../doc/types.js';
-import type { Entry } from '../levels/types.js';
+import { draw, isLimit, isRange, pieceStream } from '../levels/decide.js';
+import type { Candidates, Declarations, Declared, Entry } from '../levels/types.js';
 import type { SettingsSchema } from './types.js';
 
 export function defaultsFor(schema: SettingsSchema): Settings {
@@ -7,11 +8,20 @@ export function defaultsFor(schema: SettingsSchema): Settings {
 }
 
 /** What a stage's settings are for the whole city: declared on the parameters, else its defaults. */
-export function settingsOf(schema: SettingsSchema, parameters: Settings): Settings {
-  return Object.fromEntries(schema.map(f => [f.key, parameters[f.key] ?? f.default]));
+export function settingsOf(schema: SettingsSchema, parameters: Declarations, seed = 0): Settings {
+  return Object.fromEntries(schema.map(f => [f.key, settled(f, parameters[f.key], seed, 'parameters') ?? f.default]));
 }
 
-export function isValidValue(field: Entry, v: SettingValue): boolean {
+/** A declared value as one answer: a limit is settled by a draw from the piece's own stream. */
+export function settled(f: Entry, v: Declared | undefined, seed: number, id: string): SettingValue | undefined {
+  if (!isLimit(v)) return v;
+  const c: Candidates = isRange(v) ? { min: v.min, max: v.max, step: f.type === 'number' ? f.step : 1 } : { values: v.map(value => ({ value })) };
+  return draw(c, pieceStream(seed, id, f.key));
+}
+
+export function isValidValue(field: Entry, v: Declared): boolean {
+  if (Array.isArray(v)) return field.type === 'choice' && v.length > 0 && v.every(x => isValidValue(field, x));
+  if (isRange(v)) return field.type === 'number' && v.min <= v.max && isValidValue(field, v.min) && isValidValue(field, v.max);
   switch (field.type) {
     case 'number': return typeof v === 'number' && Number.isFinite(v) && v >= field.min && v <= field.max;
     case 'choice': return typeof v === 'string' && (!!field.perPiece || field.options.some(o => o.value === v));
@@ -22,15 +32,15 @@ export function isValidValue(field: Entry, v: SettingValue): boolean {
 
 /** Values a user set on pieces (`values.ts`), by piece id: held beside the tree, never in it, so
  *  regenerating from a later stage never leaves an old value on an earlier piece. */
-export type ValueLayer = ReadonlyMap<string, Settings>;
+export type ValueLayer = ReadonlyMap<string, Declarations>;
 
 /** Strongest first: the node's own attrs, then the values set on it, then the nearest ancestor's
  *  (attrs, then values), then the stage setting (the site's value: the panel). */
-export function resolveAttr(ancestry: RegionNode[], key: string, stageSettings: Settings, layer?: ValueLayer): SettingValue | undefined {
+export function resolveAttr(ancestry: RegionNode[], key: string, stageSettings: Settings, layer?: ValueLayer, settle: (v: Declared, id: string) => SettingValue | undefined = v => (isLimit(v) ? undefined : v)): SettingValue | undefined {
   for (let i = ancestry.length - 1; i >= 0; i--) {
     if (key in ancestry[i].attrs) return ancestry[i].attrs[key];
     const set = layer?.get(ancestry[i].id);
-    if (set && key in set) return set[key];
+    if (set && key in set) return settle(set[key], ancestry[i].id);
   }
   return stageSettings[key];
 }

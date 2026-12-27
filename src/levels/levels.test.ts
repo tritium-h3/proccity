@@ -2,7 +2,6 @@ import { isLevel } from './city.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { build, derive, isName, levelOf, makerOf, MAX_ATTEMPTS, nodes, Refusal, type DerivationNode } from './derive.js';
 import { checkDescription } from './descriptions.js';
-import { givenFrom } from './given.js';
 import { LEVELS, STARTS } from './library.js';
 import { groundOf } from './layout.js';
 import { checkFootprint, sampleFootprint, sideLength } from './footprint.js';
@@ -644,15 +643,6 @@ describe('decisions made above', () => {
 describe('the bridge: decisions given from the city', () => {
   const fp = sampleFootprint(12, 9);
   const lot = (given: Decisions, rng?: () => number): BuildInput => ({ footprint: fp, context: plain(fp), height: 10, plinth: 0, given, rng });
-
-  it('takes a lot\'s ancestry\'s level.value attributes, the nearest holding', () => {
-    const ancestry = [
-      { attrs: { type: 'Suburban', 'building.style': 'colonial' } },
-      { attrs: { step: '3', 'building.style': 'craftsman', 'castle.moat': 'wide', 'roof.color': 2, 'wall.color': [1] } },
-      { attrs: { zone: 'LR' } },
-    ];
-    expect(givenFrom(ancestry)).toEqual({ 'building.style': 'craftsman', 'roof.color': 2 });
-  });
 
   it('holds a given decision as made above, storing it nowhere', () => {
     for (let seed = 1; seed <= 8; seed++) {

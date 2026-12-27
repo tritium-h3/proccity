@@ -3,13 +3,14 @@
 // per-stage seeds make that exact.
 
 import { settingNamed } from '../stages/values.js';
-import type { CityDoc, Override, Settings, StageState } from '../doc/types.js';
+import type { CityDoc, Override, StageState } from '../doc/types.js';
+import type { Declarations } from '../levels/types.js';
 import type { Stage } from '../stages/types.js';
 
 export interface EditState {
   seed: number;
   site: CityDoc['site'];
-  parameters: Settings;
+  parameters: Declarations;
   stages: StageState[];
   overrides: Override[];
   generatedThrough: number;

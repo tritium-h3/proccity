@@ -5,11 +5,13 @@
 
 import { createSite } from '../doc/create.js';
 import { ancestry, attachChildren, findById, leaves, pruneStages, walk } from '../doc/tree.js';
-import type { CityDoc, Override, RegionNode, Settings } from '../doc/types.js';
+import type { CityDoc, Override, RegionNode } from '../doc/types.js';
+import type { Declarations } from '../levels/types.js';
 import { checkPartition } from '../grammar/partition.js';
-import { resolveAttr, settingsOf } from '../stages/settings.js';
+import { resolveAttr, settingsOf, settled } from '../stages/settings.js';
 import type { Stage } from '../stages/types.js';
-import { cityKernel, type LayerValue } from '../stages/kernel.js';
+import { settingNamed } from '../stages/values.js';
+import { cityKernel } from '../stages/kernel.js';
 import { resolveOverrides, type DroppedOverride } from './overrides.js';
 import { createRng, stageSeed } from './seeds.js';
 import { namingRng, siteNaming } from '../naming/site.js';
@@ -36,15 +38,12 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
   const partitionProblems: string[] = [];
   // Values users set on pieces (Block size on one district), by piece id: landed afresh on every run,
   // first on the pieces earlier stages left, then on each stage's as it makes them.
-  const layer = new Map<string, Settings>(), layerIds = new Map<string, Record<string, string>>();
-  const land = (r: { values: Map<string, Settings>; valueIds: Map<string, Record<string, string>> }) => {
-    for (const [id, v] of r.values) layer.set(id, { ...layer.get(id), ...v });
-    for (const [id, v] of r.valueIds) layerIds.set(id, { ...layerIds.get(id), ...v });
+  const layer = { values: new Map<string, Declarations>(), edits: new Map<string, Record<string, { id: string; at: string }>>() };
+  const land = (r: typeof layer) => {
+    for (const [id, v] of r.values) layer.values.set(id, { ...layer.values.get(id), ...v });
+    for (const [id, v] of r.edits) layer.edits.set(id, { ...layer.edits.get(id), ...v });
   };
-  const userAt = (node: RegionNode, name: string): LayerValue | undefined => {
-    const v = layer.get(node.id)?.[name];
-    return v === undefined ? undefined : { value: v, id: layerIds.get(node.id)![name] };
-  };
+  const fieldNamed = (key: string) => settingNamed(stages, key)!.field;
   const madeBy = (stageId: string) => { const out: RegionNode[] = []; walk(tree, n => { if (n.stage === stageId) out.push(n); }); return out; };
   for (let i = 0; i < from && i <= doc.generatedThrough && i < stages.length; i++) land(resolveOverrides(stages[i], madeBy(stages[i].id), doc.overrides, stages));
 
@@ -52,11 +51,11 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     yield { stageIndex: i };
     const stage = stages[i];
     const state = doc.stages.find(s => s.id === stage.id);
-    const settings = settingsOf(stage.settings, doc.parameters);
     const current = tree;
     const seed = stageSeed(doc.seed, stage.id, state?.seedOffset ?? 0);
+    const settings = settingsOf(stage.settings, doc.parameters, seed);
     const mine = doc.overrides.filter(o => o.stage === stage.id);
-    const kernel = cityKernel({ tree: current, overrides: mine, seed, userAt });
+    const kernel = cityKernel({ tree: current, overrides: mine, seed, parameters: doc.parameters, layer });
     const out = stage.run({
       tree: current,
       leaves: leaves(current),
@@ -64,7 +63,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
       rng: createRng(seed),
       seed,
       kernel,
-      attr: (node, key) => resolveAttr(ancestry(current, node.id), key, settings, layer),
+      attr: (node, key) => resolveAttr(ancestry(current, node.id), key, settings, layer.values, v => settled(fieldNamed(key), v, seed, node.id)),
       overridesForStage: mine,
       naming: { ...siteNaming(doc), rng: namingRng(doc.seed, stage.id, state?.seedOffset ?? 0) },
     });

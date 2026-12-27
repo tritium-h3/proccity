@@ -1,30 +1,67 @@
 import { describe, expect, it } from 'vitest';
-import { choose, pieceStream, Refusal } from './decide.js';
-import type { Candidates } from './types.js';
+import { choose, effective, givingWay, pieceStream, Refusal } from './decide.js';
+import type { Candidates, Declared } from './types.js';
 
 const C: Candidates = { values: [{ value: 'a', weight: 3 }, { value: 'b', weight: 1 }, { value: 'c', weight: 0 }] };
 const R: Candidates = { min: 2, max: 6, step: 0.5 };
 
 describe('the kernel', () => {
   it('takes a value set above that fits, by whoever set it', () => {
-    expect(choose('x', 'x.v', C, { set: { value: 'b', by: 'user' } })).toEqual({ value: 'b', source: 'user' });
-    expect(choose('x', 'x.v', C, { set: { value: 'c', by: 'rule' } })).toEqual({ value: 'c', source: 'above' });
+    expect(choose('x', 'x.v', C, { declared: [{ value: 'b', by: 'user' }] })).toMatchObject({ value: 'b', source: 'user' });
+    expect(choose('x', 'x.v', C, { declared: [{ value: 'c', by: 'rule' }] })).toMatchObject({ value: 'c', source: 'above' });
   });
   it('drops a user’s value that isn’t a candidate, and decides without it', () => {
-    expect(choose('x', 'x.v', C, { set: { value: 'z', by: 'user' } })).toEqual({ value: 'a', source: 'fallback', dropped: 'z' });
-    expect(choose('x', 'x.v', R, { set: { value: 9, by: 'user' }, stored: 3 })).toEqual({ value: 3, source: 'stored', dropped: 9 });
+    expect(choose('x', 'x.v', C, { declared: [{ value: 'z', by: 'user' }], yielding: true })).toMatchObject({ value: 'a', source: 'fallback', gaveWay: { value: 'z' } });
+    expect(choose('x', 'x.v', R, { declared: [{ value: 9, by: 'user' }], stored: 3, yielding: true })).toMatchObject({ value: 3, source: 'stored', gaveWay: { value: 9 } });
   });
   it('refuses a rule’s value that isn’t a candidate', () => {
-    expect(() => choose('x', 'x.v', C, { set: { value: 'z', by: 'rule' } })).toThrow(Refusal);
+    expect(() => choose('x', 'x.v', C, { declared: [{ value: 'z', by: 'rule' }] })).toThrow(Refusal);
+  });
+  it('keeps the nearest user’s and what rules narrow below it, and lets a rule only narrow', () => {
+    const user = (value: Declared) => ({ value, by: 'user' as const }), rule = (value: Declared) => ({ value, by: 'rule' as const });
+    // a user replaces what's above, a rule's selection or another user's answer
+    expect(choose('x', 'x.v', C, { declared: [rule(['a']), user('b')] })).toMatchObject({ value: 'b', source: 'user' });
+    expect(choose('x', 'x.v', C, { declared: [user('a'), user('b')] }).value).toBe('b');
+    // a rule draws within a user's selection
+    expect(choose('x', 'x.v', C, { declared: [user(['b', 'c']), rule('c')] })).toMatchObject({ value: 'c', source: 'above' });
+    // a rule's answer against a user's above it: the user's gave way there
+    expect(effective([user('a'), rule('b')])).toEqual([rule('b')]);
+  });
+  it('chooses within a declared limit', () => {
+    const rng = pieceStream(3, 'site/p');
+    for (let i = 0; i < 100; i++) {
+      const v = Number(choose('x', 'x.v', R, { declared: [{ value: { min: 3, max: 4 }, by: 'user' }], rng }).value);
+      expect(v).toBeGreaterThanOrEqual(3); expect(v).toBeLessThanOrEqual(4);
+      expect(['a', 'c']).toContain(choose('x', 'x.v', C, { declared: [{ value: ['a', 'c'], by: 'user' }], rng }).value);
+    }
+  });
+  it('draws only what’s usual, but takes anything possible that’s declared', () => {
+    const U: Candidates = { min: 0, max: 20, step: 0.5, usual: [3, 10] }, S: Candidates = { values: [{ value: 'a' }, { value: 'glass', unusual: true }] };
+    const rng = pieceStream(4, 'site/p');
+    for (let i = 0; i < 200; i++) {
+      const v = Number(choose('x', 'x.v', U, { rng }).value);
+      expect(v).toBeGreaterThanOrEqual(3); expect(v).toBeLessThanOrEqual(10);
+      expect(choose('x', 'x.v', S, { rng }).value).toBe('a');
+    }
+    expect(choose('x', 'x.v', U, { declared: [{ value: 15, by: 'user' }] }).value).toBe(15);
+    expect(choose('x', 'x.v', S, { declared: [{ value: 'glass', by: 'user' }] }).value).toBe('glass');
+  });
+  it('gives way the most distant first, and only what’s at fault', () => {
+    const at = (value: Declared, depth: number) => [{ value, by: 'user' as const, id: `u${depth}`, depth }];
+    const given = { 'x.far': at(1, 0), 'x.bad': at(2, 1), 'x.near': at(3, 2) };
+    const r = givingWay(given, g => { if (g['x.bad']) throw new Refusal('x', 'no'); return Object.keys(g); });
+    expect(r.gaveWay.map(g => g.name)).toEqual(['x.bad']);
+    expect(r.built).toEqual(['x.far', 'x.near']);
+    expect(() => givingWay(given, () => { throw new Refusal('x', 'never'); })).toThrow(Refusal);
   });
   it('adjusts a stored value that no longer fits to the nearest candidate', () => {
-    expect(choose('x', 'x.v', R, { stored: 9 })).toEqual({ value: 6, source: 'adjusted' });
-    expect(choose('x', 'x.v', C, { stored: 'a' })).toEqual({ value: 'a', source: 'stored' });
+    expect(choose('x', 'x.v', R, { stored: 9 })).toMatchObject({ value: 6, source: 'adjusted' });
+    expect(choose('x', 'x.v', C, { stored: 'a' })).toMatchObject({ value: 'a', source: 'stored' });
   });
   it('draws by weight, never a weight of 0, else falls back to the heaviest', () => {
     const rng = pieceStream(1, 'site/p');
     for (let i = 0; i < 200; i++) expect(choose('x', 'x.v', C, { rng }).value).not.toBe('c');
-    expect(choose('x', 'x.v', C, {})).toEqual({ value: 'a', source: 'fallback' });
+    expect(choose('x', 'x.v', C, {})).toMatchObject({ value: 'a', source: 'fallback' });
   });
   it('gives each piece and name its own stream', () => {
     const a = pieceStream(1, 'site/p', 'x.v')(), b = pieceStream(1, 'site/q', 'x.v')(), c = pieceStream(1, 'site/p', 'x.w')();

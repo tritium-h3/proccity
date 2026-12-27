@@ -1,0 +1,81 @@
+// What's declared on the way down to a piece (docs/architecture.md): the parameters, then on each piece
+// from the site down, what users declared there (the layer, `pipeline/overrides.ts`) and what rules did
+// (its `level.value` attributes, and a block's row). Each is stored once, where it was declared: this
+// walk is how a lot or a building finds what holds for it, when it's generated and when it's drawn.
+
+import type { RegionNode } from '../doc/types.js';
+import { isLevel } from '../levels/city.js';
+import { answerOf, isName, levelOf } from '../levels/decide.js';
+import { LEVELS } from '../levels/library.js';
+import type { Declarations, Declaration, Decision, Decisions, Given } from '../levels/types.js';
+
+/** The edit a parameter came from, for reports: it has no override. */
+export const PARAMETER = 'parameters:';
+
+/** Users' declarations by piece, and the edit (its id and time) each came from. */
+export interface Layer { values: ReadonlyMap<string, Declarations>; edits: ReadonlyMap<string, Record<string, { id: string; at: string }>> }
+export const EMPTY_LAYER: Layer = { values: new Map(), edits: new Map() };
+
+const known = new Map<string, boolean>();
+const isDecisionName = (k: string) => {
+  let v = known.get(k);
+  if (v === undefined) known.set(k, v = isName(k) && isLevel(levelOf(k), LEVELS));
+  return v;
+};
+
+export interface Declarer {
+  /** everything declared on a path from the site down, most distant first. `row`: a row being tried, in
+   *  place of the one stored on its block (the path's last piece but one) */
+  on(path: RegionNode[], row?: Decisions): Given;
+  /** a user's declarations of one name on a path, with the parameters */
+  of(path: RegionNode[], name: string): Declaration[];
+}
+
+export function declarer(parameters: Declarations, layer: Layer = EMPTY_LAYER): Declarer {
+  type Chains = Record<string, Declaration[]>;
+  const top: Chains = {};
+  for (const [name, value] of Object.entries(parameters)) if (isDecisionName(name)) top[name] = [{ value, by: 'user', id: PARAMETER + name, depth: 0 }];
+  const seen = new WeakMap<RegionNode, Chains>();
+  const add = (c: Chains, name: string, d: Declaration): Chains => ({ ...c, [name]: [...(c[name] ?? []), d] });
+  const user = (n: RegionNode, name: string, depth: number): Declaration | undefined => {
+    const value = layer.values.get(n.id)?.[name];
+    return value === undefined ? undefined : { value, by: 'user', ...layer.edits.get(n.id)![name], depth };
+  };
+  const step = (above: Chains, n: RegionNode, depth: number, row?: Decisions): Chains => {
+    let c = above;
+    for (const name of Object.keys(layer.values.get(n.id) ?? {})) if (isDecisionName(name)) c = add(c, name, user(n, name, depth)!);
+    for (const [name, value] of Object.entries(n.attrs)) if (isDecisionName(name)) c = add(c, name, { value: value as Decision, by: 'rule', depth });
+    for (const [name, value] of Object.entries(row ?? n.data?.row ?? {})) c = add(c, name, { value, by: 'rule', depth });
+    return c;
+  };
+  return {
+    on(path, row) {
+      let c = top;
+      path.forEach((n, i) => {
+        // each piece's is worked out once, but a row being tried is its own
+        const trying = row && i === path.length - 2, below = row && i === path.length - 1;
+        const had = !trying && !below ? seen.get(n) : undefined;
+        if (had) { c = had; return; }
+        c = step(c, n, i + 1, trying ? row : undefined);
+        if (!trying && !below) seen.set(n, c);
+      });
+      return { ...c };
+    },
+    of(path, name) {
+      const out: Declaration[] = [...(top[name] ?? [])];
+      path.forEach((n, i) => {
+        const u = user(n, name, i + 1);
+        if (u) out.push(u);
+        if (n.attrs[name] !== undefined) out.push({ value: n.attrs[name], by: 'rule', depth: i + 1 });
+      });
+      return out;
+    },
+  };
+}
+
+/** The answers among what's given: a piece's look from afar, before its own decisions. */
+export function answersOf(given: Given): Decisions {
+  const out: Decisions = {};
+  for (const [name, g] of Object.entries(given)) { const v = answerOf(g); if (v !== undefined) out[name] = v; }
+  return out;
+}

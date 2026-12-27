@@ -6,9 +6,13 @@
 
 import type { Override, RegionNode, Settings } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
+import { isLimit, showDeclared } from '../levels/decide.js';
+import type { Declarations } from '../levels/types.js';
 import { isValidValue } from '../stages/settings.js';
 import { settableOn, settingNamed } from '../stages/values.js';
+import type { Layer } from '../stages/declared.js';
 import type { Stage } from '../stages/types.js';
+import { walk } from '../doc/tree.js';
 
 export type DropReason = 'no-region' | 'invalid-setting' | 'superseded' | 'not-held';
 /** `not-held`: a value set above that some of the pieces below couldn't take (the override stays). */
@@ -17,13 +21,13 @@ export interface Resolution {
   /** pins and renames, by region: written into its attrs */
   applied: Map<string, Settings>;
   /** values of settings and decisions, by region: the layer */
-  values: Map<string, Settings>;
-  /** the override each value came from, by region and name */
-  valueIds: Map<string, Record<string, string>>;
+  values: Map<string, Declarations>;
+  /** the edit each value came from, by region and name */
+  edits: Map<string, Record<string, { id: string; at: string }>>;
   kept: Override[]; dropped: DroppedOverride[];
 }
 
-const pairs = (s: Settings) => Object.entries(s).map(([k, v]) => `${k}: ${v}`).join(', ');
+const pairs = (s: Declarations) => Object.entries(s).map(([k, v]) => `${k}: ${showDeclared(v)}`).join(', ');
 
 export function resolveOverrides(stage: Stage, created: RegionNode[], overrides: Override[], stages: Stage[] = [stage]): Resolution {
   const kept: Override[] = [];
@@ -52,7 +56,7 @@ export function resolveOverrides(stage: Stage, created: RegionNode[], overrides:
       return !field || !isValidValue(field, v);
     });
     if (bad) {
-      dropped.push({ override: o, reason: 'invalid-setting', detail: `${bad[0]}: ${bad[1]}` });
+      dropped.push({ override: o, reason: 'invalid-setting', detail: `${bad[0]}: ${showDeclared(bad[1])}` });
       continue;
     }
     nodeKind.set(node.id, node.kind);
@@ -60,7 +64,7 @@ export function resolveOverrides(stage: Stage, created: RegionNode[], overrides:
     landed.set(scope, [...(landed.get(scope) ?? []), { o, nodeId: node.id }]);
   }
 
-  const applied = new Map<string, Settings>(), values = new Map<string, Settings>(), valueIds = new Map<string, Record<string, string>>();
+  const applied = new Map<string, Settings>(), values = new Map<string, Declarations>(), edits = new Map<string, Record<string, { id: string; at: string }>>();
   const survivors = new Set<Override>();
   for (const list of landed.values()) {
     // Newest first: an override loses if a newer one already claimed any of its keys.
@@ -76,15 +80,31 @@ export function resolveOverrides(stage: Stage, created: RegionNode[], overrides:
     }
     for (const { o, nodeId } of list) if (survivors.has(o)) {
       for (const [k, v] of Object.entries(o.settings)) {
-        const pin = isPin(k, nodeKind.get(nodeId)!), into = pin ? applied : values;
-        into.set(nodeId, { ...into.get(nodeId), [k]: v });
-        if (!pin) valueIds.set(nodeId, { ...valueIds.get(nodeId), [k]: o.id });
+        if (isPin(k, nodeKind.get(nodeId)!)) { if (!isLimit(v)) applied.set(nodeId, { ...applied.get(nodeId), [k]: v }); continue; }
+        values.set(nodeId, { ...values.get(nodeId), [k]: v });
+        edits.set(nodeId, { ...edits.get(nodeId), [k]: { id: o.id, at: o.createdAt } });
       }
     }
   }
 
   for (const o of overrides) if (o.stage !== stage.id || survivors.has(o)) kept.push(o);
-  return { applied, values, valueIds, kept, dropped };
+  return { applied, values, edits, kept, dropped };
+}
+
+/** Users' declarations on a finished tree's pieces, found again by their anchors (they aren't stored in it):
+ *  for drawing what they shape. */
+export function layerOf(tree: RegionNode, overrides: Override[], stages: Stage[]): Layer {
+  const values = new Map<string, Declarations>(), edits = new Map<string, Record<string, { id: string; at: string }>>();
+  const used = new Set(overrides.map(o => o.stage));
+  if (!used.size) return { values, edits };
+  const made = new Map<string, RegionNode[]>();
+  walk(tree, n => { if (used.has(n.stage)) { const l = made.get(n.stage); if (l) l.push(n); else made.set(n.stage, [n]); }; });
+  for (const st of stages) if (made.has(st.id)) {
+    const r = resolveOverrides(st, made.get(st.id)!, overrides, stages);
+    for (const [id, v] of r.values) values.set(id, v);
+    for (const [id, v] of r.edits) edits.set(id, v);
+  }
+  return { values, edits };
 }
 
 export function describeDrop(d: DroppedOverride): string {

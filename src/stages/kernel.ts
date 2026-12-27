@@ -1,34 +1,29 @@
 // The kernel bound to a stage (docs/superpowers/specs/2026-12-13-one-grammar-design.md, step 3): the
-// city's levels make their decisions as the structures' do (`levels/decide.ts`). A value set on the
+// city's levels make their decisions as the structures' do (`levels/decide.ts`). What's declared on the
 // piece is found by its anchor among this stage's overrides (the piece is being made, so it isn't in the
-// tree yet); one set above it, on the nearest piece that has it: a user's (the layer) or a rule's (an
-// attribute). Each piece draws from its own stream. A user's value that isn't a candidate is dropped,
-// and the kernel keeps count, so the pipeline can tell the user.
+// tree yet); what's declared above it, by the walk down to it (`declared.ts`). Each piece draws from its
+// own stream. A user's declaration a piece can't take gives way there, and the kernel keeps count, so the
+// pipeline can tell the user.
 
 import { ancestry, walk } from '../doc/tree.js';
-import type { Override, RegionNode, SettingValue } from '../doc/types.js';
+import type { Override, RegionNode } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
-import { choose, pieceStream, type Set } from '../levels/decide.js';
-import type { Candidates, Decision } from '../levels/types.js';
+import { choose, isLimit, pieceStream, showDeclared } from '../levels/decide.js';
+import type { Candidates, Declaration, Declarations, Declared, Decision } from '../levels/types.js';
+import { declarer, EMPTY_LAYER, type Layer } from './declared.js';
 import type { CityKernel, Piece } from './types.js';
 
-/** A user's value in the layer, and the override it came from. */
-export interface LayerValue { value: SettingValue; id: string }
-
-/** How a user's value fared: on the piece it was set on (`own`), or above the pieces it reaches. */
-export interface Fared { override: string; name: string; own: boolean; held: number; missed: number; value: SettingValue; kind?: string; why?: string }
+/** How a user's declaration fared: on the piece it was made on (`own`), or above the pieces it reaches. */
+export interface Fared { override: string; name: string; own: boolean; held: number; missed: number; value: Declared; kind?: string; why?: string }
 
 export interface BoundKernel extends CityKernel {
-  /** what happened to each user's value the stage consulted */
+  /** what happened to each user's declaration the stage consulted */
   report(): Fared[];
 }
 
-export function cityKernel(o: {
-  tree: RegionNode; overrides: Override[]; seed: number;
-  /** the user's value on a piece already in the tree (the layer) */
-  userAt?: (node: RegionNode, name: string) => LayerValue | undefined;
-}): BoundKernel {
+export function cityKernel(o: { tree: RegionNode; overrides: Override[]; seed: number; parameters?: Declarations; layer?: Layer }): BoundKernel {
   const newestFirst = [...o.overrides].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const declared = declarer(o.parameters ?? {}, o.layer ?? EMPTY_LAYER);
   const fared = new Map<string, Fared>();
   const paths = new Map<string, RegionNode[]>();
   // A piece already in the tree (a block, when the layout stage decides its row) holds values itself.
@@ -44,34 +39,36 @@ export function cityKernel(o: {
   };
   // By piece, the last time it was asked (a stage may ask again for the same piece: terrain's levels).
   const byPiece = new Map<string, Map<string, boolean>>();
-  const count = (id: string, name: string, own: boolean, value: SettingValue, held: boolean, piece: Piece, c: Candidates) => {
-    const k = `${id}|${name}`;
-    if (!fared.has(k)) fared.set(k, { override: id, name, own, held: 0, missed: 0, value, kind: piece.kind });
-    if (!held) fared.get(k)!.why = whyNot(c, value);
+  const count: CityKernel['count'] = (piece, name, d, held, why) => {
+    if (!d.id) return;
+    const k = `${d.id}|${name}`, own = d.own === true;
+    if (!fared.has(k)) fared.set(k, { override: d.id, name, own, held: 0, missed: 0, value: d.value, kind: piece.kind });
+    if (!held) fared.get(k)!.why = why;
     if (!byPiece.has(k)) byPiece.set(k, new Map());
     byPiece.get(k)!.set(piece.id, held);
   };
+  const declaredOn = (piece: Piece, name: string): Declaration[] => {
+    const self = existing(piece.id), path = self ? pathOf(self) : pathOf(piece.parent), out = declared.of(path, name);
+    const own = newestFirst.find(x => x.kind === piece.kind && x.settings[name] !== undefined && containsPoint(piece.footprint, x.anchor));
+    if (!own) return out;
+    return [...out.filter(d => d.id !== own.id), { value: own.settings[name], by: 'user', id: own.id, at: own.createdAt, depth: path.length + 1, own: true }];
+  };
 
   const given = (piece: Piece, name: string, c: Candidates): Decision | undefined => {
-    let set: Set | undefined, from: { id: string; own: boolean } | undefined;
-    const own = newestFirst.find(x => x.kind === piece.kind && x.settings[name] !== undefined && containsPoint(piece.footprint, x.anchor));
-    if (own) { set = { value: own.settings[name], by: 'user' }; from = { id: own.id, own: true }; }
-    else {
-      const self = existing(piece.id), path = self ? pathOf(self) : pathOf(piece.parent);
-      for (let i = path.length - 1; i >= 0 && !set; i--) {
-        const u = o.userAt?.(path[i], name);
-        if (u) { set = { value: u.value, by: 'user' }; from = { id: u.id, own: false }; }
-        else if (path[i].attrs[name] !== undefined) set = { value: path[i].attrs[name], by: 'rule' };
-      }
+    let left = declaredOn(piece, name);
+    if (!left.length) return undefined;
+    // Those with no candidate here give way, the nearest user's first (it stands for those above it).
+    for (;;) {
+      const r = choose(piece.kind, name, c, { declared: left, rng: pieceStream(o.seed, piece.id, name), yielding: true });
+      if (r.gaveWay) { count(piece, name, r.gaveWay, false, whyNot(c, r.gaveWay.value)); left = left.filter(d => d !== r.gaveWay); if (left.length) continue; return undefined; }
+      if (r.user) count(piece, name, r.user, true);
+      return r.source === 'user' || r.source === 'above' || r.user ? r.value : undefined;
     }
-    if (!set) return undefined;
-    const r = choose(piece.kind, name, c, { set });
-    if (from) count(from.id, name, from.own, set.value as SettingValue, r.dropped === undefined, piece, c);
-    return r.dropped === undefined ? r.value : undefined;
   };
 
   return {
-    given,
+    given, count,
+    declaredOn: (node, row) => declared.on(pathOf(node), row),
     decide(piece, name, c) {
       const g = given(piece, name, c);
       return g !== undefined ? g : choose(piece.kind, name, c, { rng: pieceStream(o.seed, piece.id, name) }).value;
@@ -84,11 +81,12 @@ export function cityKernel(o: {
 }
 
 /** Why a value isn't a candidate, for the user. */
-function whyNot(c: Candidates, v: SettingValue): string {
+export function whyNot(c: Candidates, v: Declared): string {
   if ('values' in c) {
-    const vs = c.values.map(x => String(x.value));
+    const vs = c.values.map(x => showDeclared(x.value));
     return vs.length ? `(here: ${vs.length > 6 ? `${vs.slice(0, 6).join(', ')}, …` : vs.join(', ')})` : '(nothing here)';
   }
+  if (isLimit(v)) return `(here: ${showDeclared({ min: c.min, max: c.max })})`;
   return typeof v === 'number' && v < c.min ? `(the minimum here is ${c.min})` : `(the maximum here is ${c.max})`;
 }
 

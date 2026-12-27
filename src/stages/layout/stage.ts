@@ -7,22 +7,22 @@
 // footprint, open to the sky, with its box's height as an attribute (the column above belongs to it).
 
 import { childId, walk } from '../../doc/tree.js';
-import type { MultiPolygon, RegionData, RegionNode, Settings } from '../../doc/types.js';
+import type { GaveWay, MultiPolygon, RegionData, RegionNode, Settings } from '../../doc/types.js';
 import { difference, intersect, offsetPolygons, union } from '../../grammar/clipper.js';
 import { area } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
-import { derive, Refusal, type DerivationNode } from '../../levels/derive.js';
+import { derive, nodes, Refusal, type DerivationNode } from '../../levels/derive.js';
+import { effective, givingWay } from '../../levels/decide.js';
 import { checkConvexFootprint } from '../../levels/footprint.js';
 import { lotFromCity } from '../../levels/fromCity.js';
-import { givenFrom } from '../../levels/given.js';
 import { decisionEntry } from '../../levels/library.js';
-import { GROUND_LEVELS } from '../../levels/layout.js';
+import { GROUND_LEVELS, layoutDecisions } from '../../levels/layout.js';
 import { partsOf } from '../../levels/shape.js';
-import type { Decisions, P2, Shape } from '../../levels/types.js';
+import type { Declaration, Decisions, Given, P2, Shape } from '../../levels/types.js';
 import { blockRow, blockStream, ROW_TRIES } from './rows.js';
 import { kernelOf } from '../kernel.js';
 import { settingsAt, settingsFrom, type Names } from '../settings.js';
-import type { Stage } from '../types.js';
+import type { CityKernel, Stage } from '../types.js';
 
 /** the volume a layout may fill: above any building's height range */
 const VOLUME = 200;
@@ -38,23 +38,21 @@ export interface Laid {
   barriers: MultiPolygon;
   ground: Record<string, MultiPolygon>;
   decisions: Decisions;
+  tree: DerivationNode;
 }
 
 /** A level's pieces as city polygons: footprint order runs the other way, so rings are reversed. */
 const toCity = (polys: P2[][], origin: P2): MultiPolygon => polys.map(p => [p.map(([x, z]) => [x + origin[0], z + origin[1]] as [number, number]).reverse()]);
 
-/** Lays out one lot, drawing from its own stream, or rebuilding from its stored decisions: null if
- *  the lot gives the grammar nothing to work with. */
-export function layLot(lot: RegionNode, ancestry: RegionNode[], seed: number, stored?: Decisions, row?: Decisions): Laid | null {
+/** Lays out one lot under what it's given, drawing from its own stream, or rebuilding from its stored
+ *  decisions: null if the lot gives the grammar nothing to work with. */
+export function layLot(lot: RegionNode, given: Given, seed: number, stored?: Decisions): Laid | null {
   const ring = lot.geometry.footprint[0]?.[0];
   if (!ring) return null;
   const input = lotFromCity(ring as P2[], String(lot.attrs.edges ?? ''), lot.attrs.front as string | undefined);
   if (!input || checkConvexFootprint(input.footprint)) return null;
-  // The block's zone (`block.zone`), its row, and anything else made above.
-  const given: Decisions = givenAt(lot, ancestry, row);
-  if (input.front !== undefined) given['layout.front'] = input.front;
-  const r = derive('lot', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, given, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }) });
-  const out: Laid = { buildings: [], barriers: [], ground: {}, decisions: r.decisions, origin: input.origin };
+  const r = derive('lot', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, given: input.front !== undefined ? { ...given, 'layout.front': input.front } : given, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }) });
+  const out: Laid = { buildings: [], barriers: [], ground: {}, decisions: r.decisions, origin: input.origin, tree: r.tree };
   const barriers: P2[][] = [], ground: Record<string, P2[][]> = {};
   const visit = (n: DerivationNode) => {
     if (n.rule === 'massing') {
@@ -71,10 +69,41 @@ export function layLot(lot: RegionNode, ancestry: RegionNode[], seed: number, st
   return out;
 }
 
-/** What a lot is given from above: every `level.value` on it and its ancestors (`givenFrom`), and its
- *  block's row (the layout stage's, `data.row`; or the one being tried). */
-export function givenAt(lot: RegionNode, ancestry: RegionNode[], row?: Decisions): Decisions {
-  return { ...givenFrom([...ancestry, lot]), ...(row ?? ancestry.at(-1)?.data?.row) };
+const NO_ROW: Decisions = { 'layout.party-wall': 'none' };
+
+/** What a finished lot is given: everything declared on the way down to it, less what gave way on it (a
+ *  row that gave way there gives none of its answers). */
+export function givenOn(declared: (node: RegionNode, row?: Decisions) => Given, lot: RegionNode): Given {
+  const gone = lot.data?.gaveWay ?? [];
+  return without(declared(lot, gone.some(g => g.name === 'layout.party-wall') ? NO_ROW : undefined), gone);
+}
+/** What's given, less the declarations that gave way (by their edit's id). */
+export function without(given: Given, gone: GaveWay[]): Given {
+  if (!gone.length) return given;
+  const out: Given = { ...given };
+  for (const { name, id } of gone) {
+    const ds = out[name];
+    if (!Array.isArray(ds)) continue;
+    const kept = ds.filter(d => d.id !== id);
+    if (kept.length) out[name] = kept; else delete out[name];
+  }
+  return out;
+}
+
+/** What gave way on a piece, as it's stored there: only these can't be worked out again. */
+export const noted = (gone: { name: string; declaration: Declaration }[]): GaveWay[] => gone.map(g => ({ name: g.name, id: g.declaration.id!, value: g.declaration.value }));
+
+/** Tells the kernel how each user's declaration fared on a structure: held where a decision kept to it;
+ *  missed where it gave way, there or to a rule's answer above. */
+export function fare(kernel: CityKernel, piece: { id: string; kind: string }, given: Given, tree: DerivationNode | null, gone: { name: string; declaration: Declaration }[], why = ''): void {
+  for (const g of gone) kernel.count(piece, g.name, g.declaration, false, why);
+  if (!tree) return;
+  for (const n of nodes(tree)) for (const d of n.decided) {
+    const ds = given[d.name];
+    if (!Array.isArray(ds) || gone.some(g => g.name === d.name)) continue;
+    const user = ds.findLast(x => x.by === 'user');
+    if (user) kernel.count(piece, d.name, user, effective(ds).includes(user), '');
+  }
 }
 
 /** The lot's children: each piece clipped to the lot and to what came before it, so they partition
@@ -136,7 +165,8 @@ export const layout: Stage = {
   ],
   // A row: a block's lots built side line to side line. A user may say no rows (or rows) for a block or
   // anything above it; rows only in H zones.
-  decisions: [decisionEntry('layout.party-wall')],
+  // Anything else a layout decides may be declared too, and what a row decides for its buildings.
+  decisions: [...layoutDecisions.filter(e => e.key !== 'lot.empty' && e.key !== 'layout.front'), ...['building.row', 'building.style', 'wall.color', 'roof.color'].map(decisionEntry)],
 
   run(input) {
     const { tree, leaves, rng, settings, attr } = input, kernel = kernelOf(input);
@@ -145,16 +175,34 @@ export const layout: Stage = {
     const site = settingsFrom(settings, LAYOUT_NAMES);
     const parent = new Map<string, RegionNode>();
     walk(tree, n => { for (const c of n.children) parent.set(c.id, n); });
-    const ancestry = (n: RegionNode) => { const out: RegionNode[] = []; for (let p = parent.get(n.id); p; p = parent.get(p.id)) out.unshift(p); return out; };
     const children = new Map<string, RegionNode[]>(), data = new Map<string, RegionData>();
     const stats: Record<string, number> = { lots: 0, built: 0, empty: 0, vacant: 0, unusable: 0, buildings: 0, threw: 0, rowBlocks: 0, rowRetries: 0, rowsDropped: 0 };
-    const lay = (lot: RegionNode, row: Decisions | undefined): Laid | null | 'threw' => {
-      try { return layLot(lot, ancestry(lot), seed, undefined, row); }
+    const hasUser = (g: Given) => Object.values(g).some(ds => Array.isArray(ds) && effective(ds).some(d => d.by === 'user'));
+    type Tried = { laid: Laid | null | 'threw'; given: Given; gone: { name: string; declaration: Declaration }[] };
+    const plain = (lot: RegionNode, given: Given): Laid | null | 'threw' => {
+      try { return layLot(lot, given, seed); }
       catch (e) { if (!(e instanceof Refusal) && !(e instanceof Error && /derivation|gave up/.test(e.message))) throw e; return 'threw'; }
     };
+    const lay = (lot: RegionNode, row: Decisions | undefined): Tried => {
+      const given = kernel.declaredOn(lot, row);
+      if (!hasUser(given)) return { laid: plain(lot, given), given, gone: [] };
+      // With users' declarations, ending empty when nobody asked for it is a refusal: they give way.
+      try {
+        const r = givingWay(given, g => {
+          const l = plain(lot, g);
+          if (l === 'threw' || l?.decisions['lot.empty'] === true) throw new Refusal('lot', 'left empty');
+          return l;
+        });
+        return { laid: r.built, given, gone: r.gaveWay };
+      } catch (e) {
+        if (!(e instanceof Refusal)) throw e;
+        return { laid: plain(lot, given), given, gone: [] }; // it refuses whatever they declare
+      }
+    };
+    const emptied = (t: Tried) => t.laid === 'threw' || t.laid?.decisions['lot.empty'] === true;
     // A lot its row left empty: one that the row made refuse (laid without the row, it builds).
-    const refused = (lot: RegionNode, laid: Laid | null | 'threw') =>
-      lot.attrs['lot.empty'] !== true && (laid === 'threw' || laid?.decisions['lot.empty'] === true) && (() => { const free = lay(lot, { 'layout.party-wall': 'none' }); return free !== 'threw' && free?.decisions['lot.empty'] === false; })();
+    const refused = (lot: RegionNode, t: Tried) =>
+      lot.attrs['lot.empty'] !== true && emptied(t) && (() => { const free = lay(lot, NO_ROW).laid; return free !== 'threw' && free?.decisions['lot.empty'] === false; })();
 
     const byBlock = new Map<RegionNode, RegionNode[]>();
     for (const lot of leaves.filter(n => n.kind === 'lot').sort((a, b) => a.id.localeCompare(b.id))) {
@@ -166,24 +214,33 @@ export const layout: Stage = {
       // The block's level first: its row, retried while its lots refuse it.
       const own = settingsAt(k => attr(block, k), LAYOUT_NAMES, site);
       const piece = { id: block.id, kind: 'block', parent: parent.get(block.id)!, footprint: block.geometry.footprint };
-      let row: Decisions = {}, laid: (Laid | null | 'threw')[] = [];
+      let row: Decisions = {}, laid: Tried[] = [], declared = false;
       for (let k = 0; k < ROW_TRIES; k++) {
         const tried = blockRow(zone, piece, kernel, { storefront: Number(own.rowStorefront), other: Number(own.rowOther) }, k);
-        row = tried.row;
+        row = tried.row; declared = tried.mandated;
         laid = lots.map(lot => lay(lot, row));
-        if (row['layout.party-wall'] !== 'both' || tried.mandated || !lots.some((lot, i) => refused(lot, laid[i]))) break;
+        // a declared row is never given up for the whole block
+        if (row['layout.party-wall'] !== 'both' || (declared && k === ROW_TRIES - 2) || !lots.some((lot, i) => refused(lot, laid[i]))) break;
         stats.rowRetries++;
         if (k === ROW_TRIES - 2) stats.rowsDropped++;
       }
+      // Only the lots that can't take a declared row are laid without it.
+      if (declared && row['layout.party-wall'] === 'both') lots.forEach((lot, i) => {
+        const user = laid[i].given['layout.party-wall'], by = Array.isArray(user) ? user.findLast(d => d.by === 'user') : undefined;
+        if (!by || !refused(lot, laid[i])) return;
+        const free = lay(lot, NO_ROW);
+        laid[i] = { ...free, gone: [...free.gone.filter(g => g.name !== 'layout.party-wall'), { name: 'layout.party-wall', declaration: by }] };
+      });
       if (Object.keys(row).length) data.set(block.id, { row });
       if (row['layout.party-wall'] === 'both') stats.rowBlocks++;
       lots.forEach((lot, i) => {
         stats.lots++;
-        const l = laid[i] === 'threw' ? null : laid[i];
-        if (laid[i] === 'threw') stats.threw++;
+        const t = laid[i], l = t.laid === 'threw' ? null : t.laid;
+        if (t.laid === 'threw') stats.threw++;
+        fare(kernel, { id: lot.id, kind: 'lot' }, t.given, l?.tree ?? null, t.gone);
         if (!l) stats.unusable++;
         else {
-          data.set(lot.id, { layout: l.decisions });
+          data.set(lot.id, { layout: l.decisions, ...(t.gone.length ? { gaveWay: noted(t.gone) } : {}) });
           if (lot.attrs['lot.empty'] === true) stats.vacant++;
           else if (l.decisions['lot.empty'] === true) { stats.empty++; stats[`empty:${zone}`] = (stats[`empty:${zone}`] ?? 0) + 1; }
           else stats.built++;

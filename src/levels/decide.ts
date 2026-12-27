@@ -2,9 +2,9 @@
 // every level of the grammar, whichever stage runs it. A level's rule proposes candidates and never
 // picks; given a name and its candidates, the value is, in order:
 //
-// 1. one set on the piece or above it: a rule's (made above) is used as is, and if it isn't a candidate
-//    the piece refuses; a user's is used if it's a candidate, else dropped (the caller tells the user)
-//    and the decision made as if it hadn't been set;
+// 1. what's declared on the piece or above it (`effective`): the nearest user's, narrowed by any rule's
+//    below it. An answer is used as is; a limit narrows the candidates for what follows. What isn't a
+//    candidate makes the piece refuse, or, where the caller asks (a city's pieces), gives way;
 // 2. a stored one (a description being rebuilt): used if it fits, else the nearest candidate (adjusted);
 // 3. a draw from the piece's own stream;
 // 4. the fallback: the heaviest candidate, or the range's default.
@@ -12,7 +12,7 @@
 // `derive` (the structures' interpreter) adds retrying on top: the value chosen here is a piece's
 // first option, and a refusal below moves it through the rest (`options`).
 
-import type { AttrValue, Candidates, Decision } from './types.js';
+import type { AttrValue, Candidates, Decision, Declaration, Declared, Given, Limits } from './types.js';
 
 /** A piece couldn't be built from what it was given. */
 export class Refusal extends Error {
@@ -37,13 +37,27 @@ export function fits(c: Candidates, v: Decision | AttrValue | undefined): boolea
 /** No candidate at all. */
 export const none = (c: Candidates) => ('values' in c ? !c.values.length : c.max < c.min - 1e-9);
 
-const byWeight = (c: { values: { value: Decision; weight?: number }[] }) =>
+type Values = Extract<Candidates, { values: unknown }>;
+/** The candidates a rule draws and retries among: what's usual, or everything once a declaration leaves
+ *  nothing usual. */
+export function usualOf(c: Candidates): Candidates {
+  if ('values' in c) {
+    const usual = c.values.filter(x => !x.unusual);
+    return usual.length === c.values.length || !usual.length ? c : { ...c, values: usual };
+  }
+  if (!c.usual) return c;
+  const { usual: [min, max], ...rest } = c;
+  return { ...rest, min, max };
+}
+
+const byWeight = (c: Values) =>
   [...c.values].sort((a, b) => (b.weight ?? 1) - (a.weight ?? 1)).map(x => x.value);
 const steps = (c: { min: number; max: number; step: number }) => Math.max(0, Math.floor((c.max - c.min) / c.step + 1e-9));
 const onStep = (c: { min: number; step: number }, k: number) => Number((c.min + c.step * k).toFixed(6));
 
 /** With nothing stored and nothing to draw from. */
-export function fallback(c: Candidates): Decision {
+export function fallback(all: Candidates): Decision {
+  const c = usualOf(all);
   if ('values' in c) return byWeight(c)[0];
   return c.fallback !== undefined && fits(c, c.fallback) ? c.fallback : onStep(c, Math.round(steps(c) / 2));
 }
@@ -60,7 +74,8 @@ export function nearest(c: Candidates, v: Decision | undefined): Decision {
 
 /** A draw by the weights (a range: evenly over its steps). A candidate of weight 0 is never drawn,
  *  but may still be set. */
-export function draw(c: Candidates, rng: () => number): Decision {
+export function draw(all: Candidates, rng: () => number): Decision {
+  const c = usualOf(all);
   if ('values' in c) {
     const total = c.values.reduce((t, x) => t + (x.weight ?? 1), 0);
     if (total <= 0) return fallback(c);
@@ -73,7 +88,8 @@ export function draw(c: Candidates, rng: () => number): Decision {
 
 /** What to try, in order: `first`, then the other candidates (by weight, or drawn by weight
  *  without repeats; a range at a few values spread over it). */
-export function options(c: Candidates, first: Decision, rng?: () => number): Decision[] {
+export function options(all: Candidates, first: Decision, rng?: () => number): Decision[] {
+  const c = usualOf(all);
   if ('values' in c) {
     if (c.fixed) return [first];
     const rest = c.values.filter(x => x.value !== first);
@@ -90,33 +106,110 @@ export function options(c: Candidates, first: Decision, rng?: () => number): Dec
   return out;
 }
 
+/** Whether a declared value is a limit rather than an answer. */
+export const isLimit = (v: unknown): v is string[] | Limits => typeof v === 'object' && v !== null;
+export const isRange = (v: unknown): v is Limits => isLimit(v) && !Array.isArray(v);
+export const showDeclared = (v: Declared): string =>
+  Array.isArray(v) ? v.join(' or ') : isRange(v) ? `${v.min}–${v.max}` : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
+
+/** The candidates a declared value leaves; none if it isn't among them. */
+export function narrow(c: Candidates, v: Declared | AttrValue): Candidates {
+  const allowed = (x: Decision) => (Array.isArray(v) ? (v as unknown[]).includes(x) : isRange(v) ? typeof x === 'number' && x >= v.min - 1e-9 && x <= v.max + 1e-9 : x === v);
+  if ('values' in c) return { ...c, values: c.values.filter(x => allowed(x.value)) };
+  const [lo, hi] = isRange(v) ? [v.min, v.max] : typeof v === 'number' ? [v, v] : [Infinity, -Infinity];
+  const { usual, ...rest } = c, min = Math.max(c.min, lo), max = Math.min(c.max, hi);
+  const u: [number, number] | undefined = usual && [Math.max(usual[0], min), Math.min(usual[1], max)];
+  return { ...rest, min, max, ...(u && u[1] >= u[0] ? { usual: u } : {}) };
+}
+
+/** What holds among a piece's declarations (the most distant first): the nearest user's, since a user may
+ *  replace what's above, then the rules' below it, which may only narrow it. A rule's answer that goes
+ *  against a user's above it means the user's gave way there: the rule's holds. */
+export function effective(all: Declaration[]): Declaration[] {
+  const at = all.findLastIndex(d => d.by === 'user');
+  if (at < 0) return all;
+  const [user, ...below] = all.slice(at);
+  const against = below.some(r => !isLimit(r.value) && (isLimit(user.value) ? !(Array.isArray(user.value) ? user.value.includes(String(r.value)) : typeof r.value === 'number' && r.value >= user.value.min && r.value <= user.value.max) : user.value !== r.value));
+  return against ? below : [user, ...below];
+}
+
+/** The answer a piece's declarations come to, if one of them is an answer. */
+export function answerOf(given: Decision | Declaration[] | undefined): Decision | undefined {
+  if (given === undefined || !Array.isArray(given)) return given;
+  return effective(given).findLast(d => !isLimit(d.value))?.value as Decision | undefined;
+}
+
 /** Where a value came from. */
 export type Source = 'user' | 'above' | 'stored' | 'adjusted' | 'drawn' | 'fallback';
-
-/** A value set on a piece or above it, and who set it. */
-export interface Set { value: AttrValue; by: 'user' | 'rule' }
 
 export interface Choice {
   value: Decision;
   source: Source;
-  /** a user's value that wasn't a candidate: dropped, and the decision made without it */
-  dropped?: AttrValue;
+  /** what was left to choose among */
+  candidates: Candidates;
+  /** the user's declaration it kept to (its answer, or a limit it drew within) */
+  user?: Declaration;
+  /** a user's declaration that left no candidate: the decision was made without it */
+  gaveWay?: Declaration;
 }
 
-/** One decision, by the kernel's order. `rule` names the level, for a refusal. */
-export function choose(rule: string, name: string, c: Candidates, how: { set?: Set; stored?: Decision; rng?: () => number }): Choice {
-  let dropped: AttrValue | undefined;
-  if (how.set) {
-    if (fits(c, how.set.value)) return { value: how.set.value as Decision, source: how.set.by === 'user' ? 'user' : 'above' };
-    if (how.set.by === 'rule') throw new Refusal(rule, `${name} was made above as ${String(how.set.value)}, which this ${rule} can't take`);
-    dropped = how.set.value;
+/** One decision, by the kernel's order. `rule` names the level, for a refusal. `yielding`: a user's
+ *  declaration with no candidate gives way at once; otherwise the piece refuses, as for a rule's. */
+export function choose(rule: string, name: string, c: Candidates, how: { declared?: Declaration[]; stored?: Decision; rng?: () => number; yielding?: boolean }): Choice {
+  let left = c, answer: Declaration | undefined, user: Declaration | undefined;
+  for (const d of how.declared ? effective(how.declared) : []) {
+    const next = narrow(left, d.value);
+    if (none(next)) {
+      if (d.by === 'user' && how.yielding) return { ...choose(rule, name, c, { ...how, declared: how.declared!.filter(x => x !== d) }), gaveWay: d };
+      throw new Refusal(rule, `${name} was ${d.by === 'user' ? 'declared' : 'made above'} as ${showDeclared(d.value)}, which this ${rule} can't take`);
+    }
+    left = next;
+    if (!isLimit(d.value)) answer = d;
+    if (d.by === 'user') user = d;
   }
-  if (none(c)) throw new Refusal(rule, `nothing it can choose for ${name}`);
-  const out = (value: Decision, source: Source): Choice => (dropped === undefined ? { value, source } : { value, source, dropped });
-  if (how.stored !== undefined) return fits(c, how.stored) ? out(how.stored, 'stored') : out(nearest(c, how.stored), 'adjusted');
+  if (none(left)) throw new Refusal(rule, `nothing it can choose for ${name}`);
+  const out = (value: Decision, source: Source): Choice => ({ value, source, candidates: left, ...(user ? { user } : {}) });
+  if (answer) return out(answer.value as Decision, answer.by === 'user' ? 'user' : 'above');
+  if (how.stored !== undefined) return fits(left, how.stored) ? out(how.stored, 'stored') : out(nearest(left, how.stored), 'adjusted');
   // a fixed decision (what the piece is) is never drawn
-  if (how.rng && !('fixed' in c && c.fixed)) return out(draw(c, how.rng), 'drawn');
-  return out(fallback(c), 'fallback');
+  if (how.rng && !('fixed' in left && left.fixed)) return out(draw(left, how.rng), 'drawn');
+  return out(fallback(left), 'fallback');
+}
+
+/** Builds a piece with everything users declared that reaches it, and where that's refused, without the
+ *  most distant of their declarations, then the next (docs/architecture.md, "When the answers can't be
+ *  built"). Once it works, those already given up are put back, the nearest first, wherever it still
+ *  works, so only the ones at fault are lost. `build` throws a Refusal for what can't be built. If it's
+ *  refused without any of them, they weren't the cause: its last refusal is thrown. */
+export function givingWay<T>(given: Given, build: (given: Given) => T): { built: T; gaveWay: { name: string; declaration: Declaration }[] } {
+  const attempt = (g: Given): { built: T } | { refusal: Refusal } => {
+    try { return { built: build(g) }; } catch (e) { if (e instanceof Refusal) return { refusal: e }; throw e; }
+  };
+  const first = attempt(given);
+  if ('built' in first) return { built: first.built, gaveWay: [] };
+  // The users' declarations in force, by distance: the fewest pieces above them, the most distant.
+  const users = Object.entries(given).flatMap(([name, ds]) => (Array.isArray(ds) ? effective(ds).filter(d => d.by === 'user').map(declaration => ({ name, declaration })) : []))
+    .sort((a, b) => (a.declaration.depth ?? 0) - (b.declaration.depth ?? 0) || (a.declaration.at ?? '').localeCompare(b.declaration.at ?? ''));
+  if (!users.length) throw first.refusal;
+  const without = (gone: typeof users): Given => Object.fromEntries(Object.entries(given).flatMap(([name, ds]) => {
+    const drop = gone.filter(g => g.name === name).map(g => g.declaration);
+    if (!drop.length || !Array.isArray(ds)) return [[name, ds]];
+    const kept = ds.filter(d => !drop.includes(d));
+    return kept.length ? [[name, kept]] : [];
+  }));
+  let gone: typeof users = [], last = first.refusal, found: { built: T } | undefined;
+  for (const u of users) {
+    gone.push(u);
+    const r = attempt(without(gone));
+    if ('built' in r) { found = r; break; }
+    last = r.refusal;
+  }
+  if (!found) throw last;
+  for (const u of gone.slice(0, -1).reverse()) {
+    const fewer = gone.filter(g => g !== u), r = attempt(without(fewer));
+    if ('built' in r) { gone = fewer; found = r; }
+  }
+  return { built: found.built, gaveWay: gone };
 }
 
 /** A piece's own stream for one decision: a hash of the seed, the piece's id and the name, so a value

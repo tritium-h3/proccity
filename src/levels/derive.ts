@@ -6,11 +6,11 @@
 
 import { isLevel } from './city.js';
 import { compact } from './compact.js';
-import { choose, isName, levelOf, options as optionsOf, Refusal } from './decide.js';
+import { answerOf, choose, effective, fits, isLimit, isName, levelOf, options as optionsOf, Refusal, usualOf } from './decide.js';
 import { LEVELS, QUIET_LEVELS } from './library.js';
 import { ModelBuilder, toModel } from './mesh.js';
 import { isEmpty, startShape } from './shape.js';
-import type { AttrValue, Attrs, BuildInput, Candidates, Decision, Decisions, Level, Model, Shape } from './types.js';
+import type { AttrValue, Attrs, BuildInput, Candidates, Decision, Decisions, Declaration, Level, Model, Shape } from './types.js';
 
 /** A decision as a piece made it: what it could have been, whether a stored value had to be
  *  replaced because it no longer fit, and whether it was made above (and only checked here). */
@@ -20,6 +20,8 @@ export interface Decided {
   candidates: Candidates;
   adjusted: boolean;
   above: boolean;
+  /** the user's declaration it kept to: its answer, or a limit it chose within */
+  user?: Declaration;
 }
 
 export interface DerivationNode {
@@ -71,6 +73,7 @@ export interface Derivation {
  *  configuration of decisions works. */
 export function derive(start: string, input: BuildInput, levels: Record<string, Level> = LEVELS): Derivation {
   const m = input.draw === false ? new NullBuilder() : new ModelBuilder(), stored = input.decisions ?? {};
+  const chains = new Map<string, Declaration[]>();
   let made: Decisions = {}, count = 0, work = 0;
   const shape0 = input.shape ? heights(input.shape, -input.plinth, input.height) : startShape(input.footprint, input.context, -input.plinth, input.height);
 
@@ -95,22 +98,34 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
         // Made above: it holds, and this piece can only check it (the kernel refuses what doesn't fit).
         const above = parent ? attrOf(parent, name) : undefined, given = name in attrs ? attrs[name] : above;
         if (given !== undefined) {
-          const { value } = choose(rule, name, c, { set: { value: given, by: 'rule' } });
+          const { value } = choose(rule, name, c, { declared: [{ value: given as Decision, by: 'rule' }] });
           node.attrs[name] = value;
           node.decided.push({ name, value, candidates: c, adjusted: false, above: true });
           return value;
         }
+        // Declared above the structure, by a user perhaps: an answer holds, a limit narrows the choice.
+        const declared = chains.get(name);
+        let user: Declaration | undefined;
+        if (declared) {
+          const r = choose(rule, name, c, { declared });
+          if (r.source === 'user' || r.source === 'above') {
+            node.attrs[name] = r.value;
+            node.decided.push({ name, value: r.value, candidates: c, adjusted: false, above: true, user: r.user });
+            return r.value;
+          }
+          c = r.candidates; user = r.user;
+        }
         // Its first option: the value already made by a piece of this level, else the stored one
         // (the nearest candidate if it no longer fits), else drawn, else the fallback.
-        // The options are worked out once per decision and candidates, so a retry walks one list.
+        // The options are worked out once per decision and what's usual for it, so a retry walks one list.
         const have = name in made ? made[name] : stored[name];
-        const i = calls++, key = `${i}|${name}|${JSON.stringify(c)}|${String(have)}`;
+        const i = calls++, key = `${i}|${name}|${JSON.stringify(usualOf(c))}|${String(have)}|${have !== undefined && fits(c, have)}`;
         if (!options.has(key)) options.set(key, optionsOf(c, choose(rule, name, c, { stored: have, rng: input.rng }).value, input.rng));
         const opts = options.get(key)!, k = Math.min(picks[i] ?? 0, opts.length - 1), value = opts[k];
         counts[i] = opts.length;
         if (!(name in made)) made = { ...made, [name]: value };
         node.attrs[name] = value;
-        node.decided.push({ name, value, candidates: c, adjusted: k === 0 && have !== undefined && opts[0] !== have, above: false });
+        node.decided.push({ name, value, candidates: c, adjusted: k === 0 && have !== undefined && opts[0] !== have, above: false, ...(user ? { user } : {}) });
         return value;
       };
       const kit = {
@@ -142,7 +157,14 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
 
   const given = input.given ?? {};
   for (const name of Object.keys(given)) if (!isName(name) || !isLevel(levelOf(name), levels)) throw new Error(`a decision given from above is named level.value, for a known level: ${JSON.stringify(name)}`);
-  const tree = expand(start, shape0, { ...given }, null);
+  // An answer nobody but rules had a say in is an attribute of the start; the rest are settled where
+  // they're decided.
+  const attrs0: Attrs = {};
+  for (const [name, g] of Object.entries(given)) {
+    if (Array.isArray(g) && effective(g).some(d => d.by === 'user' || isLimit(d.value))) chains.set(name, g);
+    else { const v = answerOf(g); if (v !== undefined) attrs0[name] = v; }
+  }
+  const tree = expand(start, shape0, attrs0, null);
   const facades = m.facades();
   return { model: { ...toModel(compact(m.faces)), ...(facades ? { facades } : {}) }, raw: m.build(), tree, decisions: made };
 }
