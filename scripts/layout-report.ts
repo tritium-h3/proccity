@@ -30,7 +30,7 @@ for (const seed of seeds) {
     const zone = zoneOf.get(n.id);
     if (n.kind !== 'lot' || !zone) return;
     bump(counts, 'lots');
-    if (n.attrs['lot.empty'] === 'yes') { bump(counts, 'vacant (mandated empty)'); return; }
+    if (n.attrs['lot.empty'] === true) { bump(counts, 'vacant (mandated empty)'); return; }
     const input = lotFromCity(n.geometry.footprint[0][0] as [number, number][], String(n.attrs.edges ?? ''), n.attrs.front as string | undefined);
     if (!input) { bump(counts, 'no usable footprint'); return; }
     const bad = checkConvexFootprint(input.footprint);
@@ -40,11 +40,11 @@ for (const seed of seeds) {
       const given = { 'block.zone': zone, ...(input.front !== undefined ? { 'layout.front': input.front } : {}) };
       const r = derive('lot', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, rng: stream(hash(n.id)), given });
       ms += performance.now() - t0;
-      const empty = r.decisions['lot.empty'] === 'yes';
+      const empty = r.decisions['lot.empty'] === true;
       bump(counts, empty ? 'empty' : 'built'); if (empty) bump(counts, `empty ${zone}`);
       if (empty) {
         // why: lay it out without the fallback, and keep the refusal
-        try { derive('lot', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, given: { ...given, 'lot.empty': 'no' } }); }
+        try { derive('lot', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, given: { ...given, 'lot.empty': false } }); }
         catch (e) { if (e instanceof Refusal) bump(why, `${zone}: ${e.message.replace(/[\d.]+/g, '#')}`); else throw e; }
       }
       if (zone[0] === 'M' && !empty) {

@@ -178,7 +178,8 @@ The stage panel is the parameters' inspector: what's declared there, by stage, w
 
 Each step is committed with its tests, and steps 1 and 2 must leave seeds 1 and 2 identical.
 
-1. **The catalog**, today's settings and the structures' decisions included, with the candidates functions.
+1. **The catalog** (done: `stages/catalog.ts`), today's settings and the structures' decisions included. The city's
+   candidates functions move to step 5, which uses them.
 2. **The kernel**: undeclared, narrowing, defaults and restrictions apart; the parameters; each value stored
    once; and the user's values reaching lots and buildings.
 3. **Giving way**: the retries, the notes, and removal.

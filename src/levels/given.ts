@@ -13,7 +13,7 @@ export function givenFrom(ancestry: { attrs: Record<string, unknown> }[]): Decis
   const out: Decisions = {};
   for (const node of ancestry) for (const [k, v] of Object.entries(node.attrs)) {
     if (!isName(k) || !isLevel(levelOf(k), LEVELS)) continue;
-    if (typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))) out[k] = v;
+    if (typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) out[k] = v;
   }
   return out;
 }

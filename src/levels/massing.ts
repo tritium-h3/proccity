@@ -4,7 +4,8 @@
 import { at } from './footprint.js';
 import { FOUNDATION } from './palette.js';
 import { partsOf } from './shape.js';
-import type { Level, Start } from './types.js';
+import { choice } from './entries.js';
+import type { Entry, Level, Start } from './types.js';
 
 const COLORS: Record<string, number> = { grey: 0xb8b6b0, white: 0xe8e5de, sand: 0xd6c3a2, brick: 0xa45a46, slate: 0x6d7880 };
 
@@ -17,6 +18,8 @@ export const massingStart: Start = {
   sample: { width: 14, depth: 10, height: 9 },
   ranges: { width: [2, 200], depth: [2, 200], height: [1, 240] },
 };
+
+export const massingDecisions: Entry[] = [choice('massing.color', 'Color', Object.keys(COLORS))];
 
 export const massingLevels: Record<string, Level> = {
   // Filling its whole volume: a foundation below the ground floor, the box above; a box for each

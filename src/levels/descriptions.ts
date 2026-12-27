@@ -15,7 +15,7 @@ export function checkDescription(d: unknown): string | null {
   if (!x.decisions || typeof x.decisions !== 'object' || Array.isArray(x.decisions)) return 'a description lists its decisions';
   for (const [k, v] of Object.entries(x.decisions)) {
     if (!isName(k)) return `decision ${JSON.stringify(k)} must be named level.value`;
-    if (typeof v !== 'string' && (typeof v !== 'number' || !Number.isFinite(v))) return `decision ${k} must be text or a number`;
+    if (typeof v !== 'string' && typeof v !== 'boolean' && (typeof v !== 'number' || !Number.isFinite(v))) return `decision ${k} must be text, a number, or yes or no`;
   }
   return (startOf(x.start)?.check ?? checkFootprint)(x.footprint as Footprint) ?? checkContext(x.context, x.footprint as Footprint);
 }

@@ -5,10 +5,13 @@ import { STAGES } from '../stages/index.js';
 import { resolveAttr } from '../stages/settings.js';
 import { isDecision, settable } from '../stages/values.js';
 import type { CityDoc, RegionNode } from '../doc/types.js';
-import type { SettingField as Field } from '../stages/types.js';
+import type { Entry } from '../levels/types.js';
+import type { SettingValue } from '../doc/types.js';
 import { overrideOn, renameFor, type CityEditor } from './useCityEditor.js';
 import { SettingField } from './SettingField.js';
 import styles from './editor.module.css';
+
+type Field = Entry & { default?: SettingValue };
 
 const fmtArea = (a: number) => `${Math.round(a).toLocaleString()} m²`;
 

@@ -44,7 +44,7 @@ export const districts: Stage = {
   overridable: { district: [NAME_FIELD] },
   // A district's type: the site's puzzle decides them all, taking the user's (set on the district, or
   // on its region for every district there) where the terrain allows it.
-  decisions: [{ key: 'district.type', label: 'Type', type: 'choice', default: 'rural', options: TYPES.map(t => ({ value: t, label: TYPE_LABEL[t] })) }],
+  decisions: [{ key: 'district.type', label: 'Type', type: 'choice', options: TYPES.map(t => ({ value: t, label: TYPE_LABEL[t] })) }],
 
   run(input) {
     const { tree, leaves, settings, rng, attr, naming } = input, kernel = kernelOf(input);

@@ -33,7 +33,7 @@ describe('blocks stage', () => {
     walk(tree, n => {
       if (n.kind !== 'subdistrict') return;
       const type = n.attrs['district.type'] as string;
-      if (n.attrs['subdistrict.step'] === '0') { expect(n.children, n.id).toHaveLength(0); return; }
+      if (n.attrs['subdistrict.step'] === 0) { expect(n.children, n.id).toHaveLength(0); return; }
       developed++;
       expect(n.children.length, n.id).toBeGreaterThan(0);
       if (n.children.length > 1) divided++;
@@ -103,7 +103,7 @@ describe('blocks stage', () => {
   it('makes bigger blocks where the step is lower', () => {
     const sizes = new Map<number, number[]>();
     walk(city(1), n => {
-      if (n.kind !== 'subdistrict' || n.attrs['subdistrict.step'] === '0') return;
+      if (n.kind !== 'subdistrict' || n.attrs['subdistrict.step'] === 0) return;
       const bs = n.children.filter(k => k.kind === 'block').map(k => area(k.geometry.footprint));
       const step = Number(n.attrs['subdistrict.step']);
       sizes.set(step, [...(sizes.get(step) ?? []), ...bs]);

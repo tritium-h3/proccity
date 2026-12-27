@@ -1,10 +1,11 @@
 import { useRef } from 'react';
 import type { SettingValue } from '../doc/types.js';
-import type { SettingField as Field } from '../stages/types.js';
+import type { Entry } from '../levels/types.js';
 import styles from './editor.module.css';
 
 interface Props {
-  field: Field;
+  /** its `default` shows while it has no value */
+  field: Entry & { default?: SettingValue };
   value: SettingValue | undefined;
   /** coalesceKey groups one drag of a slider into one undo step */
   onChange(value: SettingValue, coalesceKey?: string): void;
@@ -18,7 +19,7 @@ export function SettingField({ field, value, onChange }: Props) {
 
   switch (field.type) {
     case 'number': {
-      const v = typeof value === 'number' ? value : field.default;
+      const v = typeof value === 'number' ? value : Number(field.default ?? field.min);
       return (
         <label className={styles.field} title={field.help}>
           <span className={styles.fieldLabel}>{field.label}</span>
@@ -35,7 +36,7 @@ export function SettingField({ field, value, onChange }: Props) {
       return (
         <label className={styles.field} title={field.help}>
           <span className={styles.fieldLabel}>{field.label}</span>
-          <select value={String(value ?? field.default)} onChange={e => onChange(e.target.value)}>
+          <select value={String(value ?? field.default ?? '')} onChange={e => onChange(e.target.value)}>
             {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </label>

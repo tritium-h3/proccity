@@ -13,7 +13,8 @@ import { fbox, frame } from './mesh.js';
 import { DOOR, FOUNDATION, GLASS, TRIM } from './palette.js';
 import { openSpans } from './compound.js';
 import { inset, outerSide, partsOf, prism, setback, shapeFrame, sideAxes, shell, splitAlong, splitHeight } from './shape.js';
-import type { Candidates, Level, Opening, P2, RuleKit, Shape, Side, V3, WindowRow } from './types.js';
+import { choice, number } from './entries.js';
+import type { Candidates, Entry, Level, Opening, P2, RuleKit, Shape, Side, V3, WindowRow } from './types.js';
 
 export const WALLS: Record<string, number> = {
   white: 0xece8df, cream: 0xe6d9b8, sage: 0xa9b59a, blue: 0x8fa3b3, red: 0xa65446, gray: 0x9a9c99,
@@ -209,6 +210,26 @@ export function body(s: Shape, k: RuleKit) {
   if (o < 0) { prism(k.m, s, wallColor(k)); return; }
   prism(k.m, inset(s, o, AIR).back, wallColor(k));
 }
+
+/** The widest any style goes, for the catalog. */
+const widest = (f: (s: Style) => readonly number[]): [number, number] => { const all = Object.values(STYLES).filter(s => !s.flat).flatMap(f); return [Math.min(...all), Math.max(...all)]; };
+
+/** What the house, its body, walls and roof decide (a flat roof's too, whatever stands under it). */
+export const houseDecisions: Entry[] = [
+  number('house.overhang', 'Eaves overhang', widest(s => s.overhang), 0.05, 'm'),
+  number('body.stories', 'Stories', widest(s => s.stories), 1),
+  number('body.story-height', 'Story height', STORY, 0.1, 'm'),
+  choice('wall.color', 'Wall color', Object.keys(WALLS)),
+  choice('wall.window-style', 'Windows', Object.keys(WINDOWS)),
+  choice('roof.form', 'Roof form', ['gable', 'hip', 'mansard', 'flat']),
+  choice('roof.color', 'Roof color', Object.keys(ROOFS)),
+  choice('roof.ridge', 'Ridge', ['along', 'across'], { labels: { along: 'Along the front', across: 'Front to back' } }),
+  number('roof.pitch', 'Roof pitch', widest(s => s.pitch), 1, '°'),
+  number('roof.lower-pitch', 'Mansard lower pitch', MANSARD.lower, 1, '°'),
+  number('roof.break', 'Mansard break', MANSARD.break, 0.1, 'm'),
+  number('roof.upper-pitch', 'Mansard upper pitch', MANSARD.upper, 1, '°'),
+  number('roof.parapet', 'Parapet', PARAPET, 0.1, 'm'),
+];
 
 export const houseLevels: Record<string, Level> = {
   // A house in its style (the building decided it, among those that stand here): what base and body

@@ -3,7 +3,8 @@
 
 import { at, mid, sideLength } from './footprint.js';
 import { fbox, frame, ModelBuilder } from './mesh.js';
-import type { Footprint, Level, Start } from './types.js';
+import { choice, number } from './entries.js';
+import type { Entry, Footprint, Level, Start } from './types.js';
 
 const WOODS: Record<string, number> = { cedar: 0x9b7653, grey: 0x8d8f8c, white: 0xeeeeea, black: 0x34363a };
 const HEDGE = 0x557f3e;
@@ -26,6 +27,12 @@ export const barrierStart: Start = {
   sample: { width: 16, depth: 0.8, height: 2 },
   ranges: { width: [3, 60], depth: [0.2, 2], height: [0.7, 3] },
 };
+
+export const barrierDecisions: Entry[] = [
+  choice('barrier.kind', 'Kind', ['board', 'rail', 'hedge']),
+  number('barrier.height', 'Height', [0.6, 2.4], 0.1, 'm'),
+  choice('barrier.wood', 'Wood', Object.keys(WOODS)),
+];
 
 export const barrierLevels: Record<string, Level> = {
   barrier(s, k) {

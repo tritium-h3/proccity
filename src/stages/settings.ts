@@ -1,14 +1,15 @@
 import type { RegionNode, SettingValue, Settings } from '../doc/types.js';
-import type { SettingField, SettingsSchema } from './types.js';
+import type { Entry } from '../levels/types.js';
+import type { SettingsSchema } from './types.js';
 
 export function defaultsFor(schema: SettingsSchema): Settings {
   return Object.fromEntries(schema.map(f => [f.key, f.default]));
 }
 
-export function isValidValue(field: SettingField, v: SettingValue): boolean {
+export function isValidValue(field: Entry, v: SettingValue): boolean {
   switch (field.type) {
     case 'number': return typeof v === 'number' && Number.isFinite(v) && v >= field.min && v <= field.max;
-    case 'choice': return typeof v === 'string' && field.options.some(o => o.value === v);
+    case 'choice': return typeof v === 'string' && (!!field.perPiece || field.options.some(o => o.value === v));
     case 'boolean': return typeof v === 'boolean';
     case 'text': return typeof v === 'string' && v.length <= (field.maxLength ?? 80);
   }

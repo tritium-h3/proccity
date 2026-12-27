@@ -31,7 +31,7 @@ for (const seed of seeds) {
       const lots = n.children.filter(k => k.kind === 'lot');
       const open = n.children.filter(k => k.kind === 'open').reduce((m, k) => m + area(k.geometry.footprint), 0);
       r.blocks++; r.blockHa.push(a / 1e4); r.lots.push(lots.length); r.openShare.push(open / a);
-      for (const l of lots) { r.lotM2.push(area(l.geometry.footprint)); r.nlots++; if (l.attrs['lot.empty'] === 'yes') r.vacant++; }
+      for (const l of lots) { r.lotM2.push(area(l.geometry.footprint)); r.nlots++; if (l.attrs['lot.empty'] === true) r.vacant++; }
       r.zones[String(n.attrs['block.zone'])] = (r.zones[String(n.attrs['block.zone'])] ?? 0) + 1;
       return;
     }

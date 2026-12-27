@@ -110,8 +110,31 @@ export interface Facades {
  *  the story's floor to `head` below its top. */
 export interface WindowRow { L: number; h: number; n: number; glass: number; sill: number; head: number }
 
-/** A decision's value. */
-export type Decision = string | number;
+/** A decision's value: a number, a choice, or yes or no. */
+export type Decision = string | number | boolean;
+
+interface EntryBase {
+  /** the decision's name, `level.value` */
+  key: string; label: string; help?: string;
+  /** shown, never generated from: changing it regenerates nothing (renames) */
+  display?: boolean;
+  /** the kinds of piece at its level it may be declared on (`flat` for a region's elevation); any above */
+  on?: string[];
+  /** entries sharing a group are shown together, folded away in the panel */
+  group?: string;
+  /** the lowest level it may be declared on, where it's settled higher than the level its name says (a
+   *  collector's width, shared by two sub-districts, is read for the whole site). Default: the name's. */
+  setAt?: string;
+}
+/** A decision as the catalog lists it (`stages/catalog.ts`): its kind and the widest value it can take.
+ *  What's usual, and what fits one piece, are its rule's. */
+export type Entry =
+  | (EntryBase & { type: 'number'; min: number; max: number; step: number; unit?: string })
+  | (EntryBase & { type: 'choice'; options: { value: string; label: string }[];
+      /** its answers depend on the piece (which side of a lot is its front), so none are listed */
+      perPiece?: boolean })
+  | (EntryBase & { type: 'boolean' })
+  | (EntryBase & { type: 'text'; maxLength?: number });
 /** What a rule may decide among: weighted values, or a range on steps (drawn evenly). With
  *  nothing stored and nothing to draw from, the first heaviest value, or `fallback` (else the
  *  middle step) of a range. `fixed`: what the piece is rather than a choice it makes (a building's

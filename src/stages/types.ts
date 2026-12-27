@@ -3,27 +3,14 @@
 // regions look lives in src/scene/renderers/, keyed by stage id.
 
 import type { MultiPolygon, Override, RegionData, RegionNode, SettingValue, Settings } from '../doc/types.js';
-import type { Candidates, Decision } from '../levels/types.js';
+import type { Candidates, Decision, Entry } from '../levels/types.js';
 
-interface FieldBase {
-  key: string; label: string; help?: string;
-  /** shown, never generated from: changing it regenerates nothing (renames) */
-  display?: boolean;
-  /** the kinds of piece at its level it may be set on (`flat` for a region's elevation); any above */
-  on?: string[];
-  /** fields sharing a group are shown together, folded away in the panel */
-  group?: string;
-  /** the lowest level a value may be set on, where the stage reads it higher than the level its name
-   *  says (a collector's width, shared by two sub-districts, is read for the whole site): `site` keeps it
-   *  to the panel. Default: the name's own level. */
-  setAt?: string;
-}
-
+/** A decision with its rule's default, for the stages' own (an `Entry`, plus what it is undeclared). */
 export type SettingField =
-  | (FieldBase & { type: 'number'; min: number; max: number; step: number; default: number; unit?: string })
-  | (FieldBase & { type: 'choice'; options: { value: string; label: string }[]; default: string })
-  | (FieldBase & { type: 'boolean'; default: boolean })
-  | (FieldBase & { type: 'text'; default: string; maxLength?: number });
+  | (Extract<Entry, { type: 'number' }> & { default: number })
+  | (Extract<Entry, { type: 'choice' }> & { default: string })
+  | (Extract<Entry, { type: 'boolean' }> & { default: boolean })
+  | (Extract<Entry, { type: 'text' }> & { default: string });
 
 export type SettingsSchema = SettingField[];
 
@@ -75,9 +62,9 @@ export interface Stage {
   settings: SettingsSchema;
   /** node kind → local settings it accepts as overrides */
   overridable?: Record<string, SettingsSchema>;
-  /** the decisions its levels make (`block.zone`), as fields: like settings, a user may set them on a
+  /** the decisions its levels settle a piece at a time (`block.zone`): a user may declare them on a
    *  piece of their level or above it (`values.ts`); the kernel takes them as candidates allow */
-  decisions?: SettingsSchema;
+  decisions?: Entry[];
   run(input: StageInput): StageOutput;
   /** Regions with the same scope are one target for overrides (the newest wins across them),
    *  e.g. the pieces of one split terrain flat share a level. Defaults to the node id. */

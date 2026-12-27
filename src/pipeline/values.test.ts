@@ -27,7 +27,7 @@ const districts: Stage = {
 const blocks: Stage = {
   id: 'fake-blocks', title: 'Blocks',
   settings: [{ key: NAMES.limit, label: 'Height limit', type: 'number', min: 0, max: 200, step: 5, default: 60, unit: 'm' }],
-  decisions: [{ key: 'block.use', label: 'Use', type: 'choice', default: 'b', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] }],
+  decisions: [{ key: 'block.use', label: 'Use', type: 'choice', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] }],
   run({ leaves, settings, attr, kernel }) {
     const children = new Map<string, RegionNode[]>();
     for (const d of leaves.filter(l => l.kind === 'district')) {

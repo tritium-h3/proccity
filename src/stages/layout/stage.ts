@@ -15,6 +15,7 @@ import { derive, Refusal, type DerivationNode } from '../../levels/derive.js';
 import { checkConvexFootprint } from '../../levels/footprint.js';
 import { lotFromCity } from '../../levels/fromCity.js';
 import { givenFrom } from '../../levels/given.js';
+import { decisionEntry } from '../../levels/library.js';
 import { GROUND_LEVELS } from '../../levels/layout.js';
 import { partsOf } from '../../levels/shape.js';
 import type { Decisions, P2, Shape } from '../../levels/types.js';
@@ -135,7 +136,7 @@ export const layout: Stage = {
   ],
   // A row: a block's lots built side line to side line. A user may say no rows (or rows) for a block or
   // anything above it; rows only in H zones.
-  decisions: [{ key: 'layout.party-wall', label: 'Rows (party walls)', type: 'choice', default: 'none', options: [{ value: 'none', label: 'No' }, { value: 'both', label: 'Yes' }], setAt: 'block', help: 'Every lot of a block built side line to side line (H zones only)' }],
+  decisions: [decisionEntry('layout.party-wall')],
 
   run(input) {
     const { tree, leaves, rng, settings, attr } = input, kernel = kernelOf(input);
@@ -153,7 +154,7 @@ export const layout: Stage = {
     };
     // A lot its row left empty: one that the row made refuse (laid without the row, it builds).
     const refused = (lot: RegionNode, laid: Laid | null | 'threw') =>
-      lot.attrs['lot.empty'] !== 'yes' && (laid === 'threw' || laid?.decisions['lot.empty'] === 'yes') && (() => { const free = lay(lot, { 'layout.party-wall': 'none' }); return free !== 'threw' && free?.decisions['lot.empty'] === 'no'; })();
+      lot.attrs['lot.empty'] !== true && (laid === 'threw' || laid?.decisions['lot.empty'] === true) && (() => { const free = lay(lot, { 'layout.party-wall': 'none' }); return free !== 'threw' && free?.decisions['lot.empty'] === false; })();
 
     const byBlock = new Map<RegionNode, RegionNode[]>();
     for (const lot of leaves.filter(n => n.kind === 'lot').sort((a, b) => a.id.localeCompare(b.id))) {
@@ -183,8 +184,8 @@ export const layout: Stage = {
         if (!l) stats.unusable++;
         else {
           data.set(lot.id, { layout: l.decisions });
-          if (lot.attrs['lot.empty'] === 'yes') stats.vacant++;
-          else if (l.decisions['lot.empty'] === 'yes') { stats.empty++; stats[`empty:${zone}`] = (stats[`empty:${zone}`] ?? 0) + 1; }
+          if (lot.attrs['lot.empty'] === true) stats.vacant++;
+          else if (l.decisions['lot.empty'] === true) { stats.empty++; stats[`empty:${zone}`] = (stats[`empty:${zone}`] ?? 0) + 1; }
           else stats.built++;
           stats.buildings += l.buildings.length;
         }

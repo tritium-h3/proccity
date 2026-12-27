@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
 import { walk } from '../../doc/tree.js';
-import type { Override, RegionNode } from '../../doc/types.js';
+import type { Override, RegionNode, Settings } from '../../doc/types.js';
 import { checkPartition } from '../../grammar/partition.js';
 import { area, centroid, containsPoint } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
@@ -23,7 +23,7 @@ const typeOf = (tree: RegionNode, n: RegionNode) => {
   return t!;
 };
 const subs = (tree: RegionNode) => { const out: RegionNode[] = []; walk(tree, n => { if (n.kind === 'subdistrict') out.push(n); }); return out; };
-const pin = (kind: string, at: [number, number], settings: Record<string, string>, t = '2026-11-27T00:00:00Z'): Override =>
+const pin = (kind: string, at: [number, number], settings: Settings, t = '2026-11-27T00:00:00Z'): Override =>
   ({ id: `o${at.join()}`, stage: kind === 'district' ? 'districts' : 'subdistricts', kind, anchor: at, settings, createdAt: t });
 
 describe('sub-districts stage', () => {
@@ -66,7 +66,7 @@ describe('sub-districts stage', () => {
   it('holds a pin and leaves the other sub-districts as they were', () => {
     const tree = city(1);
     const target = subs(tree).find(s => typeOf(tree, s) === 'financial')!;
-    const want = Number(target.attrs['subdistrict.step']) === 9 ? '8' : '9';
+    const want = Number(target.attrs['subdistrict.step']) === 9 ? 8 : 9;
     const pinned = gen(1, [pin('subdistrict', centroid(target.geometry.footprint), { 'subdistrict.step': want })]).tree;
     const after = new Map(subs(pinned).map(s => [s.id, s.attrs['subdistrict.step']]));
     expect(after.get(target.id)).toBe(want);
@@ -79,7 +79,7 @@ describe('sub-districts stage', () => {
     const target = subs(tree).find(s => typeOf(tree, s) === 'financial' && Number(s.attrs['subdistrict.step']) > 0)!;
     const at = centroid(target.geometry.footprint);
     expect(containsPoint(target.geometry.footprint, at)).toBe(true);
-    const res = gen(1, [pin('district', at, { 'district.type': 'urban' }), pin('subdistrict', at, { 'subdistrict.step': '9' })]);
+    const res = gen(1, [pin('district', at, { 'district.type': 'urban' }), pin('subdistrict', at, { 'subdistrict.step': 9 })]);
     expect(res.dropped.length).toBeGreaterThan(0);
     const now = subs(res.tree).find(s => containsPoint(s.geometry.footprint, at))!;
     expect(Number(now.attrs['subdistrict.step'])).not.toBe(9);

@@ -6,7 +6,7 @@ import type { SettingsSchema } from '../stages/types.js';
 import { derive, isName, levelOf, nodes, Refusal, type DerivationNode } from '../levels/derive.js';
 import { checkContext, sampleFootprint, sideLength } from '../levels/footprint.js';
 import { LEVELS, startOf, STARTS } from '../levels/library.js';
-import { ENTRANCE_KINDS, type Context, type Decisions, type Entrance, type EntranceKind, type Footprint, type Start } from '../levels/types.js';
+import { ENTRANCE_KINDS, type Context, type Decision, type Decisions, type Entrance, type EntranceKind, type Footprint, type Start } from '../levels/types.js';
 
 export type View = 'corner' | 'front' | 'side' | 'top';
 export const VIEWS: View[] = ['corner', 'front', 'side', 'top'];
@@ -133,6 +133,10 @@ export function encode(s: BenchState): string {
   return `?${q.toString()}`;
 }
 
+/** A decision's value from text: a number, yes or no (`true`, `false`), else a choice. */
+export const parseDecision = (raw: string): Decision =>
+  raw === 'true' ? true : raw === 'false' ? false : raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : raw;
+
 /** Anything missing or invalid falls back to the starting level's defaults. */
 export function decode(search: string): BenchState {
   const q = new URLSearchParams(search);
@@ -144,7 +148,7 @@ export function decode(search: string): BenchState {
     for (const pair of (q.get(param) ?? '').split(',')) {
       const i = pair.indexOf(':'), key = pair.slice(0, i), raw = pair.slice(i + 1);
       if (i < 0 || !known(key)) continue;
-      into[key] = raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : raw;
+      into[key] = parseDecision(raw);
     }
   };
   read('dec', s.decisions, isName);

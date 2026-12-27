@@ -10,7 +10,7 @@ import { makerOf, nodes, type Decided, type DerivationNode } from '../levels/der
 import { area, sideAxes } from '../levels/shape.js';
 import type { AttrValue, Candidates, Decision, Decisions } from '../levels/types.js';
 import styles from './bench.module.css';
-import { LOT } from './state.js';
+import { LOT, parseDecision } from './state.js';
 
 export function nodeAt(root: DerivationNode, path: string): DerivationNode | null {
   let n: DerivationNode | undefined = root;
@@ -190,7 +190,6 @@ export function GivenEditor({ given, tree, onChange }: { given: Decisions; tree:
   const c = reached.get(name);
   const [value, setValue] = useState('');
   const options = c ? ('values' in c ? c.values.map(x => String(x.value)) : null) : [];
-  const parse = (v: string): Decision => (v !== '' && Number.isFinite(Number(v)) ? Number(v) : v);
   return (
     <>
       {Object.entries(given).map(([k, v]) => (
@@ -207,7 +206,7 @@ export function GivenEditor({ given, tree, onChange }: { given: Decisions; tree:
         {name && (options
           ? <select value={value} onChange={e => setValue(e.target.value)}><option value="">value…</option>{options.map(o => <option key={o} value={o}>{o}</option>)}</select>
           : <input className={styles.num} type="number" value={value} placeholder={c && !('values' in c) ? `${c.min}–${c.max}` : ''} onChange={e => setValue(e.target.value)} />)}
-        {name && value !== '' && <button className={editor.small} onClick={() => { onChange({ ...given, [name]: parse(value) }); setName(''); setValue(''); }}>Give</button>}
+        {name && value !== '' && <button className={editor.small} onClick={() => { onChange({ ...given, [name]: parseDecision(value) }); setName(''); setValue(''); }}>Give</button>}
       </div>
     </>
   );

@@ -3,7 +3,8 @@
 // for every piece below. The stage panel's settings are the same values, set on the whole site.
 
 import { levelOf } from '../levels/derive.js';
-import type { SettingField, Stage } from './types.js';
+import type { Entry } from '../levels/types.js';
+import type { Stage } from './types.js';
 
 /** The city's levels, from the top: a kind of piece is at one of them, or at none (roads, water, a
  *  lot's yards), and then takes no values but its own pins. */
@@ -21,7 +22,7 @@ const rank = (level: string) => {
 
 /** Whether a value of this setting may be set on a piece of this kind: at or above the lowest level
  *  it may be set at. The site's values are the panel's. */
-export function settableOn(field: SettingField, kind: string): boolean {
+export function settableOn(field: Entry, kind: string): boolean {
   const level = levelOfKind(kind);
   if (!level || level === 'site') return false;
   if (field.on && level === levelOf(field.key) && !field.on.includes(kind)) return false;
@@ -29,17 +30,17 @@ export function settableOn(field: SettingField, kind: string): boolean {
 }
 
 /** A stage's settings, then the decisions its levels make: a user may set either. */
-export const fieldsOf = (stage: Stage): SettingField[] => [...stage.settings, ...(stage.decisions ?? [])];
+export const fieldsOf = (stage: Stage): Entry[] => [...stage.settings, ...(stage.decisions ?? [])];
 /** Whether a name is one of a stage's decisions (as opposed to a setting). */
 export const isDecision = (stage: Stage, name: string) => !!stage.decisions?.some(f => f.key === name);
 
 /** Every setting and decision a piece of this kind may take, with the stage that uses it. */
-export function settable(stages: Stage[], kind: string): { stage: Stage; field: SettingField }[] {
+export function settable(stages: Stage[], kind: string): { stage: Stage; field: Entry }[] {
   return stages.flatMap(stage => fieldsOf(stage).filter(f => !f.display && settableOn(f, kind)).map(field => ({ stage, field })));
 }
 
 /** A setting or decision by name, and the stage that uses it (the earliest). */
-export function settingNamed(stages: Stage[], name: string): { stage: Stage; index: number; field: SettingField } | undefined {
+export function settingNamed(stages: Stage[], name: string): { stage: Stage; index: number; field: Entry } | undefined {
   for (const [index, stage] of stages.entries()) {
     const field = fieldsOf(stage).find(f => f.key === name);
     if (field) return { stage, index, field };
