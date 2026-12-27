@@ -3,7 +3,7 @@
 // values, Override. A value set above shows as text until it's overridden.
 
 import { useRef, useState } from 'react';
-import { isLimit, isRange } from '../levels/decide.js';
+import { isLimit, isRange, nearestStep } from '../levels/decide.js';
 import type { Candidates, Declared, Limits } from '../levels/types.js';
 import { within, type From, type Row } from './decisions.js';
 import styles from './editor.module.css';
@@ -148,9 +148,9 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
 /** A number to type, set on Enter or on leaving it; the up and down keys step it. */
 function NumberBox({ name, value, hint, lo, hi, step, onSet }: { name: string; value: number | undefined; hint: string; lo: number; hi: number; step: number; onSet(v: number): void }) {
   const [text, setText] = useState<string | null>(null);
-  const set = (v: number) => { const next = tidy(clamp(v, lo, hi)); if (next !== value) onSet(next); };
+  const set = (v: number) => { const next = nearestStep({ min: lo, max: hi, step }, v); if (next !== value) onSet(next); };
   const finish = () => {
-    if (text !== null && text.trim() !== '' && Number.isFinite(Number(text))) set(Math.round(Number(text) / step) * step);
+    if (text !== null && text.trim() !== '' && Number.isFinite(Number(text))) set(Number(text));
     setText(null);
   };
   return (

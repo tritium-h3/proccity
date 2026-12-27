@@ -12,7 +12,7 @@ import { difference, intersect, offsetPolygons, union } from '../../grammar/clip
 import { area } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { derive, nodes, Refusal, type DerivationNode } from '../../levels/derive.js';
-import { effective, givingWay } from '../../levels/decide.js';
+import { effective, givingWay, pieceStream, withoutUsers } from '../../levels/decide.js';
 import { checkConvexFootprint } from '../../levels/footprint.js';
 import { lotFromCity } from '../../levels/fromCity.js';
 import { decisionEntry } from '../../levels/library.js';
@@ -45,13 +45,13 @@ export interface Laid {
 const toCity = (polys: P2[][], origin: P2): MultiPolygon => polys.map(p => [p.map(([x, z]) => [x + origin[0], z + origin[1]] as [number, number]).reverse()]);
 
 /** Lays out one lot under what it's given, drawing from its own stream, or rebuilding from its stored
- *  decisions: null if the lot gives the grammar nothing to work with. */
-export function layLot(lot: RegionNode, given: Given, seed: number, stored?: Decisions): Laid | null {
+ *  decisions, or keeping to what it drew before (`keep`): null if the lot gives the grammar nothing to work with. */
+export function layLot(lot: RegionNode, given: Given, seed: number, stored?: Decisions, keep?: Decisions): Laid | null {
   const ring = lot.geometry.footprint[0]?.[0];
   if (!ring) return null;
   const input = lotFromCity(ring as P2[], String(lot.attrs.edges ?? ''), lot.attrs.front as string | undefined);
   if (!input || checkConvexFootprint(input.footprint)) return null;
-  const r = derive('lot', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, draw: false, given: input.front !== undefined ? { ...given, 'layout.front': input.front } : given, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }) });
+  const r = derive('lot', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, draw: false, given: input.front !== undefined ? { ...given, 'layout.front': input.front } : given, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }), ...(keep ? { keep: { decisions: keep, stream: name => pieceStream(seed, lot.id, name) } } : {}) });
   const out: Laid = { buildings: [], barriers: [], ground: {}, decisions: r.decisions, origin: input.origin, tree: r.tree };
   const barriers: P2[][] = [], ground: Record<string, P2[][]> = {};
   const visit = (n: DerivationNode) => {
@@ -68,6 +68,9 @@ export function layLot(lot: RegionNode, given: Given, seed: number, stored?: Dec
   for (const [k, v] of Object.entries(ground)) out.ground[k] = toCity(v, input.origin);
   return out;
 }
+
+/** What a layout decides: what users declare of anything else moves nothing on a lot. */
+export const LAYOUT_DECISIONS: ReadonlySet<string> = new Set(layoutDecisions.map(e => e.key));
 
 const NO_ROW: Decisions = { 'layout.party-wall': 'none' };
 
@@ -182,25 +185,28 @@ export const layout: Stage = {
     const children = new Map<string, RegionNode[]>(), data = new Map<string, RegionData>();
     const stats: Record<string, number> = { lots: 0, built: 0, empty: 0, vacant: 0, unusable: 0, buildings: 0, threw: 0, rowBlocks: 0, rowRetries: 0, rowsDropped: 0 };
     const hasUser = (g: Given) => Object.values(g).some(ds => Array.isArray(ds) && effective(ds).some(d => d.by === 'user'));
-    type Tried = { laid: Laid | null | 'threw'; given: Given; gone: { name: string; declaration: Declaration }[] };
-    const plain = (lot: RegionNode, given: Given): Laid | null | 'threw' => {
-      try { return layLot(lot, given, seed); }
+    type Tried = { laid: Laid | null | 'threw'; given: Given; gone: { name: string; declaration: Declaration }[]; /** what it drew without the users' */ drawn?: Decisions };
+    const plain = (lot: RegionNode, given: Given, keep?: Decisions): Laid | null | 'threw' => {
+      try { return layLot(lot, given, seed, undefined, keep); }
       catch (e) { if (!(e instanceof Refusal) && !(e instanceof Error && /derivation|gave up/.test(e.message))) throw e; return 'threw'; }
     };
     const lay = (lot: RegionNode, row: Decisions | undefined): Tried => {
       const given = kernel.declaredOn(lot, row);
       if (!hasUser(given)) return { laid: plain(lot, given), given, gone: [] };
+      // What the lot is without them: only what they make impossible is drawn again.
+      const free = withoutUsers(given, LAYOUT_DECISIONS), was = free && plain(lot, free);
+      const drawn = was && was !== 'threw' && was.decisions['lot.empty'] !== true ? was.decisions : undefined, more = drawn ? { drawn } : {};
       // With users' declarations, ending empty when nobody asked for it is a refusal: they give way.
       try {
         const r = givingWay(given, g => {
-          const l = plain(lot, g);
+          const l = plain(lot, g, drawn);
           if (l === 'threw' || l?.decisions['lot.empty'] === true) throw new Refusal('lot', 'left empty');
           return l;
         });
-        return { laid: r.built, given, gone: r.gaveWay };
+        return { laid: r.built, given, gone: r.gaveWay, ...more };
       } catch (e) {
         if (!(e instanceof Refusal)) throw e;
-        return { laid: plain(lot, given), given, gone: [] }; // it refuses whatever they declare
+        return { laid: plain(lot, given, drawn), given, gone: [], ...more }; // it refuses whatever they declare
       }
     };
     const emptied = (t: Tried) => t.laid === 'threw' || t.laid?.decisions['lot.empty'] === true;
@@ -244,7 +250,7 @@ export const layout: Stage = {
         fare(kernel, { id: lot.id, kind: 'lot' }, t.given, l?.tree ?? null, t.gone);
         if (!l) stats.unusable++;
         else {
-          data.set(lot.id, { layout: l.decisions, ...(t.gone.length ? { gaveWay: noted(t.gone) } : {}) });
+          data.set(lot.id, { layout: l.decisions, ...(t.drawn && JSON.stringify(t.drawn) !== JSON.stringify(l.decisions) ? { drawn: t.drawn } : {}), ...(t.gone.length ? { gaveWay: noted(t.gone) } : {}) });
           if (lot.attrs['lot.empty'] === true) stats.vacant++;
           else if (l.decisions['lot.empty'] === true) { stats.empty++; stats[`empty:${zone}`] = (stats[`empty:${zone}`] ?? 0) + 1; }
           else stats.built++;

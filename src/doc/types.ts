@@ -63,6 +63,9 @@ export interface RegionData {
   subdistrictStats?: Record<string, number>;
   /** a lot's layout: the decisions its layout made (a description: the pieces rebuild from them) */
   layout?: Decisions;
+  /** a lot's layout as drawn without what users declared, where that differs: what an edit keeps to, and
+   *  its buildings too */
+  drawn?: Decisions;
   /** a lot's: what its buildings share (style, wall and roof color), as the first of them drew it */
   alike?: Decisions;
   /** users' declarations that gave way on this piece (a lot or a building): it was built without them.

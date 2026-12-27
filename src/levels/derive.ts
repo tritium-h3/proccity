@@ -6,7 +6,7 @@
 
 import { isLevel } from './city.js';
 import { compact } from './compact.js';
-import { answerOf, choose, effective, fits, isLimit, isName, levelOf, options as optionsOf, Refusal, usualOf } from './decide.js';
+import { answerOf, choose, effective, fits, isLimit, isName, levelOf, nearestStep, options as optionsOf, Refusal, usualOf } from './decide.js';
 import { LEVELS, QUIET_LEVELS } from './library.js';
 import { frontOf, joinPath, stepsOf } from './parts.js';
 import { ModelBuilder, toModel } from './mesh.js';
@@ -77,6 +77,19 @@ export interface Derivation {
 export function derive(start: string, input: BuildInput, levels: Record<string, Level> = LEVELS): Derivation {
   const m = input.draw === false ? new NullBuilder() : new ModelBuilder(), stored = input.decisions ?? {};
   const chains = new Map<string, Declaration[]>();
+  const streams = new Map<string, () => number>();
+  const streamOf = (name: string) => {
+    if (!input.keep) return input.rng;
+    let s = streams.get(name);
+    if (!s) streams.set(name, s = input.keep.stream(name));
+    return s;
+  };
+  /** What it drew before, where that says something: a number moves to the nearest that fits, a choice is drawn again. */
+  const kept = (name: string, c: Candidates): Decision | undefined => {
+    const v = input.keep?.decisions[name];
+    if (v === undefined || fits(c, v)) return v;
+    return typeof v !== 'number' ? undefined : 'values' in c ? v : nearestStep(c, v);
+  };
   let made: Decisions = {}, count = 0, work = 0;
   const shape0 = input.shape ? heights(input.shape, -input.plinth, input.height) : startShape(input.footprint, input.context, -input.plinth, input.height);
 
@@ -128,9 +141,9 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
         // Its first option: the value already made by a piece of this level, else the stored one
         // (the nearest candidate if it no longer fits), else drawn, else the fallback.
         // The options are worked out once per decision and what's usual for it, so a retry walks one list.
-        const have = name in made ? made[name] : stored[name];
+        const have = name in made ? made[name] : stored[name] ?? kept(name, c), rng = streamOf(name);
         const i = calls++, key = `${i}|${name}|${JSON.stringify(usualOf(c))}|${String(have)}|${have !== undefined && fits(c, have)}`;
-        if (!options.has(key)) options.set(key, optionsOf(c, choose(rule, name, c, { stored: have, rng: input.rng }).value, input.rng));
+        if (!options.has(key)) options.set(key, optionsOf(c, choose(rule, name, c, { stored: have, rng }).value, rng));
         const opts = options.get(key)!, k = Math.min(picks[i] ?? 0, opts.length - 1), value = opts[k];
         counts[i] = opts.length;
         if (!(name in made)) made = { ...made, [name]: value };

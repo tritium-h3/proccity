@@ -54,6 +54,8 @@ const byWeight = (c: Values) =>
   [...c.values].sort((a, b) => (b.weight ?? 1) - (a.weight ?? 1)).map(x => x.value);
 const steps = (c: { min: number; max: number; step: number }) => Math.max(0, Math.floor((c.max - c.min) / c.step + 1e-9));
 const onStep = (c: { min: number; step: number }, k: number) => Number((c.min + c.step * k).toFixed(6));
+/** The nearest of a range's steps: its very end may be a rounded limit that just doesn't fit. */
+export const nearestStep = (c: { min: number; max: number; step: number }, v: number): number => onStep(c, Math.min(steps(c), Math.max(0, Math.round((v - c.min) / c.step))));
 
 /** With nothing stored and nothing to draw from. */
 export function fallback(all: Candidates): Decision {
@@ -139,6 +141,19 @@ export function effective(chain: Declaration[]): Declaration[] {
 export function answerOf(given: Decision | Declaration[] | undefined): Decision | undefined {
   if (given === undefined || !Array.isArray(given)) return given;
   return effective(given).findLast(d => !isLimit(d.value))?.value as Decision | undefined;
+}
+
+/** What's given, less all that users declared of some names, or undefined if they declared none of them. */
+export function withoutUsers(given: Given, names: ReadonlySet<string>): Given | undefined {
+  let found = false;
+  const out: Given = {};
+  for (const [name, ds] of Object.entries(given)) {
+    if (!Array.isArray(ds) || !names.has(name) || !ds.some(d => d.by === 'user')) { out[name] = ds; continue; }
+    found = true;
+    const kept = ds.filter(d => d.by !== 'user');
+    if (kept.length) out[name] = kept;
+  }
+  return found ? out : undefined;
 }
 
 /** Where a value came from. */

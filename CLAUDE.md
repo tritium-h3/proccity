@@ -659,6 +659,12 @@ update the document's list of departures.
   (`within.test.ts`: the same as making it all again; the site's stats stay the last whole run's). Everything else
   stays the very same object, which `changedPieces` relies on: **never change a tree in place on the page**. A value
   used by an earlier stage (`block.zone`), or a parameter, still makes the whole city again. Sliders generate once they rest.
+  **A user's value moves only what it makes impossible** (the owner, 2026-12-27): a lot or building users declared
+  something on is first derived without it (`withoutUsers`, on its usual stream), then with it, keeping what it drew
+  (`BuildInput.keep`): a value that still fits stays, a number moves to its nearest step, a choice is drawn again from
+  the decision's own stream. So it never depends on the order of edits, and undo is exact. `data.drawn` holds a lot's
+  layout as drawn, where that differs, so its buildings keep to theirs (matched by role: a garage renumbers them).
+  After a run the selection is found again by `editor/reselect.ts` (a click on a wall lies outside the footprint).
   `overrides.ts` re-attaches each override to the region under its anchor point, or drops
   it with a toast message. Generation runs in a **Web Worker** (`worker.ts`/`client.ts`),
   with latest-wins tickets so stale results are never applied.
