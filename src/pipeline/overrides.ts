@@ -10,7 +10,7 @@ import { isLimit, showDeclared } from '../levels/decide.js';
 import type { Declarations } from '../levels/types.js';
 import { isValidValue } from '../stages/settings.js';
 import { settableOn, settingNamed } from '../stages/values.js';
-import type { Layer } from '../stages/declared.js';
+import { pieceKey, type Layer } from '../stages/declared.js';
 import type { Stage } from '../stages/types.js';
 import { walk } from '../doc/tree.js';
 
@@ -59,7 +59,7 @@ export function resolveOverrides(stage: Stage, created: RegionNode[], overrides:
       continue;
     }
     nodeKind.set(node.id, node.kind);
-    const scope = stage.overrideScope?.(node, Object.keys(o.settings)) ?? node.id;
+    const scope = o.piece ? pieceKey(node.id, o.piece) : stage.overrideScope?.(node, Object.keys(o.settings)) ?? node.id;
     landed.set(scope, [...(landed.get(scope) ?? []), { o, nodeId: node.id }]);
   }
 
@@ -80,8 +80,9 @@ export function resolveOverrides(stage: Stage, created: RegionNode[], overrides:
     for (const { o, nodeId } of list) if (survivors.has(o)) {
       for (const [k, v] of Object.entries(o.settings)) {
         if (isPin(k, nodeKind.get(nodeId)!)) { if (!isLimit(v)) applied.set(nodeId, { ...applied.get(nodeId), [k]: v }); continue; }
-        values.set(nodeId, { ...values.get(nodeId), [k]: v });
-        edits.set(nodeId, { ...edits.get(nodeId), [k]: { id: o.id, at: o.createdAt } });
+        const on = o.piece ? pieceKey(nodeId, o.piece) : nodeId;
+        values.set(on, { ...values.get(on), [k]: v });
+        edits.set(on, { ...edits.get(on), [k]: { id: o.id, at: o.createdAt } });
       }
     }
   }

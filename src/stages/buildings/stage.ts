@@ -19,7 +19,7 @@ import { houseDecisions } from '../../levels/house.js';
 import type { Decision, Decisions, Given, Shape } from '../../levels/types.js';
 import { heightRaster } from '../blocks/height.js';
 import { blockStream } from '../layout/rows.js';
-import { fare, givenOn, layLot, noted } from '../layout/stage.js';
+import { fare, givenOn, layLot, noted, without } from '../layout/stage.js';
 import { chained, ownOf } from '../declared.js';
 import { kernelOf } from '../kernel.js';
 import type { Stage } from '../types.js';
@@ -47,6 +47,8 @@ export const plinthOf = (pts: [number, number][], at: (x: number, z: number) => 
   return Math.max(0, mm(Math.max(...hs) - Math.min(...hs)));
 };
 
+/** Declared on the building itself, not on a piece inside it. */
+const ownHere = (g: Given[string] | undefined) => Array.isArray(g) && g.some(d => !d.piece);
 const decidedIn = (tree: DerivationNode, name: string): Decision | undefined => { for (const n of nodes(tree)) for (const d of n.decided) if (d.name === name) return d.value; return undefined; };
 
 export const buildings: Stage = {
@@ -85,11 +87,26 @@ export const buildings: Stage = {
         const shape = roundShape(b.shape), plinth = plinthOf(region.geometry.footprint.flat(2) as [number, number][], ground.at);
         // What the lot's buildings share holds like any rule's answer made on the lot.
         const own = ownOf(kernel.declaredOn(region), region.id);
-        // One declared on this building frees it from those that follow from it: its own style, its own colors.
-        const from = LOT_DECISIONS.findIndex(name => name in own), like = Object.fromEntries(Object.entries(shared ?? {}).filter(([name]) => from < 0 || (LOT_DECISIONS as readonly string[]).indexOf(name) <= from));
-        const given: Given = chained({ ...fromAbove, 'building.role': b.role, ...like }, own);
+        const like = (names: Decisions): Given => chained({ ...fromAbove, 'building.role': b.role, ...names }, own);
+        const all = like(shared ?? {});
         try {
-          const r = givingWay(given, g => derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape, height: mm(b.height), plinth, given: g, rng: blockStream(seed, region.id), draw: false }));
+          // Values set on pieces inside it are checked against the pieces themselves: it's derived whole.
+          const inside = Object.values(own).some(ds => Array.isArray(ds) && ds.some(d => d.piece));
+          const build = (g: Given) => {
+            const d = derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape, height: mm(b.height), plinth, given: g, rng: blockStream(seed, region.id), ...(inside ? {} : { draw: false }) });
+            if (d.missing.length) throw new Refusal('building', `it has no ${d.missing[0]} any more`);
+            return d;
+          };
+          // Its own style frees it from the lot's colors, which follow from the lot's style; unless that
+          // style can't be built, and then it's like the others.
+          const styled = shared && ownHere(own['building.style']) ? like({ 'building.style': shared['building.style'] }) : undefined;
+          let given = styled ?? all, r = givingWay(given, build);
+          const lost = styled && r.gaveWay.find(g => g.name === 'building.style');
+          if (lost) {
+            given = all;
+            const again = givingWay(without(all, noted([lost])), build);
+            r = { built: again.built, gaveWay: [lost, ...again.gaveWay] };
+          }
           fare(kernel, { id: region.id, kind: 'building' }, given, r.built.tree, r.gaveWay);
           // Stored: its shape and its own answers. What it took from above is stored there.
           const decisions = { ...r.built.decisions };
@@ -104,7 +121,7 @@ export const buildings: Stage = {
               if (v !== undefined) shared[name] = v;
               if (name in decisions) { alike[name] = decisions[name]; delete decisions[name]; }
               // declared on this building alone: its others only find it on the lot
-              else if (name in own && v !== undefined) alike[name] = v;
+              else if (ownHere(own[name]) && v !== undefined) alike[name] = v;
             }
             if (Object.keys(alike).length) data.set(lot.id, { alike });
           }

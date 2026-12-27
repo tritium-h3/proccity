@@ -16,6 +16,9 @@ export const PARAMETER = 'parameters:';
 export interface Layer { values: ReadonlyMap<string, Declarations>; edits: ReadonlyMap<string, Record<string, { id: string; at: string }>> }
 export const EMPTY_LAYER: Layer = { values: new Map(), edits: new Map() };
 
+/** Where the layer holds what's declared on a piece inside a building. */
+export const pieceKey = (building: string, piece: string) => `${building}#${piece}`;
+
 const known = new Map<string, boolean>();
 const isDecisionName = (k: string) => {
   let v = known.get(k);
@@ -36,6 +39,8 @@ export function declarer(parameters: Declarations, layer: Layer = EMPTY_LAYER): 
   const top: Chains = {};
   for (const [name, value] of Object.entries(parameters)) if (isDecisionName(name)) top[name] = [{ value, by: 'user', id: PARAMETER + name, depth: 0 }];
   const seen = new WeakMap<RegionNode, Chains>();
+  const inside = new Map<string, string[]>();
+  for (const key of layer.values.keys()) { const at = key.indexOf('#'); if (at > 0) inside.set(key.slice(0, at), [...(inside.get(key.slice(0, at)) ?? []), key]); }
   const add = (c: Chains, name: string, d: Declaration): Chains => ({ ...c, [name]: [...(c[name] ?? []), d] });
   const user = (n: RegionNode, name: string, depth: number): Declaration | undefined => {
     const value = layer.values.get(n.id)?.[name];
@@ -45,6 +50,11 @@ export function declarer(parameters: Declarations, layer: Layer = EMPTY_LAYER): 
     let c = above;
     for (const name of Object.keys(layer.values.get(n.id) ?? {})) if (isDecisionName(name)) c = add(c, name, user(n, name, depth)!);
     for (const [name, value] of Object.entries(n.attrs)) if (isDecisionName(name)) c = add(c, name, { value: value as Decision, by: 'rule', depth });
+    // on pieces inside it (a building's): deeper than the piece itself
+    for (const key of inside.get(n.id) ?? []) for (const [name, value] of Object.entries(layer.values.get(key)!)) if (isDecisionName(name)) {
+      const piece = key.slice(key.indexOf('#') + 1);
+      c = add(c, name, { value, by: 'user', ...layer.edits.get(key)![name], depth: depth + piece.split('/').length, piece });
+    }
     for (const [name, value] of Object.entries(row ?? n.data?.row ?? {})) c = add(c, name, { value, by: 'rule', depth });
     return c;
   };
@@ -73,10 +83,10 @@ export function declarer(parameters: Declarations, layer: Layer = EMPTY_LAYER): 
   };
 }
 
-/** What's declared on the very piece a chain leads to (not above it): ids are paths, so its depth is known. */
+/** What's declared on the very piece a chain leads to, and inside it (not above it): ids are paths, so its depth is known. */
 export function ownOf(given: Given, id: string): Given {
   const depth = id.split('/').length, out: Given = {};
-  for (const [name, ds] of Object.entries(given)) if (Array.isArray(ds)) { const own = ds.filter(d => d.depth === depth); if (own.length) out[name] = own; }
+  for (const [name, ds] of Object.entries(given)) if (Array.isArray(ds)) { const own = ds.filter(d => (d.depth ?? 0) >= depth); if (own.length) out[name] = own; }
   return out;
 }
 /** One chain after another, by name. */

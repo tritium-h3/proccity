@@ -8,6 +8,7 @@ import { isLevel } from './city.js';
 import { compact } from './compact.js';
 import { answerOf, choose, effective, fits, isLimit, isName, levelOf, options as optionsOf, Refusal, usualOf } from './decide.js';
 import { LEVELS, QUIET_LEVELS } from './library.js';
+import { frontOf, joinPath, stepsOf } from './parts.js';
 import { ModelBuilder, toModel } from './mesh.js';
 import { isEmpty, startShape } from './shape.js';
 import type { AttrValue, Attrs, BuildInput, Candidates, Decision, Decisions, Declaration, Level, Model, Shape } from './types.js';
@@ -67,6 +68,8 @@ export interface Derivation {
   /** the decisions made, by name: what a description stores (not those made above, which their
    *  makers store) */
   decisions: Decisions;
+  /** the pieces users set values on that it doesn't have (deciding only, those it doesn't draw) */
+  missing: string[];
 }
 
 /** Derives a structure from its starting level and top-level context. Throws a Refusal if no
@@ -77,7 +80,14 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
   let made: Decisions = {}, count = 0, work = 0;
   const shape0 = input.shape ? heights(input.shape, -input.plinth, input.height) : startShape(input.footprint, input.context, -input.plinth, input.height);
 
-  const expand = (rule: string, shape: Shape, attrs: Attrs, parent: DerivationNode | null): DerivationNode => {
+  // What users set on pieces inside, by the piece's path: it stands in for what the piece would inherit.
+  const onPiece = new Map<string, Attrs>(), front = frontOf(shape0);
+  for (const [name, g] of Object.entries(input.given ?? {})) if (Array.isArray(g)) for (const d of g) if (d.piece && !isLimit(d.value)) onPiece.set(d.piece, { ...onPiece.get(d.piece), [name]: d.value });
+  const met = new Set<string>();
+
+  const expand = (rule: string, shape: Shape, above: Attrs, parent: DerivationNode | null, path = ''): DerivationNode => {
+    const set = path ? onPiece.get(path) : undefined, attrs = set ? { ...above, ...set } : above;
+    if (set) met.add(path);
     const node: DerivationNode = { rule, shape, attrs: { ...attrs }, decided: [], children: [], parent, tris: [m.triangles, m.triangles], attempts: 0 };
     if (++count > MAX_NODES) throw new Error(`derivation over ${MAX_NODES} shapes`);
     if (++work > MAX_WORK) throw new Refusal(rule, `gave up after trying ${MAX_WORK} shapes`);
@@ -143,7 +153,8 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
         node.tris = [before.mark[1], m.triangles];
         if (pending.length && node.tris[1] > node.tris[0]) throw new Error(`level ${rule} both drew and made children`);
         counts.length = calls;
-        node.children = pending.map(([r, s, a]) => expand(r, s, a, node));
+        const steps = onPiece.size ? stepsOf(shape, pending.map(([r, s]) => ({ rule: r, shape: s })), front) : undefined;
+        node.children = pending.map(([r, s, a], i) => expand(r, s, a, node, steps?.[i] ? joinPath(path, steps[i]!.seg) : ''));
         return node;
       } catch (e) {
         if (!(e instanceof Refusal)) throw e;
@@ -161,12 +172,13 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
   // they're decided.
   const attrs0: Attrs = {};
   for (const [name, g] of Object.entries(given)) {
+    if (Array.isArray(g) && !effective(g).length) continue;
     if (Array.isArray(g) && effective(g).some(d => d.by === 'user' || isLimit(d.value))) chains.set(name, g);
     else { const v = answerOf(g); if (v !== undefined) attrs0[name] = v; }
   }
   const tree = expand(start, shape0, attrs0, null);
   const facades = m.facades();
-  return { model: { ...toModel(compact(m.faces)), ...(facades ? { facades } : {}) }, raw: m.build(), tree, decisions: made };
+  return { model: { ...toModel(compact(m.faces)), ...(facades ? { facades } : {}) }, raw: m.build(), tree, decisions: made, missing: [...onPiece.keys()].filter(p => !met.has(p)) };
 }
 
 /** Draws nothing: decisions only. */

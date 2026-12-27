@@ -136,6 +136,7 @@ export function parseCityDoc(json: unknown): CityDoc {
   json.overrides.forEach((o: unknown, i: number) => {
     if (!isObj(o)) fail(`overrides[${i}]`, 'should be an object');
     for (const k of ['id', 'stage', 'kind', 'createdAt'] as const) if (typeof o[k] !== 'string') fail(`overrides[${i}].${k}`, 'should be a string');
+    if (o.piece !== undefined && typeof o.piece !== 'string') fail(`overrides[${i}].piece`, 'should be a string');
     checkPoint(o.anchor, `overrides[${i}].anchor`);
     checkDeclared(o.settings, `overrides[${i}].settings`);
   });

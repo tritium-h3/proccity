@@ -82,8 +82,8 @@ export function StagePanel({ editor }: { editor: CityEditor }) {
             {/* a range or a selection is set in the whole city's inspector */}
             {isLimit(doc.parameters[f.key])
               ? <button className={styles.link} onClick={() => actions.selectNode(doc.tree.id)}>{told(f.key, doc.parameters[f.key])}</button>
-              : <SettingField field={f} value={doc.parameters[f.key]} onChange={(v, k) => actions.setParameter(f.key, v, k)} />}
-            {f.key in doc.parameters && <button className={styles.clear} title="Back to the default" onClick={() => actions.setParameter(f.key, undefined)}>×</button>}
+              : <SettingField field={f} value={doc.parameters[f.key]} onChange={(v, k) => actions.declare(doc.tree.id, f.key, v, k)} />}
+            {f.key in doc.parameters && <button className={styles.clear} title="Back to the default" onClick={() => actions.declare(doc.tree.id, f.key, undefined)}>×</button>}
           </div>
         );
         return (

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Inspector } from './editor/Inspector.js';
 import { StagePanel } from './editor/StagePanel.js';
 import { Toasts } from './editor/Toasts.js';
 import { Toolbar, type ViewMode } from './editor/Toolbar.js';
 import { useCityEditor } from './editor/useCityEditor.js';
 import { createCityScene, type CityScene, type WalkPlace } from './scene/cityScene.js';
+import type { PartShape } from './scene/view.js';
 import { declaredIn } from './pipeline/declaredIn.js';
 import { displayNames } from './naming/display.js';
 import { STAGES } from './stages/index.js';
@@ -62,6 +63,8 @@ export default function App() {
     });
   }, [doc, currentStage, selectedId, shownHeight, names]);
 
+  const showPart = useCallback((p: PartShape | null) => { sceneRef.current?.setPart(p); }, []);
+
   return (
     <div className={styles.app}>
       <Toolbar editor={editor} backend={backend} exaggeration={exaggeration} onExaggeration={setExaggeration}
@@ -84,7 +87,7 @@ export default function App() {
           </div>
         )}
       </div>
-      <Inspector editor={editor} />
+      <Inspector editor={editor} onPart={showPart} />
     </div>
   );
 }

@@ -109,6 +109,8 @@ export interface Override {
   kind: string;
   /** ground point where the user made it */
   anchor: Point2;
+  /** a piece inside the building it's on (`story:2/wall:front`, `levels/parts.ts`) */
+  piece?: string;
   settings: Declarations;
   createdAt: string;
 }

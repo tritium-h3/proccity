@@ -7,7 +7,8 @@ import type { Declaration, Declarations, Entry } from '../levels/types.js';
 import { declaredIn } from '../pipeline/declaredIn.js';
 import { generate } from '../pipeline/generate.js';
 import { STAGES } from '../stages/index.js';
-import { editIdOf, exceptions, newlyConflicting, rowOf, sheetOf, within, type Sheet } from './decisions.js';
+import { partsIn, wayTo } from '../levels/parts.js';
+import { derivationOf, editIdOf, exceptions, newlyConflicting, partSheet, rowOf, sheetOf, within, type Sheet } from './decisions.js';
 
 const setback: Entry = { key: 'layout.setback', label: 'Setback', type: 'number', min: 0, max: 60, step: 0.5, unit: 'm' };
 const path = ['site', 'site/d', 'site/d/l'].map(id => ({ id, attrs: {} }) as RegionNode);
@@ -125,7 +126,29 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
       expect(wall.options && 'values' in wall.options && wall.options.values.some(v => v.value === wall.value)).toBe(true);
       expect(at(doc, b.id).data!.building!.decisions['wall.color']).toBe(wall.value);
     }
+    // one that can't take what it's given stays like the others of its lot
+    const bad = run(second.map((b, i) => on(b, { 'building.style': 'second-empire', 'wall.window-style': 'curtain' }, `b${i}`)));
+    const failed = second.filter(b => at(bad, b.id).data?.gaveWay?.some(g => g.name === 'building.style'));
+    for (const b of failed) for (const key of ['building.style', 'wall.color', 'roof.color']) expect(row(sheet(bad, b.id), key).value, `${b.id} ${key}`).toBe(row(sheet(base, b.id), key).value);
     for (const b of firsts) expect(row(sheet(doc, b.id), 'building.style').value).toBe(row(sheet(base, b.id), 'building.style').value);
+  });
+
+  it('a wall may hold a color of its own, and one that isn’t there is dropped', () => {
+    const b = built(base), front = { ...on(b, { 'wall.color': 'terracotta' }, 'wall'), piece: 'story:1/wall:front' }, gone = { ...on(b, { 'wall.color': 'pink' }, 'gone', 2), piece: 'story:90/wall:front' };
+    const r = generate({ doc: { ...base, overrides: [front, gone] }, fromStage: STAGES.length - 1, stages: STAGES });
+    expect(r.dropped.map(d => [d.override.id, d.reason])).toEqual([['gone', 'nowhere']]);
+    expect(r.overrides.map(o => o.id)).toEqual(['wall']);
+    const doc = { ...base, tree: r.tree, overrides: r.overrides }, declared = declaredIn(doc, STAGES), tree = derivationOf(doc, ancestry(doc.tree, b.id), declared)!;
+    const parts = partsIn(tree), rows = (path: string) => partSheet(b.id, wayTo(parts, path).at(-1)!, declared(at(doc, b.id)));
+    const color = (path: string) => rows(path).find(x => x.entry.key === 'wall.color')!;
+    expect(color('story:1/wall:front')).toMatchObject({ source: 'here', value: 'terracotta', mine: 'terracotta', limit: { from: { id: b.id } } });
+    const inner = wayTo(parts, 'story:1/wall:front').at(-1)!.children[0];
+    if (inner) expect(color(inner.path)).toMatchObject({ source: 'above', value: 'terracotta', from: { piece: 'story:1/wall:front' } });
+    expect(color('story:1/wall:rear').value).not.toBe('terracotta');
+    expect(color('story:1')).toMatchObject({ source: 'above', from: { id: b.id, by: 'rule' } });
+    // the building's own is untouched, and nothing else moved
+    expect(row(sheet(doc, b.id), 'wall.color').mine).toBeUndefined();
+    expect(at(doc, b.id).data).toEqual(at(base, b.id).data!.gaveWay ? expect.anything() : { ...at(base, b.id).data, gaveWay: [{ name: 'wall.color', id: 'gone', value: 'pink' }] });
   });
 
   it('a new value clears the user’s own below it that it newly goes against, not what was already deliberate', () => {

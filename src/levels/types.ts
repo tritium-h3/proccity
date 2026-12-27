@@ -124,6 +124,8 @@ export interface Declaration {
   id?: string;
   /** how far down the tree it was made (0: the parameters), and when: the most distant gives way first */
   depth?: number; at?: string;
+  /** the piece inside a building it was made on (`story:2/wall:front`, `parts.ts`): it holds there and below */
+  piece?: string;
   /** made on the very piece deciding */
   own?: boolean;
 }

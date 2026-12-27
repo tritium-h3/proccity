@@ -10,6 +10,7 @@ import { containsPoint } from '../grammar/polygon.js';
 import { effective, isLimit, isRange, levelOf } from '../levels/decide.js';
 import { derive, nodes, Refusal, type Decided, type DerivationNode } from '../levels/derive.js';
 import type { Candidates, Declaration, Declared, Entry, Given } from '../levels/types.js';
+import type { Part } from '../levels/parts.js';
 import type { DeclaredOn } from '../pipeline/declaredIn.js';
 import { describe } from '../stages/buildings/describe.js';
 import { plinthOf } from '../stages/buildings/stage.js';
@@ -20,7 +21,7 @@ import { optionsAt } from '../stages/options.js';
 import { LEVEL_ORDER, levelOfKind, settable, settableOn, settingNamed } from '../stages/values.js';
 
 /** Where a declaration was made: a piece (by id), or null for the whole city. */
-export interface From { id: string | null; by: 'user' | 'rule' }
+export interface From { id: string | null; by: 'user' | 'rule'; /** a piece inside that building */ piece?: string }
 
 export interface Row {
   entry: Entry & { default?: SettingValue };
@@ -61,7 +62,7 @@ export function derivationOf(doc: CityDoc, path: RegionNode[], declared: Declare
     const d = n.kind === 'building' && lot ? describe(n, lot, declared) : null;
     if (!d) return null;
     const plinth = plinthOf(n.geometry.footprint.flat(2) as [number, number][], (x, z) => groundHeightAt(doc.tree, x, z));
-    return derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape: d.shape, height: Number(n.attrs.height), plinth, given: d.given, decisions: d.decisions, draw: false }).tree;
+    return derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape: d.shape, height: Number(n.attrs.height), plinth, given: d.given, decisions: d.decisions }).tree;
   } catch (e) {
     if (e instanceof Refusal) return null;
     throw e;
@@ -72,6 +73,7 @@ const levelRank = (key: string) => (LEVEL_ORDER as readonly string[]).indexOf(le
 
 /** One decision on a piece, from the chain of what's declared on the way down to it. */
 export function rowOf(entry: Row['entry'], path: RegionNode[], chain: Declaration[], made?: Pick<Decided, 'value' | 'candidates'>, gone: { id: string; value: Declared }[] = []): Row {
+  chain = chain.filter(d => !d.piece);
   const depth = path.length, whence = (d: Declaration): From => ({ id: d.depth ? path[d.depth - 1]?.id ?? null : null, by: d.by });
   const above = effective(chain.filter(d => (d.depth ?? 0) < depth)), own = chain.filter(d => d.depth === depth);
   const mine = own.find(d => d.by === 'user'), ruled = own.findLast(d => d.by === 'rule'), limit = above.at(-1);
@@ -132,6 +134,27 @@ export function sheetOf(doc: CityDoc, node: RegionNode, declared: DeclaredOn): S
   return { here, inside };
 }
 
+/** The decisions a piece inside a building may hold for itself: those it made, and those it and what's
+ *  inside it read from above (a wall's color, a window's style). */
+export function partSheet(building: string, part: Part, given: Given): Row[] {
+  // a bay is a stretch of its wall
+  const reads = new Set([...nodes(part.node)].map(n => (n.rule.endsWith('-bay') ? 'wall' : n.rule))), made = new Map(part.node.decided.map(d => [d.name, d]));
+  return settable(STAGES, 'building').map(x => x.field).filter((f, i, all) => all.findIndex(g => g.key === f.key) === i).flatMap((entry): Row[] => {
+    let from: DerivationNode | null = part.node;
+    while (from && !(entry.key in from.attrs)) from = from.parent;
+    const d = made.get(entry.key);
+    if (!d && (!from || !reads.has(levelOf(entry.key)))) return [];
+    const ds = given[entry.key], set = (Array.isArray(ds) ? ds : []).filter(x => x.piece);
+    const mine = set.find(x => x.piece === part.path), over = set.filter(x => part.path.startsWith(`${x.piece}/`)).sort((a, b) => a.piece!.length - b.piece!.length).at(-1);
+    // what it would have without its own
+    let up: DerivationNode | null = mine ? part.node.parent : from;
+    while (up && !(entry.key in up.attrs)) up = up.parent;
+    const value = d ? d.value : from!.attrs[entry.key] as Declared, above: From = { id: building, by: over ? 'user' : 'rule', ...(over ? { piece: over.piece } : {}) };
+    const limit = d && !over ? undefined : up ? { value: up.attrs[entry.key] as Declared, from: above } : undefined;
+    return [{ entry, value, source: mine ? 'here' : limit ? 'above' : 'drawn', ...(mine ? { mine: mine.value } : limit ? { from: above } : {}), ...(limit ? { limit } : {}), ...(d ? { options: d.candidates } : {}) }];
+  });
+}
+
 /** The pieces where a declaration doesn't hold: those that noted it, and a city's pieces whose answer
  *  goes against it. `id`: the edit it came from (`parameters:<name>` for the city's). */
 export function exceptions(node: RegionNode, name: string, id: string, declared: DeclaredOn): string[] {
@@ -145,21 +168,23 @@ export function exceptions(node: RegionNode, name: string, id: string, declared:
   return out;
 }
 
+const editRank = (o: Override) => rankOf(o.kind) + (o.piece ? 0.5 + o.piece.split('/').length / 100 : 0);
 const rankOf = (kind: string) => (LEVEL_ORDER as readonly string[]).indexOf(levelOfKind(kind) ?? '');
 
 /** The user's own values further down that a new value on a piece (null: the city) would put in conflict:
  *  they agreed with what held above them, and wouldn't now. Those already in conflict were deliberate. */
-export function newlyConflicting(doc: CityDoc, node: RegionNode | null, name: string, value: Declared): Override[] {
+export function newlyConflicting(doc: CityDoc, node: RegionNode | null, name: string, value: Declared, piece?: string): Override[] {
   const top = node && node.kind !== 'site' ? node : null;
   const field = settingNamed(STAGES, name)?.field;
   if (!field || (top && !settableOn(field, top.kind))) return [];
-  const rank = top ? rankOf(top.kind) : 0;
-  const holders = doc.overrides.filter(o => o.settings[name] !== undefined).sort((a, b) => rankOf(a.kind) - rankOf(b.kind));
+  const rank = top ? rankOf(top.kind) + (piece ? 0.5 + piece.split('/').length / 100 : 0) : 0;
+  const holders = doc.overrides.filter(o => o.settings[name] !== undefined).sort((a, b) => editRank(a) - editRank(b));
   return holders.filter(o => {
-    if (rankOf(o.kind) <= rank || (top && !containsPoint(top.geometry.footprint, o.anchor))) return false;
+    if (editRank(o) <= rank || (top && !containsPoint(top.geometry.footprint, o.anchor))) return false;
+    if (piece && !o.piece?.startsWith(`${piece}/`)) return false;
     if (within(value, o.settings[name])) return false;
     // what a user declared nearest above it, as things stand
-    const over = holders.filter(x => rankOf(x.kind) < rankOf(o.kind) && covers(doc.tree, x, o)).at(-1);
+    const over = holders.filter(x => editRank(x) < editRank(o) && (!x.piece || o.piece?.startsWith(`${x.piece}/`)) && covers(doc.tree, x, o)).at(-1);
     const before = over ? over.settings[name] : doc.parameters[name];
     return before === undefined || within(before, o.settings[name]);
   });
@@ -174,4 +199,4 @@ function covers(tree: RegionNode, a: Override, b: Override): boolean {
 
 export const editIdOf = (doc: CityDoc, node: RegionNode, name: string): string | undefined =>
   node.kind === 'site' ? (name in doc.parameters ? PARAMETER + name : undefined)
-    : doc.overrides.find(o => o.stage === node.stage && o.kind === node.kind && name in o.settings && containsPoint(node.geometry.footprint, o.anchor))?.id;
+    : doc.overrides.find(o => o.stage === node.stage && o.kind === node.kind && !o.piece && name in o.settings && containsPoint(node.geometry.footprint, o.anchor))?.id;

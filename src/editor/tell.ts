@@ -6,6 +6,7 @@ import type { CityDoc, Override, RegionNode } from '../doc/types.js';
 import { walk } from '../doc/tree.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { isRange, showDeclared } from '../levels/decide.js';
+import { pathLabel } from '../levels/parts.js';
 import type { Declared, Entry } from '../levels/types.js';
 import { pieceNames, type PieceNames } from '../naming/nameOf.js';
 import type { DroppedOverride } from '../pipeline/overrides.js';
@@ -35,7 +36,7 @@ const PLACES = 3;
 export function describeDrop(d: DroppedOverride, doc?: CityDoc, names: PieceNames | undefined = doc && pieceNames(doc)): string {
   const k = d.override.kind, s = Object.entries(d.override.settings).map(([n, v]) => told(n, v)).join(', ');
   const on = k !== 'city' && doc ? pieceOf(doc.tree, d.override) : undefined;
-  const where = k === 'city' ? 'the whole city' : on && names ? names.of(on.id) : `a ${k}`;
+  const where = k === 'city' ? 'the whole city' : on && names ? names.of(on.id) + (d.override.piece ? ` › ${pathLabel(d.override.piece)}` : '') : `a ${k}`;
   switch (d.reason) {
     case 'no-region':
       return d.detail ? `Dropped “${s}” on a ${k}: that spot is now a ${d.detail}.` : `Dropped “${s}” on a ${k}: there’s no ${k} at that spot any more.`;

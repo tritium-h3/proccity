@@ -13,17 +13,19 @@ import { valueLabel } from './tell.js';
 const fits = (c: Candidates | undefined, v: string | number | boolean) => !c || ('values' in c ? c.values.some(x => x.value === v) : typeof v === 'number' && v >= c.min - 1e-9 && v <= c.max + 1e-9);
 const unusual = (c: Candidates | undefined, v: string | number | boolean) => !!c && 'values' in c && !!c.values.find(x => x.value === v)?.unusual;
 
-export function DecisionField({ row, here, place, onDeclare, onSelect, lost, onShowLost }: {
+export function DecisionField({ row, here, place, onDeclare, onSelect, lost, onShowLost, answersOnly }: {
   row: Row;
   /** made on this very piece: only what it could be can be picked */
   here: boolean;
   /** how a place reads */
-  place(id: string | null): string;
+  place(f: From): string;
   onDeclare(v: Declared | undefined, coalesceKey?: string): void;
-  onSelect(id: string): void;
+  onSelect(f: From): void;
   /** how many pieces the value declared here doesn't hold on */
   lost?: number;
   onShowLost?(): void;
+  /** no ranges or selections (nothing is drawn on a piece inside a building) */
+  answersOnly?: boolean;
 }) {
   const { entry: e, mine, limit } = row;
   const against = mine !== undefined && limit !== undefined && !within(limit.value, mine);
@@ -37,7 +39,7 @@ export function DecisionField({ row, here, place, onDeclare, onSelect, lost, onS
   const drag = () => `${e.key}#${session.current}`;
   const answered = limit && !free && !isLimit(limit.value);
 
-  const link = (f: From) => (f.id === null ? <>the whole city</> : <button className={styles.link} onClick={() => onSelect(f.id!)}>{f.by === 'rule' ? 'above, on ' : ''}{place(f.id)}</button>);
+  const link = (f: From) => (f.id === null ? <>the whole city</> : <button className={styles.link} onClick={() => onSelect(f)}>{place(f)}</button>);
   const source = {
     drawn: <>drawn{row.limit && isLimit(row.limit.value) ? <> within {valueLabel(e, row.limit.value)}, from {link(row.limit.from)}</> : mine !== undefined && isLimit(mine) ? <> within what you set here</> : null}</>,
     undeclared: <>{row.value === undefined ? 'left to the generator' : 'the default'}</>,
@@ -102,7 +104,7 @@ export function DecisionField({ row, here, place, onDeclare, onSelect, lost, onS
       case 'text': return null;
     }
   };
-  const canLimit = !answered && (e.type === 'number' || (e.type === 'choice' && !e.perPiece));
+  const canLimit = !answersOnly && !answered && (e.type === 'number' || (e.type === 'choice' && !e.perPiece));
 
   return (
     <div className={`${styles.decision} ${mine !== undefined ? styles.mine : ''}`} title={e.help}>

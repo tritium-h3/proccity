@@ -125,7 +125,9 @@ export function narrow(c: Candidates, v: Declared | AttrValue): Candidates {
 /** What holds among a piece's declarations (the most distant first): the nearest user's, since a user may
  *  replace what's above, then the rules' below it, which may only narrow it. A rule's answer that goes
  *  against a user's above it means the user's gave way there: the rule's holds. */
-export function effective(all: Declaration[]): Declaration[] {
+export function effective(chain: Declaration[]): Declaration[] {
+  // (one made on a piece inside a building holds only there)
+  const all = chain.some(d => d.piece) ? chain.filter(d => !d.piece) : chain;
   const at = all.findLastIndex(d => d.by === 'user');
   if (at < 0) return all;
   const [user, ...below] = all.slice(at);
@@ -188,7 +190,7 @@ export function givingWay<T>(given: Given, build: (given: Given) => T): { built:
   const first = attempt(given);
   if ('built' in first) return { built: first.built, gaveWay: [] };
   // The users' declarations in force, by distance: the fewest pieces above them, the most distant.
-  const users = Object.entries(given).flatMap(([name, ds]) => (Array.isArray(ds) ? effective(ds).filter(d => d.by === 'user').map(declaration => ({ name, declaration })) : []))
+  const users = Object.entries(given).flatMap(([name, ds]) => (Array.isArray(ds) ? [...effective(ds).filter(d => d.by === 'user'), ...ds.filter(d => d.piece)].map(declaration => ({ name, declaration })) : []))
     .sort((a, b) => (a.declaration.depth ?? 0) - (b.declaration.depth ?? 0) || (a.declaration.at ?? '').localeCompare(b.declaration.at ?? ''));
   if (!users.length) throw first.refusal;
   const without = (gone: typeof users): Given => Object.fromEntries(Object.entries(given).flatMap(([name, ds]) => {

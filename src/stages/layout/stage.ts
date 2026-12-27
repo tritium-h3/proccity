@@ -98,10 +98,12 @@ export const noted = (gone: { name: string; declaration: Declaration }[]): GaveW
 export function fare(kernel: CityKernel, piece: { id: string; kind: string }, given: Given, tree: DerivationNode | null, gone: { name: string; declaration: Declaration }[], why = ''): void {
   for (const g of gone) kernel.count(piece, g.name, g.declaration, false, why);
   if (!tree) return;
+  // on pieces inside it
+  for (const [name, ds] of Object.entries(given)) if (Array.isArray(ds)) for (const d of ds) if (d.piece && !gone.some(g => g.declaration === d)) kernel.count(piece, name, d, true);
   for (const n of nodes(tree)) for (const d of n.decided) {
     const ds = given[d.name];
     if (!Array.isArray(ds) || gone.some(g => g.name === d.name)) continue;
-    const user = ds.findLast(x => x.by === 'user');
+    const user = ds.findLast(x => x.by === 'user' && !x.piece);
     if (user) kernel.count(piece, d.name, user, effective(ds).includes(user), '');
   }
 }
