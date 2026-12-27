@@ -235,6 +235,17 @@ export function useCityEditor() {
     }
   }, [commit, select, setDoc, syncHistory]);
 
+  /** Opens a city saved in this browser, unless it was saved in a format since changed (nothing is
+   *  migrated): it's left where it is, and the user told. */
+  const openSaved = useCallback((d: CityDoc): boolean => {
+    if (!d.parameters) {
+      toast({ kind: 'warning', message: `“${d.name}” was saved by an older version and can’t be opened any more.`, undoable: false });
+      return false;
+    }
+    openDoc(d, false);
+    return true;
+  }, [openDoc, toast]);
+
   // Start-up: last city, else newest, else a new one. Stored trees are shown as-is.
   useEffect(() => {
     let cancelled = false;
@@ -247,14 +258,13 @@ export function useCityEditor() {
       let d: CityDoc | undefined;
       try { if (id) d = await db.loadCity(id); } catch { d = undefined; }
       if (cancelled) return;
-      if (d) openDoc(d, false);
-      else {
+      if (!d || !openSaved(d)) {
         const fresh = newDoc();
         openDoc(fresh, true);
       }
     })();
     return () => { cancelled = true; };
-  }, [openDoc]);
+  }, [openDoc, openSaved]);
 
   /** Let an in-flight generation land and its save go out before leaving this city. */
   const settle = useCallback(async () => {
@@ -271,8 +281,8 @@ export function useCityEditor() {
       if (id === docRef.current?.id) return;
       await settle();
       const d = await db.loadCity(id).catch(() => undefined);
-      if (d) openDoc(d, false);
-      else toast({ kind: 'error', message: 'Could not open that city.', undoable: false });
+      if (!d) toast({ kind: 'error', message: 'Could not open that city.', undoable: false });
+      else openSaved(d);
     },
     renameCity(name: string) {
       const d = docRef.current;
@@ -297,7 +307,7 @@ export function useCityEditor() {
       setCities(list);
       if (id === docRef.current?.id) {
         const next = list[0] && await db.loadCity(list[0].id).catch(() => undefined);
-        if (next) openDoc(next, false); else openDoc(newDoc(), true);
+        if (!next || !openSaved(next)) openDoc(newDoc(), true);
       }
     },
     async importFile(file: File) {
@@ -421,7 +431,7 @@ export function useCityEditor() {
     dismissToast(id: string) {
       setToasts(ts => ts.filter(t => t.id !== id));
     },
-  }), [autosaver, commit, edit, openDoc, refreshCities, select, setDoc, settle, syncHistory, toast]);
+  }), [autosaver, commit, edit, openDoc, openSaved, refreshCities, select, setDoc, settle, syncHistory, toast]);
 
   // Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z — not while typing in a field.
   useEffect(() => {
