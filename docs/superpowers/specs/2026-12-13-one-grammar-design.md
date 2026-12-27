@@ -135,7 +135,7 @@ stage's zones and shapes are untouched. The decisions are stored on the block, a
    the city up: `lot.empty`, `block.zone`, `subdistrict.step`, `district.type` (through the puzzle),
    `region.elevation`. Per-piece streams.
 4. **Rows in the layout stage**, retried before a lot goes empty.
-5. Then, before streetscape: **the inspector** (decisions as the bench shows them, set anything at or
+5. (Designed in `2026-12-27-decisions-inspector-design.md`.) Then, before streetscape: **the inspector** (decisions as the bench shows them, set anything at or
    above where it's used, inside buildings too) and **facings carried through cuts**.
 
 Every step changes the generated city: no legacy data, so regenerate. Each step updates
