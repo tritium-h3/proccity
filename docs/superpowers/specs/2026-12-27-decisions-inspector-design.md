@@ -80,26 +80,40 @@ inspector says nothing uses it there.
 
 ## Names
 
-One function names any piece: the nearest ancestor with a real name, then the steps down from it.
-Display only: ids don't change, and renames apply as they do now.
+**Names are derived when shown, never stored**, with two exceptions, both stored today:
 
-| piece | name |
-|---|---|
-| region, district, road, lot | as now: its name, or its address |
-| sub-district | by where it lies in its district: `north Downtown` |
-| block | by its lots' addresses: `400 block of Main St, odd side`; before there are lots, `block 17` |
-| building | `main building`, `garage`; numbered when there are several |
-| part (a wing) | `front wing`, numbered when unclear |
-| story | `floor 1` from the ground up |
-| wall | by the way it faces: `front wall`, `rear wall`, `left wall`; on a corner lot, `Oak Ave side` |
-| bay | `bay 3`, left to right seen from outside |
-| any other level | its level's name, numbered by position |
+- the names the generator draws, which can't be worked out from the piece: `regionName`, `districtName`,
+  `roadName` and a lot's `address`;
+- the user's renames, which are edits.
+
+**How a name is built.** `nameOf(piece)` walks up from the piece. At each one:
+
+1. if it has a stored name (a rename, else the generated name, else the address), that starts the name
+   and the walk stops;
+2. otherwise it adds a **step**, worked out from the piece's kind, geometry and siblings, and goes on to
+   its parent. A superblock adds none, unless it's the piece being named.
+
+So a rename shows at once in the name of everything below it, and there's nothing to keep in step. Notes
+and values hold ids and paths, never names; a toast or list looks the names up as it's drawn.
+
+Ids don't change. The steps:
+
+| piece | step | worked out from |
+|---|---|---|
+| sub-district | `north Downtown` | the compass direction from its district's center to its own; `central` when close |
+| block | `400 block of Main St, odd side` | its lots' addresses: the road most of them are on, the lowest number's hundred, and the side if all are odd or all even; before there are lots, `block 17` from its id |
+| building | `main building`, `garage` | its `role`; numbered from the lot's front when there are several |
+| part (a wing) | `front wing` | where it lies from the building's center, against the lot's front |
+| story | `floor 1` | its height among its sibling stories |
+| wall | `front wall`, `rear wall`, `left wall` | the way it faces, against the lot's front; on a corner lot, `Oak Ave side`, from the road beyond it |
+| bay | `bay 3` | its place along the wall, left to right seen from outside |
+| any other level | `roof`, `base` | its level's name |
 
 **Numbers follow position, never the order pieces were made in**, or a retry would rename them. Two
-siblings never share a name: a clash is numbered. Superblocks appear only when selected.
+siblings never share a step: a clash is numbered, by position too.
 
-**The same path says where a value is set inside a building** (`main/story:2/wall:front`), beside the
-anchor that finds the building. It survives a regenerate better than a point in space. Its weak spot is a
+**The same steps say where a value is set inside a building**, in a plain form (`main/story:2/wall:front`)
+stored with the value, beside the anchor that finds the lot. It holds no names, so a rename can't break it. It survives a regenerate better than a point in space. Its weak spot is a
 bay: when a wall widens, bay 3 may be another window. A path that no longer exists drops its value with a
 toast.
 
