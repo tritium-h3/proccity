@@ -6,7 +6,6 @@ import type { RegionNode } from '../src/doc/types.js';
 import { area } from '../src/grammar/polygon.js';
 import { generate } from '../src/pipeline/generate.js';
 import { STAGES } from '../src/stages/index.js';
-import { defaultsFor } from '../src/stages/settings.js';
 
 let total = 0;
 const seeds = process.argv.slice(2).map(Number);
@@ -17,7 +16,7 @@ const rows = new Map<string, Row>();
 const med = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
 
 for (const seed of seeds) {
-  const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+  const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES });
   const tree = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
   const typeOf = new Map<string, string>();
   walk(tree, n => { if (n.kind === 'district' && typeof n.attrs['district.type'] === 'string') typeOf.set(n.id, n.attrs['district.type']); });
@@ -31,7 +30,7 @@ for (const seed of seeds) {
       const lots = n.children.filter(k => k.kind === 'lot');
       const open = n.children.filter(k => k.kind === 'open').reduce((m, k) => m + area(k.geometry.footprint), 0);
       r.blocks++; r.blockHa.push(a / 1e4); r.lots.push(lots.length); r.openShare.push(open / a);
-      for (const l of lots) { r.lotM2.push(area(l.geometry.footprint)); r.nlots++; if (l.attrs['lot.empty'] === 'yes') r.vacant++; }
+      for (const l of lots) { r.lotM2.push(area(l.geometry.footprint)); r.nlots++; if (l.attrs['lot.empty'] === true) r.vacant++; }
       r.zones[String(n.attrs['block.zone'])] = (r.zones[String(n.attrs['block.zone'])] ?? 0) + 1;
       return;
     }

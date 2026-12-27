@@ -1,0 +1,42 @@
+// The catalog lists every decision the rules make, once, and nothing they decide is wider than it says.
+import { describe, it, expect } from 'vitest';
+import { derive, nodes, Refusal } from '../levels/derive.js';
+import { sampleFootprint } from '../levels/footprint.js';
+import { DECISIONS, STARTS } from '../levels/library.js';
+import { ZONE_CODES } from '../levels/layout.js';
+import type { Candidates, Entry } from '../levels/types.js';
+import { createRng } from '../pipeline/seeds.js';
+import { PRESETS } from '../bench/state.js';
+import { allows, CATALOG } from './catalog.js';
+
+const within = (e: Entry, c: Candidates) => ('values' in c ? c.values.every(x => allows(e, x.value)) : allows(e, c.min) && allows(e, c.max));
+
+describe('the catalog', () => {
+  it('lists every decision named in the rules', () => {
+    const files = import.meta.glob<string>(['../levels/*.ts', './**/*.ts', '!../**/*.test.ts', '!./testing.ts'], { query: '?raw', import: 'default', eager: true });
+    const named = new Set(Object.values(files).flatMap(text => [...text.matchAll(/(?:decide|given)\((?:[^()']*, )?'([a-z][\w-]*\.[\w-]+)'/g)].map(m => m[1])));
+    expect(named.size).toBeGreaterThan(35);
+    expect([...named].filter(n => !CATALOG.has(n))).toEqual([]);
+  });
+
+  it('is as wide as anything the structures’ rules offer', () => {
+    const seen = new Set<string>(), wrong = new Set<string>(), rng = createRng(7);
+    for (const start of STARTS) for (const zone of ZONE_CODES) for (let i = 0; i < 24; i++) {
+      const r = start.ranges, pick = ([a, b]: readonly [number, number]) => a + (b - a) * rng() ** 2;
+      const fp = sampleFootprint(pick(r.width), pick(r.depth));
+      const garage: Record<string, string> = start.level === 'building' && i % 6 === 0 ? { 'building.role': 'garage' } : {};
+      const row: Record<string, string> = start.level === 'lot' && zone[0] === 'H' && i % 2 ? { 'layout.party-wall': 'both' } : {};
+      try {
+        const d = derive(start.level, { footprint: fp, context: PRESETS[i % PRESETS.length].make(fp), height: Math.round(pick(r.height) * 10) / 10, plinth: 0, given: { 'block.zone': zone, ...garage, ...row }, rng, draw: false });
+        for (const n of nodes(d.tree)) for (const x of n.decided) {
+          seen.add(x.name);
+          const e = CATALOG.get(x.name);
+          if (!e || !within(e, x.candidates)) wrong.add(`${x.name}: ${JSON.stringify(x.candidates)}`);
+        }
+      } catch (e) { if (!(e instanceof Refusal)) throw e; }
+    }
+    expect([...wrong]).toEqual([]);
+    // and it lists nothing the rules never decide (a row is the block's)
+    expect(DECISIONS.map(e => e.key).filter(k => !seen.has(k) && k !== 'building.row')).toEqual([]);
+  });
+});

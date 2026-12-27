@@ -5,7 +5,6 @@ import { createCityDoc } from '../src/doc/create.js';
 import { walk } from '../src/doc/tree.js';
 import { generate } from '../src/pipeline/generate.js';
 import { STAGES } from '../src/stages/index.js';
-import { defaultsFor } from '../src/stages/settings.js';
 import { derive, Refusal } from '../src/levels/derive.js';
 import { checkConvexFootprint } from '../src/levels/footprint.js';
 import { lotFromCity } from '../src/levels/fromCity.js';
@@ -18,7 +17,7 @@ const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.im
 const stream = (seed: number) => () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32);
 
 for (const seed of seeds) {
-  const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+  const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES });
   const tree = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
   const counts: Record<string, number> = {}, why: Record<string, number> = {}, picks: Record<string, number> = {};
   const cover: Record<string, { n: number; sum: number; lo: number; hi: number }> = {};
@@ -30,7 +29,7 @@ for (const seed of seeds) {
     const zone = zoneOf.get(n.id);
     if (n.kind !== 'lot' || !zone) return;
     bump(counts, 'lots');
-    if (n.attrs['lot.empty'] === 'yes') { bump(counts, 'vacant (mandated empty)'); return; }
+    if (n.attrs['lot.empty'] === true) { bump(counts, 'vacant (mandated empty)'); return; }
     const input = lotFromCity(n.geometry.footprint[0][0] as [number, number][], String(n.attrs.edges ?? ''), n.attrs.front as string | undefined);
     if (!input) { bump(counts, 'no usable footprint'); return; }
     const bad = checkConvexFootprint(input.footprint);
@@ -40,11 +39,11 @@ for (const seed of seeds) {
       const given = { 'block.zone': zone, ...(input.front !== undefined ? { 'layout.front': input.front } : {}) };
       const r = derive('lot', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, rng: stream(hash(n.id)), given });
       ms += performance.now() - t0;
-      const empty = r.decisions['lot.empty'] === 'yes';
+      const empty = r.decisions['lot.empty'] === true;
       bump(counts, empty ? 'empty' : 'built'); if (empty) bump(counts, `empty ${zone}`);
       if (empty) {
         // why: lay it out without the fallback, and keep the refusal
-        try { derive('lot', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, given: { ...given, 'lot.empty': 'no' } }); }
+        try { derive('lot', { footprint: input.footprint, context: input.context, height: 150, plinth: 0, given: { ...given, 'lot.empty': false } }); }
         catch (e) { if (e instanceof Refusal) bump(why, `${zone}: ${e.message.replace(/[\d.]+/g, '#')}`); else throw e; }
       }
       if (zone[0] === 'M' && !empty) {

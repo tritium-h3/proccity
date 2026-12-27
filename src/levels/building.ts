@@ -11,7 +11,8 @@ import { ZONE_CODES } from './layout.js';
 import { choices, HOUSE_STYLES, margins, range, ROOFS, standsIn, STYLES, WALLS, type Weights } from './house.js';
 import { GLASS } from './palette.js';
 import { partsOf, setback, splitHeight } from './shape.js';
-import type { Level, RuleKit, Shape, Start } from './types.js';
+import { choice, number } from './entries.js';
+import type { Candidates, Decisions, Entry, Level, RuleKit, Shape, Start } from './types.js';
 
 export const ROLES = ['main', 'garage'] as const;
 type Use = 'shop' | 'office' | 'home';
@@ -45,8 +46,15 @@ export const LOT_DECISIONS = ['building.style', 'wall.color', 'roof.color'] as c
 
 /** The styles a row block of this zone chooses among, by weight: house styles for houses, else the
  *  others by density and use. */
-export const rowStyles = (zone: string): Weights =>
-  (zone === 'LR' || zone === 'HR' ? Object.fromEntries(HOUSE_STYLES.map(n => [n, STYLES[n].weight])) : stackWeights(zone));
+export const rowStyles = (zone: string): Candidates =>
+  withUnusual(zone === 'LR' || zone === 'HR' ? Object.fromEntries(HOUSE_STYLES.map(n => [n, STYLES[n].weight])) : stackWeights(zone));
+
+/** The usual styles, and any other that stands anywhere (stories under a flat roof): unusual here, but a
+ *  user may declare it. */
+const withUnusual = (usual: Weights): Candidates => ({ values: [
+  ...Object.entries(usual).map(([value, weight]) => ({ value, weight })),
+  ...Object.keys(STYLES).filter(n => STYLES[n].flat && !(n in usual)).map(value => ({ value, unusual: true })),
+] });
 
 export const buildingStart: Start = {
   level: 'building',
@@ -55,6 +63,17 @@ export const buildingStart: Start = {
   sample: { width: 12, depth: 9, height: 10 },
   ranges: { width: [4.2, 60], depth: [4.2, 60], height: [3, 99] },
 };
+
+export const buildingDecisions: Entry[] = [
+  choice('building.role', 'Role', ROLES, { labels: { main: 'Main building' } }),
+  choice('building.style', 'Style', Object.keys(STYLES)),
+  choice('building.row', 'Row alike', ['uniform', 'one-style', 'eclectic'], { setAt: 'block', help: 'How alike a row\u2019s buildings are: one style and its colors, one style, or each its own' }),
+  number('stack.shop-height', 'Shop story height', [STORY.shop[0], STORY.shop[1]], 0.1, 'm'),
+  number('stack.office-height', 'Office story height', [STORY.office[0], STORY.office[1]], 0.1, 'm'),
+  number('stack.home-height', 'Apartment story height', [STORY.home[0], STORY.home[1]], 0.1, 'm'),
+  number('stack.shop-stories', 'Shop stories', [1, 2], 1),
+  number('stack.office-stories', 'Office stories', [1, 50], 1),
+];
 
 export const buildingLevels: Record<string, Level> = {
   // What the building is (given by the city: its zone and role; never retried), then its style: a house style where
@@ -74,7 +93,7 @@ export const buildingLevels: Record<string, Level> = {
       } else fit = stackWeights(zone);
     }
     if (!Object.keys(fit).length) k.refuse(`no style fits in ${s.high.toFixed(1)} m on this footprint`);
-    const style = String(k.decide('building.style', choices(fit)));
+    const style = String(k.decide('building.style', withUnusual(fit)));
     k.add(STYLES[style]?.flat ? 'stack' : 'house', s);
   },
   // Stories in bands by use, from the ground up, then the roof's space; a base where the ground falls,
@@ -127,7 +146,7 @@ export const buildingLevels: Record<string, Level> = {
 
 /** How a building looks from afar, from its decisions (those it made, else those given it): its walls'
  *  and roof's colors, and a storefront's band along the ground floor (m; 0: none). Colors are sRGB. */
-export function appearance(d: Record<string, string | number>): { wall: number; roof: number; glass: number; shop: number } {
+export function appearance(d: Decisions): { wall: number; roof: number; glass: number; shop: number } {
   const style = STYLES[String(d['building.style'])];
   const wall = WALLS[String(d['wall.color'])] ?? (style ? WALLS[Object.keys(style.walls)[0]] : WALLS.white);
   const roof = ROOFS[String(d['roof.color'])] ?? ROOFS.charcoal;

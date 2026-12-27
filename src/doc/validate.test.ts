@@ -5,7 +5,7 @@ import { CityDocError, parseCityDoc } from './validate.js';
 const doc = () =>
   createCityDoc({
     name: 'Test',
-    stages: [{ id: 'debug-grid', defaults: { cells: 6 } }],
+    stages: [{ id: 'debug-grid' }], parameters: { cells: 6 },
     seed: 42,
     now: '2026-11-20T00:00:00.000Z',
     id: 'city-1',
@@ -42,7 +42,8 @@ describe('createCityDoc', () => {
     expect(d.format).toBe('proccity/1');
     expect(d.generatedThrough).toBe(-1);
     expect(d.site.size).toBe(10000);
-    expect(d.stages).toEqual([{ id: 'debug-grid', settings: { cells: 6 }, seedOffset: 0 }]);
+    expect(d.stages).toEqual([{ id: 'debug-grid', seedOffset: 0 }]);
+    expect(d.parameters).toEqual({ cells: 6 });
     expect(d.tree.geometry.height).toEqual({ ref: 'ground', low: 0, high: null });
   });
 });

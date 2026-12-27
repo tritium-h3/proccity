@@ -1,4 +1,5 @@
-import { FORMAT, SITE_ID, type CityDoc, type RegionNode, type Settings } from './types.js';
+import type { Declarations } from '../levels/types.js';
+import { FORMAT, SITE_ID, type CityDoc, type RegionNode } from './types.js';
 
 export const DEFAULT_SITE_SIZE = 10000;
 
@@ -22,7 +23,9 @@ export function createSite(size: number): RegionNode {
 
 export function createCityDoc(opts: {
   name: string;
-  stages: { id: string; defaults: Settings }[];
+  stages: { id: string }[];
+  /** what's declared for the whole city (default: nothing) */
+  parameters?: Declarations;
   seed: number;
   now: string;
   id: string;
@@ -38,7 +41,8 @@ export function createCityDoc(opts: {
     modifiedAt: opts.now,
     seed: opts.seed,
     site: { size },
-    stages: opts.stages.map(s => ({ id: s.id, settings: { ...s.defaults }, seedOffset: 0 })),
+    parameters: { ...opts.parameters },
+    stages: opts.stages.map(s => ({ id: s.id, seedOffset: 0 })),
     generatedThrough: -1,
     overrides: [],
     tree: createSite(size),

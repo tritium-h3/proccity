@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
-import { walk } from '../../doc/tree.js';
+import { heldBy, walk } from '../../doc/tree.js';
 import type { RegionNode } from '../../doc/types.js';
 import { checkPartition } from '../../grammar/partition.js';
 import { area } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
 import { FACES, type Zone } from '../blocks/rules.js';
 import { STAGES } from '../index.js';
-import { defaultsFor } from '../settings.js';
 import { BIG_LOT } from './rules.js';
 
 let cached: RegionNode | undefined;
 function city(): RegionNode {
   if (!cached) {
-    const base = createCityDoc({ name: 'lots', seed: 1, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+    const base = createCityDoc({ name: 'lots', seed: 1, now: 'n', id: 'o', stages: STAGES });
     cached = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
   }
   return cached;
@@ -54,10 +53,11 @@ describe('lots stage', () => {
   it('keeps most big-lot blocks as one lot, but urban ones as a few square lots', () => {
     const URBAN = ['low-urban', 'urban', 'financial'];
     let big = 0, single = 0, urban = 0, urbanLots = 0;
+    const typeOf = heldBy(city(), 'district', 'district.type');
     walk(city(), n => {
       if (n.kind !== 'block' || !BIG_LOT.has(n.attrs['block.zone'] as Zone)) return;
       const lots = n.children.filter(k => k.kind === 'lot').length;
-      if (URBAN.includes(String(n.attrs['district.type']))) { urban++; urbanLots += lots; return; }
+      if (URBAN.includes(String(typeOf(n.id)))) { urban++; urbanLots += lots; return; }
       big++;
       if (lots === 1) single++;
     });

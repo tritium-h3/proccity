@@ -18,7 +18,7 @@ import { kernelOf } from '../kernel.js';
 import { cutRegion } from './cut.js';
 import { assignStable } from './fill.js';
 import { buildGraph, isWide, type DistrictInfo } from './graph.js';
-import { allowedOn, TYPE_LABEL, TYPES, type DistrictType, type TerrainKind } from './rules.js';
+import { typeCandidates, TYPE_LABEL, TYPES, type DistrictType, type TerrainKind } from './rules.js';
 
 const LAND = new Set<string>(['flat', 'slope', 'hills']);
 const WATER = new Set<string>(['sea', 'river', 'pond']);
@@ -44,7 +44,7 @@ export const districts: Stage = {
   overridable: { district: [NAME_FIELD] },
   // A district's type: the site's puzzle decides them all, taking the user's (set on the district, or
   // on its region for every district there) where the terrain allows it.
-  decisions: [{ key: 'district.type', label: 'Type', type: 'choice', default: 'rural', options: TYPES.map(t => ({ value: t, label: TYPE_LABEL[t] })) }],
+  decisions: [{ key: 'district.type', label: 'Type', type: 'choice', options: TYPES.map(t => ({ value: t, label: TYPE_LABEL[t] })) }],
 
   run(input) {
     const { tree, leaves, settings, rng, attr, naming } = input, kernel = kernelOf(input);
@@ -90,8 +90,7 @@ export const districts: Stage = {
     // 4. The user's types pin districts before the fill, where the terrain allows them.
     const pins = new Map<number, DistrictType>();
     parts.forEach((p, i) => {
-      const types = TYPES.filter(t => allowedOn(t, p.terrain)).map(t => ({ value: t }));
-      const t = kernel.given({ id: p.id, kind: 'district', parent: p.parent, footprint: p.footprint }, 'district.type', { values: types });
+      const t = kernel.given({ id: p.id, kind: 'district', parent: p.parent, footprint: p.footprint }, 'district.type', typeCandidates(p.terrain));
       if (t !== undefined) pins.set(i, t as DistrictType);
     });
 

@@ -3,7 +3,7 @@
 // add no triangles and follow the ground exactly.
 
 import * as THREE from 'three/webgpu';
-import { walk } from '../../doc/tree.js';
+import { deepestAt, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
 import { bounds, containsPoint } from '../../grammar/polygon.js';
 import type { DistrictType } from '../../stages/districts/rules.js';
@@ -39,7 +39,7 @@ export function tintedTerrain(ctx: RenderContext, polys: { footprint: MultiPolyg
   const base = buildTerrain(terrainNodes, { tint: { texture: tex, minX: b.minX, minZ: b.minZ, size, cascade: ctx.cascade }, exaggeration: ctx.exaggeration });
   const pickables = base.pickables.map(p => ({
     mesh: p.mesh,
-    nodeIdAt: (pt: Point2) => pick.find(n => containsPoint(n.geometry.footprint, pt))?.id ?? p.nodeIdAt?.(pt) ?? null,
+    nodeIdAt: (pt: Point2) => pick.find(n => containsPoint(n.geometry.footprint, pt))?.id ?? deepestAt(ctx.tree, pt)?.id ?? null,
   }));
   // Materials don't dispose their textures: without this each rebuild (every slider drag)
   // stranded another texture on the GPU.

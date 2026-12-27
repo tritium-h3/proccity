@@ -1,6 +1,7 @@
 // How each stage's regions look, keyed by stage id. Kept out of the stage
 // modules so the generation worker never bundles Three.js.
 
+import type { DeclaredOn } from '../../pipeline/declaredIn.js';
 import type * as THREE from 'three/webgpu';
 import type { Cascade } from '../cascade/cascade.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
@@ -18,6 +19,8 @@ export interface RenderContext {
   tree: RegionNode; isCurrent: boolean;
   /** ground heights are drawn × this; anything built on the ground keeps its own height */
   exaggeration: number;
+  /** everything declared on the way down to a piece: what a building is derived under */
+  declared: DeclaredOn;
   /** painted levels around the camera; tinted stages hand it their footprints */
   cascade?: Cascade;
 }

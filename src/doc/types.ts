@@ -1,7 +1,7 @@
 // The city document: the unit of saving, undo and export. Plain JSON.
 // Every region is a volume (a terrain-hugging slab); see the foundation design.
 
-import type { Shape } from '../levels/types.js';
+import type { Declarations, Declared, Decisions, Shape } from '../levels/types.js';
 
 export type SettingValue = number | string | boolean;
 export type Settings = Record<string, SettingValue>;
@@ -62,19 +62,26 @@ export interface RegionData {
   /** the sub-districts stage's numbers */
   subdistrictStats?: Record<string, number>;
   /** a lot's layout: the decisions its layout made (a description: the pieces rebuild from them) */
-  layout?: Record<string, string | number>;
+  layout?: Decisions;
+  /** a lot's: what its buildings share (style, wall and roof color), as the first of them drew it */
+  alike?: Decisions;
+  /** users' declarations that gave way on this piece (a lot or a building): it was built without them.
+   *  "Values held" is worked out; this can't be, since a rebuild replays the decisions that worked */
+  gaveWay?: GaveWay[];
   /** the layout stage's numbers */
   layoutStats?: Record<string, number>;
   /** a block's row (the layout stage's): what its lots are given, party walls, setback, depth, … */
-  row?: Record<string, string | number>;
+  row?: Decisions;
   /** a building's description (2026-12-12-buildings-stage-design.md): its shape as the layout made it
-   *  (in its lot's frame, around `origin`: what each side faces and how far, its doors), what the city
-   *  gave it from above, and the decisions its derivation made. Its model is derived from them when
+   *  (in its lot's frame, around `origin`: what each side faces and how far, its doors) and the decisions
+   *  its derivation made. What it's given from above is found by the walk down to it (`describe.ts`). Its model is derived from them when
    *  drawn; the ground gives the plinth. */
-  building?: { origin: Point2; shape: Shape; given: Record<string, string | number>; decisions: Record<string, string | number> };
+  building?: { origin: Point2; shape: Shape; decisions: Decisions };
   /** the buildings stage's numbers */
   buildingStats?: Record<string, number>;
 }
+
+export interface GaveWay { name: string; /** the edit it came from */ id: string; value: Declared }
 
 export interface RegionNode {
   /** path from the root, e.g. 'site/district:3/block:14' */
@@ -93,7 +100,7 @@ export interface RegionNode {
   dataStage?: Partial<Record<keyof RegionData, string>>;
 }
 
-export interface StageState { id: string; settings: Settings; seedOffset: number }
+export interface StageState { id: string; seedOffset: number }
 
 export interface Override {
   id: string;
@@ -102,7 +109,9 @@ export interface Override {
   kind: string;
   /** ground point where the user made it */
   anchor: Point2;
-  settings: Settings;
+  /** a piece inside the building it's on (`story:2/wall:front`, `levels/parts.ts`) */
+  piece?: string;
+  settings: Declarations;
   createdAt: string;
 }
 
@@ -115,6 +124,9 @@ export interface CityDoc {
   seed: number;
   /** stems: the city's name stems (older cities draw them from the seed); familiarity 0–1 */
   site: { size: number; stems?: string[]; familiarity?: number };
+  /** the top of the tree (docs/architecture.md): what's declared for the whole city, by decision. Only
+   *  what a user declared: the rest is undeclared, and each rule supplies its default. */
+  parameters: Declarations;
   stages: StageState[];
   /** index of the last generated stage; -1 = none */
   generatedThrough: number;

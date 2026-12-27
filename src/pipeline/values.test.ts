@@ -5,7 +5,7 @@ import { createCityDoc } from '../doc/create.js';
 import { childId, walk } from '../doc/tree.js';
 import type { CityDoc, Override, RegionNode } from '../doc/types.js';
 import { split } from '../grammar/ops.js';
-import { defaultsFor, settingsAt } from '../stages/settings.js';
+import { settingsAt } from '../stages/settings.js';
 import type { Stage } from '../stages/types.js';
 import { settable, settableOn } from '../stages/values.js';
 import { regenerateFrom, editStateOf } from '../editor/history.js';
@@ -27,7 +27,7 @@ const districts: Stage = {
 const blocks: Stage = {
   id: 'fake-blocks', title: 'Blocks',
   settings: [{ key: NAMES.limit, label: 'Height limit', type: 'number', min: 0, max: 200, step: 5, default: 60, unit: 'm' }],
-  decisions: [{ key: 'block.use', label: 'Use', type: 'choice', default: 'b', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] }],
+  decisions: [{ key: 'block.use', label: 'Use', type: 'choice', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] }],
   run({ leaves, settings, attr, kernel }) {
     const children = new Map<string, RegionNode[]>();
     for (const d of leaves.filter(l => l.kind === 'district')) {
@@ -48,7 +48,7 @@ const STAGES = [districts, blocks];
 const doc = (overrides: Override[] = []): CityDoc => ({
   ...createCityDoc({
     name: 'T', seed: 1, now: '2026-12-13T00:00:00.000Z', id: 'c',
-    stages: STAGES.map(s => ({ id: s.id, defaults: defaultsFor(s.settings) })),
+    stages: STAGES,
   }),
   generatedThrough: 1, overrides,
 });
@@ -118,12 +118,30 @@ describe('values set anywhere', () => {
     expect(regenerateFrom(editStateOf(doc()), editStateOf(doc([o])), STAGES)).toBe(1);
   });
 
-  it('tells the user where a decision set above doesn’t hold, and keeps it', () => {
+  it('removes a decision that holds nowhere, and says so', () => {
     const o = { ...onDistrict(500, 0), settings: { 'block.use': 'a' } };
     const r = generate({ doc: doc([o]), fromStage: 0, stages: STAGES });
-    expect(r.dropped.map(d => [d.reason, d.detail])).toEqual([['not-held', 'on 2 of 2 blocks (here: b)']]);
-    expect(r.overrides.map(x => x.id)).toEqual([o.id]);
+    expect(r.dropped.map(d => [d.reason, d.detail])).toEqual([['nowhere', '(here: b)']]);
+    expect(r.overrides).toEqual([]);
     expect(Object.values(uses(r.tree))).not.toContain(undefined);
+  });
+
+  it('a parameter reaches every piece, says where it doesn’t hold, and stays', () => {
+    const d = { ...doc(), parameters: { 'block.use': 'a' } };
+    const r = generate({ doc: d, fromStage: 0, stages: STAGES });
+    expect(r.dropped.map(x => [x.override.kind, x.reason, x.detail])).toEqual([['city', 'not-held', 'on 2 of 4 blocks (here: b)']]);
+    expect(r.parameters).toEqual({ 'block.use': 'a' });
+    expect(Object.values(uses(r.tree)).filter(u => u === 'a')).toHaveLength(2);
+  });
+
+  it('a district’s value overrides the parameters’, and a limit leaves a choice', () => {
+    const o = { ...onDistrict(-500, 0), settings: { 'block.use': ['a', 'b'] } };
+    const r = generate({ doc: { ...doc([o]), parameters: { 'block.use': 'b' } }, fromStage: 0, stages: STAGES });
+    expect(r.dropped).toEqual([]);
+    for (const [id, u] of Object.entries(uses(r.tree))) if (id.startsWith('site/district:1')) expect(u).toBe('b');
+    const range = generate({ doc: doc([{ ...onDistrict(-500, 0), settings: { [NAMES.limit]: { min: 100, max: 120 } } }]), fromStage: 0, stages: STAGES });
+    const l = limits(range.tree)['site/district:0/block:0'] as number;
+    expect(l).toBeGreaterThanOrEqual(100); expect(l).toBeLessThanOrEqual(120);
   });
 
   it('drops a decision set on a piece that can’t take it, with why', () => {

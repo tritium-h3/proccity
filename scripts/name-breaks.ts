@@ -4,7 +4,6 @@ import { createCityDoc } from '../src/doc/create.js';
 import type { Point2 } from '../src/doc/types.js';
 import { generate } from '../src/pipeline/generate.js';
 import { STAGES } from '../src/stages/index.js';
-import { defaultsFor } from '../src/stages/settings.js';
 import { distanceTo } from '../src/naming/routes.js';
 
 const seeds = process.argv.slice(2).map(Number);
@@ -16,7 +15,7 @@ const tally: Record<string, number> = {};
 const add = (k: string, n = 1) => { tally[k] = (tally[k] ?? 0) + n; };
 
 for (const seed of seeds) {
-  const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+  const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES });
   const tree = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
   const roads: Road[] = [
     ...(tree.data?.roads ?? []).map(r => ({ id: r.id, cat: 'A' as const, name: r.name ?? r.id, points: r.points })),

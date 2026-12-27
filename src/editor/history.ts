@@ -2,21 +2,23 @@
 // snapshot and the editor regenerates from the earliest stage that differs —
 // per-stage seeds make that exact.
 
-import { settingNamed } from '../stages/values.js';
+import { fieldsOf, settingNamed } from '../stages/values.js';
 import type { CityDoc, Override, StageState } from '../doc/types.js';
+import type { Declarations } from '../levels/types.js';
 import type { Stage } from '../stages/types.js';
 
 export interface EditState {
   seed: number;
   site: CityDoc['site'];
+  parameters: Declarations;
   stages: StageState[];
   overrides: Override[];
   generatedThrough: number;
 }
 
 export function editStateOf(doc: CityDoc): EditState {
-  const { seed, site, stages, overrides, generatedThrough } = doc;
-  return structuredClone({ seed, site, stages, overrides, generatedThrough });
+  const { seed, site, parameters, stages, overrides, generatedThrough } = doc;
+  return structuredClone({ seed, site, parameters, stages, overrides, generatedThrough });
 }
 
 /** "Clear after this": later stages are no longer generated, and their overrides go with them
@@ -82,6 +84,10 @@ export function regenerateFrom(a: EditState, b: EditState, stages: Stage[]): num
     const y = b.stages.find(s => s.id === stage.id);
     if (!same(x, y)) candidates.push(i);
   });
+  for (const key of new Set([...Object.keys(a.parameters), ...Object.keys(b.parameters)])) {
+    const used = same(a.parameters[key], b.parameters[key]) ? undefined : settingNamed(stages, key);
+    if (used) candidates.push(used.index);
+  }
   const byId = (os: Override[]) => new Map(os.map(o => [o.id, o]));
   const ao = byId(a.overrides), bo = byId(b.overrides);
   // A display-only setting (a rename) is shown, never generated from: it regenerates nothing.
@@ -97,7 +103,9 @@ export function regenerateFrom(a: EditState, b: EditState, stages: Stage[]): num
     // size set on a district regenerates the blocks, not the districts).
     for (const o of [ao.get(id), bo.get(id)]) if (o) for (const key of Object.keys(o.settings)) {
       const named = settingNamed(stages, key);
-      const i = named && !stages.find(st => st.id === o.stage)?.overridable?.[o.kind]?.some(f => f.key === key) ? named.index : stages.findIndex(st => st.id === o.stage);
+      // on a building it only reaches the building: the stage that builds it, not the one that lays out its lot
+      const last = o.kind === 'building' ? stages.findLastIndex(st => fieldsOf(st).some(f => f.key === key)) : -1;
+      const i = last >= 0 ? last : named && !stages.find(st => st.id === o.stage)?.overridable?.[o.kind]?.some(f => f.key === key) ? named.index : stages.findIndex(st => st.id === o.stage);
       if (i >= 0) candidates.push(i);
     }
   }

@@ -84,7 +84,7 @@ export const blocks: Stage = {
   // A block's zone, among its district's zones whose lots may face a road it borders: the user's holds
   // only where the generator could have picked it (set on a sub-district or above, it holds on the
   // blocks that can take it).
-  decisions: [{ key: 'block.zone', label: 'Zone', type: 'choice', default: 'LR', options: ZONES.map(z => ({ value: z, label: z })) }],
+  decisions: [{ key: 'block.zone', label: 'Zone', type: 'choice', options: ZONES.map(z => ({ value: z, label: z })) }],
 
   run(input) {
     const { tree, leaves, settings, rng, attr, naming } = input, kernel = kernelOf(input);
@@ -105,7 +105,7 @@ export const blocks: Stage = {
     const streets: StreetData[] = [];
     const stats: Record<string, number> = { subdistricts: 0, blocks: 0, collectors: 0, locals: 0, borderStreets: 0, edgeStreets: 0, withCollectors: 0, unzoned: 0, zoneRestricted: 0, roadless: 0, roadlessHa: 0 };
     const superblocks = leaves
-      .filter(n => n.kind === 'subdistrict' && n.attrs['subdistrict.step'] !== '0')
+      .filter(n => n.kind === 'subdistrict' && n.attrs['subdistrict.step'] !== 0)
       .sort((a, b) => a.id.localeCompare(b.id));
 
     // 1. Shared border streets, for every sub-district before any is divided: each side cuts half a
@@ -118,7 +118,7 @@ export const blocks: Stage = {
     const dists: Area[] = [], subs: Area[] = [];
     walk(tree, n => {
       if (n.kind === 'district') dists.push(areaOf(n, n.attrs['district.type'] !== 'undeveloped'));
-      if (n.kind === 'subdistrict') subs.push(areaOf(n, n.attrs['subdistrict.step'] !== '0'));
+      if (n.kind === 'subdistrict') subs.push(areaOf(n, n.attrs['subdistrict.step'] !== 0));
     });
     const find = (list: Area[], p: Point2) => list.find(d => p[0] >= d.b.minX && p[0] <= d.b.maxX && p[1] >= d.b.minZ && p[1] <= d.b.maxZ && containsPoint(d.fp, p));
     const half = s.collectorWidth / 2;
@@ -231,7 +231,7 @@ export const blocks: Stage = {
           toName.push({ id, route, category: st.category, points: st.points, type, stem: typeof stem === 'string' && stem ? stem : undefined });
           streetIds.set(key(st.points), id);
         }
-        kids.push(node(`${kind}:${count[kind]++}`, kind, strip, { road: id, width: st.width, 'district.type': type, ...extra }));
+        kids.push(node(`${kind}:${count[kind]++}`, kind, strip, { road: id, width: st.width, ...extra }));
       };
       border.lines.forEach((line, i) => {
         // A strip earlier strips took all of (or that missed the footprint) makes no region.
@@ -255,7 +255,7 @@ export const blocks: Stage = {
         const { candidates, restricted } = zoneCandidates(type, faces);
         const piece = { id: childId(sb.id, `block:${i}`), kind: 'block', parent: sb, footprint: b };
         const zone = none(candidates) ? null : kernel.decide(piece, 'block.zone', candidates) as Zone;
-        const attrs: Settings = { 'district.type': type, faces: faces.join(',') };
+        const attrs: Settings = { faces: faces.join(',') };
         if (zone) { attrs['block.zone'] = zone; stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1; }
         else stats.unzoned++;
         if (restricted) stats.zoneRestricted++;

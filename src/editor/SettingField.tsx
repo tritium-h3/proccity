@@ -1,16 +1,20 @@
 import { useRef } from 'react';
 import type { SettingValue } from '../doc/types.js';
-import type { SettingField as Field } from '../stages/types.js';
+import { isLimit } from '../levels/decide.js';
+import type { Declared, Entry } from '../levels/types.js';
 import styles from './editor.module.css';
 
 interface Props {
-  field: Field;
-  value: SettingValue | undefined;
+  /** its `default` shows while it has no value */
+  field: Entry & { default?: SettingValue };
+  /** a limit (a selection or a range) shows as no value yet */
+  value: Declared | undefined;
   /** coalesceKey groups one drag of a slider into one undo step */
   onChange(value: SettingValue, coalesceKey?: string): void;
 }
 
-export function SettingField({ field, value, onChange }: Props) {
+export function SettingField({ field, value: declared, onChange }: Props) {
+  const value = isLimit(declared) ? undefined : declared;
   // A fresh token per interaction: each drag is one undo step, but two drags are two.
   const session = useRef(0);
   const begin = () => { session.current += 1; };
@@ -18,7 +22,7 @@ export function SettingField({ field, value, onChange }: Props) {
 
   switch (field.type) {
     case 'number': {
-      const v = typeof value === 'number' ? value : field.default;
+      const v = typeof value === 'number' ? value : Number(field.default ?? field.min);
       return (
         <label className={styles.field} title={field.help}>
           <span className={styles.fieldLabel}>{field.label}</span>
@@ -35,7 +39,7 @@ export function SettingField({ field, value, onChange }: Props) {
       return (
         <label className={styles.field} title={field.help}>
           <span className={styles.fieldLabel}>{field.label}</span>
-          <select value={String(value ?? field.default)} onChange={e => onChange(e.target.value)}>
+          <select value={String(value ?? field.default ?? '')} onChange={e => onChange(e.target.value)}>
             {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </label>

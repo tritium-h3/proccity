@@ -2,6 +2,8 @@
 // each type may sit on, and the share of land each type may take at a given Growth. Density
 // must change gradually through the city, so the table only allows steps of a notch or two.
 
+import type { Candidates } from '../../levels/types.js';
+
 export const TYPES = ['undeveloped', 'rural', 'suburban', 'town-core', 'town-business', 'low-urban', 'urban', 'financial'] as const;
 export type DistrictType = typeof TYPES[number];
 export type TerrainKind = 'flat' | 'slope' | 'hills';
@@ -37,6 +39,8 @@ export function allowedOn(t: DistrictType, terrain: TerrainKind): boolean {
   if (terrain === 'slope') return ON_SLOPE.has(t);
   return true;
 }
+/** The types a district may be declared, by its terrain. */
+export const typeCandidates = (terrain: TerrainKind): Candidates => ({ values: TYPES.filter(t => allowedOn(t, terrain)).map(value => ({ value })) });
 
 /** Largest share of land area each type may take at growth g (0–1); Infinity = uncapped. */
 export function budgets(g: number): Record<DistrictType, number> {

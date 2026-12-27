@@ -154,7 +154,7 @@ export const terrain: Stage = {
   },
 
   // A flat's level: the user's holds where it's not below the river beside it.
-  decisions: [{ key: 'region.elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, default: 3, unit: 'm', on: ['flat'] }],
+  decisions: [{ key: 'region.elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, unit: 'm', on: ['flat'] }],
 
   // A split flat's pieces share one level, so an edit on any piece is an edit to all of them.
   overrideScope(node, keys) {

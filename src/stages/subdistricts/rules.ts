@@ -6,11 +6,15 @@
 
 import { TYPE_LABEL, type DistrictType } from '../districts/rules.js';
 import type { Developed } from '../blocks/rules.js';
+import type { Candidates } from '../../levels/types.js';
 
 export const STEPS: Record<Developed, number[]> = {
   rural: [1], suburban: [4, 3, 2], 'town-core': [5, 4], 'town-business': [6, 5],
   'low-urban': [7, 6, 5], urban: [8, 7, 6], financial: [9, 8],
 };
+
+/** The steps a sub-district may be declared: its type's, or 0, left undeveloped. */
+export const stepCandidates = (t: Developed): Candidates => ({ values: [0, ...STEPS[t]].map(value => ({ value })) });
 
 export const LETTER: Record<Developed, string> = {
   rural: 'R', suburban: 'S', 'town-core': 'T', 'town-business': 'B', 'low-urban': 'L', urban: 'U', financial: 'F',

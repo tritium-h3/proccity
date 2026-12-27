@@ -9,13 +9,13 @@ import { cityKernel } from '../kernel.js';
 import { rect } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
 import { STAGES } from '../index.js';
-import { defaultsFor } from '../settings.js';
-import { layLot, piecesOf } from './stage.js';
+import { declaredIn } from '../../pipeline/declaredIn.js';
+import { givenOn, layLot, piecesOf } from './stage.js';
 
 let cached: RegionNode | undefined;
 function city(): RegionNode {
   if (!cached) {
-    const base = createCityDoc({ name: 'layout', seed: 1, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+    const base = createCityDoc({ name: 'layout', seed: 1, now: 'n', id: 'o', stages: STAGES });
     cached = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
   }
   return cached;
@@ -47,7 +47,7 @@ describe('layout stage', () => {
   it('gives every building a footprint, a height and a role; vacant lots none', () => {
     for (const { lot } of lotsOf()) {
       const bs = lot.children.filter(c => c.kind === 'building');
-      if (lot.attrs['lot.empty'] === 'yes') { expect(bs, lot.id).toHaveLength(0); continue; }
+      if (lot.attrs['lot.empty'] === true) { expect(bs, lot.id).toHaveLength(0); continue; }
       for (const b of bs) {
         expect(Number(b.attrs.height), b.id).toBeGreaterThan(2);
         expect(['main', 'garage']).toContain(b.attrs.role);
@@ -58,7 +58,7 @@ describe('layout stage', () => {
   it('builds a row block\'s lots side line to side line, at its setback', () => {
     let rows = 0;
     for (const { lot, block } of lotsOf()) {
-      if (block.data?.row?.['layout.party-wall'] !== 'both' || lot.data?.layout?.['lot.empty'] !== 'no') continue;
+      if (block.data?.row?.['layout.party-wall'] !== 'both' || lot.data?.layout?.['lot.empty'] !== false) continue;
       rows++;
       expect(lot.children.some(c => c.kind === 'building'), lot.id).toBe(true);
       // made above: the lot stores none of the block's decisions
@@ -69,11 +69,10 @@ describe('layout stage', () => {
   });
 
   it('stores a lot\'s decisions, which rebuild the same pieces', () => {
-    const { lot } = lotsOf().find(x => x.lot.attrs['lot.empty'] !== 'yes' && x.block.attrs['block.zone'] === 'LR')!;
-    const ancestry: RegionNode[] = [];
-    walk(city(), n => { if (lot.id.startsWith(n.id + '/') && n !== lot) ancestry.push(n); });
+    const { lot } = lotsOf().find(x => x.lot.attrs['lot.empty'] !== true && x.block.attrs['block.zone'] === 'LR')!;
     // Rebuilt from its stored decisions, whatever the stream: the same pieces.
-    const rebuilt = piecesOf(lot, layLot(lot, ancestry, 12345, lot.data!.layout));
+    const declared = declaredIn({ tree: city(), parameters: {}, overrides: [] }, STAGES);
+    const rebuilt = piecesOf(lot, layLot(lot, givenOn(declared, lot), 12345, lot.data!.layout));
     expect(rebuilt.map(c => [c.kind, c.geometry])).toEqual(lot.children.map(c => [c.kind, c.geometry]));
   });
 });
@@ -89,7 +88,7 @@ describe('the block\'s row decisions', () => {
     expect(blockRow('HCR', piece('site/b'), k(), { storefront: 0, other: 0 }).row).toEqual({ 'layout.party-wall': 'none' });
     expect(Number(blockRow('HR', piece('site/c'), k(), { storefront: 0, other: 1 }).row['layout.setback'])).toBeGreaterThanOrEqual(2);
   });
-  it('retries shallower, then without a row, unless a user set it', () => {
+  it('retries shallower, then without a row, unless it was declared', () => {
     const tries = [0, 1, 2, 3].map(t => blockRow('HR', piece('site/c'), k(), { storefront: 0, other: 1 }, t).row);
     expect(tries[1]['layout.building-depth']).toBe(9);
     expect(tries[2]).toMatchObject({ 'layout.building-depth': 9, 'layout.setback': 2 });

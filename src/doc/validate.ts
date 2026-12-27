@@ -23,6 +23,15 @@ function checkSettings(v: unknown, path: string) {
   for (const [k, x] of Object.entries(v)) if (!isSetting(x)) fail(`${path}.${k}`, 'should be a number, string or boolean');
 }
 
+/** What users declare: an answer, or a limit on it. */
+function checkDeclared(v: unknown, path: string) {
+  if (!isObj(v)) fail(path, 'should be an object');
+  for (const [k, x] of Object.entries(v)) {
+    const limit = Array.isArray(x) ? x.length > 0 && x.every(y => typeof y === 'string') : isObj(x) && Number.isFinite(x.min) && Number.isFinite(x.max);
+    if (!isSetting(x) && !limit) fail(`${path}.${k}`, 'should be a number, string or boolean, a list of choices, or a range');
+  }
+}
+
 function checkPoint(v: unknown, path: string) {
   if (!Array.isArray(v) || v.length !== 2 || !v.every(n => typeof n === 'number' && Number.isFinite(n))) fail(path, 'should be [x, z]');
 }
@@ -118,17 +127,18 @@ export function parseCityDoc(json: unknown): CityDoc {
   if (json.site.stems !== undefined && !(Array.isArray(json.site.stems) && json.site.stems.every(x => typeof x === 'string'))) fail('site.stems', 'should be a list of words');
   if (json.site.familiarity !== undefined && typeof json.site.familiarity !== 'number') fail('site.familiarity', 'should be a number');
   if (typeof json.generatedThrough !== 'number') fail('generatedThrough', 'should be a number');
+  checkDeclared(json.parameters, 'parameters');
   if (!Array.isArray(json.stages)) fail('stages', 'should be an array');
   json.stages.forEach((s: unknown, i: number) => {
     if (!isObj(s) || typeof s.id !== 'string' || typeof s.seedOffset !== 'number') fail(`stages[${i}]`, 'should have id and seedOffset');
-    checkSettings(s.settings, `stages[${i}].settings`);
   });
   if (!Array.isArray(json.overrides)) fail('overrides', 'should be an array');
   json.overrides.forEach((o: unknown, i: number) => {
     if (!isObj(o)) fail(`overrides[${i}]`, 'should be an object');
     for (const k of ['id', 'stage', 'kind', 'createdAt'] as const) if (typeof o[k] !== 'string') fail(`overrides[${i}].${k}`, 'should be a string');
+    if (o.piece !== undefined && typeof o.piece !== 'string') fail(`overrides[${i}].piece`, 'should be a string');
     checkPoint(o.anchor, `overrides[${i}].anchor`);
-    checkSettings(o.settings, `overrides[${i}].settings`);
+    checkDeclared(o.settings, `overrides[${i}].settings`);
   });
   if (json.tree === undefined) fail('tree', 'is missing');
   checkNode(json.tree, 'tree');

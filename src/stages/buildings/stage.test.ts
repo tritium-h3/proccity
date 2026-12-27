@@ -5,13 +5,15 @@ import type { RegionNode } from '../../doc/types.js';
 import { LOT_DECISIONS } from '../../levels/building.js';
 import { derive, nodes } from '../../levels/derive.js';
 import { generate } from '../../pipeline/generate.js';
+import { declaredIn } from '../../pipeline/declaredIn.js';
+import { answersOf } from '../declared.js';
 import { STAGES } from '../index.js';
-import { defaultsFor } from '../settings.js';
+import { describe as describeBuilding } from './describe.js';
 
 let cached: RegionNode | undefined;
 function city(): RegionNode {
   if (!cached) {
-    const base = createCityDoc({ name: 'buildings', seed: 1, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+    const base = createCityDoc({ name: 'buildings', seed: 1, now: 'n', id: 'o', stages: STAGES });
     cached = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
   }
   return cached;
@@ -22,8 +24,15 @@ const lotsOf = () => {
   walk(city(), n => { if (n.kind === 'block') for (const c of n.children) { const bs = c.children.filter(x => x.kind === 'building'); if (bs.length) out.push({ lot: c, block: n, buildings: bs }); } });
   return out;
 };
+const lotOf = new Map<string, RegionNode>();
+let declared: ReturnType<typeof declaredIn>;
+/** A building's whole description, with what it's given from above. */
+const described = (b: RegionNode) => {
+  if (!lotOf.size) { declared = declaredIn({ tree: city(), parameters: {}, overrides: [] }, STAGES); for (const { lot, buildings } of lotsOf()) for (const x of buildings) lotOf.set(x.id, lot); }
+  return describeBuilding(b, lotOf.get(b.id)!, declared);
+};
 /** A decision as the building took it: made by it, else given. */
-const valueOf = (b: RegionNode, name: string) => b.data?.building?.decisions[name] ?? b.data?.building?.given[name];
+const valueOf = (b: RegionNode, name: string) => { const d = described(b); return d && (d.decisions[name] ?? answersOf(d.given)[name]); };
 
 describe('buildings stage', () => {
   it('comes last, after the layout', () => {
@@ -42,8 +51,8 @@ describe('buildings stage', () => {
   it('rebuilds each building from its description: the same decisions, drawn or not', { timeout: 60_000 }, () => {
     let checked = 0;
     for (const { buildings } of lotsOf()) for (const b of buildings) {
-      const d = b.data?.building;
-      if (!d || checked++ % 97) continue;
+      if (!b.data?.building || checked++ % 97) continue;
+      const d = described(b)!;
       const input = { footprint: [], context: { sides: [], entrances: [] }, shape: d.shape, height: Number(b.attrs.height), plinth: 0, given: d.given, decisions: d.decisions };
       // on flat ground a stored value made for a plinth may be adjusted, never refused
       const r = derive('building', input);
@@ -55,12 +64,12 @@ describe('buildings stage', () => {
   it('gives a lot\'s buildings one style and one set of colors', () => {
     let shared = 0;
     for (const { buildings } of lotsOf()) {
-      const described = buildings.filter(b => b.data?.building);
-      if (described.length < 2) continue;
+      const both = buildings.filter(b => b.data?.building);
+      if (both.length < 2) continue;
       shared++;
       for (const name of LOT_DECISIONS) {
-        const values = new Set(described.map(b => valueOf(b, name)).filter(v => v !== undefined));
-        expect(values.size, `${described[0].id} ${name}`).toBeLessThanOrEqual(1);
+        const values = new Set(both.map(b => valueOf(b, name)).filter(v => v !== undefined));
+        expect(values.size, `${both[0].id} ${name}`).toBeLessThanOrEqual(1);
       }
     }
     expect(shared).toBeGreaterThan(100);

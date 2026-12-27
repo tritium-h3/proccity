@@ -110,15 +110,59 @@ export interface Facades {
  *  the story's floor to `head` below its top. */
 export interface WindowRow { L: number; h: number; n: number; glass: number; sill: number; head: number }
 
-/** A decision's value. */
-export type Decision = string | number;
-/** What a rule may decide among: weighted values, or a range on steps (drawn evenly). With
- *  nothing stored and nothing to draw from, the first heaviest value, or `fallback` (else the
+/** A decision's value: a number, a choice, or yes or no. */
+export type Decision = string | number | boolean;
+/** A limit on a number: low to high. */
+export interface Limits { min: number; max: number }
+/** What may be declared on a decision: an answer, or a limit on it, a selection of a choice's answers
+ *  (`['craftsman', 'cape']`) or a number's range. */
+export type Declared = Decision | string[] | Limits;
+export type Declarations = Record<string, Declared>;
+/** A value declared on a piece or above it, by whom, and (a user's) the edit it came from. */
+export interface Declaration {
+  value: Declared; by: 'user' | 'rule';
+  id?: string;
+  /** how far down the tree it was made (0: the parameters), and when: the most distant gives way first */
+  depth?: number; at?: string;
+  /** the piece inside a building it was made on (`story:2/wall:front`, `parts.ts`): it holds there and below */
+  piece?: string;
+  /** made on the very piece deciding */
+  own?: boolean;
+}
+/** What a structure is given from above, by name: an answer a rule made, or every declaration on the
+ *  way down to it, the most distant first. */
+export type Given = Record<string, Decision | Declaration[]>;
+
+interface EntryBase {
+  /** the decision's name, `level.value` */
+  key: string; label: string; help?: string;
+  /** shown, never generated from: changing it regenerates nothing (renames) */
+  display?: boolean;
+  /** the kinds of piece at its level it may be declared on (`flat` for a region's elevation); any above */
+  on?: string[];
+  /** entries sharing a group are shown together, folded away in the panel */
+  group?: string;
+  /** the lowest level it may be declared on, where it's settled higher than the level its name says (a
+   *  collector's width, shared by two sub-districts, is read for the whole site). Default: the name's. */
+  setAt?: string;
+}
+/** A decision as the catalog lists it (`stages/catalog.ts`): its kind and the widest value it can take.
+ *  What's usual, and what fits one piece, are its rule's. */
+export type Entry =
+  | (EntryBase & { type: 'number'; min: number; max: number; step: number; unit?: string })
+  | (EntryBase & { type: 'choice'; options: { value: string; label: string }[];
+      /** its answers depend on the piece (which side of a lot is its front), so none are listed */
+      perPiece?: boolean })
+  | (EntryBase & { type: 'boolean' })
+  | (EntryBase & { type: 'text'; maxLength?: number });
+/** What a rule may decide among: weighted values, or a range on steps (drawn evenly). That's what can be
+ *  built; what's usual may be narrower (`unusual` values, a range's `usual` part), and only that is
+ *  drawn or retried: the rest is for a user to declare. With nothing stored and nothing to draw from, the first heaviest value, or `fallback` (else the
  *  middle step) of a range. `fixed`: what the piece is rather than a choice it makes (a building's
  *  zone), so a refusal below never makes it try another value. */
 export type Candidates =
-  | { values: { value: Decision; weight?: number }[]; fixed?: boolean }
-  | { min: number; max: number; step: number; fallback?: number };
+  | { values: { value: Decision; weight?: number; unusual?: boolean }[]; fixed?: boolean }
+  | { min: number; max: number; step: number; fallback?: number; usual?: [number, number] };
 
 /** The decisions a description stores, by name: `level.value`, the level that uses it and what it
  *  means there (`roof.pitch`, `body.story-height`). */
@@ -136,9 +180,9 @@ export interface BuildInput {
   plinth: number;
   /** decisions already made: used where they still fit */
   decisions?: Decisions;
-  /** decisions made above the structure (by the city: a sub-district's `house.style`), held like any
+  /** decisions made above the structure (by the city: a sub-district's `building.style`), held like any
    *  made above. Not part of the description: the city provides them, as the ground the plinth. */
-  given?: Decisions;
+  given?: Given;
   /** where to draw decisions not stored (generating); without it, each decision's fallback */
   rng?: () => number;
   /** the first shape, footprint and context together (a compound from lot layout); its heights are

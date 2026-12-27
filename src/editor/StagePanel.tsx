@@ -5,6 +5,8 @@ import { DEFAULT_SITE_SIZE } from '../doc/create.js';
 import { drawStems } from '../naming/namer.js';
 import { DEFAULT_FAMILIARITY, siteNaming } from '../naming/site.js';
 import { createRng } from '../pipeline/seeds.js';
+import { isLimit } from '../levels/decide.js';
+import { told } from './tell.js';
 import type { CityEditor } from './useCityEditor.js';
 import { SettingField } from './SettingField.js';
 import styles from './editor.module.css';
@@ -75,10 +77,14 @@ export function StagePanel({ editor }: { editor: CityEditor }) {
 
       {STAGES.map((stage, i) => {
         const generated = i <= doc.generatedThrough;
-        const state = doc.stages.find(s => s.id === stage.id);
         const field = (f: Field) => (
-          <SettingField key={f.key} field={f} value={state?.settings[f.key]}
-            onChange={(v, k) => actions.setStageSetting(i, f.key, v, k ? `${stage.id}.${k}` : undefined)} />
+          <div key={f.key} className={f.key in doc.parameters ? styles.declared : undefined}>
+            {/* a range or a selection is set in the whole city's inspector */}
+            {isLimit(doc.parameters[f.key])
+              ? <button className={styles.link} onClick={() => actions.selectNode(doc.tree.id)}>{told(f.key, doc.parameters[f.key])}</button>
+              : <SettingField field={f} value={doc.parameters[f.key]} onChange={(v, k) => actions.declare(doc.tree.id, f.key, v, k)} />}
+            {f.key in doc.parameters && <button className={styles.clear} title="Back to the default" onClick={() => actions.declare(doc.tree.id, f.key, undefined)}>×</button>}
+          </div>
         );
         return (
           <div key={stage.id}>

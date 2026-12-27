@@ -5,7 +5,6 @@ import { walk } from '../src/doc/tree.js';
 import type { Ring } from '../src/doc/types.js';
 import { generate } from '../src/pipeline/generate.js';
 import { STAGES } from '../src/stages/index.js';
-import { defaultsFor } from '../src/stages/settings.js';
 
 const seeds = process.argv.slice(2).map(Number);
 if (!seeds.length) seeds.push(1, 2);
@@ -34,7 +33,7 @@ function ringStats(r: Ring, tol: number) {
 }
 
 for (const seed of seeds) {
-  const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+  const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES });
   const tree = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
   walk(tree, n => {
     const fp = n.geometry.footprint; if (!fp.length) return;

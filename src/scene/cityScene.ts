@@ -16,7 +16,7 @@ import { locator, type WalkPlace } from './walk/locate.js';
 import { LabelOverlay } from './labels/overlay.js';
 import { labelSources } from './labels/sources.js';
 import { color, mix, positionWorldDirection } from 'three/tsl';
-import { buildView, groundHeightAt, outline, type BuiltView, type ViewState } from './view.js';
+import { buildView, groundHeightAt, outline, partOutline, type PartShape, type BuiltView, type ViewState } from './view.js';
 
 export type Backend = 'WebGPU' | 'WebGL 2';
 export type ViewMode = 'map' | 'fly' | 'walk';
@@ -29,6 +29,8 @@ export interface CityScene {
   /** resolves once the GPU backend is ready */
   ready: Promise<Backend>;
   setView(v: ViewState): void;
+  /** outlines a piece inside a building, or nothing */
+  setPart(p: PartShape | null): void;
   /** walk: the next click on the ground drops the walker there (on the nearest road) */
   setMode(m: ViewMode): void;
   onPick(fn: (hit: PickHit | null) => void): void;
@@ -262,6 +264,15 @@ export function createCityScene(container: HTMLElement): CityScene {
     else fly.lookFrom([x + Math.sin(walker.yaw) * 60, g + 40, z + Math.cos(walker.yaw) * 60], [x, g, z]);
   }
 
+  let part: PartShape | null = null, partLines: THREE.Group | null = null;
+  function setPart(p: PartShape | null) {
+    part = p;
+    clearOutline(partLines); partLines = null;
+    if (!p || !view || !built?.groundAt || (mode === 'walk' && !picking)) return;
+    partLines = partOutline(view.tree, p, SELECT, built.groundAt);
+    if (partLines) scene.add(partLines);
+  }
+
   function setView(v: ViewState) {
     // Labels and the walker's place follow the city, its names and the stage shown; a new
     // selection or height alone doesn't change them.
@@ -286,6 +297,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     // While walking, the walker stands on what this view drew (heights changed to 1×).
     selection = v.selectedId && !(mode === 'walk' && !picking) ? outline(v.tree, v.selectedId, SELECT, 1, v.exaggeration, built.groundAt) : null;
     if (selection) scene.add(selection);
+    setPart(part);
   }
 
   // Picking: a left click without a drag raycasts the current stage's meshes.
@@ -393,6 +405,7 @@ export function createCityScene(container: HTMLElement): CityScene {
   return {
     ready,
     setView,
+    setPart,
     setMode,
     onPick(fn) { pickFn = fn; },
     onModeChange(fn) { modeFn = fn; },
@@ -413,6 +426,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       cascade?.dispose();
       clearOutline(selection);
       clearOutline(hover);
+      clearOutline(partLines);
       renderer.dispose();
       dom.remove();
     },

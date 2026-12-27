@@ -5,7 +5,6 @@ import { createCityDoc } from '../src/doc/create.js';
 import { walk } from '../src/doc/tree.js';
 import { generate } from '../src/pipeline/generate.js';
 import { STAGES } from '../src/stages/index.js';
-import { defaultsFor } from '../src/stages/settings.js';
 import { derive } from '../src/levels/derive.js';
 import { lotFromCity } from '../src/levels/fromCity.js';
 import { groundOf } from '../src/levels/layout.js';
@@ -21,14 +20,14 @@ const onSeg = (p: P2, a: P2, b: P2, tol = 1e-3) => {
 /** edge overlap, not just a corner: a midpoint of one's edge on the other's */
 const touch = (a: P2[], b: P2[]) => [[a, b], [b, a]].some(([x, y]) => x.some((p, i) => { const q = x[(i + 1) % x.length], m: P2 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; return y.some((r, j) => onSeg(m, r, y[(j + 1) % y.length], 0.01)); }));
 
-const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES });
 const tree = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
 const zoneOf = new Map<string, string>();
 walk(tree, n => { if (n.kind === 'block' && typeof n.attrs['block.zone'] === 'string') for (const c of n.children) zoneOf.set(c.id, n.attrs['block.zone']); });
 const bad: Record<string, number> = {}, all: Record<string, number> = {}, examples: string[] = [];
 walk(tree, n => {
   const zone = zoneOf.get(n.id);
-  if (n.kind !== 'lot' || !zone || n.attrs['lot.empty'] === 'yes') return;
+  if (n.kind !== 'lot' || !zone || n.attrs['lot.empty'] === true) return;
   const input = lotFromCity(n.geometry.footprint[0][0] as P2[], String(n.attrs.edges ?? ''), n.attrs.front as string | undefined);
   if (!input) return;
   let r;

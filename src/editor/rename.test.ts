@@ -7,7 +7,7 @@ const strip = (id: string, x: number, route: string): RegionNode => ({
   geometry: { type: 'slab', footprint: [[[[x, 0], [x + 10, 0], [x + 10, 10], [x, 10]]]], height: { ref: 'ground', low: 0, high: null } },
 });
 const doc = (overrides: Override[]): CityDoc => ({
-  format: 'proccity/1', id: 'd', name: 'd', createdAt: '', modifiedAt: '', seed: 1, site: { size: 1000 }, stages: [], generatedThrough: 5, overrides,
+  format: 'proccity/1', id: 'd', name: 'd', createdAt: '', modifiedAt: '', seed: 1, site: { size: 1000 }, parameters: {}, stages: [], generatedThrough: 5, overrides,
   tree: { id: 'site', name: 'site', kind: 'site', stage: 'site', attrs: {}, geometry: { type: 'slab', footprint: [[[[0, 0], [100, 0], [100, 100], [0, 100]]]], height: { ref: 'ground', low: 0, high: null } },
     children: [strip('a', 0, 'r1'), strip('b', 20, 'r1'), strip('c', 40, 'r2')] },
 });

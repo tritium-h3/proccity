@@ -5,16 +5,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createCityDoc } from '../doc/create.js';
 import { findById, walk } from '../doc/tree.js';
-import type { CityDoc, Override, Point2, RegionNode, SettingValue } from '../doc/types.js';
+import type { CityDoc, Override, Point2, RegionNode } from '../doc/types.js';
+import { pathLabel } from '../levels/parts.js';
+import type { Declared } from '../levels/types.js';
 import { CityDocError } from '../doc/validate.js';
 import { bounds, containsPoint } from '../grammar/polygon.js';
 import { createGeneratorClient, type GeneratorClient } from '../pipeline/client.js';
-import { describeDrop } from '../pipeline/overrides.js';
+import { describeDrop, labelFor, list, pieceOf, told } from './tell.js';
+import { newlyConflicting } from './decisions.js';
+import { pieceNames } from '../naming/nameOf.js';
 import { cityName } from '../naming/forms.js';
 import { Namer } from '../naming/namer.js';
 import { namingRng, siteNaming } from '../naming/site.js';
 import { STAGES } from '../stages/index.js';
-import { defaultsFor } from '../stages/settings.js';
 import { createAutosaver, type SaveState } from '../storage/autosave.js';
 import * as db from '../storage/db.js';
 import { downloadCity, importCityAndSave, readFileText } from '../storage/file.js';
@@ -26,6 +29,10 @@ export interface Toast {
   id: string; kind: 'warning' | 'error' | 'info'; message: string; undoable: boolean;
   /** history depth right after the edit that caused it; Undo only applies while it's still the latest */
   undoDepth?: number;
+  /** a piece it's about: Show selects it */
+  show?: string;
+  /** something else to do about it */
+  action?: { label: string; run(): void };
 }
 export interface PickHit { nodeId: string; point: Point2 }
 
@@ -35,7 +42,7 @@ const randomSeed = () => Math.floor(Math.random() * 2 ** 32);
 
 function newDoc(): CityDoc {
   const seed = randomSeed();
-  const base = createCityDoc({ name: '', seed, now: now(), id: uuid(), stages: STAGES.map(s => ({ id: s.id, defaults: defaultsFor(s.settings) })) });
+  const base = createCityDoc({ name: '', seed, now: now(), id: uuid(), stages: STAGES });
   // A new city stores its stems (so changing the seed later keeps them) and takes a generated name.
   const { stems, familiarity } = siteNaming(base);
   const name = cityName(new Namer({ rng: namingRng(seed, 'city', 0), stems, familiarity }));
@@ -43,9 +50,9 @@ function newDoc(): CityDoc {
 }
 
 /** The override (if any) on this node for this key: same stage and kind, anchor inside it. */
-export function overrideOn(doc: CityDoc, node: RegionNode, key: string): Override | undefined {
+export function overrideOn(doc: CityDoc, node: RegionNode, key: string, piece?: string): Override | undefined {
   return doc.overrides.find(o =>
-    o.stage === node.stage && o.kind === node.kind && key in o.settings && containsPoint(node.geometry.footprint, o.anchor));
+    o.stage === node.stage && o.kind === node.kind && o.piece === piece && key in o.settings && containsPoint(node.geometry.footprint, o.anchor));
 }
 
 /** The rename on a region: for a road strip, the newest rename on any strip of its route (a
@@ -167,7 +174,7 @@ export function useCityEditor() {
     const { result } = outcome;
     const latest = docRef.current;
     if (!latest) return;
-    const done: CityDoc = { ...latest, tree: result.tree, overrides: result.overrides };
+    const done: CityDoc = { ...latest, tree: result.tree, overrides: result.overrides, parameters: result.parameters };
     // Ids are positional, so after a regenerate the old id may name a different region.
     // Re-find the selection the way overrides re-attach: same stage and kind, under the picked point.
     const sel = selectedRef.current && findById(latest.tree, selectedRef.current);
@@ -186,7 +193,10 @@ export function useCityEditor() {
       console.warn('[proccity] partition problems:', result.partitionProblems);
     }
     if (result.dropped.length) {
-      toast({ kind: 'warning', message: result.dropped.map(describeDrop).join('\n'), undoable: true, undoDepth: historyRef.current?.depth });
+      const names = pieceNames(done);
+      // Show leads to where the value was declared, whose inspector lists the places it doesn't hold
+      const on = result.dropped.find(d => d.reason === 'not-held')?.override, show = on && (on.kind === 'city' ? done.tree.id : pieceOf(done.tree, on)?.id);
+      toast({ kind: 'warning', message: result.dropped.map(d => describeDrop(d, done, names)).join('\n'), undoable: true, undoDepth: historyRef.current?.depth, ...(show ? { show } : {}) });
     }
   }, [autosaver, select, setDoc, toast]);
 
@@ -314,10 +324,6 @@ export function useCityEditor() {
         if (patch.familiarity !== undefined) s.site.familiarity = patch.familiarity;
       }, coalesceKey);
     },
-    setStageSetting(stageIndex: number, key: string, value: SettingValue, coalesceKey?: string) {
-      const id = STAGES[stageIndex].id;
-      edit(s => { s.stages.find(st => st.id === id)!.settings[key] = value; }, coalesceKey);
-    },
     reroll(stageIndex: number) {
       const id = STAGES[stageIndex].id;
       edit(s => { s.stages.find(st => st.id === id)!.seedOffset += 1; });
@@ -348,20 +354,43 @@ export function useCityEditor() {
       const node = docRef.current && findById(docRef.current.tree, id);
       lastPickRef.current = node ? pointIn(node) : null;
     },
-    setOverride(nodeId: string, key: string, value: SettingValue) {
+    /** Declares a decision on a piece, or (undefined) makes it undeclared there again. On the site it's a
+     *  parameter: it holds for the whole city. The user's own values further down that this newly goes
+     *  against are cleared in the same step, with an offer to keep them. `piece`: one inside the building. */
+    declare(nodeId: string, name: string, value: Declared | undefined, coalesceKey?: string, piece?: string) {
       const d = docRef.current;
       const node = d && findById(d.tree, nodeId);
       if (!d || !node) return;
-      const existing = overrideOn(d, node, key);
+      const site = node.kind === 'site', existing = site ? undefined : overrideOn(d, node, name, piece);
+      const cleared = value === undefined ? [] : newlyConflicting(d, node, name, value, piece);
       const anchor = lastPickRef.current && containsPoint(node.geometry.footprint, lastPickRef.current) ? lastPickRef.current : pointIn(node);
-      edit(s => {
-        if (existing) {
-          const o = s.overrides.find(x => x.id === existing.id)!;
-          o.settings = { ...o.settings, [key]: value };
-        } else {
-          s.overrides.push({ id: uuid(), stage: node.stage, kind: node.kind, anchor, settings: { [key]: value }, createdAt: now() });
-        }
+      const strip = (list: Override[], ids: Set<string>) => list.flatMap(o => {
+        if (!ids.has(o.id)) return [o];
+        const { [name]: _, ...settings } = o.settings;
+        return Object.keys(settings).length ? [{ ...o, settings }] : [];
       });
+      edit(s => {
+        s.overrides = strip(s.overrides, new Set(cleared.map(o => o.id)));
+        if (site) { if (value === undefined) delete s.parameters[name]; else s.parameters[name] = value; }
+        else if (value === undefined) { if (existing) s.overrides = strip(s.overrides, new Set([existing.id])); }
+        else if (existing) { const o = s.overrides.find(x => x.id === existing.id)!; o.settings = { ...o.settings, [name]: value }; }
+        else s.overrides.push({ id: uuid(), stage: node.stage, kind: node.kind, anchor, ...(piece ? { piece } : {}), settings: { [name]: value }, createdAt: now() });
+      }, coalesceKey);
+      if (cleared.length) {
+        const names = pieceNames(d), places = cleared.map(o => { const at = pieceOf(d.tree, o); return at ? names.of(at.id) + (o.piece ? ` › ${pathLabel(o.piece)}` : '') : `a ${o.kind}`; });
+        const one = cleared.length === 1;
+        toast({
+          kind: 'warning', undoable: false,
+          message: `Cleared ${labelFor(name)} on ${places.length > 3 ? `${places.length} places` : list(places, 'and')}: ${one ? 'it goes' : 'they go'} against “${told(name, value!)}” on ${site ? 'the whole city' : names.of(node.id)}${piece ? ` › ${pathLabel(piece)}` : ''}.`,
+          action: { label: one ? 'Keep it' : 'Keep them', run: () => edit(s => {
+            for (const o of cleared) {
+              const had = s.overrides.find(x => x.id === o.id);
+              if (had) had.settings = { ...had.settings, [name]: o.settings[name] };
+              else s.overrides.push({ ...o, settings: { [name]: o.settings[name] } });
+            }
+          }) },
+        });
+      }
     },
     /** Rename a region (a road: its whole route); empty clears the rename. */
     setName(nodeId: string, value: string) {
@@ -373,9 +402,6 @@ export function useCityEditor() {
       if (existing) { edit(s => { const o = s.overrides.find(x => x.id === existing.id)!; o.settings = { ...o.settings, name: value }; }); return; }
       const anchor = lastPickRef.current && containsPoint(node.geometry.footprint, lastPickRef.current) ? lastPickRef.current : pointIn(node);
       edit(s => { s.overrides.push({ id: uuid(), stage: node.stage, kind: node.kind, anchor, settings: { name: value }, createdAt: now() }); });
-    },
-    removeOverride(overrideId: string) {
-      edit(s => { s.overrides = s.overrides.filter(o => o.id !== overrideId); });
     },
     undo() {
       const d = docRef.current;

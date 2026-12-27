@@ -3,14 +3,19 @@
 // npx tsx scripts/chunk-report.ts city.json
 import { readFileSync } from 'node:fs';
 import { walk } from '../src/doc/tree.js';
+import { declaredIn } from '../src/pipeline/declaredIn.js';
+import { describe } from '../src/stages/buildings/describe.js';
+import { STAGES } from '../src/stages/index.js';
 import { buildChunk, type BuildItem } from '../src/scene/buildings/build.js';
 const doc = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const chunks = new Map<string, BuildItem[]>();
 let n = 0;
-walk(doc.root ?? doc.tree, (b: any) => {
+const declared = declaredIn(doc, STAGES), lotOf = new Map<string, any>();
+walk(doc.tree, (l: any) => { if (l.kind === 'lot') for (const c of l.children) lotOf.set(c.id, l); });
+walk(doc.tree, (b: any) => {
   if (b.kind !== 'building') return;
   n++;
-  const d = b.data?.building, ring = b.geometry.footprint[0]?.[0];
+  const d = describe(b, lotOf.get(b.id), declared), ring = b.geometry.footprint[0]?.[0];
   if (!d || !ring) return;
   const x = ring.reduce((t: number, p: number[]) => t + p[0], 0) / ring.length, z = ring.reduce((t: number, p: number[]) => t + p[1], 0) / ring.length;
   const k = `${Math.floor(x / 200)},${Math.floor(z / 200)}`;

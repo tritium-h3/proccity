@@ -3,7 +3,7 @@
 // numbered by distance). Built lazily per route: most of a city's routes front some lot, but each is
 // worked out once.
 
-import { walk } from '../../doc/tree.js';
+import { heldBy, walk } from '../../doc/tree.js';
 import type { Point2, RegionNode } from '../../doc/types.js';
 import { area, centroid } from '../../grammar/polygon.js';
 import { addressOn, project, stitch, type RouteGeom } from '../../naming/addresses.js';
@@ -31,16 +31,12 @@ export function addressing(tree: RegionNode, arterialHalf: number): (route: stri
 
   // Country roads: those lying mostly in Rural districts (by strip area).
   const ruralArea = new Map<string, number>(), allArea = new Map<string, number>();
-  const districtType = new Map<string, unknown>();
+  const typeOf = heldBy(tree, 'district', 'district.type');
   walk(tree, n => {
-    // Parents come before children, so an arterial strip's district is already recorded.
-    if (n.kind === 'district') districtType.set(n.id, n.attrs['district.type']);
     if (typeof n.attrs.route !== 'string' || !['arterial', 'collector', 'local'].includes(n.kind)) return;
     const a = area(n.geometry.footprint), id = n.attrs.route;
     allArea.set(id, (allArea.get(id) ?? 0) + a);
-    // Arterial strips are children of their district; street strips carry its type.
-    const t = n.kind === 'arterial' ? districtType.get(n.id.slice(0, n.id.lastIndexOf('/'))) : n.attrs['district.type'];
-    if (t === 'rural') ruralArea.set(id, (ruralArea.get(id) ?? 0) + a);
+    if (typeOf(n.id) === 'rural') ruralArea.set(id, (ruralArea.get(id) ?? 0) + a);
   });
 
   let origin: Point2 = [0, 0];

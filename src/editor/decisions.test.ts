@@ -1,0 +1,162 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { createCityDoc } from '../doc/create.js';
+import { ancestry, heldBy, walk } from '../doc/tree.js';
+import type { CityDoc, Override, RegionNode } from '../doc/types.js';
+import { centroid, containsPoint } from '../grammar/polygon.js';
+import type { Declaration, Declarations, Entry } from '../levels/types.js';
+import { declaredIn } from '../pipeline/declaredIn.js';
+import { generate } from '../pipeline/generate.js';
+import { STAGES } from '../stages/index.js';
+import { partsIn, wayTo } from '../levels/parts.js';
+import { derivationOf, editIdOf, exceptions, newlyConflicting, partSheet, rowOf, sheetOf, within, type Sheet } from './decisions.js';
+
+const setback: Entry = { key: 'layout.setback', label: 'Setback', type: 'number', min: 0, max: 60, step: 0.5, unit: 'm' };
+const path = ['site', 'site/d', 'site/d/l'].map(id => ({ id, attrs: {} }) as RegionNode);
+const user = (value: Declaration['value'], depth: number, id = `u${depth}`): Declaration => ({ value, by: 'user', id, depth });
+const rule = (value: Declaration['value'], depth: number): Declaration => ({ value, by: 'rule', depth });
+
+describe('what holds on a piece, and where it came from', () => {
+  it('undeclared, drawn, declared here or above', () => {
+    expect(rowOf({ ...setback, default: 4 }, path, [])).toMatchObject({ source: 'undeclared', value: 4 });
+    expect(rowOf(setback, path, [rule(3, 3)])).toMatchObject({ source: 'drawn', value: 3 });
+    expect(rowOf(setback, path, [user(5, 3), rule(5, 3)])).toMatchObject({ source: 'here', value: 5, mine: 5 });
+    expect(rowOf(setback, path, [user(5, 2)])).toMatchObject({ source: 'above', value: 5, from: { id: 'site/d', by: 'user' }, limit: { value: 5 } });
+    expect(rowOf(setback, path, [user(5, 0)])).toMatchObject({ source: 'above', from: { id: null } });
+  });
+  it('drawn within a limit from above', () => {
+    const r = rowOf(setback, path, [user({ min: 3, max: 10 }, 2), rule(7, 3)]);
+    expect(r).toMatchObject({ source: 'drawn', value: 7, limit: { value: { min: 3, max: 10 }, from: { id: 'site/d' } } });
+    expect(r.gaveWay).toBeUndefined();
+  });
+  it('a user’s that didn’t fit is told apart', () => {
+    expect(rowOf(setback, path, [user(30, 2), rule(7, 3)])).toMatchObject({ source: 'drawn', value: 7, gaveWay: { value: 30, from: { id: 'site/d' } } });
+    // noted on the piece: nothing stored contradicts it
+    expect(rowOf(setback, path, [user(30, 2)], { value: 7, candidates: { min: 0, max: 20, step: 1 } }, [{ id: 'u2', value: 30 }])).toMatchObject({ source: 'drawn', value: 7, gaveWay: { value: 30 } });
+  });
+  it('an override goes against what’s above, which still shows', () => {
+    expect(rowOf(setback, path, [user(5, 2), user(1, 3)])).toMatchObject({ source: 'here', value: 1, mine: 1, limit: { value: 5 } });
+  });
+  it('knows whether a value keeps within what’s above', () => {
+    expect(within({ min: 3, max: 10 }, 4)).toBe(true);
+    expect(within({ min: 3, max: 10 }, { min: 2, max: 4 })).toBe(false);
+    expect(within(['a', 'b'], ['b'])).toBe(true);
+    expect(within(['a', 'b'], 'c')).toBe(false);
+    expect(within(5, 5)).toBe(true);
+    expect(within(5, 6)).toBe(false);
+    expect(within(true, false)).toBe(false);
+  });
+});
+
+describe('the inspector on a real city', { timeout: 120_000 }, () => {
+  let base: CityDoc, suburb: RegionNode;
+  const gather = (tree: RegionNode, kind: string) => { const out: RegionNode[] = []; walk(tree, n => { if (n.kind === kind) out.push(n); }); return out; };
+  const on = (n: RegionNode, settings: Declarations, id = 'u', at = 1): Override => ({ id, stage: n.stage, kind: n.kind, anchor: centroid(n.geometry.footprint), settings, createdAt: `2026-12-27T00:00:0${at}Z` });
+  const run = (overrides: Override[], parameters: Declarations = {}): CityDoc => {
+    const r = generate({ doc: { ...base, overrides, parameters }, fromStage: STAGES.findIndex(s => s.id === 'layout'), stages: STAGES });
+    return { ...base, tree: r.tree, overrides: r.overrides, parameters: r.parameters };
+  };
+  const at = (doc: CityDoc, id: string) => ancestry(doc.tree, id).at(-1)!;
+  const sheet = (doc: CityDoc, id: string): Sheet => sheetOf(doc, at(doc, id), declaredIn(doc, STAGES));
+  const row = (s: Sheet, key: string) => [...s.here, ...s.inside].find(r => r.entry.key === key)!;
+  const built = (doc: CityDoc) => gather(doc.tree, 'building').find(b => b.id.startsWith(`${suburb.id}/`) && b.data?.building && b.attrs.role === 'main' && containsPoint(b.geometry.footprint, centroid(b.geometry.footprint)))!;
+
+  beforeAll(() => {
+    const d = { ...createCityDoc({ name: 'd', seed: 1, now: 'n', id: 'o', size: 5000, stages: STAGES }), generatedThrough: STAGES.length - 1 };
+    const tree = generate({ doc: { ...d, generatedThrough: 5 }, fromStage: 0, stages: STAGES }).tree;
+    const typeOf = heldBy(tree, 'district', 'district.type'), subs = gather(tree, 'subdistrict');
+    suburb = subs.filter(s => typeOf(s.id) === 'suburban' && s.children.length > 40).sort((a, b) => a.children.length - b.children.length)[0];
+    for (const s of subs) if (s !== suburb) s.children = [];
+    base = { ...d, tree };
+    base = run([]);
+  }, 120_000);
+
+  it('lists what a building decided, with what else it could be', () => {
+    const s = sheet(base, built(base).id), style = row(s, 'building.style');
+    expect(s.here.map(r => r.entry.key)).toEqual(expect.arrayContaining(['building.style', 'wall.color', 'roof.form']));
+    expect(style.source).toBe('drawn');
+    expect(style.options && 'values' in style.options && style.options.values.some(v => v.value === style.value)).toBe(true);
+    // a lot's decisions aren't a building's to declare
+    expect(row(s, 'layout.setback')).toBeUndefined();
+  });
+
+  it('lists a lot’s layout as decided there, and a building’s decisions as set for what’s inside', () => {
+    const s = sheet(base, built(base).id.split('/').slice(0, -1).join('/'));
+    expect(row(s, 'layout.setback').source).toBe('drawn');
+    expect(s.here.some(r => r.entry.key === 'layout.setback')).toBe(true);
+    expect(s.inside.some(r => r.entry.key === 'building.style')).toBe(true);
+  });
+
+  it('a city piece’s own decision comes with its options', () => {
+    const zone = row(sheet(base, suburb.children.find(c => c.kind === 'block' && c.attrs['block.zone'])!.id), 'block.zone');
+    expect(zone.source).toBe('drawn');
+    expect(zone.options && 'values' in zone.options && zone.options.values.some(v => v.value === zone.value)).toBe(true);
+    expect(row(sheet(base, suburb.id), 'block.zone').source).toBe('undeclared');
+    expect(sheet(base, 'site').inside.length).toBeGreaterThan(80);
+  });
+
+  it('says where a value came from, and lists where it doesn’t hold', () => {
+    const doc = run([on(suburb, { 'building.style': 'craftsman' })]), declared = declaredIn(doc, STAGES);
+    const id = editIdOf(doc, at(doc, suburb.id), 'building.style')!, lost = exceptions(at(doc, suburb.id), 'building.style', id, declared);
+    const all = gather(doc.tree, 'building').filter(b => b.data?.building);
+    const held = all.find(b => !b.data!.gaveWay)!;
+    expect(row(sheet(doc, held.id), 'building.style')).toMatchObject({ source: 'above', value: 'craftsman', from: { id: suburb.id } });
+    expect(new Set(lost)).toEqual(new Set(all.filter(b => b.data!.gaveWay).map(b => b.id)));
+    if (lost.length) expect(row(sheet(doc, lost[0]), 'building.style').gaveWay).toMatchObject({ value: 'craftsman', from: { id: suburb.id } });
+  });
+
+  it('a building may differ from its lot, and its garage follows it', () => {
+    const b = built(base), doc = run([on(b, { 'building.style': 'brick' })]);
+    const mine = at(doc, b.id), others = at(doc, b.id.split('/').slice(0, -1).join('/')).children.filter(c => c.kind === 'building' && c.id !== b.id && c.data?.building);
+    expect(doc.overrides).toHaveLength(1);
+    expect(row(sheet(doc, mine.id), 'building.style')).toMatchObject({ source: 'here', value: 'brick', mine: 'brick' });
+    for (const o of others) expect(row(sheet(doc, o.id), 'building.style').value).toBe('brick');
+  });
+
+  it('any building of a lot may take a style of its own, and its colors with it', () => {
+    const lots = gather(base.tree, 'lot').filter(l => l.children.filter(c => c.data?.building && containsPoint(c.geometry.footprint, centroid(c.geometry.footprint))).length > 1).slice(0, 5);
+    expect(lots.length).toBeGreaterThan(0);
+    // the first main building leads: the others are like it
+    const lead = (l: RegionNode) => l.children.find(c => c.data?.building && c.attrs.role === 'main') ?? l.children.find(c => c.data?.building)!;
+    const firsts = lots.map(lead), second = lots.map(l => l.children.find(c => c.data?.building && c !== lead(l))!);
+    const doc = run(second.map((b, i) => on(b, { 'building.style': 'glass' }, `g${i}`)));
+    for (const b of second) {
+      const s = sheet(doc, b.id), wall = row(s, 'wall.color');
+      expect(row(s, 'building.style'), b.id).toMatchObject({ source: 'here', value: 'glass' });
+      // drawn as it was generated: its stored color fits its own style
+      expect(wall.options && 'values' in wall.options && wall.options.values.some(v => v.value === wall.value)).toBe(true);
+      expect(at(doc, b.id).data!.building!.decisions['wall.color']).toBe(wall.value);
+    }
+    // one that can't take what it's given stays like the others of its lot
+    const bad = run(second.map((b, i) => on(b, { 'building.style': 'second-empire', 'wall.window-style': 'curtain' }, `b${i}`)));
+    const failed = second.filter(b => at(bad, b.id).data?.gaveWay?.some(g => g.name === 'building.style'));
+    for (const b of failed) for (const key of ['building.style', 'wall.color', 'roof.color']) expect(row(sheet(bad, b.id), key).value, `${b.id} ${key}`).toBe(row(sheet(base, b.id), key).value);
+    for (const b of firsts) expect(row(sheet(doc, b.id), 'building.style').value).toBe(row(sheet(base, b.id), 'building.style').value);
+  });
+
+  it('a wall may hold a color of its own, and one that isn’t there is dropped', () => {
+    const b = built(base), front = { ...on(b, { 'wall.color': 'terracotta' }, 'wall'), piece: 'story:1/wall:front' }, gone = { ...on(b, { 'wall.color': 'pink' }, 'gone', 2), piece: 'story:90/wall:front' };
+    const r = generate({ doc: { ...base, overrides: [front, gone] }, fromStage: STAGES.length - 1, stages: STAGES });
+    expect(r.dropped.map(d => [d.override.id, d.reason])).toEqual([['gone', 'nowhere']]);
+    expect(r.overrides.map(o => o.id)).toEqual(['wall']);
+    const doc = { ...base, tree: r.tree, overrides: r.overrides }, declared = declaredIn(doc, STAGES), tree = derivationOf(doc, ancestry(doc.tree, b.id), declared)!;
+    const parts = partsIn(tree), rows = (path: string) => partSheet(b.id, wayTo(parts, path).at(-1)!, declared(at(doc, b.id)));
+    const color = (path: string) => rows(path).find(x => x.entry.key === 'wall.color')!;
+    expect(color('story:1/wall:front')).toMatchObject({ source: 'here', value: 'terracotta', mine: 'terracotta', limit: { from: { id: b.id } } });
+    const inner = wayTo(parts, 'story:1/wall:front').at(-1)!.children[0];
+    if (inner) expect(color(inner.path)).toMatchObject({ source: 'above', value: 'terracotta', from: { piece: 'story:1/wall:front' } });
+    expect(color('story:1/wall:rear').value).not.toBe('terracotta');
+    expect(color('story:1')).toMatchObject({ source: 'above', from: { id: b.id, by: 'rule' } });
+    // the building's own is untouched, and nothing else moved
+    expect(row(sheet(doc, b.id), 'wall.color').mine).toBeUndefined();
+    expect(at(doc, b.id).data).toEqual(at(base, b.id).data!.gaveWay ? expect.anything() : { ...at(base, b.id).data, gaveWay: [{ name: 'wall.color', id: 'gone', value: 'pink' }] });
+  });
+
+  it('a new value clears the user’s own below it that it newly goes against, not what was already deliberate', () => {
+    const lot = gather(base.tree, 'lot').find(l => containsPoint(l.geometry.footprint, centroid(l.geometry.footprint)))!, near = on(lot, { 'layout.setback': 3 }, 'low', 2);
+    const doc = { ...base, overrides: [near] };
+    expect(newlyConflicting(doc, suburb, 'layout.setback', 8).map(o => o.id)).toEqual(['low']);
+    expect(newlyConflicting(doc, null, 'layout.setback', { min: 5, max: 9 }).map(o => o.id)).toEqual(['low']);
+    expect(newlyConflicting(doc, suburb, 'layout.setback', { min: 2, max: 9 })).toEqual([]);
+    expect(newlyConflicting({ ...doc, overrides: [near, on(suburb, { 'layout.setback': 8 })] }, suburb, 'layout.setback', 9)).toEqual([]);
+  });
+});

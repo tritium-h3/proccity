@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import type { Override } from '../doc/types.js';
+import type { DropReason } from '../pipeline/overrides.js';
+import { describeDrop, told, valueLabel } from './tell.js';
+import { CATALOG } from '../stages/catalog.js';
+
+const names = { of: (id: string) => ({ a: '123 Main St', b: '9 Oak Ave › garage' })[id] ?? id, trail: () => [] };
+const o = (settings: Override['settings'], kind = 'district'): Override => ({ id: 'o', stage: 'districts', kind, anchor: [0, 0], settings, createdAt: '' });
+const drop = (reason: DropReason, more = {}, kind?: string) => describeDrop({ override: o({ 'building.style': 'craftsman' }, kind), reason, detail: '', ...more }, undefined, names);
+
+describe('telling the user', () => {
+  it('reads values by their labels, units and limits', () => {
+    expect(told('building.style', ['craftsman', 'second-empire'])).toBe('Style: Craftsman or Second empire');
+    expect(valueLabel(CATALOG.get('layout.setback'), { min: 3, max: 10 })).toBe('3–10 m');
+    expect(told('lot.empty', true)).toBe('Empty: yes');
+    expect(valueLabel(CATALOG.get('roof.pitch'), 30)).toBe('30°');
+  });
+  it('names up to three places, else counts them', () => {
+    expect(drop('not-held', { missed: 2, of: 90, piece: 'building', places: ['a', 'b'] })).toBe('“Style: Craftsman” doesn’t fit 123 Main St or 9 Oak Ave › garage.');
+    expect(drop('not-held', { missed: 41, of: 380, piece: 'building', places: ['a', 'b', 'a'] }, 'city')).toBe('“Style: Craftsman” doesn’t fit 41 of 380 buildings in the whole city.');
+    expect(drop('nowhere')).toBe('“Style: Craftsman” fits nothing in a district, so it was removed.');
+  });
+  it('says why an edit was dropped', () => {
+    expect(drop('no-region')).toMatch(/there’s no district at that spot/);
+    expect(drop('no-region', { detail: 'pond' })).toMatch(/is now a pond/);
+    expect(drop('superseded')).toMatch(/newer value replaced it/);
+  });
+});

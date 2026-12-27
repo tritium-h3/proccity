@@ -2,7 +2,7 @@
 // within its type (level 1 full colour), Undeveloped sub-districts left as natural ground, and the
 // arterials painted as roads. Tinted, so no triangles.
 
-import { walk } from '../../doc/tree.js';
+import { heldBy, walk } from '../../doc/tree.js';
 import type { RegionNode } from '../../doc/types.js';
 import type { Developed } from '../../stages/blocks/rules.js';
 import { STEPS } from '../../stages/subdistricts/rules.js';
@@ -19,8 +19,9 @@ export const renderSubdistricts: StageRenderer = (nodes, ctx) => {
   const polys: { footprint: RegionNode['geometry']['footprint']; rgba: Rgba }[] = [];
   // Arterial strips painted as roads (as the arterials view).
   walk(ctx.tree, n => { if (n.kind === 'arterial') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(ASPHALT, 0.9) }); });
+  const typeOf = heldBy(ctx.tree, 'district', 'district.type');
   for (const n of nodes) {
-    const t = n.attrs['district.type'] as Developed, step = Number(n.attrs['subdistrict.step']);
+    const t = typeOf(n.id) as Developed, step = Number(n.attrs['subdistrict.step']);
     const hex = DISTRICT_COLOUR[t];
     if (n.kind !== 'subdistrict' || step === 0 || !hex) continue;
     const levels = STEPS[t], i = Math.max(0, levels.indexOf(step));

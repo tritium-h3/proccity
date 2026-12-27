@@ -12,11 +12,10 @@ import type { Developed } from '../blocks/rules.js';
 import { RoadIndex } from '../blocks/roads.js';
 import { cutRegion } from '../districts/cut.js';
 import { sharedLength, TOUCH } from '../districts/graph.js';
-import type { DistrictType } from '../districts/rules.js';
 import type { Stage } from '../types.js';
 import { assignSteps, type SubInfo } from './assign.js';
 import { densityField } from './field.js';
-import { codeOf, labelOf, nominal, STEPS } from './rules.js';
+import { codeOf, labelOf, nominal, stepCandidates } from './rules.js';
 import { kernelOf } from '../kernel.js';
 import { pieceStream } from '../../levels/decide.js';
 
@@ -53,10 +52,7 @@ export const subdistricts: Stage = {
 
   // A sub-district's step, among its district type's (or Undeveloped): set by the user on a
   // sub-district, or above it for every sub-district there, it holds where the type allows it.
-  decisions: [{
-    key: 'subdistrict.step', label: 'Density step', type: 'choice', default: '0',
-    options: Array.from({ length: 10 }, (_, k) => ({ value: String(9 - k), label: 9 - k === 0 ? 'Undeveloped' : `Step ${9 - k}` })),
-  }],
+  decisions: [{ key: 'subdistrict.step', label: 'Density step', type: 'number', min: 0, max: 9, step: 1, help: '1 the sparsest to 9 the densest; 0 left undeveloped' }],
 
   run(input) {
     const { tree, leaves, settings, rng, attr } = input, kernel = kernelOf(input), seed = input.seed ?? 0;
@@ -106,8 +102,7 @@ export const subdistricts: Stage = {
     // 3. Steps set by the user (on the piece or above it), where the type allows them; then the rest.
     const pins = new Map<number, number>();
     pieces.forEach((p, i) => {
-      const steps = [0, ...STEPS[p.type]].map(k => ({ value: String(k) }));
-      const set = kernel.given({ id: p.id, kind: 'subdistrict', parent: p.parent, footprint: p.fp }, 'subdistrict.step', { values: steps });
+      const set = kernel.given({ id: p.id, kind: 'subdistrict', parent: p.parent, footprint: p.fp }, 'subdistrict.step', stepCandidates(p.type));
       if (set !== undefined) pins.set(i, Number(set));
     });
     // A step is the type's nominal density moved by how far this piece's field is from its
@@ -136,7 +131,7 @@ export const subdistricts: Stage = {
       stats[`ha:${code}`] = Math.round((stats[`ha:${code}`] ?? 0) + ha);
       const node: RegionNode = {
         id: p.id, name: p.name, kind: 'subdistrict', stage: 'subdistricts', geometry: makeSlab(p.fp),
-        attrs: { 'district.type': p.type as DistrictType, 'subdistrict.step': String(step), code, label: labelOf(p.type, step) }, children: [],
+        attrs: { 'subdistrict.step': step, code, label: labelOf(p.type, step) }, children: [],
       };
       const kids = children.get(p.parent.id) ?? [];
       kids.push(node);

@@ -6,8 +6,11 @@ import { findById, walk } from '../doc/tree.js';
 import { groundHeightAt } from '../doc/ground.js';
 import type { MultiPolygon, Point2, RegionNode } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
+import { partsOf } from '../levels/shape.js';
+import type { Shape } from '../levels/types.js';
 import type { Stage } from '../stages/types.js';
 import type { DisplayNames } from '../naming/display.js';
+import { declaredIn, type DeclaredOn } from '../pipeline/declaredIn.js';
 import type { Cascade } from './cascade/cascade.js';
 import { rasterise } from './rasterise.js';
 import { heightSampler } from './heightSampler.js';
@@ -25,6 +28,8 @@ export interface ViewState {
   exaggeration: number;
   /** names as shown (renames applied), for map labels and the walking address */
   names?: DisplayNames;
+  /** everything declared on the way down to a piece (default: only what the tree holds) */
+  declared?: DeclaredOn;
 }
 
 export interface BuiltView {
@@ -53,10 +58,11 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
   let drawn: { pos: ArrayLike<number>; tris: ArrayLike<number> } | undefined;
   let decks: { footprint: MultiPolygon; top: number }[] = [];
   let live: Live | undefined;
+  const declared = v.declared ?? declaredIn({ tree: v.tree, parameters: {}, overrides: [] }, v.stages);
   const add = (stageId: string, nodes: RegionNode[], isCurrent: boolean) => {
     const render = RENDERERS[stageId];
     if (!render || nodes.length === 0) return;
-    const r = render(nodes, { tree: v.tree, isCurrent, exaggeration: v.exaggeration, cascade });
+    const r = render(nodes, { tree: v.tree, isCurrent, exaggeration: v.exaggeration, cascade, declared });
     group.add(r.object);
     pickables.push(...r.pickables);
     drawn = r.ground ?? drawn;
@@ -159,6 +165,30 @@ export function outline(tree: RegionNode, id: string, colour: number, opacity: n
     const pts = [...ring, ring[0]].map(([x, z]) => new THREE.Vector3(x, y(x, z), z));
     const g = new THREE.BufferGeometry().setFromPoints(pts);
     group.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: colour, transparent: opacity < 1, opacity })));
+  }
+  return group;
+}
+
+/** A piece inside a building: its shape in the building's own frame (`origin` in the city). */
+export interface PartShape { building: string; origin: Point2; shape: Shape }
+
+/** Its edges, on the building as drawn (its ground floor at the highest ground under it), over whatever
+ *  is in front of it. */
+export function partOutline(tree: RegionNode, p: PartShape, colour: number, groundAt: (x: number, z: number) => number): THREE.Group | null {
+  const b = findById(tree, p.building);
+  if (!b) return null;
+  const floor = Math.max(...b.geometry.footprint.flat(2).map(([x, z]) => groundAt(x, z))), group = new THREE.Group();
+  const line = (pts: THREE.Vector3[]) => {
+    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: colour, depthTest: false, transparent: true }));
+    l.renderOrder = 10;
+    group.add(l);
+  };
+  for (const s of partsOf(p.shape)) {
+    const at = (i: number, y: number) => { const [x, z] = s.poly[i % s.poly.length]; return new THREE.Vector3(x + p.origin[0], floor + y, z + p.origin[1]); };
+    const round = s.poly.map((_, i) => i).concat(0);
+    line(round.map(i => at(i, s.low)));
+    line(round.map(i => at(i, s.high)));
+    s.poly.forEach((_, i) => line([at(i, s.low), at(i, s.high)]));
   }
   return group;
 }

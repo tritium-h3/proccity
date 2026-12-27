@@ -12,6 +12,7 @@ import { makeSlab } from '../../grammar/slab.js';
 import { RoadIndex, type RoadLine } from '../blocks/roads.js';
 import { FACES, type Category, type Developed, type Zone } from '../blocks/rules.js';
 import type { Stage } from '../types.js';
+import { decisionEntry } from '../../levels/library.js';
 import { kernelOf } from '../kernel.js';
 import { cutBlock } from './cut.js';
 import { edgesOf, frontOf } from './faces.js';
@@ -38,7 +39,7 @@ export const lots: Stage = {
   overridable: { lot: [{ ...NAME_FIELD, help: 'Shown with the address, never instead of it' }] },
   // An empty lot (`lot.empty`), by its district type's vacancy: the user may set it on a lot, or on a
   // block or anything above it for every lot there.
-  decisions: [{ key: 'lot.empty', label: 'Empty', type: 'choice', default: 'no', options: [{ value: 'no', label: 'No' }, { value: 'yes', label: 'Yes' }], help: 'Left empty: a field, no buildings' }],
+  decisions: [decisionEntry('lot.empty')],
 
   run(input) {
     const { tree, leaves, settings, attr } = input, kernel = kernelOf(input);
@@ -102,8 +103,8 @@ export const lots: Stage = {
         // Each lot from its own stream, so one lot's value never moves another's. Only an empty lot
         // carries it: a lot not empty leaves its layout free to fall back to empty.
         const p = vacancy(own, type);
-        const empty = kernel.decide({ id: childId(block.id, `lot:${i}`), kind: 'lot', parent: block, footprint: fp }, 'lot.empty', { values: [{ value: 'yes', weight: p }, { value: 'no', weight: 1 - p }] });
-        if (empty === 'yes') { attrs['lot.empty'] = 'yes'; stats.vacant = (stats.vacant ?? 0) + 1; }
+        const empty = kernel.decide({ id: childId(block.id, `lot:${i}`), kind: 'lot', parent: block, footprint: fp }, 'lot.empty', { values: [{ value: true, weight: p }, { value: false, weight: 1 - p }] });
+        if (empty === true) { attrs['lot.empty'] = true; stats.vacant = (stats.vacant ?? 0) + 1; }
         kids.push(node(`lot:${i}`, 'lot', fp, attrs));
       });
       if (out.open) {

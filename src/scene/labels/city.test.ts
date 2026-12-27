@@ -6,12 +6,11 @@ import type { Point2 } from '../../doc/types.js';
 import { displayNames } from '../../naming/display.js';
 import { generate } from '../../pipeline/generate.js';
 import { STAGES } from '../../stages/index.js';
-import { defaultsFor } from '../../stages/settings.js';
 import { locator } from '../walk/locate.js';
 import { layoutLabels, overlaps, type Measure } from './layout.js';
 import { labelSources, piece } from './sources.js';
 
-const base = createCityDoc({ name: 'Ashford', seed: 1, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+const base = createCityDoc({ name: 'Ashford', seed: 1, now: 'n', id: 'o', stages: STAGES });
 const doc = { ...base, generatedThrough: STAGES.length - 1, tree: generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree };
 const names = displayNames(doc);
 const measure: Measure = (text, style) => ({ w: text.length * (style === 'district' ? 8.5 : 6.3), h: 14 });

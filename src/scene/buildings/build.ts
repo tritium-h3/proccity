@@ -5,13 +5,13 @@
 // every building it holds.
 
 import { derive } from '../../levels/derive.js';
-import type { Decisions, Detail, Model, Shape } from '../../levels/types.js';
+import type { Decisions, Detail, Given, Model, Shape } from '../../levels/types.js';
 
 export interface BuildItem {
   id: string;
   origin: [number, number];
   shape: Shape;
-  given: Decisions;
+  given: Given;
   decisions: Decisions;
   height: number;
   /** the ground floor's height as drawn, and how far the ground falls below it */

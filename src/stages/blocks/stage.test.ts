@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
-import { walk } from '../../doc/tree.js';
+import { heldBy, walk } from '../../doc/tree.js';
 import type { RegionNode } from '../../doc/types.js';
 import { checkPartition } from '../../grammar/partition.js';
 import { area } from '../../grammar/polygon.js';
@@ -9,13 +9,12 @@ import { STAGES } from '../index.js';
 
 /** these tests need the city only through the blocks (a 30 km city through every stage runs out of memory) */
 const THROUGH = STAGES.findIndex(s => s.id === 'blocks');
-import { defaultsFor } from '../settings.js';
 import { smallestLot, type Developed } from './rules.js';
 
 const cache = new Map<number, RegionNode>();
 export function city(seed: number): RegionNode {
   if (!cache.has(seed)) {
-    const base = createCityDoc({ name: `seed ${seed}`, seed, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+    const base = createCityDoc({ name: `seed ${seed}`, seed, now: 'n', id: 'o', stages: STAGES });
     cache.set(seed, generate({ doc: { ...base, generatedThrough: THROUGH }, fromStage: 0, stages: STAGES }).tree);
   }
   return cache.get(seed)!;
@@ -30,10 +29,11 @@ describe('blocks stage', () => {
   it('divides every developed sub-district into streets and blocks that partition it', () => {
     const tree = city(1);
     let developed = 0, divided = 0;
+    const typeOf = heldBy(tree, 'district', 'district.type');
     walk(tree, n => {
       if (n.kind !== 'subdistrict') return;
-      const type = n.attrs['district.type'] as string;
-      if (n.attrs['subdistrict.step'] === '0') { expect(n.children, n.id).toHaveLength(0); return; }
+      const type = typeOf(n.id) as string;
+      if (n.attrs['subdistrict.step'] === 0) { expect(n.children, n.id).toHaveLength(0); return; }
       developed++;
       expect(n.children.length, n.id).toBeGreaterThan(0);
       if (n.children.length > 1) divided++;
@@ -95,15 +95,16 @@ describe('blocks stage', () => {
   it('runs a collector along open land in dense districts only', () => {
     const tree = city(1);
     expect(tree.data!.blockStats!.edgeStreets).toBeGreaterThan(0);
+    const typeOf = heldBy(tree, 'district', 'district.type');
     walk(tree, n => {
-      if (n.kind === 'collector' && n.attrs.edge) expect(['suburban', 'rural'], n.id).not.toContain(n.attrs['district.type']);
+      if (n.kind === 'collector' && n.attrs.edge) expect(['suburban', 'rural'], n.id).not.toContain(typeOf(n.id));
     });
   }, 120_000);
 
   it('makes bigger blocks where the step is lower', () => {
     const sizes = new Map<number, number[]>();
     walk(city(1), n => {
-      if (n.kind !== 'subdistrict' || n.attrs['subdistrict.step'] === '0') return;
+      if (n.kind !== 'subdistrict' || n.attrs['subdistrict.step'] === 0) return;
       const bs = n.children.filter(k => k.kind === 'block').map(k => area(k.geometry.footprint));
       const step = Number(n.attrs['subdistrict.step']);
       sizes.set(step, [...(sizes.get(step) ?? []), ...bs]);
@@ -119,11 +120,12 @@ describe('zone pins', () => {
     const { centroid, containsPoint } = await import('../../grammar/polygon.js');
     const tree = city(1);
     const blocks: RegionNode[] = [];
+    const typeOf = heldBy(tree, 'district', 'district.type');
     walk(tree, n => { if (n.kind === 'block' && containsPoint(n.geometry.footprint, centroid(n.geometry.footprint))) blocks.push(n); });
-    const tb = blocks.find(b => b.attrs['district.type'] === 'town-business' && String(b.attrs.faces).includes('L') && b.attrs['block.zone'] !== 'HO')!;
-    const sub = blocks.find(b => b.attrs['district.type'] === 'suburban')!;
+    const tb = blocks.find(b => typeOf(b.id) === 'town-business' && String(b.attrs.faces).includes('L') && b.attrs['block.zone'] !== 'HO')!;
+    const sub = blocks.find(b => typeOf(b.id) === 'suburban')!;
     expect(tb && sub).toBeTruthy();
-    const base = createCityDoc({ name: 'pins', seed: 1, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+    const base = createCityDoc({ name: 'pins', seed: 1, now: 'n', id: 'o', stages: STAGES });
     const pin = (b: RegionNode, zone: string, k: number) => ({ id: `o${k}`, stage: 'blocks', kind: 'block', anchor: centroid(b.geometry.footprint), settings: { 'block.zone': zone }, createdAt: `2026-11-25T00:00:0${k}Z` });
     const res = generate({ doc: { ...base, generatedThrough: THROUGH, overrides: [pin(tb, 'HO', 1), pin(sub, 'UO', 2)] }, fromStage: 0, stages: STAGES });
     let pinned: RegionNode | undefined;
@@ -136,13 +138,14 @@ describe('zone pins', () => {
   it('zones every block by its district and the roads it faces', async () => {
     const { zoneFits } = await import('./zones.js');
     let zoned = 0, all = 0;
+    const typeOf = heldBy(city(1), 'district', 'district.type');
     walk(city(1), n => {
       if (n.kind !== 'block') return;
       all++;
       if (n.attrs['block.zone'] === undefined) return;
       zoned++;
       const faces = String(n.attrs.faces).split(',').filter(Boolean) as ('A' | 'C' | 'L')[];
-      expect(zoneFits(n.attrs['district.type'] as 'urban', faces, n.attrs['block.zone'] as 'MR'), n.id).toBe(true);
+      expect(zoneFits(typeOf(n.id) as 'urban', faces, n.attrs['block.zone'] as 'MR'), n.id).toBe(true);
     });
     expect(zoned / all).toBeGreaterThan(0.8);
   }, 120_000);
@@ -152,8 +155,8 @@ describe('blocks at 30 km', () => {
   it('still divides the developed land', async () => {
     const { LARGE_SCALE } = await import('../testing.js');
     const L = LARGE_SCALE as unknown as Record<string, Record<string, number>> & { site: number };
-    const base = createCityDoc({ name: '30', seed: 1, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
-    const doc = { ...base, site: { size: L.site }, stages: base.stages.map(s => ({ ...s, settings: { ...s.settings, ...(L[s.id] ?? {}) } })), generatedThrough: THROUGH };
+    const base = createCityDoc({ name: '30', seed: 1, now: 'n', id: 'o', stages: STAGES });
+    const doc = { ...base, site: { size: L.site }, parameters: Object.assign({}, ...STAGES.map(st => L[st.id])), generatedThrough: THROUGH };
     const stats = generate({ doc, fromStage: 0, stages: STAGES }).tree.data!.blockStats!;
     expect(stats.blocks).toBeGreaterThan(5000);
   }, 300_000);
