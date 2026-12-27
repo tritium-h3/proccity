@@ -20,6 +20,7 @@ import type { Decision, Decisions, Given, Shape } from '../../levels/types.js';
 import { heightRaster } from '../blocks/height.js';
 import { blockStream } from '../layout/rows.js';
 import { fare, givenOn, layLot, noted } from '../layout/stage.js';
+import { chained, ownOf } from '../declared.js';
 import { kernelOf } from '../kernel.js';
 import type { Stage } from '../types.js';
 
@@ -83,8 +84,8 @@ export const buildings: Stage = {
         stats.buildings++;
         const shape = roundShape(b.shape), plinth = plinthOf(region.geometry.footprint.flat(2) as [number, number][], ground.at);
         // What the lot's buildings share holds like any rule's answer made on the lot.
-        const given: Given = { ...fromAbove, 'building.role': b.role };
-        if (shared) for (const [name, value] of Object.entries(shared)) given[name] = value;
+        const own = ownOf(kernel.declaredOn(region), region.id);
+        const given: Given = chained({ ...fromAbove, 'building.role': b.role, ...shared }, own);
         try {
           const r = givingWay(given, g => derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape, height: mm(b.height), plinth, given: g, rng: blockStream(seed, region.id), draw: false }));
           fare(kernel, { id: region.id, kind: 'building' }, given, r.built.tree, r.gaveWay);
@@ -100,6 +101,8 @@ export const buildings: Stage = {
               const v = decidedIn(r.built.tree, name);
               if (v !== undefined) shared[name] = v;
               if (name in decisions) { alike[name] = decisions[name]; delete decisions[name]; }
+              // declared on this building alone: its others only find it on the lot
+              else if (name in own && v !== undefined) alike[name] = v;
             }
             if (Object.keys(alike).length) data.set(lot.id, { alike });
           }

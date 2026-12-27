@@ -4,6 +4,7 @@
 
 import type { RegionNode } from '../../doc/types.js';
 import type { Decisions, Given, Shape } from '../../levels/types.js';
+import { chained, ownOf } from '../declared.js';
 import { givenOn, without } from '../layout/stage.js';
 
 export interface Described { origin: [number, number]; shape: Shape; given: Given; decisions: Decisions }
@@ -13,6 +14,6 @@ export interface Described { origin: [number, number]; shape: Shape; given: Give
 export function describe(b: RegionNode, lot: RegionNode, declared: (node: RegionNode) => Given): Described | null {
   const d = b.data?.building;
   if (!d) return null;
-  const given = without(givenOn(declared, lot), b.data?.gaveWay ?? []);
+  const given = without(chained(givenOn(declared, lot), ownOf(declared(b), b.id)), b.data?.gaveWay ?? []);
   return { origin: d.origin, shape: d.shape, given: { ...given, 'building.role': String(b.attrs.role ?? 'main') }, decisions: { ...lot.data?.alike, ...d.decisions } };
 }

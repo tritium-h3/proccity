@@ -104,7 +104,7 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
           return value;
         }
         // Declared above the structure, by a user perhaps: an answer holds, a limit narrows the choice.
-        const declared = chains.get(name);
+        const declared = chains.get(name), possible = c;
         let user: Declaration | undefined;
         if (declared) {
           const r = choose(rule, name, c, { declared });
@@ -125,7 +125,7 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
         counts[i] = opts.length;
         if (!(name in made)) made = { ...made, [name]: value };
         node.attrs[name] = value;
-        node.decided.push({ name, value, candidates: c, adjusted: k === 0 && have !== undefined && opts[0] !== have, above: false, ...(user ? { user } : {}) });
+        node.decided.push({ name, value, candidates: possible, adjusted: k === 0 && have !== undefined && opts[0] !== have, above: false, ...(user ? { user } : {}) });
         return value;
       };
       const kit = {

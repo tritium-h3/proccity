@@ -15,7 +15,7 @@ import { sharedLength, TOUCH } from '../districts/graph.js';
 import type { Stage } from '../types.js';
 import { assignSteps, type SubInfo } from './assign.js';
 import { densityField } from './field.js';
-import { codeOf, labelOf, nominal, STEPS } from './rules.js';
+import { codeOf, labelOf, nominal, stepCandidates } from './rules.js';
 import { kernelOf } from '../kernel.js';
 import { pieceStream } from '../../levels/decide.js';
 
@@ -102,8 +102,7 @@ export const subdistricts: Stage = {
     // 3. Steps set by the user (on the piece or above it), where the type allows them; then the rest.
     const pins = new Map<number, number>();
     pieces.forEach((p, i) => {
-      const steps = [0, ...STEPS[p.type]].map(value => ({ value }));
-      const set = kernel.given({ id: p.id, kind: 'subdistrict', parent: p.parent, footprint: p.fp }, 'subdistrict.step', { values: steps });
+      const set = kernel.given({ id: p.id, kind: 'subdistrict', parent: p.parent, footprint: p.fp }, 'subdistrict.step', stepCandidates(p.type));
       if (set !== undefined) pins.set(i, Number(set));
     });
     // A step is the type's nominal density moved by how far this piece's field is from its

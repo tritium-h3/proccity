@@ -126,11 +126,27 @@
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--space-3); margin: 0; font-size: 0.8125rem; }
 .facts dt { color: var(--text-muted); }
 .facts dd { margin: 0; font-family: var(--font-mono); font-size: 0.75rem; text-align: right; }
-.overrideRow { margin-bottom: var(--space-2); }
-.badge {
-  padding: 0 var(--space-1); color: var(--accent); border: 1px solid var(--accent);
-  border-radius: 4px; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em;
+
+/* one decision: its value, its control, where it came from */
+.decision { padding: var(--space-1) 0 var(--space-1) var(--space-2); margin-bottom: var(--space-1); border-left: 2px solid transparent; font-size: 0.8125rem; }
+.mine { border-left-color: var(--accent); }
+.decisionHead { display: flex; align-items: baseline; gap: var(--space-2); }
+.decisionHead .fieldLabel { flex: 1; }
+.decision input[type='range'] { display: block; width: 100%; accent-color: var(--accent); }
+.decision select, .filter {
+  width: 100%; padding: 2px var(--space-1); color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: 4px; font: inherit;
 }
+.filter { margin-bottom: var(--space-2); font-size: 0.8125rem; }
+.decisionFoot { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); align-items: center; color: var(--text-muted); font-size: 0.75rem; }
+.decisionFoot label { display: flex; align-items: center; gap: 3px; margin-left: auto; cursor: pointer; }
+.decisionFoot input, .checks input { accent-color: var(--accent); margin: 0; }
+.decisionNote { color: var(--text-muted); font-size: 0.75rem; }
+.link { padding: 0; color: var(--accent); background: none; border: 0; cursor: pointer; font: inherit; text-align: left; }
+.link:hover { text-decoration: underline; }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: 1px var(--space-2); font-size: 0.75rem; }
+.checks label { display: flex; align-items: center; gap: 4px; }
+.places { margin: 0 0 var(--space-2); padding-left: var(--space-4); font-size: 0.75rem; }
 
 /* Toasts */
 .toasts {

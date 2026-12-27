@@ -73,6 +73,22 @@ export function declarer(parameters: Declarations, layer: Layer = EMPTY_LAYER): 
   };
 }
 
+/** What's declared on the very piece a chain leads to (not above it): ids are paths, so its depth is known. */
+export function ownOf(given: Given, id: string): Given {
+  const depth = id.split('/').length, out: Given = {};
+  for (const [name, ds] of Object.entries(given)) if (Array.isArray(ds)) { const own = ds.filter(d => d.depth === depth); if (own.length) out[name] = own; }
+  return out;
+}
+/** One chain after another, by name. */
+export function chained(above: Given, below: Given): Given {
+  const out: Given = { ...above };
+  for (const [name, ds] of Object.entries(below)) {
+    const had = out[name];
+    out[name] = had === undefined || !Array.isArray(ds) ? ds : [...(Array.isArray(had) ? had : [{ value: had, by: 'rule' as const }]), ...ds];
+  }
+  return out;
+}
+
 /** The answers among what's given: a piece's look from afar, before its own decisions. */
 export function answersOf(given: Given): Decisions {
   const out: Decisions = {};

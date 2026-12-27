@@ -1,0 +1,177 @@
+// The inspector's model (2026-12-27-decisions-inspector-design.md, "The inspector"): for one piece, every
+// decision made on it and every one made further down that may be declared on it, each with what holds,
+// where that came from and what else it could be. Pure: read from the city as it stands (what's declared
+// is found by the walk down, `declared.ts`; a lot's or building's answers by deriving it again).
+
+import type { CityDoc, Override, RegionNode, SettingValue } from '../doc/types.js';
+import { groundHeightAt } from '../doc/ground.js';
+import { ancestry, walk } from '../doc/tree.js';
+import { containsPoint } from '../grammar/polygon.js';
+import { effective, isLimit, isRange, levelOf } from '../levels/decide.js';
+import { derive, nodes, Refusal, type Decided, type DerivationNode } from '../levels/derive.js';
+import type { Candidates, Declaration, Declared, Entry, Given } from '../levels/types.js';
+import type { DeclaredOn } from '../pipeline/declaredIn.js';
+import { describe } from '../stages/buildings/describe.js';
+import { plinthOf } from '../stages/buildings/stage.js';
+import { PARAMETER } from '../stages/declared.js';
+import { STAGES } from '../stages/index.js';
+import { givenOn, layLot } from '../stages/layout/stage.js';
+import { optionsAt } from '../stages/options.js';
+import { LEVEL_ORDER, levelOfKind, settable, settableOn, settingNamed } from '../stages/values.js';
+
+/** Where a declaration was made: a piece (by id), or null for the whole city. */
+export interface From { id: string | null; by: 'user' | 'rule' }
+
+export interface Row {
+  entry: Entry & { default?: SettingValue };
+  /** what holds on this piece: its answer, else the limit or default that would */
+  value?: Declared;
+  /** drawn by the generator; undeclared (the rule's default holds); declared here; or from above */
+  source: 'drawn' | 'undeclared' | 'here' | 'above';
+  /** the declaration that holds, when it's from above */
+  from?: From;
+  /** what the user declared on this very piece */
+  mine?: Declared;
+  /** what's declared above it, which only an override may go against */
+  limit?: { value: Declared; from: From };
+  /** a user's declaration that doesn't hold here */
+  gaveWay?: { value: Declared; from: From };
+  /** what it could be on this very piece */
+  options?: Candidates;
+}
+
+/** Whether what's declared below keeps within what's declared above. */
+export function within(above: Declared, below: Declared): boolean {
+  if (Array.isArray(above)) return (Array.isArray(below) ? below : [below]).every(v => above.includes(String(v)));
+  if (isRange(above)) {
+    const [lo, hi] = isRange(below) ? [below.min, below.max] : typeof below === 'number' ? [below, below] : [-Infinity, Infinity];
+    return lo >= above.min - 1e-9 && hi <= above.max + 1e-9;
+  }
+  if (Array.isArray(below)) return below.length > 0 && below.every(v => v === above);
+  if (isRange(below)) return below.min === above && below.max === above;
+  return below === above;
+}
+
+/** A lot's or a building's derivation, from its stored decisions; null if it has none (or an edit
+ *  that isn't generated yet makes it refuse). */
+export function derivationOf(doc: CityDoc, path: RegionNode[], declared: DeclaredOn): DerivationNode | null {
+  const n = path.at(-1)!, lot = path.at(-2);
+  try {
+    if (n.kind === 'lot') return n.data?.layout ? layLot(n, givenOn(declared, n), 0, n.data.layout)?.tree ?? null : null;
+    const d = n.kind === 'building' && lot ? describe(n, lot, declared) : null;
+    if (!d) return null;
+    const plinth = plinthOf(n.geometry.footprint.flat(2) as [number, number][], (x, z) => groundHeightAt(doc.tree, x, z));
+    return derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape: d.shape, height: Number(n.attrs.height), plinth, given: d.given, decisions: d.decisions, draw: false }).tree;
+  } catch (e) {
+    if (e instanceof Refusal) return null;
+    throw e;
+  }
+}
+
+const levelRank = (key: string) => (LEVEL_ORDER as readonly string[]).indexOf(levelOf(key));
+
+/** One decision on a piece, from the chain of what's declared on the way down to it. */
+export function rowOf(entry: Row['entry'], path: RegionNode[], chain: Declaration[], made?: Pick<Decided, 'value' | 'candidates'>, gone: { id: string; value: Declared }[] = []): Row {
+  const depth = path.length, whence = (d: Declaration): From => ({ id: d.depth ? path[d.depth - 1]?.id ?? null : null, by: d.by });
+  const above = effective(chain.filter(d => (d.depth ?? 0) < depth)), own = chain.filter(d => d.depth === depth);
+  const mine = own.find(d => d.by === 'user'), ruled = own.findLast(d => d.by === 'rule'), limit = above.at(-1);
+  const lost = gone.map(g => chain.find(d => d.id === g.id)).find(Boolean);
+  const inForce = effective(chain.filter(d => d !== lost)), user = inForce.find(d => d.by === 'user');
+  const missed = lost ?? (user ? undefined : chain.findLast(d => d.by === 'user'));
+  const row: Row = { entry, source: 'drawn' };
+  if (mine) row.mine = mine.value;
+  if (limit) row.limit = { value: limit.value, from: whence(limit) };
+  if (missed) row.gaveWay = { value: missed.value, from: whence(missed) };
+  if (made) row.options = made.candidates;
+  const answer = made ? made.value : ruled?.value;
+  if (answer !== undefined) {
+    row.value = answer;
+    // an answer declared (not a limit it was drawn within) came from there
+    const d = inForce.findLast(x => x !== ruled && !isLimit(x.value) && x.value === answer);
+    if (d) { row.source = d === mine ? 'here' : 'above'; if (d !== mine) row.from = whence(d); }
+  } else if (mine && mine !== lost) { row.value = mine.value; row.source = 'here'; }
+  else if (limit && limit !== lost) { row.value = limit.value; row.source = 'above'; row.from = whence(limit); }
+  else { row.source = 'undeclared'; if (entry.default !== undefined) row.value = entry.default; }
+  return row;
+}
+
+export interface Sheet { /** what this piece is and how it's divided */ here: Row[]; /** used further down */ inside: Row[] }
+
+/** Every decision made on a piece, and every one it may declare for what's inside it. The site's are the
+ *  parameters: they hold for the whole city. */
+export function sheetOf(doc: CityDoc, node: RegionNode, declared: DeclaredOn): Sheet {
+  const path = ancestry(doc.tree, node.id), site = node.kind === 'site';
+  if (site) {
+    const seen = new Set<string>(), inside: Row[] = [];
+    for (const stage of STAGES) for (const f of [...stage.settings, ...(stage.decisions ?? [])]) {
+      if (seen.has(f.key) || f.display) continue;
+      seen.add(f.key);
+      const mine = doc.parameters[f.key], fallback = (f as Row['entry']).default;
+      inside.push({ entry: f, source: mine !== undefined ? 'here' : 'undeclared', ...(mine !== undefined ? { mine, value: mine } : fallback !== undefined ? { value: fallback } : {}) });
+    }
+    return { here: [], inside };
+  }
+  const given: Given = declared(node), level = levelOfKind(node.kind);
+  const tree = node.kind === 'lot' || node.kind === 'building' ? derivationOf(doc, path, declared) : null;
+  const made = new Map<string, Decided>();
+  if (tree) for (const n of nodes(tree)) for (const d of n.decided) if (!made.has(d.name)) made.set(d.name, d);
+  const here: Row[] = [], inside: Row[] = [], seen = new Set<string>();
+  for (const { field } of settable(STAGES, node.kind)) {
+    if (seen.has(field.key)) continue;
+    seen.add(field.key);
+    const g = given[field.key], chain = Array.isArray(g) ? g : [];
+    const row = rowOf(field, path, chain, made.get(field.key), (node.data?.gaveWay ?? []).filter(x => x.name === field.key));
+    if (!row.options) { const o = optionsAt(path, field.key); if (o) row.options = o; }
+    // its own level's, those a structure's derivation made, and a block's row
+    const own = tree ? made.has(field.key) : levelOf(field.key) === level || (node.data?.row !== undefined && field.key in node.data.row);
+    (own ? here : inside).push(row);
+  }
+  // a structure's in the order they were made
+  if (tree) { const order = [...made.keys()]; here.sort((a, b) => order.indexOf(a.entry.key) - order.indexOf(b.entry.key)); }
+  else inside.sort((a, b) => (levelRank(a.entry.key) + 99) % 99 - (levelRank(b.entry.key) + 99) % 99);
+  return { here, inside };
+}
+
+/** The pieces where a declaration doesn't hold: those that noted it, and a city's pieces whose answer
+ *  goes against it. `id`: the edit it came from (`parameters:<name>` for the city's). */
+export function exceptions(node: RegionNode, name: string, id: string, declared: DeclaredOn): string[] {
+  const out: string[] = [];
+  walk(node, n => {
+    if (n.data?.gaveWay?.some(g => g.id === id && g.name === name)) { out.push(n.id); return; }
+    if (n.attrs[name] === undefined && n.data?.row?.[name] === undefined) return;
+    const ds = declared(n)[name];
+    if (Array.isArray(ds) && ds.findLast(d => d.by === 'user')?.id === id && !effective(ds).some(d => d.id === id)) out.push(n.id);
+  });
+  return out;
+}
+
+const rankOf = (kind: string) => (LEVEL_ORDER as readonly string[]).indexOf(levelOfKind(kind) ?? '');
+
+/** The user's own values further down that a new value on a piece (null: the city) would put in conflict:
+ *  they agreed with what held above them, and wouldn't now. Those already in conflict were deliberate. */
+export function newlyConflicting(doc: CityDoc, node: RegionNode | null, name: string, value: Declared): Override[] {
+  const top = node && node.kind !== 'site' ? node : null;
+  const field = settingNamed(STAGES, name)?.field;
+  if (!field || (top && !settableOn(field, top.kind))) return [];
+  const rank = top ? rankOf(top.kind) : 0;
+  const holders = doc.overrides.filter(o => o.settings[name] !== undefined).sort((a, b) => rankOf(a.kind) - rankOf(b.kind));
+  return holders.filter(o => {
+    if (rankOf(o.kind) <= rank || (top && !containsPoint(top.geometry.footprint, o.anchor))) return false;
+    if (within(value, o.settings[name])) return false;
+    // what a user declared nearest above it, as things stand
+    const over = holders.filter(x => rankOf(x.kind) < rankOf(o.kind) && covers(doc.tree, x, o)).at(-1);
+    const before = over ? over.settings[name] : doc.parameters[name];
+    return before === undefined || within(before, o.settings[name]);
+  });
+}
+
+/** Whether the piece one edit is on holds the spot of another. */
+function covers(tree: RegionNode, a: Override, b: Override): boolean {
+  let yes = false;
+  walk(tree, n => { if (!yes && n.stage === a.stage && n.kind === a.kind && containsPoint(n.geometry.footprint, a.anchor)) yes = containsPoint(n.geometry.footprint, b.anchor); });
+  return yes;
+}
+
+export const editIdOf = (doc: CityDoc, node: RegionNode, name: string): string | undefined =>
+  node.kind === 'site' ? (name in doc.parameters ? PARAMETER + name : undefined)
+    : doc.overrides.find(o => o.stage === node.stage && o.kind === node.kind && name in o.settings && containsPoint(node.geometry.footprint, o.anchor))?.id;

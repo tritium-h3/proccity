@@ -8,16 +8,16 @@ import type { Stage } from './types.js';
 
 /** The city's levels, from the top: a kind of piece is at one of them, or at none (roads, water, a
  *  lot's yards), and then takes no values but its own pins. */
-export const LEVEL_ORDER = ['site', 'region', 'district', 'superblock', 'subdistrict', 'block', 'lot'] as const;
+export const LEVEL_ORDER = ['site', 'region', 'district', 'superblock', 'subdistrict', 'block', 'lot', 'layout', 'building'] as const;
 const KIND_LEVEL: Record<string, string> = {
   site: 'site', flat: 'region', slope: 'region', hills: 'region',
-  district: 'district', superblock: 'superblock', subdistrict: 'subdistrict', block: 'block', lot: 'lot',
+  district: 'district', superblock: 'superblock', subdistrict: 'subdistrict', block: 'block', lot: 'lot', building: 'building',
 };
 export const levelOfKind = (kind: string): string | undefined => KIND_LEVEL[kind];
 
 const rank = (level: string) => {
   const i = (LEVEL_ORDER as readonly string[]).indexOf(level);
-  return i < 0 ? LEVEL_ORDER.length : i; // the levels below the lot (a structure's) come after it
+  return i < 0 ? LEVEL_ORDER.length : i; // the levels below a building come after it
 };
 
 /** Whether a value of this setting may be set on a piece of this kind: at or above the lowest level

@@ -41,13 +41,17 @@ export function blockStream(seed: number, id: string): () => number {
   return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 2 ** 32; };
 }
 
+/** Whether a block may be a row: only H zones. */
+export const rowCandidates = (zone: string, share = 0.5): Candidates =>
+  (zone[0] === 'H' ? { values: [{ value: 'both', weight: share }, { value: 'none', weight: 1 - share }] } : { values: [{ value: 'none' }] });
+
 /** The row a block of this zone decides at try `k` (0 the first; later tries shallower, the last no
  *  row), with whether it was declared (then it's retried shallower, never given up for
  *  the whole block). Outside the H zones: no row. */
 export function blockRow(zone: string, block: Piece, kernel: CityKernel, shares: RowShares, k = 0): { row: Decisions; mandated: boolean } {
   const h = zone[0] === 'H', storefront = zone === 'HC' || zone === 'HCR' || zone === 'HCO';
   const share = !h ? 0 : storefront ? shares.storefront : shares.other;
-  const party: Candidates = h ? { values: [{ value: 'both', weight: share }, { value: 'none', weight: 1 - share }] } : { values: [{ value: 'none' }] };
+  const party = rowCandidates(zone, share);
   const mandated = kernel.given(block, 'layout.party-wall', party) !== undefined;
   if (!h) return { row: {}, mandated };
   const wall = kernel.decide(block, 'layout.party-wall', party);

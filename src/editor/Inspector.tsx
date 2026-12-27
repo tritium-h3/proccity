@@ -1,180 +1,135 @@
-import { Fragment } from 'react';
+// The inspector (2026-12-27-decisions-inspector-design.md): the selected piece by name, the way down to
+// it, the decisions made on it, and those further down it may declare for everything inside it.
+
+import { useMemo, useState } from 'react';
 import { ancestry } from '../doc/tree.js';
-import { area } from '../grammar/polygon.js';
-import { STAGES } from '../stages/index.js';
-import { resolveAttr } from '../stages/settings.js';
-import { isDecision, settable } from '../stages/values.js';
 import type { CityDoc, RegionNode } from '../doc/types.js';
-import type { Entry } from '../levels/types.js';
-import type { SettingValue } from '../doc/types.js';
-import { overrideOn, renameFor, type CityEditor } from './useCityEditor.js';
-import { SettingField } from './SettingField.js';
+import { area } from '../grammar/polygon.js';
+import { isName, levelOf } from '../levels/decide.js';
+import { labelOf } from '../levels/entries.js';
+import { pieceNames, type PieceNames } from '../naming/nameOf.js';
+import { declaredIn, type DeclaredOn } from '../pipeline/declaredIn.js';
+import { STAGES } from '../stages/index.js';
+import { DecisionField } from './DecisionField.js';
+import { editIdOf, exceptions, sheetOf, type Row } from './decisions.js';
 import styles from './editor.module.css';
+import { SettingField } from './SettingField.js';
+import { renameFor, type CityEditor } from './useCityEditor.js';
 
-type Field = Entry & { default?: SettingValue };
-
-const fmtArea = (a: number) => `${Math.round(a).toLocaleString()} m²`;
-
-/** A setting's value at a piece, and where it was set: the piece itself, the nearest piece above it
- *  that has it, else the site (the panel, or its default). */
-function valueAt(doc: CityDoc, path: RegionNode[], f: Field) {
-  for (let i = path.length - 1; i >= 0; i--) {
-    const o = overrideOn(doc, path[i], f.key);
-    if (o) return { value: o.settings[f.key], from: i === path.length - 1 ? null : path[i], here: i === path.length - 1 };
-  }
-  return { value: doc.parameters[f.key] ?? f.default, from: null, here: false };
-}
-
-/** A decision nobody set: what the generator made here, if anything; a choice gets a blank, "left to
- *  the generator", to pick and to go back to. */
-const UNSET = '';
-function asDecision(f: Field, node: RegionNode, v: ReturnType<typeof valueAt>, set: boolean) {
-  if (set) return { field: f, value: v.value };
-  const made = node.attrs[f.key];
-  if (f.type === 'choice') return { field: { ...f, options: [{ value: UNSET, label: '—' }, ...f.options] }, value: made === undefined ? UNSET : String(made) };
-  return { field: f, value: (made as number | undefined) ?? f.default };
-}
+const fmtArea = (a: number) => (a >= 20_000 ? `${(a / 1e4).toFixed(a >= 1e6 ? 0 : 1)} ha` : `${Math.round(a).toLocaleString()} m²`);
+const plural = (kind: string) => ({ site: 'the whole city', flat: 'this region', slope: 'this region', hills: 'this region' })[kind] ?? `this ${kind}`;
 
 export function Inspector({ editor }: { editor: CityEditor }) {
   const { doc, selectedId, actions } = editor;
-  const path = doc && selectedId ? ancestry(doc.tree, selectedId) : [];
-  const node = path.at(-1);
-
+  const node = useMemo(() => (doc && selectedId ? ancestry(doc.tree, selectedId).at(-1) : undefined), [doc, selectedId]);
   if (!doc || !node) {
     return (
       <aside className={styles.right}>
         <h2 className={styles.heading}>Inspector</h2>
         <p className={styles.muted}>Click a region in the view to inspect it.</p>
+        {doc && <button className={styles.small} onClick={() => actions.selectNode(doc.tree.id)}>Inspect the whole city</button>}
       </aside>
     );
   }
+  return <Piece key={node.id} doc={doc} node={node} editor={editor} />;
+}
 
-  const fullSchema = STAGES.find(s => s.id === node.stage)?.overridable?.[node.kind] ?? [];
-  // The name has its own row at the top; the rest are local settings.
-  const nameField = fullSchema.find(f => f.key === 'name');
-  const schema = fullSchema.filter(f => f.key !== 'name');
+function Piece({ doc, node, editor }: { doc: CityDoc; node: RegionNode; editor: CityEditor }) {
+  const { actions } = editor;
+  const { tree, overrides, parameters, name: cityName } = doc;
+  const names = useMemo(() => pieceNames(doc), [tree, overrides, cityName]); // eslint-disable-line react-hooks/exhaustive-deps
+  const declared = useMemo(() => declaredIn({ tree, overrides, parameters }, STAGES), [tree, overrides, parameters]);
+  const sheet = useMemo(() => sheetOf(doc, node, declared), [doc, node, declared]);
+  const nameField = STAGES.find(s => s.id === node.stage)?.overridable?.[node.kind]?.find(f => f.key === 'name');
   const rename = renameFor(doc, node)?.settings.name as string | undefined;
-  const generated = [node.attrs.regionName, node.attrs.districtName, node.attrs.roadName].find(v => typeof v === 'string') as string | undefined;
-  const isLot = node.kind === 'lot';
-  const address = typeof node.attrs.address === 'string' ? node.attrs.address : undefined;
-  const inheritedKeys = [...new Set(path.flatMap(n => Object.keys(n.attrs)))];
+  const generated = [node.attrs.districtName, node.attrs.regionName, node.attrs.roadName].find(v => typeof v === 'string') as string | undefined;
   const { low, high } = node.geometry.height;
+  const facts = Object.entries(node.attrs).filter(([k]) => !isName(k));
+  const field = (row: Row, here: boolean) => <Declarable key={row.entry.key} row={row} here={here} doc={doc} node={node} declared={declared} names={names} editor={editor} />;
 
   return (
     <aside className={styles.right}>
       <h2 className={styles.heading}>Inspector</h2>
       <nav className={styles.crumbs}>
-        {path.map((n, i) => (
-          <span key={n.id}>
+        {names.trail(node.id).map((t, i, all) => (
+          <span key={t.id}>
             {i > 0 && <span className={styles.crumbSep}>›</span>}
-            <button className={n.id === node.id ? styles.crumbCurrent : styles.crumb} onClick={() => actions.selectNode(n.id)}>
-              {n.name}
-            </button>
+            <button className={i === all.length - 1 ? styles.crumbCurrent : styles.crumb} onClick={() => actions.selectNode(t.id)}>{t.step}</button>
           </span>
         ))}
       </nav>
-
-      {(rename || generated || address) && (
-        <div className={styles.title}>
-          {/* A lot's name sits alongside its address, never replacing it. */}
-          {isLot ? (
-            <>
-              {rename && <div className={styles.titleName}>{rename}</div>}
-              {address && <div className={rename ? styles.titleSub : styles.titleName}>{address}</div>}
-            </>
-          ) : (
-            <>
-              <div className={styles.titleName}>{rename ?? generated}</div>
-              {rename && generated && <div className={styles.titleSub}>generated: {generated}</div>}
-            </>
-          )}
-        </div>
-      )}
+      <div className={styles.title}>
+        <div className={styles.titleName}>{names.of(node.id)}</div>
+        <div className={styles.titleSub}>{node.kind === 'site' ? 'the whole city' : node.kind}{rename && generated ? ` · generated as ${generated}` : ''}</div>
+      </div>
       {nameField && (
-        <SettingField field={{ ...nameField, label: isLot ? 'Lot name' : 'Rename' }} value={rename ?? ''} onChange={v => actions.setName(node.id, String(v))} />
+        <SettingField field={{ ...nameField, label: node.kind === 'lot' ? 'Lot name' : 'Rename' }} value={rename ?? ''} onChange={v => actions.setName(node.id, String(v))} />
       )}
-
       <dl className={styles.facts}>
-        <dt>Kind</dt><dd>{node.kind}</dd>
         <dt>Area</dt><dd>{fmtArea(area(node.geometry.footprint))}</dd>
-        <dt>Height</dt><dd>{low}–{high === null ? 'open' : `${high} m`}</dd>
+        {high !== null && <><dt>Height</dt><dd>{low}–{high} m</dd></>}
         {node.data?.stats && node.data.stats.pondsPlaced < node.data.stats.pondsRequested && (
           <><dt>Ponds placed</dt><dd>{node.data.stats.pondsPlaced} of {node.data.stats.pondsRequested}</dd></>
         )}
-        {inheritedKeys.map(k => (
-          <Fragment key={k}><dt>{k}</dt><dd>{String(resolveAttr(path, k, {}))}</dd></Fragment>
-        ))}
       </dl>
-
-      {schema.length > 0 && (
-        <>
-          <h3 className={styles.subheading}>Local settings</h3>
-          {schema.map(f => {
-            const o = overrideOn(doc, node, f.key);
-            return (
-              <div key={f.key} className={styles.overrideRow}>
-                {/* A pending override's own value, not the generated one: the region only updates
-                    when regeneration lands, and showing the stale value made the slider jump
-                    back mid-edit and report the snapped value as a new edit. */}
-                <SettingField field={f} value={o ? o.settings[f.key] : resolveAttr(path, f.key, {})} onChange={v => actions.setOverride(node.id, f.key, v)} />
-                {o && (
-                  <div className={styles.row}>
-                    <span className={styles.badge}>override</span>
-                    <button className={styles.small} onClick={() => actions.removeOverride(o.id)}>Remove</button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </>
+      {facts.length > 0 && (
+        <details className={styles.group}>
+          <summary>Facts</summary>
+          <dl className={styles.facts}>{facts.map(([k, v]) => [<dt key={k}>{k}</dt>, <dd key={`${k}=`}>{String(v)}</dd>])}</dl>
+        </details>
       )}
-      <SetHere doc={doc} path={path} node={node} editor={editor} />
+
+      {sheet.here.length > 0 && <><h3 className={styles.subheading}>Decided here</h3>{sheet.here.map(r => field(r, true))}</>}
+      {sheet.inside.length > 0 && <Inside rows={sheet.inside} kind={node.kind} field={r => field(r, false)} />}
     </aside>
   );
 }
 
-/** Values of any setting used at or below this piece, set on it (Block size for one district): by the
- *  stage that uses them, folded away. A value set here holds for every piece below it. */
-function SetHere({ doc, path, node, editor }: { doc: CityDoc; path: RegionNode[]; node: RegionNode; editor: CityEditor }) {
-  const all = settable(STAGES, node.kind);
-  if (!all.length) return null;
-  const stages = [...new Set(all.map(x => x.stage))];
+/** One decision, with how the value declared here fared (worked out when there is one). */
+function Declarable({ row, here, doc, node, declared, names, editor }: { row: Row; here: boolean; doc: CityDoc; node: RegionNode; declared: DeclaredOn; names: PieceNames; editor: CityEditor }) {
+  const [shown, setShown] = useState(false);
+  const key = row.entry.key, id = row.mine === undefined ? undefined : editIdOf(doc, node, key);
+  const lost = useMemo(() => (id ? exceptions(node, key, id, declared).filter(x => x !== node.id) : []), [id, node, key, declared]);
   return (
     <>
-      <h3 className={styles.subheading}>Set here</h3>
-      <p className={styles.muted}>Holds for everything in this {node.kind}, over the site&apos;s.</p>
-      {stages.map(stage => {
-        const mine = all.filter(x => x.stage === stage);
-        const setCount = mine.filter(x => overrideOn(doc, node, x.field.key)).length;
+      <DecisionField row={row} here={here} lost={lost.length} onShowLost={() => setShown(!shown)}
+        place={x => (x === null ? 'the whole city' : names.of(x))} onSelect={editor.actions.selectNode}
+        onDeclare={(v, k) => editor.actions.declare(node.id, key, v, k && `${node.id}|${k}`)} />
+      {shown && lost.length > 0 && (
+        <ul className={styles.places}>
+          {lost.slice(0, SHOWN).map(x => <li key={x}><button className={styles.link} onClick={() => editor.actions.selectNode(x)}>{names.of(x)}</button></li>)}
+          {lost.length > SHOWN && <li>and {lost.length - SHOWN} more</li>}
+        </ul>
+      )}
+    </>
+  );
+}
+const SHOWN = 50;
+
+/** What's used further down, by the level that uses it, folded away, with a filter. */
+function Inside({ rows, kind, field }: { rows: Row[]; kind: string; field(r: Row): React.ReactNode }) {
+  const [text, setText] = useState('');
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (r: Row) => { const s = `${r.entry.label} ${r.entry.key} ${r.entry.group ?? ''}`.toLowerCase(); return words.every(w => s.includes(w)); };
+  const found = rows.filter(matches);
+  const levels = [...new Set(found.map(r => levelOf(r.entry.key)))];
+  return (
+    <>
+      <h3 className={styles.subheading}>Set for everything in {plural(kind)}</h3>
+      <input className={styles.filter} type="search" placeholder={`Find among ${rows.length}…`} value={text} onChange={e => setText(e.target.value)} />
+      {levels.map(level => {
+        const mine = found.filter(r => levelOf(r.entry.key) === level), set = mine.filter(r => r.mine !== undefined).length;
         return (
-          <details key={stage.id} className={styles.group}>
-            <summary>{stage.title}{setCount ? ` · ${setCount} set here` : ''}</summary>
-            {[...new Set(mine.map(x => x.field.group))].map(group => {
-              const fields = mine.filter(x => x.field.group === group).map(({ field: f }) => {
-                const v = valueAt(doc, path, f), o = v.here ? overrideOn(doc, node, f.key) : undefined;
-                const shown = isDecision(stage, f.key) ? asDecision(f, node, v, v.here || !!v.from) : { field: f, value: v.value };
-                return (
-                  <div key={f.key} className={styles.overrideRow}>
-                    <SettingField field={shown.field} value={shown.value} onChange={x => {
-                      if (x !== UNSET) editor.actions.setOverride(node.id, f.key, x);
-                      else if (o) editor.actions.removeOverride(o.id);
-                    }} />
-                    <div className={styles.row}>
-                      {o ? (
-                        <>
-                          <span className={styles.badge}>set here</span>
-                          <button className={styles.small} onClick={() => editor.actions.removeOverride(o.id)}>Remove</button>
-                        </>
-                      ) : v.from && <span className={styles.muted}>from {v.from.name}</span>}
-                    </div>
-                  </div>
-                );
-              });
-              return group ? <details key={group} className={styles.group}><summary>{group}</summary>{fields}</details> : fields;
+          <details key={level} className={styles.group} {...(words.length ? { open: true } : {})}>
+            <summary>{labelOf(level)}{set ? ` · ${set} set here` : ''}</summary>
+            {[...new Set(mine.map(r => r.entry.group))].map(g => {
+              const fields = mine.filter(r => r.entry.group === g).map(field);
+              return g ? <details key={g} className={styles.group} {...(words.length ? { open: true } : {})}><summary>{g}</summary>{fields}</details> : fields;
             })}
           </details>
         );
       })}
+      {!found.length && <p className={styles.muted}>Nothing by that name.</p>}
     </>
   );
 }

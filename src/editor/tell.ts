@@ -11,7 +11,7 @@ import { pieceNames, type PieceNames } from '../naming/nameOf.js';
 import type { DroppedOverride } from '../pipeline/overrides.js';
 import { CATALOG } from '../stages/catalog.js';
 
-const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);
+export const list = (xs: string[], last = 'or') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${last} ${xs.at(-1)}`);
 
 /** A declared value as it reads: an option's label, a number with its unit, yes or no. */
 export function valueLabel(e: Entry | undefined, v: Declared): string {
