@@ -14,7 +14,7 @@ import { declarer, EMPTY_LAYER, type Layer } from './declared.js';
 import type { CityKernel, Piece } from './types.js';
 
 /** How a user's declaration fared: on the piece it was made on (`own`), or above the pieces it reaches. */
-export interface Fared { override: string; name: string; own: boolean; held: number; missed: number; value: Declared; kind?: string; why?: string }
+export interface Fared { override: string; name: string; own: boolean; held: number; missed: number; value: Declared; kind?: string; why?: string; /** a few of the pieces where it gave way, by id */ places?: string[] }
 
 export interface BoundKernel extends CityKernel {
   /** what happened to each user's declaration the stage consulted */
@@ -41,9 +41,9 @@ export function cityKernel(o: { tree: RegionNode; overrides: Override[]; seed: n
   const byPiece = new Map<string, Map<string, boolean>>();
   const count: CityKernel['count'] = (piece, name, d, held, why) => {
     if (!d.id) return;
-    const k = `${d.id}|${name}`, own = d.own === true;
+    const k = `${d.id}|${name}|${piece.kind}`, own = d.own === true;
     if (!fared.has(k)) fared.set(k, { override: d.id, name, own, held: 0, missed: 0, value: d.value, kind: piece.kind });
-    if (!held) fared.get(k)!.why = why;
+    if (!held && why) fared.get(k)!.why = why;
     if (!byPiece.has(k)) byPiece.set(k, new Map());
     byPiece.get(k)!.set(piece.id, held);
   };
@@ -74,8 +74,8 @@ export function cityKernel(o: { tree: RegionNode; overrides: Override[]; seed: n
       return g !== undefined ? g : choose(piece.kind, name, c, { rng: pieceStream(o.seed, piece.id, name) }).value;
     },
     report: () => [...fared.entries()].map(([k, f]) => {
-      const held = [...byPiece.get(k)!.values()];
-      return { ...f, held: held.filter(Boolean).length, missed: held.filter(x => !x).length };
+      const held = [...byPiece.get(k)!.values()], places = [...byPiece.get(k)!].filter(([, h]) => !h).slice(0, 3).map(([id]) => id);
+      return { ...f, held: held.filter(Boolean).length, missed: held.filter(x => !x).length, ...(places.length ? { places } : {}) };
     }),
   };
 }

@@ -166,7 +166,7 @@ export function useCityEditor() {
     const { result } = outcome;
     const latest = docRef.current;
     if (!latest) return;
-    const done: CityDoc = { ...latest, tree: result.tree, overrides: result.overrides };
+    const done: CityDoc = { ...latest, tree: result.tree, overrides: result.overrides, parameters: result.parameters };
     // Ids are positional, so after a regenerate the old id may name a different region.
     // Re-find the selection the way overrides re-attach: same stage and kind, under the picked point.
     const sel = selectedRef.current && findById(latest.tree, selectedRef.current);
