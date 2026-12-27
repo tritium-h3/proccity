@@ -51,7 +51,7 @@ export function layLot(lot: RegionNode, given: Given, seed: number, stored?: Dec
   if (!ring) return null;
   const input = lotFromCity(ring as P2[], String(lot.attrs.edges ?? ''), lot.attrs.front as string | undefined);
   if (!input || checkConvexFootprint(input.footprint)) return null;
-  const r = derive('lot', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, given: input.front !== undefined ? { ...given, 'layout.front': input.front } : given, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }) });
+  const r = derive('lot', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, draw: false, given: input.front !== undefined ? { ...given, 'layout.front': input.front } : given, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }) });
   const out: Laid = { buildings: [], barriers: [], ground: {}, decisions: r.decisions, origin: input.origin, tree: r.tree };
   const barriers: P2[][] = [], ground: Record<string, P2[][]> = {};
   const visit = (n: DerivationNode) => {

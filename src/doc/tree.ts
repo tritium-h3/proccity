@@ -15,11 +15,12 @@ export function findById(root: RegionNode, id: string): RegionNode | undefined {
 
 /** Nodes from the root down to `id`, inclusive; [] when not found. */
 export function ancestry(root: RegionNode, id: string): RegionNode[] {
-  if (root.id === id) return [root];
-  if (!id.startsWith(`${root.id}/`)) return [];
-  for (const c of root.children) {
-    const path = ancestry(c, id);
-    if (path.length) return [root, ...path];
+  // ids are paths, so only one child can lead there (compared from the end, where siblings differ)
+  const leads = (n: RegionNode) => (id.length === n.id.length || id.charCodeAt(n.id.length) === 47) && id.startsWith(n.id);
+  const path: RegionNode[] = [];
+  for (let n: RegionNode | undefined = leads(root) ? root : undefined; n; n = n.children.find(leads)) {
+    path.push(n);
+    if (n.id.length === id.length) return path;
   }
   return [];
 }
