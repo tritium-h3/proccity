@@ -9,15 +9,16 @@ import type { RegionNode } from '../doc/types.js';
 const doc = () => createCityDoc({ name: 'x', seed: 1, now: 'n', id: 'i', stages: [] });
 
 describe('normalizeStages (review: Important 5)', () => {
-  it('adds missing registry stages with defaults, in registry order', () => {
-    const d = normalizeStages({ ...doc(), stages: [{ id: 'fake-split', settings: { heightLimit: 90 }, seedOffset: 2 }] }, STAGES);
+  it('adds missing registry stages, in registry order, and drops parameters nothing uses', () => {
+    const d = normalizeStages({ ...doc(), parameters: { heightLimit: 90, retired: 3 }, stages: [{ id: 'fake-split', seedOffset: 2 }] }, STAGES);
     expect(d.stages.map(s => s.id)).toEqual(['fake-grid', 'fake-split']);
-    expect(d.stages[0]).toEqual({ id: 'fake-grid', settings: { cells: 6 }, seedOffset: 0 });
-    expect(d.stages[1]).toEqual({ id: 'fake-split', settings: { heightLimit: 90 }, seedOffset: 2 });
+    expect(d.stages[0]).toEqual({ id: 'fake-grid', seedOffset: 0 });
+    expect(d.stages[1]).toEqual({ id: 'fake-split', seedOffset: 2 });
+    expect(d.parameters).toEqual({ heightLimit: 90 });
   });
 
   it('keeps unknown stage states after the registry ones', () => {
-    const d = normalizeStages({ ...doc(), stages: [{ id: 'retired', settings: {}, seedOffset: 0 }] }, STAGES);
+    const d = normalizeStages({ ...doc(), stages: [{ id: 'retired', seedOffset: 0 }] }, STAGES);
     expect(d.stages.map(s => s.id)).toEqual(['fake-grid', 'fake-split', 'retired']);
   });
 
@@ -30,7 +31,7 @@ describe('normalizeStages (review: Important 5)', () => {
     const base = doc();
     const leaf = (id: string, stage: string): RegionNode => ({ id, name: id, kind: stage, stage, geometry: base.tree.geometry, attrs: {}, children: [] });
     const tree = { ...base.tree, children: [{ ...leaf('site/a', 'arterials'), children: [leaf('site/a/b', 'blocks')] }] };
-    const old = ['terrain', 'districts', 'arterials', 'blocks'].map(id => ({ id, settings: {}, seedOffset: 0 }));
+    const old = ['terrain', 'districts', 'arterials', 'blocks'].map(id => ({ id, seedOffset: 0 }));
     const d = normalizeStages({ ...base, tree, stages: old, generatedThrough: 3 }, REAL);
     expect(d.stages.map(s => s.id).slice(0, 5)).toEqual(['terrain', 'districts', 'arterials', 'subdistricts', 'blocks']);
     expect(d.generatedThrough).toBe(2);
@@ -41,7 +42,7 @@ describe('normalizeStages (review: Important 5)', () => {
   });
 
   it('leaves a city alone when the new stage is past what it generated', () => {
-    const old = ['terrain', 'districts', 'arterials', 'blocks'].map(id => ({ id, settings: {}, seedOffset: 0 }));
+    const old = ['terrain', 'districts', 'arterials', 'blocks'].map(id => ({ id, seedOffset: 0 }));
     const d = normalizeStages({ ...doc(), stages: old, generatedThrough: 2 }, REAL);
     expect(d.generatedThrough).toBe(2);
   });

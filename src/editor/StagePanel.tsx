@@ -75,10 +75,11 @@ export function StagePanel({ editor }: { editor: CityEditor }) {
 
       {STAGES.map((stage, i) => {
         const generated = i <= doc.generatedThrough;
-        const state = doc.stages.find(s => s.id === stage.id);
         const field = (f: Field) => (
-          <SettingField key={f.key} field={f} value={state?.settings[f.key]}
-            onChange={(v, k) => actions.setStageSetting(i, f.key, v, k ? `${stage.id}.${k}` : undefined)} />
+          <div key={f.key} className={f.key in doc.parameters ? styles.declared : undefined}>
+            <SettingField field={f} value={doc.parameters[f.key]} onChange={(v, k) => actions.setParameter(f.key, v, k)} />
+            {f.key in doc.parameters && <button className={styles.clear} title="Back to the default" onClick={() => actions.setParameter(f.key, undefined)}>×</button>}
+          </div>
         );
         return (
           <div key={stage.id}>

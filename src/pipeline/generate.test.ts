@@ -3,13 +3,13 @@ import { createCityDoc } from '../doc/create.js';
 import { ancestry, walk } from '../doc/tree.js';
 import type { CityDoc, Override, RegionNode } from '../doc/types.js';
 import { FAKE_STAGES as STAGES } from '../stages/testing.js';
-import { defaultsFor, resolveAttr } from '../stages/settings.js';
+import { resolveAttr } from '../stages/settings.js';
 import { generate, generateIter } from './generate.js';
 
 const baseDoc = (): CityDoc => ({
   ...createCityDoc({
     name: 'T', seed: 123, now: '2026-11-20T00:00:00.000Z', id: 'c',
-    stages: STAGES.map(s => ({ id: s.id, defaults: defaultsFor(s.settings) })),
+    stages: STAGES,
   }),
   generatedThrough: 1,
 });
@@ -20,9 +20,7 @@ const nodesOfKind = (tree: RegionNode, kind: string) => {
   return out;
 };
 
-const withSetting = (doc: CityDoc, stage: number, key: string, value: number): CityDoc => ({
-  ...doc, stages: doc.stages.map((s, i) => (i === stage ? { ...s, settings: { ...s.settings, [key]: value } } : s)),
-});
+const withSetting = (doc: CityDoc, key: string, value: number): CityDoc => ({ ...doc, parameters: { ...doc.parameters, [key]: value } });
 
 const anchorOverride: Override = {
   id: 'o1', stage: 'fake-grid', kind: 'cell', anchor: [10, 10],
@@ -40,7 +38,7 @@ describe('generate', () => {
   it('leaves earlier stages identical when regenerating from a later one', () => {
     const doc = baseDoc();
     const first = generate({ doc, fromStage: 0, stages: STAGES });
-    const changed = withSetting({ ...doc, tree: first.tree }, 1, 'heightLimit', 120);
+    const changed = withSetting({ ...doc, tree: first.tree }, 'heightLimit', 120);
     const second = generate({ doc: changed, fromStage: 1, stages: STAGES });
     const strip = (t: RegionNode) => ({ ...t, children: [] });
     expect(nodesOfKind(second.tree, 'cell').map(strip)).toEqual(nodesOfKind(first.tree, 'cell').map(strip));
@@ -96,7 +94,7 @@ import { fakeAnnotate, fakeGrid } from '../stages/testing.js';
 
 describe('stage annotations (terrain plan Task 2)', () => {
   const annotDoc = (): CityDoc => ({
-    ...createCityDoc({ name: 'A', seed: 1, now: 'n', id: 'a', stages: [{ id: 'fake-annotate', defaults: {} }] }),
+    ...createCityDoc({ name: 'A', seed: 1, now: 'n', id: 'a', stages: [{ id: 'fake-annotate' }] }),
     generatedThrough: 0,
   });
 
@@ -108,7 +106,7 @@ describe('stage annotations (terrain plan Task 2)', () => {
 
   it('strips annotation data when its stage is pruned, keeping earlier stages', () => {
     const doc2 = (): CityDoc => ({
-      ...createCityDoc({ name: 'B', seed: 1, now: 'n', id: 'b', stages: [{ id: 'fake-grid', defaults: { cells: 2 } }, { id: 'fake-annotate', defaults: {} }] }),
+      ...createCityDoc({ name: 'B', seed: 1, now: 'n', id: 'b', stages: [{ id: 'fake-grid' }, { id: 'fake-annotate' }], parameters: { cells: 2 } }),
       generatedThrough: 1,
     });
     const first = generate({ doc: doc2(), fromStage: 0, stages: [fakeGrid, fakeAnnotate] });

@@ -4,10 +4,9 @@ import { walk } from '../doc/tree.js';
 import type { RegionNode } from '../doc/types.js';
 import { generate } from '../pipeline/generate.js';
 import { STAGES } from '../stages/index.js';
-import { defaultsFor } from '../stages/settings.js';
 
 const through = (stageId: string, site: { stems?: string[]; familiarity?: number } = {}) => {
-  const base = createCityDoc({ name: 'n', seed: 1, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+  const base = createCityDoc({ name: 'n', seed: 1, now: 'n', id: 'o', stages: STAGES });
   return generate({ doc: { ...base, site: { ...base.site, ...site }, generatedThrough: STAGES.findIndex(s => s.id === stageId) }, fromStage: 0, stages: STAGES }).tree;
 };
 const nodes = (t: RegionNode, f: (n: RegionNode) => boolean) => { const out: RegionNode[] = []; walk(t, n => { if (f(n)) out.push(n); }); return out; };

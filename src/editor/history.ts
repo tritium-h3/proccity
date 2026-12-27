@@ -3,20 +3,21 @@
 // per-stage seeds make that exact.
 
 import { settingNamed } from '../stages/values.js';
-import type { CityDoc, Override, StageState } from '../doc/types.js';
+import type { CityDoc, Override, Settings, StageState } from '../doc/types.js';
 import type { Stage } from '../stages/types.js';
 
 export interface EditState {
   seed: number;
   site: CityDoc['site'];
+  parameters: Settings;
   stages: StageState[];
   overrides: Override[];
   generatedThrough: number;
 }
 
 export function editStateOf(doc: CityDoc): EditState {
-  const { seed, site, stages, overrides, generatedThrough } = doc;
-  return structuredClone({ seed, site, stages, overrides, generatedThrough });
+  const { seed, site, parameters, stages, overrides, generatedThrough } = doc;
+  return structuredClone({ seed, site, parameters, stages, overrides, generatedThrough });
 }
 
 /** "Clear after this": later stages are no longer generated, and their overrides go with them
@@ -82,6 +83,10 @@ export function regenerateFrom(a: EditState, b: EditState, stages: Stage[]): num
     const y = b.stages.find(s => s.id === stage.id);
     if (!same(x, y)) candidates.push(i);
   });
+  for (const key of new Set([...Object.keys(a.parameters), ...Object.keys(b.parameters)])) {
+    const used = same(a.parameters[key], b.parameters[key]) ? undefined : settingNamed(stages, key);
+    if (used) candidates.push(used.index);
+  }
   const byId = (os: Override[]) => new Map(os.map(o => [o.id, o]));
   const ao = byId(a.overrides), bo = byId(b.overrides);
   // A display-only setting (a rename) is shown, never generated from: it regenerates nothing.

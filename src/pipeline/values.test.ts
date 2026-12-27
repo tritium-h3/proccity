@@ -5,7 +5,7 @@ import { createCityDoc } from '../doc/create.js';
 import { childId, walk } from '../doc/tree.js';
 import type { CityDoc, Override, RegionNode } from '../doc/types.js';
 import { split } from '../grammar/ops.js';
-import { defaultsFor, settingsAt } from '../stages/settings.js';
+import { settingsAt } from '../stages/settings.js';
 import type { Stage } from '../stages/types.js';
 import { settable, settableOn } from '../stages/values.js';
 import { regenerateFrom, editStateOf } from '../editor/history.js';
@@ -48,7 +48,7 @@ const STAGES = [districts, blocks];
 const doc = (overrides: Override[] = []): CityDoc => ({
   ...createCityDoc({
     name: 'T', seed: 1, now: '2026-12-13T00:00:00.000Z', id: 'c',
-    stages: STAGES.map(s => ({ id: s.id, defaults: defaultsFor(s.settings) })),
+    stages: STAGES,
   }),
   generatedThrough: 1, overrides,
 });

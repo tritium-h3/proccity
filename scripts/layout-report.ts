@@ -5,7 +5,6 @@ import { createCityDoc } from '../src/doc/create.js';
 import { walk } from '../src/doc/tree.js';
 import { generate } from '../src/pipeline/generate.js';
 import { STAGES } from '../src/stages/index.js';
-import { defaultsFor } from '../src/stages/settings.js';
 import { derive, Refusal } from '../src/levels/derive.js';
 import { checkConvexFootprint } from '../src/levels/footprint.js';
 import { lotFromCity } from '../src/levels/fromCity.js';
@@ -18,7 +17,7 @@ const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.im
 const stream = (seed: number) => () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32);
 
 for (const seed of seeds) {
-  const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+  const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES });
   const tree = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
   const counts: Record<string, number> = {}, why: Record<string, number> = {}, picks: Record<string, number> = {};
   const cover: Record<string, { n: number; sum: number; lo: number; hi: number }> = {};

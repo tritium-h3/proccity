@@ -7,12 +7,11 @@ import { area, centroid, containsPoint } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
 import type { Developed } from '../blocks/rules.js';
 import { STAGES } from '../index.js';
-import { defaultsFor } from '../settings.js';
 import { allowed, codeOf, STEPS } from './rules.js';
 
 const THROUGH = STAGES.findIndex(s => s.id === 'subdistricts');
 function gen(seed: number, overrides: Override[] = []) {
-  const base = createCityDoc({ name: `seed ${seed}`, seed, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+  const base = createCityDoc({ name: `seed ${seed}`, seed, now: 'n', id: 'o', stages: STAGES });
   return generate({ doc: { ...base, overrides, generatedThrough: THROUGH }, fromStage: 0, stages: STAGES });
 }
 const cache = new Map<number, RegionNode>();

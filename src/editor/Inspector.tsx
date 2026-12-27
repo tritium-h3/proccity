@@ -17,12 +17,12 @@ const fmtArea = (a: number) => `${Math.round(a).toLocaleString()} m²`;
 
 /** A setting's value at a piece, and where it was set: the piece itself, the nearest piece above it
  *  that has it, else the site (the panel, or its default). */
-function valueAt(doc: CityDoc, path: RegionNode[], stageId: string, f: Field) {
+function valueAt(doc: CityDoc, path: RegionNode[], f: Field) {
   for (let i = path.length - 1; i >= 0; i--) {
     const o = overrideOn(doc, path[i], f.key);
     if (o) return { value: o.settings[f.key], from: i === path.length - 1 ? null : path[i], here: i === path.length - 1 };
   }
-  return { value: doc.stages.find(st => st.id === stageId)?.settings[f.key] ?? f.default, from: null, here: false };
+  return { value: doc.parameters[f.key] ?? f.default, from: null, here: false };
 }
 
 /** A decision nobody set: what the generator made here, if anything; a choice gets a blank, "left to
@@ -151,7 +151,7 @@ function SetHere({ doc, path, node, editor }: { doc: CityDoc; path: RegionNode[]
             <summary>{stage.title}{setCount ? ` · ${setCount} set here` : ''}</summary>
             {[...new Set(mine.map(x => x.field.group))].map(group => {
               const fields = mine.filter(x => x.field.group === group).map(({ field: f }) => {
-                const v = valueAt(doc, path, stage.id, f), o = v.here ? overrideOn(doc, node, f.key) : undefined;
+                const v = valueAt(doc, path, f), o = v.here ? overrideOn(doc, node, f.key) : undefined;
                 const shown = isDecision(stage, f.key) ? asDecision(f, node, v, v.here || !!v.from) : { field: f, value: v.value };
                 return (
                   <div key={f.key} className={styles.overrideRow}>

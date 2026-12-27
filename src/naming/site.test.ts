@@ -5,7 +5,7 @@ import { generate } from '../pipeline/generate.js';
 import type { Stage } from '../stages/types.js';
 import { siteNaming } from './site.js';
 
-const doc = (seed = 1) => createCityDoc({ name: 'A', seed, now: 'n', id: 'a', stages: [{ id: 'probe', defaults: {} }] });
+const doc = (seed = 1) => createCityDoc({ name: 'A', seed, now: 'n', id: 'a', stages: [{ id: 'probe' }] });
 
 describe('siteNaming', () => {
   it('draws the same stems from the seed when a city has none stored', () => {

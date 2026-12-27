@@ -6,7 +6,7 @@ const sq = (x: number, z: number, s: number): MultiPolygon => [[[[x, z], [x + s,
 const node = (id: string, kind: string, stage: string, fp: MultiPolygon, attrs: RegionNode['attrs']): RegionNode =>
   ({ id, name: id, kind, stage, attrs, children: [], geometry: { type: 'slab', footprint: fp, height: { ref: 'ground', low: 0, high: null } } });
 const doc = (overrides: Override[]): CityDoc => ({
-  format: 'proccity/1', id: 'd', name: 'Ashford', createdAt: '', modifiedAt: '', seed: 1, site: { size: 1000 }, stages: [], generatedThrough: 5, overrides,
+  format: 'proccity/1', id: 'd', name: 'Ashford', createdAt: '', modifiedAt: '', seed: 1, site: { size: 1000 }, parameters: {}, stages: [], generatedThrough: 5, overrides,
   tree: {
     ...node('site', 'site', 'site', sq(0, 0, 100), {}),
     data: { streets: [{ id: 's1', route: 's1', category: 'L', width: 8, name: 'Maple Street', points: [[0, 5], [50, 5]] }] },

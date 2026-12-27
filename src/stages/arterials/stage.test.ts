@@ -424,7 +424,7 @@ describe('arterials stage', () => {
         ...[1, 2, 3, 4, 5, 6].map(seed => ({ name: `seed ${seed}`, seed, settings: { terrain: LARGE_SCALE.terrain, districts: LARGE_SCALE.districts, arterials: LARGE_SCALE.arterials } as Record<string, Settings>, terrainOffset: 0 })),
       ];
       for (const c of cities) {
-        const base = createCityDoc({ name: c.name, seed: c.seed, now: 'n', id: 'o', size: 30000, stages: STAGES.map(st => ({ id: st.id, defaults: { ...defaultsFor(st.settings), ...c.settings[st.id] } })) });
+        const base = createCityDoc({ name: c.name, seed: c.seed, now: 'n', id: 'o', size: 30000, stages: STAGES, parameters: Object.assign({}, ...STAGES.map(st => c.settings[st.id])) });
         const doc = { ...base, generatedThrough: STAGES.findIndex(s => s.id === 'arterials'), stages: base.stages.map(st => (st.id === 'terrain' ? { ...st, seedOffset: c.terrainOffset } : st)) };
         const { tree } = generate({ doc, fromStage: 0, stages: STAGES });
         const footprints = districtsOf(tree).map(d => d.geometry.footprint);
@@ -465,7 +465,7 @@ describe('arterials stage', () => {
         districts: byName({ districtSize: 1800, settlements: 4, growth: 0.5 }, DISTRICTS_NAMES),
         arterials: byName({ spacing: 2000, redundancy: 0.3, borderRoads: 0.3, exits: 3, roadWidth: 25, junctionAngle: 60, curveRadius: 150, maxGrade: 8, usableWidth: 300 }, ARTERIALS_NAMES),
       };
-      const base = createCityDoc({ name: 'owner 2', seed: 1420934303, now: 'n', id: 'o', size: 30000, stages: STAGES.map(st => ({ id: st.id, defaults: { ...defaultsFor(st.settings), ...owner[st.id] } })) });
+      const base = createCityDoc({ name: 'owner 2', seed: 1420934303, now: 'n', id: 'o', size: 30000, stages: STAGES, parameters: Object.assign({}, ...STAGES.map(st => owner[st.id])) });
       const offsets: Record<string, number> = { terrain: 1, districts: 3 };
       const doc = {
         ...base, generatedThrough: STAGES.findIndex(s => s.id === 'arterials'),
@@ -494,7 +494,7 @@ describe('arterials stage', () => {
       // 3: a border road stopping partway. Trimming either stranded a district, so each carries
       // on to the nearest road instead (a small loop: the owner prefers it to a dead end).
       for (const seed of [1, 3]) {
-        const base = createCityDoc({ name: `seed ${seed}`, seed, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+        const base = createCityDoc({ name: `seed ${seed}`, seed, now: 'n', id: 'o', stages: STAGES });
         const { tree } = generate({ doc: { ...base, generatedThrough: STAGES.findIndex(s => s.id === 'arterials') }, fromStage: 0, stages: STAGES });
         const stats = tree.data!.stats!;
         expect(stats.deadEnds, `seed ${seed}`).toBe(0);

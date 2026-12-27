@@ -6,6 +6,11 @@ export function defaultsFor(schema: SettingsSchema): Settings {
   return Object.fromEntries(schema.map(f => [f.key, f.default]));
 }
 
+/** What a stage's settings are for the whole city: declared on the parameters, else its defaults. */
+export function settingsOf(schema: SettingsSchema, parameters: Settings): Settings {
+  return Object.fromEntries(schema.map(f => [f.key, parameters[f.key] ?? f.default]));
+}
+
 export function isValidValue(field: Entry, v: SettingValue): boolean {
   switch (field.type) {
     case 'number': return typeof v === 'number' && Number.isFinite(v) && v >= field.min && v <= field.max;

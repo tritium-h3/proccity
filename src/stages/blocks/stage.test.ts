@@ -9,13 +9,12 @@ import { STAGES } from '../index.js';
 
 /** these tests need the city only through the blocks (a 30 km city through every stage runs out of memory) */
 const THROUGH = STAGES.findIndex(s => s.id === 'blocks');
-import { defaultsFor } from '../settings.js';
 import { smallestLot, type Developed } from './rules.js';
 
 const cache = new Map<number, RegionNode>();
 export function city(seed: number): RegionNode {
   if (!cache.has(seed)) {
-    const base = createCityDoc({ name: `seed ${seed}`, seed, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+    const base = createCityDoc({ name: `seed ${seed}`, seed, now: 'n', id: 'o', stages: STAGES });
     cache.set(seed, generate({ doc: { ...base, generatedThrough: THROUGH }, fromStage: 0, stages: STAGES }).tree);
   }
   return cache.get(seed)!;
@@ -123,7 +122,7 @@ describe('zone pins', () => {
     const tb = blocks.find(b => b.attrs['district.type'] === 'town-business' && String(b.attrs.faces).includes('L') && b.attrs['block.zone'] !== 'HO')!;
     const sub = blocks.find(b => b.attrs['district.type'] === 'suburban')!;
     expect(tb && sub).toBeTruthy();
-    const base = createCityDoc({ name: 'pins', seed: 1, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+    const base = createCityDoc({ name: 'pins', seed: 1, now: 'n', id: 'o', stages: STAGES });
     const pin = (b: RegionNode, zone: string, k: number) => ({ id: `o${k}`, stage: 'blocks', kind: 'block', anchor: centroid(b.geometry.footprint), settings: { 'block.zone': zone }, createdAt: `2026-11-25T00:00:0${k}Z` });
     const res = generate({ doc: { ...base, generatedThrough: THROUGH, overrides: [pin(tb, 'HO', 1), pin(sub, 'UO', 2)] }, fromStage: 0, stages: STAGES });
     let pinned: RegionNode | undefined;
@@ -152,8 +151,8 @@ describe('blocks at 30 km', () => {
   it('still divides the developed land', async () => {
     const { LARGE_SCALE } = await import('../testing.js');
     const L = LARGE_SCALE as unknown as Record<string, Record<string, number>> & { site: number };
-    const base = createCityDoc({ name: '30', seed: 1, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
-    const doc = { ...base, site: { size: L.site }, stages: base.stages.map(s => ({ ...s, settings: { ...s.settings, ...(L[s.id] ?? {}) } })), generatedThrough: THROUGH };
+    const base = createCityDoc({ name: '30', seed: 1, now: 'n', id: 'o', stages: STAGES });
+    const doc = { ...base, site: { size: L.site }, parameters: Object.assign({}, ...STAGES.map(st => L[st.id])), generatedThrough: THROUGH };
     const stats = generate({ doc, fromStage: 0, stages: STAGES }).tree.data!.blockStats!;
     expect(stats.blocks).toBeGreaterThan(5000);
   }, 300_000);

@@ -9,13 +9,12 @@ import { cityKernel } from '../kernel.js';
 import { rect } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
 import { STAGES } from '../index.js';
-import { defaultsFor } from '../settings.js';
 import { layLot, piecesOf } from './stage.js';
 
 let cached: RegionNode | undefined;
 function city(): RegionNode {
   if (!cached) {
-    const base = createCityDoc({ name: 'layout', seed: 1, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+    const base = createCityDoc({ name: 'layout', seed: 1, now: 'n', id: 'o', stages: STAGES });
     cached = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
   }
   return cached;

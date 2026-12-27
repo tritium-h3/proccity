@@ -14,7 +14,6 @@ import { cityName } from '../naming/forms.js';
 import { Namer } from '../naming/namer.js';
 import { namingRng, siteNaming } from '../naming/site.js';
 import { STAGES } from '../stages/index.js';
-import { defaultsFor } from '../stages/settings.js';
 import { createAutosaver, type SaveState } from '../storage/autosave.js';
 import * as db from '../storage/db.js';
 import { downloadCity, importCityAndSave, readFileText } from '../storage/file.js';
@@ -35,7 +34,7 @@ const randomSeed = () => Math.floor(Math.random() * 2 ** 32);
 
 function newDoc(): CityDoc {
   const seed = randomSeed();
-  const base = createCityDoc({ name: '', seed, now: now(), id: uuid(), stages: STAGES.map(s => ({ id: s.id, defaults: defaultsFor(s.settings) })) });
+  const base = createCityDoc({ name: '', seed, now: now(), id: uuid(), stages: STAGES });
   // A new city stores its stems (so changing the seed later keeps them) and takes a generated name.
   const { stems, familiarity } = siteNaming(base);
   const name = cityName(new Namer({ rng: namingRng(seed, 'city', 0), stems, familiarity }));
@@ -314,9 +313,9 @@ export function useCityEditor() {
         if (patch.familiarity !== undefined) s.site.familiarity = patch.familiarity;
       }, coalesceKey);
     },
-    setStageSetting(stageIndex: number, key: string, value: SettingValue, coalesceKey?: string) {
-      const id = STAGES[stageIndex].id;
-      edit(s => { s.stages.find(st => st.id === id)!.settings[key] = value; }, coalesceKey);
+    /** Declares a decision for the whole city, or (undefined) makes it undeclared again. */
+    setParameter(key: string, value: SettingValue | undefined, coalesceKey?: string) {
+      edit(s => { if (value === undefined) delete s.parameters[key]; else s.parameters[key] = value; }, coalesceKey);
     },
     reroll(stageIndex: number) {
       const id = STAGES[stageIndex].id;

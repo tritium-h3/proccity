@@ -40,6 +40,10 @@
 }
 .field input[type='range'] { grid-column: 1 / -1; grid-row: 2; width: 100%; accent-color: var(--accent); }
 .fieldLabel { color: var(--text-muted); }
+/* a value declared on the parameters: marked, with a button back to the default */
+.declared { display: grid; grid-template-columns: 1fr auto; align-items: start; }
+.clear { padding: 0 5px; color: var(--text-muted); background: none; border: 0; cursor: pointer; font-size: 0.875rem; }
+.clear:hover { color: var(--text); }
 .group { margin-bottom: var(--space-2); font-size: 0.8125rem; }
 .group > summary { cursor: pointer; color: var(--text-muted); margin-bottom: var(--space-1); }
 .group[open] { padding-bottom: var(--space-1); border-bottom: 1px solid var(--border); }

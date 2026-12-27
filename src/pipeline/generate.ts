@@ -7,7 +7,7 @@ import { createSite } from '../doc/create.js';
 import { ancestry, attachChildren, findById, leaves, pruneStages, walk } from '../doc/tree.js';
 import type { CityDoc, Override, RegionNode, Settings } from '../doc/types.js';
 import { checkPartition } from '../grammar/partition.js';
-import { defaultsFor, resolveAttr } from '../stages/settings.js';
+import { resolveAttr, settingsOf } from '../stages/settings.js';
 import type { Stage } from '../stages/types.js';
 import { cityKernel, type LayerValue } from '../stages/kernel.js';
 import { resolveOverrides, type DroppedOverride } from './overrides.js';
@@ -52,7 +52,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     yield { stageIndex: i };
     const stage = stages[i];
     const state = doc.stages.find(s => s.id === stage.id);
-    const settings = { ...defaultsFor(stage.settings), ...state?.settings };
+    const settings = settingsOf(stage.settings, doc.parameters);
     const current = tree;
     const seed = stageSeed(doc.seed, stage.id, state?.seedOffset ?? 0);
     const mine = doc.overrides.filter(o => o.stage === stage.id);

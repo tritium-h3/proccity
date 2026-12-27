@@ -118,10 +118,10 @@ export function parseCityDoc(json: unknown): CityDoc {
   if (json.site.stems !== undefined && !(Array.isArray(json.site.stems) && json.site.stems.every(x => typeof x === 'string'))) fail('site.stems', 'should be a list of words');
   if (json.site.familiarity !== undefined && typeof json.site.familiarity !== 'number') fail('site.familiarity', 'should be a number');
   if (typeof json.generatedThrough !== 'number') fail('generatedThrough', 'should be a number');
+  checkSettings(json.parameters, 'parameters');
   if (!Array.isArray(json.stages)) fail('stages', 'should be an array');
   json.stages.forEach((s: unknown, i: number) => {
     if (!isObj(s) || typeof s.id !== 'string' || typeof s.seedOffset !== 'number') fail(`stages[${i}]`, 'should have id and seedOffset');
-    checkSettings(s.settings, `stages[${i}].settings`);
   });
   if (!Array.isArray(json.overrides)) fail('overrides', 'should be an array');
   json.overrides.forEach((o: unknown, i: number) => {

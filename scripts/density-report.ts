@@ -6,7 +6,6 @@ import type { RegionNode } from '../src/doc/types.js';
 import { area } from '../src/grammar/polygon.js';
 import { generate } from '../src/pipeline/generate.js';
 import { STAGES } from '../src/stages/index.js';
-import { defaultsFor } from '../src/stages/settings.js';
 
 let total = 0;
 const seeds = process.argv.slice(2).map(Number);
@@ -17,7 +16,7 @@ const rows = new Map<string, Row>();
 const med = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
 
 for (const seed of seeds) {
-  const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+  const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES });
   const tree = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
   const typeOf = new Map<string, string>();
   walk(tree, n => { if (n.kind === 'district' && typeof n.attrs['district.type'] === 'string') typeOf.set(n.id, n.attrs['district.type']); });

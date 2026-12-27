@@ -5,10 +5,9 @@ import { walk } from '../src/doc/tree.js';
 import { checkPartition } from '../src/grammar/partition.js';
 import { generate } from '../src/pipeline/generate.js';
 import { STAGES } from '../src/stages/index.js';
-import { defaultsFor } from '../src/stages/settings.js';
 
 const seed = Number(process.argv[2] ?? 1);
-const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES.map(st => ({ id: st.id, defaults: defaultsFor(st.settings) })) });
+const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES });
 const t0 = performance.now();
 const doc = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES });
 console.log(`generated in ${Math.round(performance.now() - t0)} ms`);

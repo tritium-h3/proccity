@@ -22,7 +22,9 @@ export function createSite(size: number): RegionNode {
 
 export function createCityDoc(opts: {
   name: string;
-  stages: { id: string; defaults: Settings }[];
+  stages: { id: string }[];
+  /** what's declared for the whole city (default: nothing) */
+  parameters?: Settings;
   seed: number;
   now: string;
   id: string;
@@ -38,7 +40,8 @@ export function createCityDoc(opts: {
     modifiedAt: opts.now,
     seed: opts.seed,
     site: { size },
-    stages: opts.stages.map(s => ({ id: s.id, settings: { ...s.defaults }, seedOffset: 0 })),
+    parameters: { ...opts.parameters },
+    stages: opts.stages.map(s => ({ id: s.id, seedOffset: 0 })),
     generatedThrough: -1,
     overrides: [],
     tree: createSite(size),

@@ -252,7 +252,7 @@ describe('terrain v2 stage', () => {
 
   it('drops an override whose flat is gone after a reroll, without throwing', () => {
     const doc: CityDoc = {
-      ...createCityDoc({ name: 'T', seed: 5, now: 'n', id: 'c', stages: [{ id: 'terrain', defaults: defaultsFor(terrain.settings) }] }),
+      ...createCityDoc({ name: 'T', seed: 5, now: 'n', id: 'c', stages: [terrain] }),
       generatedThrough: 0,
       overrides: [{ id: 'o', stage: 'terrain', kind: 'flat', anchor: [990, -990], settings: { 'region.elevation': 40 }, createdAt: 't' }],
     };
@@ -324,7 +324,7 @@ describe('terrain v2 review fixes', () => {
       const pts = rf.data!.ground!.points;
       const inner = pts.reduce((a, b) => (b[2] > a[2] ? b : a));
       const doc: CityDoc = {
-        ...createCityDoc({ name: 'T', seed: 1, now: 'n', id: 'c', size: SMALL_SCALE.site, stages: [{ id: 'terrain', defaults: { ...defaultsFor(terrain.settings), ...SMALL_SCALE.terrain } }] }),
+        ...createCityDoc({ name: 'T', seed: 1, now: 'n', id: 'c', size: SMALL_SCALE.site, stages: [terrain], parameters: SMALL_SCALE.terrain }),
         generatedThrough: 0,
         overrides: [{ id: 'o', stage: 'terrain', kind: 'flat', anchor: [inner[0], inner[1]], settings: { 'region.elevation': 1 }, createdAt: 't' }],
       };

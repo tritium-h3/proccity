@@ -93,7 +93,7 @@ export interface RegionNode {
   dataStage?: Partial<Record<keyof RegionData, string>>;
 }
 
-export interface StageState { id: string; settings: Settings; seedOffset: number }
+export interface StageState { id: string; seedOffset: number }
 
 export interface Override {
   id: string;
@@ -115,6 +115,9 @@ export interface CityDoc {
   seed: number;
   /** stems: the city's name stems (older cities draw them from the seed); familiarity 0–1 */
   site: { size: number; stems?: string[]; familiarity?: number };
+  /** the top of the tree (docs/architecture.md): what's declared for the whole city, by decision. Only
+   *  what a user declared: the rest is undeclared, and each rule supplies its default. */
+  parameters: Settings;
   stages: StageState[];
   /** index of the last generated stage; -1 = none */
   generatedThrough: number;
