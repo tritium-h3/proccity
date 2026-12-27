@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
-import { walk } from '../../doc/tree.js';
+import { heldBy, walk } from '../../doc/tree.js';
 import type { RegionNode } from '../../doc/types.js';
 import { checkPartition } from '../../grammar/partition.js';
 import { area } from '../../grammar/polygon.js';
@@ -29,9 +29,10 @@ describe('blocks stage', () => {
   it('divides every developed sub-district into streets and blocks that partition it', () => {
     const tree = city(1);
     let developed = 0, divided = 0;
+    const typeOf = heldBy(tree, 'district', 'district.type');
     walk(tree, n => {
       if (n.kind !== 'subdistrict') return;
-      const type = n.attrs['district.type'] as string;
+      const type = typeOf(n.id) as string;
       if (n.attrs['subdistrict.step'] === 0) { expect(n.children, n.id).toHaveLength(0); return; }
       developed++;
       expect(n.children.length, n.id).toBeGreaterThan(0);
@@ -94,8 +95,9 @@ describe('blocks stage', () => {
   it('runs a collector along open land in dense districts only', () => {
     const tree = city(1);
     expect(tree.data!.blockStats!.edgeStreets).toBeGreaterThan(0);
+    const typeOf = heldBy(tree, 'district', 'district.type');
     walk(tree, n => {
-      if (n.kind === 'collector' && n.attrs.edge) expect(['suburban', 'rural'], n.id).not.toContain(n.attrs['district.type']);
+      if (n.kind === 'collector' && n.attrs.edge) expect(['suburban', 'rural'], n.id).not.toContain(typeOf(n.id));
     });
   }, 120_000);
 
@@ -118,9 +120,10 @@ describe('zone pins', () => {
     const { centroid, containsPoint } = await import('../../grammar/polygon.js');
     const tree = city(1);
     const blocks: RegionNode[] = [];
+    const typeOf = heldBy(tree, 'district', 'district.type');
     walk(tree, n => { if (n.kind === 'block' && containsPoint(n.geometry.footprint, centroid(n.geometry.footprint))) blocks.push(n); });
-    const tb = blocks.find(b => b.attrs['district.type'] === 'town-business' && String(b.attrs.faces).includes('L') && b.attrs['block.zone'] !== 'HO')!;
-    const sub = blocks.find(b => b.attrs['district.type'] === 'suburban')!;
+    const tb = blocks.find(b => typeOf(b.id) === 'town-business' && String(b.attrs.faces).includes('L') && b.attrs['block.zone'] !== 'HO')!;
+    const sub = blocks.find(b => typeOf(b.id) === 'suburban')!;
     expect(tb && sub).toBeTruthy();
     const base = createCityDoc({ name: 'pins', seed: 1, now: 'n', id: 'o', stages: STAGES });
     const pin = (b: RegionNode, zone: string, k: number) => ({ id: `o${k}`, stage: 'blocks', kind: 'block', anchor: centroid(b.geometry.footprint), settings: { 'block.zone': zone }, createdAt: `2026-11-25T00:00:0${k}Z` });
@@ -135,13 +138,14 @@ describe('zone pins', () => {
   it('zones every block by its district and the roads it faces', async () => {
     const { zoneFits } = await import('./zones.js');
     let zoned = 0, all = 0;
+    const typeOf = heldBy(city(1), 'district', 'district.type');
     walk(city(1), n => {
       if (n.kind !== 'block') return;
       all++;
       if (n.attrs['block.zone'] === undefined) return;
       zoned++;
       const faces = String(n.attrs.faces).split(',').filter(Boolean) as ('A' | 'C' | 'L')[];
-      expect(zoneFits(n.attrs['district.type'] as 'urban', faces, n.attrs['block.zone'] as 'MR'), n.id).toBe(true);
+      expect(zoneFits(typeOf(n.id) as 'urban', faces, n.attrs['block.zone'] as 'MR'), n.id).toBe(true);
     });
     expect(zoned / all).toBeGreaterThan(0.8);
   }, 120_000);

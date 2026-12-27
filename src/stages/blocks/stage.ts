@@ -231,7 +231,7 @@ export const blocks: Stage = {
           toName.push({ id, route, category: st.category, points: st.points, type, stem: typeof stem === 'string' && stem ? stem : undefined });
           streetIds.set(key(st.points), id);
         }
-        kids.push(node(`${kind}:${count[kind]++}`, kind, strip, { road: id, width: st.width, 'district.type': type, ...extra }));
+        kids.push(node(`${kind}:${count[kind]++}`, kind, strip, { road: id, width: st.width, ...extra }));
       };
       border.lines.forEach((line, i) => {
         // A strip earlier strips took all of (or that missed the footprint) makes no region.
@@ -255,7 +255,7 @@ export const blocks: Stage = {
         const { candidates, restricted } = zoneCandidates(type, faces);
         const piece = { id: childId(sb.id, `block:${i}`), kind: 'block', parent: sb, footprint: b };
         const zone = none(candidates) ? null : kernel.decide(piece, 'block.zone', candidates) as Zone;
-        const attrs: Settings = { 'district.type': type, faces: faces.join(',') };
+        const attrs: Settings = { faces: faces.join(',') };
         if (zone) { attrs['block.zone'] = zone; stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1; }
         else stats.unzoned++;
         if (restricted) stats.zoneRestricted++;

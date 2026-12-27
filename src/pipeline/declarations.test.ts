@@ -1,7 +1,7 @@
 // Users' values reaching lots and buildings (2026-12-27-decisions-inspector-design.md), on a real city.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createCityDoc } from '../doc/create.js';
-import { walk } from '../doc/tree.js';
+import { heldBy, walk } from '../doc/tree.js';
 import type { CityDoc, Override, RegionNode } from '../doc/types.js';
 import { centroid } from '../grammar/polygon.js';
 import type { Declarations } from '../levels/types.js';
@@ -35,7 +35,8 @@ beforeAll(() => {
   const d = { ...createCityDoc({ name: 'd', seed: 1, now: 'n', id: 'o', size: 5000, stages: STAGES }), generatedThrough: STAGES.length - 1 };
   base = { ...d, tree: generate({ doc: d, fromStage: 0, stages: STAGES }).tree };
   const subs = gather(base.tree, 'subdistrict').sort((a, b) => b.children.length - a.children.length);
-  suburb = subs.find(s => s.attrs['district.type'] === 'suburban')!;
+  const typeOf = heldBy(base.tree, 'district', 'district.type');
+  suburb = subs.find(s => typeOf(s.id) === 'suburban')!;
   // only it and one other keep their blocks, so generating again is quick
   const other = subs.find(s => s !== suburb && s.children.length < 60)!;
   for (const s of subs) if (s !== suburb && s !== other) s.children = [];

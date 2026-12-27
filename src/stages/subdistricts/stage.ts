@@ -12,7 +12,6 @@ import type { Developed } from '../blocks/rules.js';
 import { RoadIndex } from '../blocks/roads.js';
 import { cutRegion } from '../districts/cut.js';
 import { sharedLength, TOUCH } from '../districts/graph.js';
-import type { DistrictType } from '../districts/rules.js';
 import type { Stage } from '../types.js';
 import { assignSteps, type SubInfo } from './assign.js';
 import { densityField } from './field.js';
@@ -133,7 +132,7 @@ export const subdistricts: Stage = {
       stats[`ha:${code}`] = Math.round((stats[`ha:${code}`] ?? 0) + ha);
       const node: RegionNode = {
         id: p.id, name: p.name, kind: 'subdistrict', stage: 'subdistricts', geometry: makeSlab(p.fp),
-        attrs: { 'district.type': p.type as DistrictType, 'subdistrict.step': step, code, label: labelOf(p.type, step) }, children: [],
+        attrs: { 'subdistrict.step': step, code, label: labelOf(p.type, step) }, children: [],
       };
       const kids = children.get(p.parent.id) ?? [];
       kids.push(node);

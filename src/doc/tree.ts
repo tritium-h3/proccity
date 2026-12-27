@@ -24,6 +24,18 @@ export function ancestry(root: RegionNode, id: string): RegionNode[] {
   return [];
 }
 
+/** Looks up the attribute `key` that pieces of `kind` hold, for any piece within one, by its id (ids are
+ *  paths): a block's district type is stored once, on its district. */
+export function heldBy(root: RegionNode, kind: string, key: string): (id: string) => unknown {
+  const at = new Map<string, unknown>();
+  const visit = (n: RegionNode) => { if (n.kind === kind) at.set(n.id, n.attrs[key]); else n.children.forEach(visit); };
+  visit(root);
+  return id => {
+    for (let i = id.length; i > 0; i = id.lastIndexOf('/', i - 1)) { const k = id.slice(0, i); if (at.has(k)) return at.get(k); }
+    return undefined;
+  };
+}
+
 export function leaves(root: RegionNode): RegionNode[] {
   const out: RegionNode[] = [];
   walk(root, n => { if (n.children.length === 0) out.push(n); });
