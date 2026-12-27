@@ -652,6 +652,13 @@ update the document's list of departures.
 - **`pipeline/`:** `generate.ts` prunes from `fromStage` and re-runs through
   `generatedThrough`. Each stage gets its own seed (`stageSeed(citySeed, id, seedOffset)`),
   so regenerating stage k never disturbs earlier stages and undo is exact.
+  **An edit makes only what it reaches again** (`within.ts`, 2026-12-27; the owner: changing a value made everything
+  recalculate): a stage marked `local` (layout: a block; buildings: a lot) makes each such piece only from the ground,
+  what's declared on the way down to it and what's in it, on its own streams. So an override whose value only local
+  stages use sends the worker a tree cut down to its blocks or lots, and `graft` puts back what's made
+  (`within.test.ts`: the same as making it all again; the site's stats stay the last whole run's). Everything else
+  stays the very same object, which `changedPieces` relies on: **never change a tree in place on the page**. A value
+  used by an earlier stage (`block.zone`), or a parameter, still makes the whole city again. Sliders generate once they rest.
   `overrides.ts` re-attaches each override to the region under its anchor point, or drops
   it with a toast message. Generation runs in a **Web Worker** (`worker.ts`/`client.ts`),
   with latest-wins tickets so stale results are never applied.
@@ -665,7 +672,7 @@ update the document's list of departures.
   floors, walls and windows, outlined in the view (`setPart`). `declare` is the one action: a new value clears
   the user's own below it that it newly goes against, with an offer to keep them (`newlyConflicting`). `tell.ts`
   words toasts. `scripts/city-fingerprint.ts [seed]` shows whether a refactor left a city as it was.
-- **`storage/`:** IndexedDB (`proccity` db), debounced autosave, download/open; cities are stored and
+- **`storage/`:** IndexedDB (`proccity` db), debounced autosave (written in slices of a few ms, `jsonPieces`, one save at a time), download/open; cities are stored and
   downloaded as gzipped JSON (`pack.ts`: seed 1, 62 MB → 6.8 MB), and Open takes plain JSON too.
   **Loading a saved city shows its stored tree and does not regenerate.**
 - **`scene/`: three views** (`docs/superpowers/specs/2026-11-28-views-design.md`), each with its
@@ -710,7 +717,9 @@ update the document's list of departures.
     paints them all.
 
   `cityScene.ts` (renderer, cameras, modes, picking, outlines), `view.ts`
-  (shows the site plus the current stage's regions; `groundHeightAt`; outlines drape over
+  (**`setView` draws again only what changed**: a selection moves its outline; after a local edit `Rendered.update`
+  paints over the changed lots and rebuilds their 200 m chunks, old detail staying until the new is derived;
+  shows the site plus the current stage's regions; `groundHeightAt`; outlines drape over
   the ground), `slabMesh.ts` (merged mesh with a face → node lookup). The terrain renderer
   merges every region's `ground` into one mesh, then smooths it at draw time
   (`scene/smoothMesh.ts`, pure and tested). Normals are Laplacian-smoothed. Edges are split

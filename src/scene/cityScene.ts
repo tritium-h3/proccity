@@ -6,6 +6,7 @@
 
 import * as THREE from 'three/webgpu';
 import { addLights, SKY, TONE_MAPPING } from './look.js';
+import { changedPieces } from '../doc/tree.js';
 import type { Point2, RegionNode } from '../doc/types.js';
 import { Cascade } from './cascade/cascade.js';
 import { FlyControls } from './controls/fly.js';
@@ -276,12 +277,23 @@ export function createCityScene(container: HTMLElement): CityScene {
   function setView(v: ViewState) {
     // Labels and the walker's place follow the city, its names and the stage shown; a new
     // selection or height alone doesn't change them.
-    if (!view || view.tree !== v.tree || view.names !== v.names || view.currentStage !== v.currentStage || view.generatedThrough !== v.generatedThrough) {
+    if (!view || view.tree.data !== v.tree.data || view.names !== v.names || view.currentStage !== v.currentStage || view.generatedThrough !== v.generatedThrough) {
       const shown = new Set(v.stages.slice(0, Math.min(v.currentStage, v.generatedThrough) + 1).map(s => s.id));
       labels.setSources(labelSources(v.tree, v.names, shown));
       locate = null; locatedAt = null;
     }
+    // What can stay as it is does: a selection only moves its outline, and an edit to a few pieces draws
+    // those again.
+    const before = view;
     view = v;
+    if (built && before && before.stages === v.stages && before.currentStage === v.currentStage && before.generatedThrough === v.generatedThrough && before.exaggeration === v.exaggeration) {
+      const changed = changedPieces(before.tree, v.tree);
+      if (!changed.length || built.update(v, changed)) {
+        if (changed.length) refreshShadows();
+        drawOutlines(v);
+        return;
+      }
+    }
     if (built) { scene.remove(built.group); built.dispose(); }
     const b = v.tree.geometry.footprint[0]?.[0];
     const size = b ? Math.max(...b.map(p => Math.abs(p[0]))) * 2 : 0;
@@ -292,10 +304,14 @@ export function createCityScene(container: HTMLElement): CityScene {
     if (built.live) built.live.onChange = refreshShadows;
     refreshShadows();
     if (b) fitToSite(size, groundHeightAt(v.tree, 0, 0) * v.exaggeration);
+    drawOutlines(v);
+  }
+
+  function drawOutlines(v: ViewState) {
     clearOutline(selection);
     clearOutline(hover); hover = null; hoverId = null;
     // While walking, the walker stands on what this view drew (heights changed to 1×).
-    selection = v.selectedId && !(mode === 'walk' && !picking) ? outline(v.tree, v.selectedId, SELECT, 1, v.exaggeration, built.groundAt) : null;
+    selection = v.selectedId && !(mode === 'walk' && !picking) ? outline(v.tree, v.selectedId, SELECT, 1, v.exaggeration, built?.groundAt) : null;
     if (selection) scene.add(selection);
     setPart(part);
   }

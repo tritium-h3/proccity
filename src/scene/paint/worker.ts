@@ -14,6 +14,10 @@ self.onmessage = (e: MessageEvent<PaintRequest>) => {
     index = new PolyIndex(msg.polys);
     return;
   }
+  if (msg.type === 'over') {
+    if (msg.view === view) index?.add(msg.polys);
+    return;
+  }
   // A request for an older view (the stage changed since) is dropped.
   if (msg.view !== view || !index) return;
   const t0 = performance.now();

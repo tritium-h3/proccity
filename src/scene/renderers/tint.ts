@@ -3,11 +3,11 @@
 // add no triangles and follow the ground exactly.
 
 import * as THREE from 'three/webgpu';
-import { deepestAt, walk } from '../../doc/tree.js';
+import { pathAt, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
-import { bounds, containsPoint } from '../../grammar/polygon.js';
+import { bounds } from '../../grammar/polygon.js';
 import type { DistrictType } from '../../stages/districts/rules.js';
-import { rasterise } from '../rasterise.js';
+import { paintOver, rasterise } from '../rasterise.js';
 import type { RenderContext, Rendered } from './index.js';
 import { buildTerrain } from './terrain.js';
 
@@ -30,19 +30,29 @@ export function tintedTerrain(ctx: RenderContext, polys: { footprint: MultiPolyg
   walk(ctx.tree, n => { if (n.stage === 'terrain') terrainNodes.push(n); });
   const b = bounds(ctx.tree.geometry.footprint);
   const size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
-  const tex = new THREE.DataTexture(rasterise(polys, b.minX, b.minZ, size, px), px, px, THREE.RGBAFormat);
+  const pixels = rasterise(polys, b.minX, b.minZ, size, px);
+  const tex = new THREE.DataTexture(pixels, px, px, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   ctx.cascade?.setPolys(polys);
   const base = buildTerrain(terrainNodes, { tint: { texture: tex, minX: b.minX, minZ: b.minZ, size, cascade: ctx.cascade }, exaggeration: ctx.exaggeration });
+  // The regions picked first are one stage's: on the way down to the point, not one by one.
+  const first = pick[0]?.stage;
   const pickables = base.pickables.map(p => ({
     mesh: p.mesh,
-    nodeIdAt: (pt: Point2) => pick.find(n => containsPoint(n.geometry.footprint, pt))?.id ?? deepestAt(ctx.tree, pt)?.id ?? null,
+    nodeIdAt: (pt: Point2) => { const path = pathAt(ctx.tree, pt); return (path.find(n => n.stage === first) ?? path.at(-1))?.id ?? null; },
   }));
   // Materials don't dispose their textures: without this each rebuild (every slider drag)
   // stranded another texture on the GPU.
   base.object.userData.dispose = () => tex.dispose();
-  return { object: base.object, pickables, ground: base.ground };
+  return {
+    object: base.object, pickables, ground: base.ground,
+    paintOver(more) {
+      paintOver(pixels, more, b.minX, b.minZ, size, px);
+      tex.needsUpdate = true;
+      ctx.cascade?.paintOver(more);
+    },
+  };
 }

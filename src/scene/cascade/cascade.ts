@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { UniformNode } from 'three/webgpu';
 import type { MultiPolygon } from '../../doc/types.js';
+import { bounds } from '../../grammar/polygon.js';
 import { pack, type Rgba } from '../paint/index.js';
 import type { PaintReply, PaintRequest } from '../paint/protocol.js';
 import { accepts, cascadeSizes, liveLevels, place, PX, SS, type LevelPlace } from './layout.js';
@@ -17,7 +18,7 @@ export interface CascadeLevel {
   place: UniformNode<'vec4'>;
 }
 
-interface State { size: number; shown: LevelPlace | null; pending: boolean }
+interface State { size: number; shown: LevelPlace | null; pending: boolean; /** painted over since it was asked for: shown until it's repainted */ stale: boolean }
 
 export class Cascade {
   readonly levels: CascadeLevel[];
@@ -31,7 +32,7 @@ export class Cascade {
 
   constructor(siteSize: number) {
     const sizes = cascadeSizes(siteSize);
-    this.states = sizes.map(size => ({ size, shown: null, pending: false }));
+    this.states = sizes.map(size => ({ size, shown: null, pending: false, stale: false }));
     this.levels = sizes.map(() => {
       const texture = new THREE.DataTexture(new Uint8Array(PX * PX * 4), PX, PX, THREE.RGBAFormat);
       texture.colorSpace = THREE.SRGBColorSpace;
@@ -48,7 +49,7 @@ export class Cascade {
   clear() {
     this.view++;
     this.hasPolys = false;
-    this.states.forEach((s, i) => { s.shown = null; s.pending = false; this.levels[i].place.value.w = 0; });
+    this.states.forEach((s, i) => { s.shown = null; s.pending = false; s.stale = false; this.levels[i].place.value.w = 0; });
   }
 
   setPolys(polys: { footprint: MultiPolygon; rgba: Rgba }[]) {
@@ -57,6 +58,18 @@ export class Cascade {
     const msg: PaintRequest = { type: 'polys', view: this.view, polys: packed };
     this.worker.postMessage(msg, [packed.coords.buffer, packed.rings.buffer, packed.polys.buffer, packed.footprints.buffer, packed.rgba.buffer]);
     this.hasPolys = true;
+  }
+
+  /** Paints more footprints over those already there: what's shown stays until it's repainted. */
+  paintOver(polys: { footprint: MultiPolygon; rgba: Rgba }[]) {
+    if (!this.hasPolys || !polys.length) return;
+    const packed = pack(polys), b = bounds(polys.flatMap(p => p.footprint));
+    const msg: PaintRequest = { type: 'over', view: this.view, polys: packed };
+    this.worker.postMessage(msg, [packed.coords.buffer, packed.rings.buffer, packed.polys.buffer, packed.footprints.buffer, packed.rgba.buffer]);
+    for (const s of this.states) {
+      const at = s.shown;
+      if (s.pending || (at && at.minX < b.maxX && at.minZ < b.maxZ && at.minX + at.size > b.minX && at.minZ + at.size > b.minZ)) s.stale = true;
+    }
   }
 
   update(focus: [number, number], groundPerScreenPixel: number) {
@@ -68,8 +81,9 @@ export class Cascade {
       const s = this.states[i];
       if (!live[i] || s.pending) continue;
       const want = place(s.size, focus);
-      if (s.shown && accepts(s.shown, want)) continue;
+      if (s.shown && !s.stale && accepts(s.shown, want)) continue;
       s.pending = true;
+      s.stale = false;
       const msg: PaintRequest = { type: 'paint', view: this.view, level: i, place: want, px: PX, ss: SS };
       this.worker.postMessage(msg);
     }
