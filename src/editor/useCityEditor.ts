@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createCityDoc } from '../doc/create.js';
 import { findById, walk } from '../doc/tree.js';
-import type { CityDoc, Override, Point2, RegionNode, SettingValue } from '../doc/types.js';
+import type { CityDoc, Override, Point2, RegionNode } from '../doc/types.js';
 import { pathLabel } from '../levels/parts.js';
 import type { Declared } from '../levels/types.js';
 import { CityDocError } from '../doc/validate.js';

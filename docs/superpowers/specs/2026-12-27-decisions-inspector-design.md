@@ -1,4 +1,4 @@
-# Every value a decision, and the inspector (design, draft 2026-12-27)
+# Every value a decision, and the inspector (design 2026-12-27, built)
 
 Step 5 of `2026-12-13-one-grammar-design.md`. Steps 1–4 gave the grammar one kernel, but three things
 still sit outside it: the 62 settings, the 40 or so decisions of lot layouts and buildings (which a user
@@ -139,8 +139,8 @@ Ids don't change. The steps:
 | building | `main building`, `garage` | its `role`; numbered from the lot's front when there are several |
 | part (a wing) | `front wing` | where it lies from the building's center, against the lot's front |
 | story | `floor 1` | its height among its sibling stories |
-| wall | `front wall`, `rear wall`, `left wall` | the way it faces, against the lot's front; on a corner lot, `Oak Ave side`, from the road beyond it |
-| bay | `bay 3` | its place along the wall, left to right seen from outside |
+| wall | `front wall`, `rear wall`, `left wall` | the way it faces, against the lot's front (not built: on a corner lot, `Oak Ave side`) |
+| bay | `window 3`, `door` | its place among its kind along the wall, left to right seen from outside |
 | any other level | `roof`, `base` | its level's name |
 
 **Numbers follow position, never the order pieces were made in**, or a retry would rename them. Two
@@ -189,10 +189,21 @@ Each step is committed with its tests, and steps 1 and 2 must leave seeds 1 and 
 
 Then facings carried through cuts, and streetscape.
 
+## As built
+
+- **Seeds 1 and 2 are as they were**, but for six garages in seed 1: they were boxes, since a garage couldn't take
+  its house's flat-roofed style, and now they match it.
+- Generation is faster (seed 2: 24 s to 14 s): layouts are derived without drawing.
+- A bad value costs nothing to speak of: `building.style`, `body.stories` or `layout.setback` declared over a
+  district of 5,300 buildings regenerates as fast as nothing declared.
+- A value on a piece inside a building is a declaration carrying the piece's path. Only answers, no limits:
+  nothing is drawn there.
+- The toast says how many pieces a value reached (`41 of 380`); the inspector lists those where it doesn't hold,
+  without the total, which would need every piece derived again.
+- An option that isn't possible is listed as such, without the reason.
+
 ## Open
 
 - **Vacancy**: the owner's concerns about it are still to be discussed.
 - **Buildings' shapes** (9.9 MB of seed 1's 70) could be rebuilt from their lots' answers instead of stored.
   Drawing would have to lay out each lot again. To be measured.
-- **Cost.** Only failing pieces pay for more tries, but a bad value over a whole city fails often. To be
-  measured in step 3, on `building.style` set on the site's largest district.

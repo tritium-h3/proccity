@@ -188,35 +188,26 @@ rule, and `derive` runs them from a starting level down, retrying when one refus
 Voronoi seeds) draws from the stage's.
 
 **What a user declares** is an override: a name, a value, and the ground point where it was made, which
-finds its piece again after a regenerate. It's kept in a layer beside the tree. A city decision that can't
-take one drops it, or reports where it doesn't hold, in a toast.
+finds its piece again after a regenerate (inside a building, a path of steps too: `story:2/wall:front`).
+It's kept in a layer beside the tree. Where it doesn't hold, a toast says so.
 
-**From the city into a structure**: every attribute named `level.value` on a lot or above it is given to
-its derivation (`givenFrom`), with its block's row (`givenAt`).
+**From the city into a structure**: everything declared on the way down to it, by whom and how far up
+(`stages/declared.ts`), is given to its derivation.
 
 ## Where the code departs
 
 Each item is fixed when its part is next reworked, unless it says otherwise.
 
 **Decisions** (planned in `2026-12-27-decisions-inspector-design.md`)
-- **A value is one answer.** The kernel can't take several, or a range, from above and narrow them.
-- **Settings are separate from decisions**: 62 of them, held per stage, with their defaults in the
-  stage's schema, and all of them are saved, changed or not. The tree has no parameters at its top: the
-  panel's values belong to the stages.
-- **Defaults and restrictions aren't told apart.** A rule gives one list of candidates holding both, so a
-  user can't go beyond what's usual (a 15 m setback).
-- **Some values are stored twice** (seed 1, 70 MB). Each building copies what it took from above
-  (`data.building.given`, 1.6 MB): its zone, its role, a row's style, its lot's colors. Sub-districts,
-  blocks and streets copy `district.type` (0.24 MB).
+- **Settings' defaults are listed with them**, in the stages' schemas, rather than being the rules' own.
 - **Restrictions work one way.** The style table (`STYLES`) limits stories and pitch once a style is
   chosen, but stories declared first don't limit the styles: the retries have to find out.
-- **Lots and buildings don't see what the user declared**, and treat all they're given as a rule's: what
-  doesn't fit makes them refuse. A block's row can't be overridden on one lot.
-- **One answer per name in a building.** It can't have shops in one style and the apartments above in
-  another, nor one wall with other windows.
+- **One style per building.** A wall or a floor may hold its own color and windows, but shops can't be in one
+  style and the apartments above in another.
 - **A declared name a form doesn't use doesn't limit the form**: a declared `roof.pitch` still allows a
   mansard, which has none. Whether it should is open.
-- **The inspector shows no options or sources.** The bench, a dev tool, does.
+- **The inspector doesn't say why an option isn't possible**, only that it isn't. A restriction's reason
+  (`not in craftsman`) would have to come from the rule.
 
 **The city**
 - **Refuse and retry only for rows**: the layout stage retries a block's row before its lots go empty.

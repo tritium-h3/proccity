@@ -20,7 +20,7 @@ v1's height-grid design is superseded), and **districts**
 (`docs/superpowers/specs/2026-12-12-buildings-stage-design.md`). **One grammar, site to window**
 (`docs/superpowers/specs/2026-12-13-one-grammar-design.md`, steps 1–4 done) brought the stages under the
 levels' decisions model: one library of levels, stages as passes, refusals stopping at a stage. Its last
-step is `2026-12-27-decisions-inspector-design.md` (a draft, being discussed). Each real stage is designed with the
+step is `2026-12-27-decisions-inspector-design.md` (built: every value a decision, and the inspector). Each real stage is designed with the
 owner one at a time.
 
 **Defaults (2026-11-25, the owner's numbers):** sites are **10 km** (the slider runs 5–60 km),
@@ -54,7 +54,7 @@ stage in the city; 5. more levels. Back in the city: structure footprints first,
 **Decisions span the whole grammar** (the owner, 2026-12-06): a decision is named for the level that
 uses it and made by default at the lowest level whose pieces must agree on it, but **any level above may
 make it instead**. The owner (2026-12-27) refined "a decision made above always wins": rules narrow what's
-declared above them, a user may override it (`docs/architecture.md`; not built yet). A dense block decides that its lots are
+declared above them, a user may override it (`docs/architecture.md`). A dense block decides that its lots are
 townhomes, with their setback, height, roof form and pitch; a suburban subdivision mandates
 `building.style`. A mandate that doesn't fit makes the piece refuse, and **refusals climb**: each level
 retries its own decisions, and **an empty lot is the last fallback**.
@@ -102,18 +102,22 @@ update the document's list of departures.
   `*_NAMES` maps its code's field names to them, and `settingsFrom` reads them at the stage's boundary,
   throwing on a name the stage doesn't use (a test on an old name would otherwise run on the default);
   `byName` goes the other way for tests. A saved city's stale names are dropped on load (`normalize.ts`).
-  **Values set anywhere** (step 2): a user may set any setting on a piece at or above the level that
-  uses it (`stages/values.ts`; `setAt` where a stage reads it higher, e.g. site-wide arterial routing).
-  It's an override whose key is a setting name, landed in a **value layer** beside the tree (never in
-  attrs) on every generate; `resolveAttr` reads own attrs, the layer, then ancestors. Stages read their
-  settings per piece with `settingsAt`. A value regenerates from the stage that uses it. The inspector's
-  **Set here** edits them.
-  **One kernel** (step 3): `levels/decide.ts` (`choose`, `pieceStream`) makes every decision, `derive`'s
-  and the city's. A stage's decisions are fields too (`Stage.decisions`: `region.elevation`,
-  `district.type`, `subdistrict.step`, `block.zone`, `lot.empty`), set like settings on a piece or above
-  it; the stage asks `kernelOf(input)` (`stages/kernel.ts`: `given`, `decide` from the piece's own
-  stream). A user's value that isn't a candidate is dropped on its own piece (with why) and reported where
-  it doesn't hold below (`not-held`). There are no pins for decisions and no `validateOverride`.
+  **One kind of value** (`2026-12-27-decisions-inspector-design.md`, built): every setting is a decision, listed
+  once in the catalog (`stages/catalog.ts`; a structure's beside their rules, `levels/library.ts` `DECISIONS`) with
+  its kind (number, choice, yes or no) and widest value. Undeclared is a real state: `doc.parameters` (the top of the
+  tree, above the site) holds only what's declared for the whole city, and an untouched slider stores nothing.
+  **What a user declares** is an answer or a limit (a range, a selection), on any piece at or above the level that
+  uses it (`stages/values.ts`; `setAt` where it's read higher), or on a piece inside a building (`Override.piece`).
+  It lands in a **layer** beside the tree on every generate, never in attrs. **Each value is stored once, where it
+  was declared or drawn**: `stages/declared.ts` (`declarer`) walks down from the parameters to find what holds,
+  for generating, drawing and the inspector (`pipeline/declaredIn.ts`); `heldBy` looks up a district's type.
+  **Rules only narrow; a user may override** (`effective`: the nearest user's, then the rules' below it), and
+  nothing in the saved data marks an override. Stages read their settings per piece with `settingsAt`.
+  **One kernel**: `levels/decide.ts` (`choose`, `pieceStream`) makes every decision, `derive`'s and the city's.
+  Candidates tell what's **usual** (drawn and retried) from what's possible (`unusual`, `usual`: a user's to
+  declare). City stages ask `kernelOf(input)` (`given`, `decide`). **Giving way** (`givingWay`): a piece that can't
+  be built drops the user's values one at a time, the most distant first, on that piece only, and notes which
+  (`data.gaveWay`). `generate` adds up how each fared: `not-held` stays, `nowhere` is removed (parameters too).
   **Adding a stage:** a module, a line in `stages/index.ts`, and a renderer in
   `scene/renderers/`. A stage inserted mid-pipeline steps older saved cities back to just before it
   (`editor/normalize.ts`), since `generatedThrough` is an index.
@@ -300,7 +304,7 @@ update the document's list of departures.
     from the arterials or empties a district. Steps a user set (`subdistrict.step`, on the piece or
     above it, through the kernel's `given`) apply first; the Undeveloped draw is each piece's own stream.
   - Attrs `subdistrict.step` (a string: the pipeline writes choice overrides straight into attrs), `code`,
-    `label`, `district.type` (its district's, copied). Site data `subdistrictStats`.
+    `label` (the type is its district's: `heldBy`). Site data `subdistrictStats`.
 - **`stages/blocks/`:** each developed **sub-district** is divided by collectors, then local
   roads, by recursive cuts, into blocks, and each block gets a zone. The zone tables, district
   zones, road facing and use weights are in `rules.ts`, copied from the owner's notes
@@ -389,7 +393,7 @@ update the document's list of departures.
     land), for buildings to read; `front` (and the address's road), the highest-ranked allowed road
     the lot runs along for half its zone's target frontage, else the one it runs along furthest,
     sampled along the whole outline. Stats count fronts by category (`front:A`…).
-  - **Vacant lots** (the owner: empty lots within a block): each lot is `lot.empty: 'yes'` (a mandate on the layout's `lot` start) with its
+  - **Vacant lots** (the owner: empty lots within a block): each lot is `lot.empty: true` (a mandate on the layout's `lot` start) with its
     type's chance (Rural vacancy 0.4, Suburban vacancy 0.08, else 0), decided per lot by the kernel from the lot's own
     stream. Still a lot (address, front); painted field green; buildings skip them.
   - `scripts/density-report.ts` measures blocks and lots by type and step (`npx tsx`).
@@ -404,7 +408,7 @@ update the document's list of departures.
   `drive`, `path`, `garden`, `plaza`, and `yard` taking what's left (each piece is clipped to the lot and to the ones
   before it, so they partition it exactly). The layout's decisions are stored on the lot (`data.layout`),
   and `layLot(…, stored)` rebuilds the same pieces from them. Given from above: the city's front
-  (`layout.front`) and everything named `level.value` on the lot and its ancestors (`givenFrom`): the
+  (`layout.front`) and everything declared on the way down to it (`kernel.declaredOn`): the
   block's zone (`block.zone`), `lot.empty` on a vacant lot, its block's row (`data.row`). Each lot draws from its own stream (a hash of its id).
   - **Rows are the block's level, run first in the layout stage** (`layout/rows.ts`, step 4 of the one
     grammar): only H zones may have party walls; HC, HCR and HCO blocks are rows by the Row blocks: shops
@@ -414,8 +418,8 @@ update the document's list of departures.
     colors); a user may set `layout.party-wall` (Rows) on a block or above. Its lots are laid under it, and
     while a lot the row made refuse would end empty (laid without the row, it builds) the row is retried:
     the shallowest building, the shallowest setback, then no row (unless a user set it). The row is stored
-    on the block (`data.row`, the layout stage's) and given to its lots by `givenAt` (the buildings stage
-    too). Seed 1: 0.8% of lots end empty (2.9% before the retries), 40 of 1,221 row blocks give up their row.
+    on the block (`data.row`, the layout stage's) and found from there by its lots and
+    buildings. A row a user declared is never given up for the whole block, only on the lots that can't take it. Seed 1: 0.8% of lots end empty (2.9% before the retries), 40 of 1,221 row blocks give up their row.
   - Seed 1: 23.8k lots, about 8 s, about 100k regions; the save grows from 14 to
     48 MB. If that's too much, the pieces can be rebuilt from `data.layout` on load instead.
     `scripts/layout-report.ts` (by zone, why empty) and `scripts/layout-stage-check.ts` (partition, regions,
@@ -426,10 +430,11 @@ update the document's list of departures.
     ground floor's use in a 4.5 m band.
 - **`stages/buildings/`: buildings** (`2026-12-12-buildings-stage-design.md`; the owner: decisions made at
   generation, models derived when drawn, detail by view). Adds **no regions**: each building region gets
-  `data.building = { origin, shape, given, decisions }`, its description (the shape and doors as the layout
-  made them, in the lot's frame; the city's givens stored alongside). Per lot the layout is rebuilt from
+  `data.building = { origin, shape, decisions }`, its description (the shape and doors as the layout
+  made them, in the lot's frame; `describe.ts` adds what's found on the way down to it). Per lot the layout is rebuilt from
   `data.layout`, the first main building derived first (**decide-only**, `draw: false`), and the lot's other
-  buildings given its `LOT_DECISIONS` (style, wall and roof color: a garage looks like its house). A row
+  buildings given its `LOT_DECISIONS` (style, wall and roof color: a garage looks like its house; stored on the lot, `data.alike`; a building whose
+  own style a user set is freed from them). A row
   block decides `building.row` (uniform, one style, eclectic) and so the style and colors for its lots. A
   building refusing everything keeps no description (drawn as the layout's box). Plinths from a 5 m ground
   raster. Seed 1: 20.3k of 21.7k buildings described (L and T houses wait for wings), 7 s; the save grows
@@ -465,6 +470,10 @@ update the document's list of departures.
     the lot fronts (`frontOf` returns it): up from the end nearer the main centre, odd left, even
     right, 100 a stretch between cross streets in town, about one per 5 m on country roads, never
     repeated.
+  - **Every piece has a name** (`naming/nameOf.ts`, `pieceNames(doc)`), worked out when shown and never stored: up to
+    the nearest stored name, a step for each piece on the way (`123 Main St › garage`, `400 block of Main St, odd
+    side`, `north Downtown`), numbered by position. Inside buildings `levels/parts.ts` (`floor 2 › front wall ›
+    window 3`, stored with a value as `story:2/wall:front/window-bay:3`).
   - **Renames** are `text` overrides with key `name` (`NAME_FIELD`, `display: true`):
     `regenerateFrom` ignores display-only overrides, naming reads only generated names, so a rename
     never spreads (cascading is deferred). A road rename covers its route (`renameFor`, and
@@ -554,9 +563,8 @@ update the document's list of departures.
     small made-up libraries (a subdivision mandating `building.style`, a block mandating `roof.pitch`).
   - **The bridge** from the city: `BuildInput.given`, decisions made above the structure, held like any
     made above (not stored in the description: the city provides them, as the ground the plinth).
-    `givenFrom(ancestry)` (`given.ts`) takes every attribute named `level.value` for a known level from
-    a lot and its ancestors, the nearest holding: a sub-district carrying `building.style` mandates its
-    houses' style. The city's levels are known names too (`levels/city.ts`: site, region, district,
+    Each name's is an answer, or every declaration on the way down (`Declaration`: value, by whom, how deep, on
+    which inner `piece`). The city's levels are known names too (`levels/city.ts`: site, region, district,
     superblock, subdistrict, block), so `district.type`, `subdistrict.step` and `block.zone` reach every
     structure; on the bench the start stands in for the levels above it and may make their decisions.
   - Levels by file: `massing.ts` (`massing`, decides `massing.color`; the layout's buildings until the
@@ -649,7 +657,14 @@ update the document's list of departures.
   with latest-wins tickets so stale results are never applied.
 - **`editor/`:** `history.ts` (undo/redo of the editable state; `regenerateFrom` picks the
   earliest changed stage) and `useCityEditor.ts` (all editor state and actions).
-  Components: Toolbar, StagePanel, Inspector, Toasts.
+  Components: Toolbar, StagePanel (the parameters, by stage), Inspector, Toasts.
+  **The inspector** (`decisions.ts` is its pure model; `DecisionField.tsx` one control): for the selected piece,
+  what's decided there and what may be set for everything inside it, each with its value, source and options
+  (`stages/options.ts` for city pieces, a derivation's candidates for lots and buildings); a range or several
+  options as a limit; **Override** opens a control to what's above it. A building's trail carries on to its
+  floors, walls and windows, outlined in the view (`setPart`). `declare` is the one action: a new value clears
+  the user's own below it that it newly goes against, with an offer to keep them (`newlyConflicting`). `tell.ts`
+  words toasts. `scripts/city-fingerprint.ts [seed]` shows whether a refactor left a city as it was.
 - **`storage/`:** IndexedDB (`proccity` db), debounced autosave, download/open; cities are stored and
   downloaded as gzipped JSON (`pack.ts`: seed 1, 62 MB → 6.8 MB), and Open takes plain JSON too.
   **Loading a saved city shows its stored tree and does not regenerate.**
