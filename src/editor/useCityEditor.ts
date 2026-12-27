@@ -9,7 +9,8 @@ import type { CityDoc, Override, Point2, RegionNode, SettingValue } from '../doc
 import { CityDocError } from '../doc/validate.js';
 import { bounds, containsPoint } from '../grammar/polygon.js';
 import { createGeneratorClient, type GeneratorClient } from '../pipeline/client.js';
-import { describeDrop } from '../pipeline/overrides.js';
+import { describeDrop } from './tell.js';
+import { pieceNames } from '../naming/nameOf.js';
 import { cityName } from '../naming/forms.js';
 import { Namer } from '../naming/namer.js';
 import { namingRng, siteNaming } from '../naming/site.js';
@@ -185,7 +186,8 @@ export function useCityEditor() {
       console.warn('[proccity] partition problems:', result.partitionProblems);
     }
     if (result.dropped.length) {
-      toast({ kind: 'warning', message: result.dropped.map(describeDrop).join('\n'), undoable: true, undoDepth: historyRef.current?.depth });
+      const names = pieceNames(done);
+      toast({ kind: 'warning', message: result.dropped.map(d => describeDrop(d, done, names)).join('\n'), undoable: true, undoDepth: historyRef.current?.depth });
     }
   }, [autosaver, select, setDoc, toast]);
 

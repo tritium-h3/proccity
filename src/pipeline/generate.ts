@@ -125,7 +125,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
       ?? (f.override === PARAMETER + f.name ? { id: f.override, stage: 'site', kind: 'city', anchor: [0, 0] as [number, number], settings: { [f.name]: f.value }, createdAt: '' } : undefined);
     if (!o) continue;
     dropped.push({ override: { ...o, settings: { [f.name]: f.value } }, reason: nowhere ? 'nowhere' : 'not-held', detail: `${nowhere ? '' : `on ${worst.missed} of ${worst.held + worst.missed} ${worst.kind}s`}${worst.why ? `${nowhere ? '' : ' '}${worst.why}` : ''}`,
-      ...(worst.places ? { places: worst.places } : {}) });
+      missed: worst.missed, of: worst.held + worst.missed, piece: worst.kind, ...(worst.places ? { places: worst.places } : {}) });
     if (!nowhere) continue;
     const less = (d: Declarations) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== f.name));
     if (o.kind === 'city') parameters = less(parameters);

@@ -7,7 +7,7 @@ import { makeSlab } from '../grammar/slab.js';
 import { fakeGrid as debugGrid } from '../stages/testing.js';
 import { resolveAttr } from '../stages/settings.js';
 import type { Stage } from '../stages/types.js';
-import { describeDrop, resolveOverrides } from './overrides.js';
+import { resolveOverrides } from './overrides.js';
 
 const site = createSite(2000);
 const cells = debugGrid.run({
@@ -33,19 +33,16 @@ describe('resolveOverrides', () => {
   it('drops an override whose spot has no region', () => {
     const r = resolveOverrides(debugGrid, cells, [ov([5000, 5000], { colour: 'violet' })]);
     expect(r.dropped.map(d => d.reason)).toEqual(['no-region']);
-    expect(describeDrop(r.dropped[0])).toBe(`Dropped "colour: violet" on a cell: there's no cell at that spot any more.`);
   });
 
   it('names what now covers the spot when it is a different kind', () => {
     const r = resolveOverrides(debugGrid, cells, [ov([0, 0], { use: 'church' }, { kind: 'block' })]);
     expect(r.dropped[0].reason).toBe('no-region');
-    expect(describeDrop(r.dropped[0])).toBe(`Dropped "use: church" on a block: that spot is now a cell.`);
   });
 
   it('drops invalid values and unknown keys', () => {
     const r = resolveOverrides(debugGrid, cells, [ov([0, 0], { colour: 'pink' }), ov([0, 0], { height: 3 })]);
     expect(r.dropped.map(d => d.reason)).toEqual(['invalid-setting', 'invalid-setting']);
-    expect(describeDrop(r.dropped[0])).toBe(`Dropped "colour: pink" on a cell: that cell doesn't accept colour: pink.`);
   });
 
   it('lets the newer of two overrides on the same region and key win', () => {
@@ -54,7 +51,6 @@ describe('resolveOverrides', () => {
     const r = resolveOverrides(debugGrid, cells, [newer, older]);
     expect(r.applied.get('site/cell:1-1')).toEqual({ colour: 'blue' });
     expect(r.dropped.map(d => [d.override.id, d.reason])).toEqual([[older.id, 'superseded']]);
-    expect(describeDrop(r.dropped[0])).toBe(`Dropped "colour: red" on a cell: a newer override on the same cell replaced it.`);
   });
 
   it('leaves overrides for other stages untouched and kept', () => {

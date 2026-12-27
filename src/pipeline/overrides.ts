@@ -17,7 +17,7 @@ import { walk } from '../doc/tree.js';
 export type DropReason = 'no-region' | 'invalid-setting' | 'superseded' | 'not-held' | 'nowhere';
 /** `not-held`: a value declared above that some of the pieces below couldn't take (it stays); `nowhere`:
  *  one that none could, so it was removed. `places`: a few of those pieces, by id. */
-export interface DroppedOverride { override: Override; reason: DropReason; detail: string; places?: string[] }
+export interface DroppedOverride { override: Override; reason: DropReason; detail: string; places?: string[]; /** of how many pieces, of what kind, it gave way on */ missed?: number; of?: number; piece?: string }
 export interface Resolution {
   /** pins and renames, by region: written into its attrs */
   applied: Map<string, Settings>;
@@ -27,8 +27,6 @@ export interface Resolution {
   edits: Map<string, Record<string, { id: string; at: string }>>;
   kept: Override[]; dropped: DroppedOverride[];
 }
-
-const pairs = (s: Declarations) => Object.entries(s).map(([k, v]) => `${k}: ${showDeclared(v)}`).join(', ');
 
 export function resolveOverrides(stage: Stage, created: RegionNode[], overrides: Override[], stages: Stage[] = [stage]): Resolution {
   const kept: Override[] = [];
@@ -106,23 +104,4 @@ export function layerOf(tree: RegionNode, overrides: Override[], stages: Stage[]
     for (const [id, v] of r.edits) edits.set(id, v);
   }
   return { values, edits };
-}
-
-export function describeDrop(d: DroppedOverride): string {
-  const k = d.override.kind, the = k === 'city' ? 'the whole city' : `a ${k}`;
-  const s = pairs(d.override.settings);
-  switch (d.reason) {
-    case 'no-region':
-      return d.detail
-        ? `Dropped "${s}" on a ${k}: that spot is now a ${d.detail}.`
-        : `Dropped "${s}" on a ${k}: there's no ${k} at that spot any more.`;
-    case 'invalid-setting':
-      return `Dropped "${s}" on a ${k}: that ${k} doesn't accept ${d.detail}.`;
-    case 'superseded':
-      return `Dropped "${s}" on a ${k}: a newer override on the same ${k} replaced it.`;
-    case 'not-held':
-      return `"${s}" on ${the} doesn't hold ${d.detail}.`;
-    case 'nowhere':
-      return `"${s}" on ${the} fits nothing there, so it was removed${d.detail ? ` ${d.detail}` : ''}.`;
-  }
 }

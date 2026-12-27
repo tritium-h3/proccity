@@ -43,8 +43,8 @@ beforeAll(() => {
   base.tree = generate({ doc: base, fromStage: LAYOUT, stages: STAGES }).tree;
 }, 120_000);
 
-describe('users\u2019 values in lots and buildings', { timeout: 120_000 }, () => {
-  it('a style declared on a sub-district holds on its buildings, giving way where it can\u2019t', () => {
+describe('users’ values in lots and buildings', { timeout: 120_000 }, () => {
+  it('a style declared on a sub-district holds on its buildings, giving way where it can’t', () => {
     const { r, doc } = run([on(suburb, { 'building.style': 'craftsman' })]);
     const all = styles(doc, `${suburb.id}/`), held = all.filter(b => b.style === 'craftsman').length;
     expect(all.length).toBeGreaterThan(50);
@@ -63,7 +63,7 @@ describe('users\u2019 values in lots and buildings', { timeout: 120_000 }, () =>
     expect(pieces(doc.tree)).toEqual(pieces(base.tree));
   });
 
-  it('a setback beyond the usual is built, and one a sparse lot can\u2019t have gives way', () => {
+  it('a setback beyond the usual is built, and one a sparse lot can’t have gives way', () => {
     const far = run([on(suburb, { 'layout.setback': 14 })]);
     const built = gather(far.doc.tree, 'lot').filter(l => l.id.startsWith(`${suburb.id}/`) && l.children.some(c => c.kind === 'building'));
     const held = built.filter(l => !l.data?.gaveWay);
@@ -84,7 +84,7 @@ describe('users\u2019 values in lots and buildings', { timeout: 120_000 }, () =>
     expect(new Set(got).size).toBeGreaterThan(1);
   });
 
-  it('the nearest user\u2019s value wins, and one lot may differ from its block', () => {
+  it('the nearest user’s value wins, and one lot may differ from its block', () => {
     const lot = gather(base.tree, 'lot').find(l => l.id.startsWith(`${suburb.id}/`) && l.children.filter(c => c.kind === 'building').length === 1 && l.children.some(c => c.data?.building))!;
     const { doc } = run([on(suburb, { 'wall.color': ['cream', 'white', 'tan-brick'] }), on(lot, { 'building.style': 'glass' }, 'uu')]);
     const mine = styles(doc, `${lot.id}/`), rest = styles(doc, `${suburb.id}/`).filter(b => !b.id.startsWith(`${lot.id}/`));
