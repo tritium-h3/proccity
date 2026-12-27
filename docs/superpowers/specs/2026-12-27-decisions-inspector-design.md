@@ -43,7 +43,9 @@ get there from today's code.
 - **Names stay as they are**, `level.value`, those that shape one type's defaults included:
   `block.vacancy-rural`, `block.row-shops`, `subdistrict.block-depth-5`. They shape the defaults of
   `lot.empty`, `layout.party-wall` and the block depth.
-- **Rules only narrow; a user may override**, with a mark saved on the declaration.
+- **Rules only narrow; a user may override.** Nothing marks an override: only a user can go against what's
+  declared above. The editor asks for the tick, and clears the user's values that a new edit further up
+  puts in conflict, in the same undo step.
 - **Three kinds of decision**: number (limited by a range), choice (by a selection) and yes or no. The
   `'yes'`/`'no'` strings (`lot.empty`, `layout.garden-path`, `layout.rear-path`) become true and false, and
   the density step, a string today, becomes a number.
