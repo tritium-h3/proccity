@@ -43,14 +43,17 @@ get there from today's code.
 - **Names stay as they are**, `level.value`, those that shape one type's defaults included:
   `block.vacancy-rural`, `block.row-shops`, `subdistrict.block-depth-5`. They shape the defaults of
   `lot.empty`, `layout.party-wall` and the block depth.
-- **A range is absolute; an answer can be replaced** lower down by a user.
+- **Rules only narrow; a user may override**, with a mark saved on the declaration.
+- **Three kinds of decision**: number (limited by a range), choice (by a selection) and yes or no. The
+  `'yes'`/`'no'` strings (`lot.empty`, `layout.garden-path`, `layout.rear-path`) become true and false, and
+  the density step, a string today, becomes a number.
 - **Each value is stored once**, where it was declared or drawn. The copies go: `data.building.given`, and
   `district.type` on sub-districts, blocks and streets. What a lot's buildings share (style, colors) is
   stored on the lot. Whoever draws a building walks up from it.
 
 ## One catalog
 
-Every decision is listed once: its name, label, and the widest value it can take. The stages'
+Every decision is listed once: its name, label, kind, and the widest value it can take. The stages'
 `settings` and `decisions` lists become one, and the levels of lot layouts and buildings list theirs
 beside their rules. Defaults aren't in it: they're the rules'. A test fails if a rule decides a name the catalog lacks.
 
@@ -70,7 +73,7 @@ full list.
 Today `givenFrom` reads only attributes, so a user's value in the layer never reaches a lot or building,
 and `derive` treats all it's given as a rule's. Instead each given value carries who set it and where.
 
-Two consequences for rows: a value the user set on one lot replaces its block's row there, and a row's
+Two consequences for rows: a user's override on one lot replaces its block's row there, and a row's
 retries (shallower building, shallower setback) stay within a setback or depth the user set.
 
 ## Giving way
@@ -157,8 +160,11 @@ For the selected piece, under its name and the trail above it:
   in craftsman`.
 - **Set for everything inside**: decisions used further down, grouped by level and folded, with a filter
   box, since there can be a hundred.
-- Set, change or clear any of them: to one value, or to several or a range, for the pieces below to choose
-  from.
+- Set, change or clear any of them. A number is a slider, with a second handle to make it a range; a choice
+  is a list to pick one or several from; yes or no is a switch that can also be left undeclared.
+- **Override**: the control offers only what's allowed from above and says where the limit comes from
+  (`3–10 m, from Downtown`). A checkbox beside it, off by default, opens it to everything. Where nothing
+  is declared above there's no checkbox.
 - A value set here says how it fared: `holds on 339 of 380 buildings`, opening the list of the others.
 
 **Inside a building** the trail carries on down: selecting a building derives it and shows its tree as the

@@ -33,8 +33,19 @@ answer. Whatever is left open is drawn at random. If the answers can't be built,
 
 - **Decision**: a named question about a piece, `level.value`, always named for the level whose rule uses
   the answer: `building.style`, `block.vacancy-rural`.
-- **Value**: what's put on a decision: an **answer**, or a **range** (several answers, or a low and high).
+- **Value**: what's put on a decision: one **answer**, or a limit on it, a **selection** or a **range**.
+- **Kind**: what sort of answer a decision takes, which settles how it can be limited:
+
+  | kind | an answer | a limit |
+  |---|---|---|
+  | number | `1.2` | a **range**, low to high: `0–1.5` |
+  | choice | `craftsman` | a **selection**: `[craftsman, cape]` |
+  | yes or no | `yes` | none: allowing both is no limit |
+
+  A number also has a unit and a step (stories go by 1). A choice whose answers happen to be digits, such
+  as which side of a lot is the front, is still a choice.
 - **Declare**: put a value on a decision at a piece. It holds for that piece and everything below it.
+- **Override**: a user's declaration that sets aside what's declared above, on purpose.
 - **Undeclared**: nobody has. Every decision starts so, and the rule that uses it supplies the default.
 - **Default**: what that rule draws from when the decision is undeclared: whatever its code says, which
   may depend on other decisions.
@@ -65,11 +76,14 @@ body settles `wall.color`. There, the rule:
 3. **If it's undeclared, uses the rule's default** instead.
 4. **Draws one** of what's left.
 
-**A range is absolute; an answer can be replaced.** Nobody goes outside a range declared above, whether a
-rule or a user declared it: a district that declares three styles gets only those three. A rule keeps to an
-answer declared above it too. But a user may replace an answer lower down: a block size for the whole city,
-another for one district; a row in one style, with one house different. A user's answer outside a range
-gives way, with a toast.
+**Rules only narrow; a user may override.** A rule never widens a range or selection declared above it, or
+replaces an answer, whoever declared it. A user's declaration narrows too, unless it's marked as an
+override: then it takes the place of what's declared above, for that piece and those below. The
+interface keeps to what's allowed from above until the user ticks **Override** beside the control.
+
+An override sets aside declarations, not restrictions: what can't be built still can't. A user's value
+that isn't an override and no longer fits, because something above it changed, gives way with a toast that
+offers to make it one.
 
 **What's unusual is the rule's business.** Rules are code. One may forbid glass houses (a restriction, or
 a declared range), make them rare (a low weight in its default), or let it depend on other decisions. So

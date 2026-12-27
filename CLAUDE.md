@@ -54,7 +54,7 @@ stage in the city; 5. more levels. Back in the city: structure footprints first,
 **Decisions span the whole grammar** (the owner, 2026-12-06): a decision is named for the level that
 uses it and made by default at the lowest level whose pieces must agree on it, but **any level above may
 make it instead**. The owner (2026-12-27) refined "a decision made above always wins": rules narrow what's
-declared above them, a user's value replaces it (`docs/architecture.md`; not built yet). A dense block decides that its lots are
+declared above them, a user may override it (`docs/architecture.md`; not built yet). A dense block decides that its lots are
 townhomes, with their setback, height, roof form and pitch; a suburban subdivision mandates
 `building.style`. A mandate that doesn't fit makes the piece refuse, and **refusals climb**: each level
 retries its own decisions, and **an empty lot is the last fallback**.
