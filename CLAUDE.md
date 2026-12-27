@@ -67,7 +67,7 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
 ## Architecture (`src/`)
 
 **`docs/architecture.md` is how it works, overall**: the definitions (piece, level, rule, decision,
-declare, undeclared, default range, restriction, option, settle, give way), how a decision is settled, the
+declare, undeclared, default, restriction, option, settle, give way), how a decision is settled, the
 principles, and **where the code still departs**. Use its words. The owner (2026-12-06): get there by
 rearchitecting as we go, not by a rewrite. When you rework a stage, move it towards the principles and
 update the document's list of departures.

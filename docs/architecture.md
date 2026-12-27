@@ -1,6 +1,6 @@
 # proccity architecture: how it works
 
-How the whole system works, from the world down to a window bay: the words, the model and the
+How the whole system works, from a whole city down to a window bay: the words, the model and the
 principles. **It describes the target.** Where the code isn't there yet is listed under "Where the code
 departs". It's a living document: design specs (`docs/superpowers/specs/`) record how each part got its
 shape, and use the words defined here.
@@ -10,7 +10,7 @@ we go**, not by a rewrite.
 
 ## In short
 
-A city is made by dividing. The world holds a site; the site is divided into regions, regions into
+A city is made by dividing. The site is divided into regions, regions into
 districts, and so on down to lots, buildings, stories, walls and window bays. At each piece, a rule
 answers some questions (what type of district? how deep a setback?) and divides the piece accordingly.
 Anyone, a user or a rule, may answer or limit a question early, at any piece above the one that needs the
@@ -23,21 +23,21 @@ answer. Whatever is left open is drawn at random. If the answers can't be built,
 - **Piece**: any part of the city. Each is divided into smaller pieces.
 - **Level**: a kind of piece (district, block, wall) and the rule that divides it.
 - **Rule**: the code at a level: it settles decisions about a piece, then divides it.
-- **World**: the level above the site. It isn't a place: it's where whatever holds everywhere is
-  declared. (The name is provisional.)
+- **Parameters**: the top of the tree, above the site. It isn't a place: it's where whatever holds
+  everywhere is declared.
 - **Type**: an answer that says what a piece is (a Rural district, a craftsman house).
 - **Stage**: a pass that runs some levels' rules over the whole site. A person can stop, look and adjust
   after each.
 
 **Decisions**
 
-- **Decision**: a named question about a piece, `level.value`, named for the level, or the type, whose
-  rule uses the answer: `building.style`, `rural.vacancy`.
-- **Value**: what's put on a decision: one answer, several (perhaps weighted), or a range.
+- **Decision**: a named question about a piece, `level.value`, always named for the level whose rule uses
+  the answer: `building.style`, `block.vacancy-rural`.
+- **Value**: what's put on a decision: an **answer**, or a **range** (several answers, or a low and high).
 - **Declare**: put a value on a decision at a piece. It holds for that piece and everything below it.
-- **Undeclared**: nobody has. Every decision starts so, and the rule that uses it supplies the range.
-- **Default range**: what that rule draws from when the decision is undeclared: a usual range, or every
-  option.
+- **Undeclared**: nobody has. Every decision starts so, and the rule that uses it supplies the default.
+- **Default**: what that rule draws from when the decision is undeclared: whatever its code says, which
+  may depend on other decisions.
 - **Restriction**: a limit one answer puts on another decision (craftsman: one or two stories).
 - **Option**: an answer that can be built on this piece and that no restriction rules out.
 - **Settle**: reach one answer, because only one is left or because one is drawn.
@@ -52,7 +52,7 @@ answer. Whatever is left open is drawn at random. If the answers can't be built,
 - **Fallback**: what's done when nothing works (an empty lot, a plain box).
 - **Note**: the record on a piece that a value gave way there, and why.
 
-There is no "setting": a slider declares a decision on the world.
+There is no "setting": a slider declares a decision on the parameters.
 
 ## How a decision is settled
 
@@ -62,17 +62,19 @@ body settles `wall.color`. There, the rule:
 1. **Works out the options**: what can be built on this piece, less what's ruled out by the restrictions
    of answers already settled, here or above.
 2. **Looks for what's been declared** on the piece or above it, and keeps the options it allows.
-3. **If it's undeclared, uses its default range** instead.
+3. **If it's undeclared, uses the rule's default** instead.
 4. **Draws one** of what's left.
 
-**Rules narrow; users replace.** A rule may declare too, but only within what's declared above it: a
-district allows three styles, and a row block picks one of them for all its lots. A user's declaration
-takes the place of whatever was declared above, for that piece and those below.
+**A range is absolute; an answer can be replaced.** Nobody goes outside a range declared above, whether a
+rule or a user declared it: a district that declares three styles gets only those three. A rule keeps to an
+answer declared above it too. But a user may replace an answer lower down: a block size for the whole city,
+another for one district; a row in one style, with one house different. A user's answer outside a range
+gives way, with a toast.
 
-**A default range is what's usual; a restriction is what's possible.** Each rule says which it means, and
-the difference is what a user may do about it. Low-density houses usually sit 3–10 m back, so that's a default range,
-and a user may declare 15 m. A rural lot can't have no setback at all, so that's a restriction: a declared
-0 gives way there, with a toast.
+**What's unusual is the rule's business.** Rules are code. One may forbid glass houses (a restriction, or
+a declared range), make them rare (a low weight in its default), or let it depend on other decisions. So
+low-density houses sit 3–10 m back by default and a user may declare 15 m, but a rural lot's rule can
+refuse a setback of 0.
 
 **Restrictions work both ways.** Craftsman allows one or two stories, so once a house is craftsman, three
 isn't an option. And where three stories have been declared, craftsman isn't an option. Checking this
@@ -82,24 +84,31 @@ An example, for `building.style`:
 
 | at | what happens | left |
 |---|---|---|
-| world | undeclared | every style |
+| parameters | undeclared | every style |
 | district | its type's rule declares three | colonial, craftsman, brick |
 | block | it's a row in one style: its rule draws and declares it | craftsman |
 | building | its style is settled | craftsman |
 | body | craftsman restricts the stories | `body.stories`: 1 or 2 |
 
-## The world, and defaults for types
+## Parameters, and defaults for types
 
-A default range may itself depend on decisions, and those are declared like any other. A rural district's
-rule makes 40% of its lots empty because `rural.vacancy` is 0.4. That's a decision named for the Rural
-type; undeclared, it's 0.4. The slider in the panel declares it on the world. Declared on one region
-instead, it holds for the rural districts there.
+A default may itself depend on decisions, and those are declared like any other. The rule that cuts a
+rural block into lots leaves 40% of them empty because `block.vacancy-rural` is 0.4 when undeclared. The
+slider in the panel declares it on the parameters. Declared on one region instead, it holds for the
+rural blocks there.
 
 It only shapes a default, so declaring the thing itself is stronger: `lot.empty: no` on a block means no
-empty lots there, whatever `rural.vacancy` says.
+empty lots there, whatever `block.vacancy-rural` says.
 
-So the panel needs no mechanism of its own. If the world's list grows too long to read, it can have its
-own screen, but underneath it's declarations on a piece.
+So the panel needs no mechanism of its own. If the list grows too long to read, it can have its own
+screen, but underneath it's declarations at the top of the tree.
+
+## What's saved
+
+**A value is stored once, on the piece where it was declared or drawn, and nowhere else.** What holds on
+a piece is found by walking up the tree from it. An undeclared decision stores nothing until it's drawn.
+Pieces inside a lot or a building aren't saved, so their answers are kept together on the lot or the
+building.
 
 ## When the answers can't be built
 
@@ -112,10 +121,11 @@ takes its fallback. **Refusals never leave their stage**: a person may have appr
 
 1. **Everything divides.** The pieces of a piece tile it: nothing is added and nothing overlaps
    (`checkPartition` in the city, the tiling tests in the levels).
-2. **One channel.** What a piece knows comes down the tree. There are no global parameters.
+2. **One channel.** What a piece knows comes down the tree, from the parameters at its top.
+   Nothing is read from anywhere else.
 3. **Any decision may be declared at any level, by anyone**, at or above where it's settled. It never
    reaches upward: a building can't ask for a bigger block.
-4. **Rules propose and the kernel picks.** A rule gives options, restrictions and default ranges, never
+4. **Rules propose and the kernel picks.** A rule gives options, restrictions and defaults, never
    an answer of its own.
 5. **Coordination lives where it must.** A rule that has to see several pieces at once (the district
    puzzle, the arterial network, a road carrying on across blocks) belongs to the lowest level that
@@ -123,7 +133,7 @@ takes its fallback. **Refusals never leave their stage**: a person may have appr
 6. **A saved thing is a description, never a seed**: its start, its context and its answers. It rebuilds
    the same every time. A stored answer that no longer fits moves to the nearest that does. Resolved
    geometry may be stored instead where that's cheaper (the city's regions are, for now).
-7. **What can be derived isn't stored**: names, options, where a value came from.
+7. **What can be derived isn't stored**: names, options, where a value came from, what holds from above.
 8. **Generation is pure; drawing is separate.** No DOM or Three.js in generation (it runs in a worker).
    Renderers live in `scene/`. Fine detail is cosmetic and belongs in the shaders, not in the geometry.
    Geometry has a triangle budget.
@@ -175,9 +185,13 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
 **Decisions** (planned in `2026-12-27-decisions-inspector-design.md`)
 - **A value is one answer.** The kernel can't take several, or a range, from above and narrow them.
 - **Settings are separate from decisions**: 62 of them, held per stage, with their defaults in the
-  stage's schema. There is no world: the panel's values belong to the stages.
-- **Default ranges and restrictions aren't told apart.** A rule gives one list of candidates holding
-  both, so a user can't go beyond what's usual (a 15 m setback).
+  stage's schema, and all of them are saved, changed or not. The tree has no parameters at its top: the
+  panel's values belong to the stages.
+- **Defaults and restrictions aren't told apart.** A rule gives one list of candidates holding both, so a
+  user can't go beyond what's usual (a 15 m setback).
+- **Some values are stored twice** (seed 1, 70 MB). Each building copies what it took from above
+  (`data.building.given`, 1.6 MB): its zone, its role, a row's style, its lot's colors. Sub-districts,
+  blocks and streets copy `district.type` (0.24 MB).
 - **Restrictions work one way.** The style table (`STYLES`) limits stories and pitch once a style is
   chosen, but stories declared first don't limit the styles: the retries have to find out.
 - **Lots and buildings don't see what the user declared**, and treat all they're given as a rule's: what
@@ -197,6 +211,8 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   blocks and lots work out what they face afterwards (`blocks/edges.ts`, `lots/faces.ts`).
 
 **Buildings**
+- **A building's shape is stored** (`data.building.shape`, 9.9 MB), though its lot's answers rebuild it.
+  It saves laying out the lot again to draw. Whether that's worth it is open.
 - **A house is one four-cornered part.** L and T houses wait for wings, and are drawn as boxes until
   then.
 
@@ -207,4 +223,4 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   needn't be rebuilt.
 - Shapes are convex, and anything else is several of them.
 
-A single derivation from the world to a window isn't planned: stages leave a person a place to stop.
+A single derivation from the parameters to a window isn't planned: stages leave a person a place to stop.

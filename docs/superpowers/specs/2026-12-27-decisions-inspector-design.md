@@ -23,8 +23,8 @@ brings them in, then builds the inspector on top.
 - From before, and unchanged: refusals never cross a stage; users may set anything at or above where it's
   used; nothing is kept compatible.
 
-**With nothing set, the city doesn't change.** That's the test of the refactor: seed 1 gives the same
-tree and the same building fingerprints before and after.
+**With nothing declared, the city doesn't change.** That's the test of the refactor: seed 1 gives the same
+pieces, answers and building fingerprints before and after, though each value is stored once.
 
 **The words and the model are in `docs/architecture.md`**, "how it works". This spec is what it takes to
 get there from today's code.
@@ -32,17 +32,21 @@ get there from today's code.
 ## From settings to declarations
 
 - **Undeclared is a real state.** A decision nobody declared holds nothing; the rule that uses it supplies
-  its default range. A schema's `default` moves into the rule that uses it.
+  its default. A schema's `default` moves into the rule that uses it.
 - **Rules state three things apart**, where today they give one list of candidates: the options (what can
-  be built), the restrictions their answers impose, and the default range.
+  be built), the restrictions their answers impose, and the default.
 - **Restrictions are declared beside the answer that imposes them.** The style table is the first: its
-  stories and pitch become restrictions, its colors and weights default ranges. Before drawing, the
+  stories and pitch become restrictions, its colors and weights defaults. Before drawing, the
   kernel drops any answer whose restrictions would leave nothing of what's declared below it.
-- **The world** is a piece above the site. The stage panel's sliders declare on it, by stage as now, and an
+- **The parameters** are a piece above the site. The stage panel's sliders declare on it, by stage as now, and an
   untouched slider shows the rule's default as undeclared. Clearing one makes it undeclared again.
-- **Settings that belong to a type are named for it**: Rural vacancy is `rural.vacancy`, Row blocks: shops
-  is `storefront-block.rows`, and the 27 per-step ones are `step-5.block-depth` and the like. They shape the
-  default ranges of `lot.empty`, `layout.party-wall` and `subdistrict.block-depth`.
+- **Names stay as they are**, `level.value`, those that shape one type's defaults included:
+  `block.vacancy-rural`, `block.row-shops`, `subdistrict.block-depth-5`. They shape the defaults of
+  `lot.empty`, `layout.party-wall` and the block depth.
+- **A range is absolute; an answer can be replaced** lower down by a user.
+- **Each value is stored once**, where it was declared or drawn. The copies go: `data.building.given`, and
+  `district.type` on sub-districts, blocks and streets. What a lot's buildings share (style, colors) is
+  stored on the lot. Whoever draws a building walks up from it.
 
 ## One catalog
 
@@ -147,7 +151,7 @@ toast.
 For the selected piece, under its name and the trail above it:
 
 - **Decided here**: what this piece is and how it's divided. Each has its value, its source and its
-  options. The source is one of: *drawn*, *undeclared* (with the default range), *declared here*, *from
+  options. The source is one of: *drawn*, *undeclared* (with the default), *declared here*, *from
   Downtown* (a link), *from its row* (a rule above), or *yours didn't fit* (with the value and why).
 - **Options that a restriction rules out** are shown but can't be picked, with the reason: `3 stories: not
   in craftsman`.
@@ -160,15 +164,15 @@ For the selected piece, under its name and the trail above it:
 **Inside a building** the trail carries on down: selecting a building derives it and shows its tree as the
 bench does (shared code). Hovering outlines a piece; clicking selects it.
 
-The stage panel is the world's inspector: what's declared there, by stage, with the types' defaults folded.
+The stage panel is the parameters' inspector: what's declared there, by stage, with the types' defaults folded.
 
 ## Build order
 
 Each step is committed with its tests, and steps 1 and 2 must leave seeds 1 and 2 identical.
 
 1. **The catalog**, today's settings and the structures' decisions included, with the candidates functions.
-2. **The kernel**: undeclared, narrowing, default ranges and restrictions apart; the world; and the user's
-   values reaching lots and buildings.
+2. **The kernel**: undeclared, narrowing, defaults and restrictions apart; the parameters; each value stored
+   once; and the user's values reaching lots and buildings.
 3. **Giving way**: the retries, the notes, and removal.
 4. **Names**, and the toasts that use them.
 5. **The inspector** for city pieces, down to a building.
@@ -178,9 +182,8 @@ Then facings carried through cuts, and streetscape.
 
 ## Open
 
-- **Which limits are restrictions.** Each rule's have to be sorted. Proposal: a default range unless
-  breaking it couldn't be built or would make nonsense of the type. The list goes to the owner in step 2.
-- **Vacancy** becomes `rural.vacancy` and `suburban.vacancy`, shaping `lot.empty`. The owner's concerns
-  about it are still to be discussed.
+- **Vacancy**: the owner's concerns about it are still to be discussed.
+- **Buildings' shapes** (9.9 MB of seed 1's 70) could be rebuilt from their lots' answers instead of stored.
+  Drawing would have to lay out each lot again. To be measured.
 - **Cost.** Only failing pieces pay for more tries, but a bad value over a whole city fails often. To be
   measured in step 3, on `building.style` set on the site's largest district.
