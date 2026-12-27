@@ -20,6 +20,8 @@ export function valueLabel(e: Entry | undefined, v: Declared): string {
   const unit = e.type === 'number' && e.unit ? `${e.unit === '°' ? '' : ' '}${e.unit}` : '';
   return isRange(v) && v.min === v.max ? `${v.min}${unit}` : `${showDeclared(v)}${unit}`;
 }
+/** A value as it's stored: `second-empire`, `3–10`, `true`. */
+export const rawValue = (v: Declared): string => (Array.isArray(v) ? v.join(' | ') : isRange(v) ? (v.min === v.max ? String(v.min) : `${v.min}–${v.max}`) : String(v));
 export const labelFor = (name: string) => CATALOG.get(name)?.label ?? name;
 export const told = (name: string, v: Declared) => `${labelFor(name)}: ${valueLabel(CATALOG.get(name), v)}`;
 

@@ -665,11 +665,12 @@ update the document's list of departures.
 - **`editor/`:** `history.ts` (undo/redo of the editable state; `regenerateFrom` picks the
   earliest changed stage) and `useCityEditor.ts` (all editor state and actions).
   Components: Toolbar, StagePanel (the parameters, by stage), Inspector, Toasts.
-  **The inspector** (`decisions.ts` is its pure model; `DecisionField.tsx` one control): for the selected piece,
-  what's decided there and what may be set for everything inside it, each with its value, source and options
-  (`stages/options.ts` for city pieces, a derivation's candidates for lots and buildings); a range or several
-  options as a limit; **Override** opens a control to what's above it. A building's trail carries on to its
-  floors, walls and windows, outlined in the view (`setPart`). `declare` is the one action: a new value clears
+  **The inspector** (`decisions.ts` is its pure model; `Variable.tsx` one variable): **raw variables, by their own
+  names and stored values, each listed once where it's set** (the owner, 2026-12-27; labels only in the details):
+  Set here, Set on each place above, what's inside, and what isn't set, folded by level. A building shows its levels
+  as the grammar has them (`levelsIn`, `rowsByLevel`), wrappers like `body` included, whose values are held on the
+  building. Options come from `stages/options.ts` for city pieces, a derivation's candidates for lots and
+  buildings; **Override** opens a control to what's above it. Pieces are outlined in the view (`setPart`). `declare` is the one action: a new value clears
   the user's own below it that it newly goes against, with an offer to keep them (`newlyConflicting`). `tell.ts`
   words toasts. `scripts/city-fingerprint.ts [seed]` shows whether a refactor left a city as it was.
 - **`storage/`:** IndexedDB (`proccity` db), debounced autosave (written in slices of a few ms, `jsonPieces`, one save at a time), download/open; cities are stored and

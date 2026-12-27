@@ -174,6 +174,22 @@ bench does (shared code). Hovering outlines a piece; clicking selects it.
 
 The stage panel is the parameters' inspector: what's declared there, by stage, with the types' defaults folded.
 
+### The inspector: raw variables
+
+The owner, after using it: "I would prefer the raw variables, with their proper names, viewable and settable in
+the location they're set. It's exposing the inner structure a bit but I'm okay with that." This replaces the
+layout above ("Decided here", "Set for everything inside"); what may be set, and what an override is, stay.
+
+- **Names and values as stored**: `wall.color`, `second-empire`, `true`. The label and what it means show when
+  the name is clicked, with a slider, a range or several values, "keep it" (hold a drawn value) and Override.
+- **A variable is listed once, where its value is set.** A building shows its levels as the grammar has them,
+  `house` and `body` included, each with the variables it made: `body.stories` on the body, `roof.pitch` on the
+  roof. One set on a floor or a wall is on that floor or wall.
+- **Set here**, then **Set on** each place above that holds a value for this piece (a link to it; the pencil
+  sets another here), then what's inside, then **Not set here**: the rest, folded by level, with the filter.
+- A level that isn't a part of its own (`house`, `body`) holds its values on the building.
+- A drag that would move a variable to another list is told when it ends; its details stay open there.
+
 ## Build order
 
 Each step is committed with its tests, and steps 1 and 2 must leave seeds 1 and 2 identical.

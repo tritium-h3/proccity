@@ -81,6 +81,24 @@ export function partsIn(root: DerivationNode, front = frontOf(root.shape)): Part
 }
 export const joinPath = (path: string, seg: string) => (seg ? (path ? `${path}/${seg}` : seg) : path);
 
+/** A building's levels as its derivation has them, those that only pass it on included (`house`, `body`):
+ *  where each decision is made. One without a `part` holds its values on what it's in. */
+export interface LevelPiece { key: string; label: string; path: string; node: DerivationNode; part: boolean; children: LevelPiece[] }
+
+export function levelsIn(root: DerivationNode, front = frontOf(root.shape)): LevelPiece {
+  const visit = (node: DerivationNode, key: string, label: string, path: string, part: boolean): LevelPiece => {
+    const steps = stepsOf(node.shape, node.children, front);
+    const children = node.children.flatMap((c, i) => {
+      const s = steps[i];
+      if (!s) return [];
+      // told apart by its place among them, since it has no step of its own
+      return [s.seg ? visit(c, `${key}/${s.seg}`, s.label, joinPath(path, s.seg), true) : visit(c, `${key}/${c.rule}.${i}`, c.rule, path, false)];
+    });
+    return { key, label, path, node, part, children };
+  };
+  return visit(root, root.rule, root.rule, '', false);
+}
+
 /** The parts on the way down a path, as far as they're there. */
 export function wayTo(parts: Part[], path: string): Part[] {
   const out: Part[] = [];

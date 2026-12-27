@@ -10,7 +10,7 @@ import { containsPoint } from '../grammar/polygon.js';
 import { effective, isLimit, isRange, levelOf } from '../levels/decide.js';
 import { derive, nodes, Refusal, type Decided, type DerivationNode } from '../levels/derive.js';
 import type { Candidates, Declaration, Declared, Entry, Given } from '../levels/types.js';
-import type { Part } from '../levels/parts.js';
+import type { LevelPiece, Part } from '../levels/parts.js';
 import type { DeclaredOn } from '../pipeline/declaredIn.js';
 import { describe } from '../stages/buildings/describe.js';
 import { plinthOf } from '../stages/buildings/stage.js';
@@ -98,7 +98,7 @@ export function rowOf(entry: Row['entry'], path: RegionNode[], chain: Declaratio
   return row;
 }
 
-export interface Sheet { /** what this piece is and how it's divided */ here: Row[]; /** used further down */ inside: Row[] }
+export interface Sheet { /** what this piece is and how it's divided */ here: Row[]; /** used further down */ inside: Row[]; /** a building's derivation, decisions only */ tree?: DerivationNode }
 
 /** Every decision made on a piece, and every one it may declare for what's inside it. The site's are the
  *  parameters: they hold for the whole city. */
@@ -132,26 +132,69 @@ export function sheetOf(doc: CityDoc, node: RegionNode, declared: DeclaredOn): S
   // a structure's in the order they were made
   if (tree) { const order = [...made.keys()]; here.sort((a, b) => order.indexOf(a.entry.key) - order.indexOf(b.entry.key)); }
   else inside.sort((a, b) => (levelRank(a.entry.key) + 99) % 99 - (levelRank(b.entry.key) + 99) % 99);
-  return { here, inside };
+  return { here, inside, ...(tree && node.kind === 'building' ? { tree } : {}) };
+}
+
+export interface Placed { /** set on this very piece, drawn or declared */ here: Row[]; /** set above it, by where */ above: { from: From; rows: Row[] }[]; /** not set: a default holds, or it's drawn further down */ rest: Row[] }
+
+/** Rows by where their values are set. */
+export function placed(rows: Row[]): Placed {
+  const out: Placed = { here: [], above: [], rest: [] };
+  for (const r of rows) {
+    if (r.mine !== undefined) out.here.push(r);
+    else if (r.source === 'above' && r.from) {
+      const { id, piece } = r.from, at = out.above.find(a => a.from.id === id && a.from.piece === piece);
+      if (at) at.rows.push(r); else out.above.push({ from: r.from, rows: [r] });
+    } else (r.source === 'drawn' ? out.here : out.rest).push(r);
+  }
+  return out;
+}
+
+/** What's set at each level of a building, by the level's key: what it made, unless that came from above
+ *  it, and what the user declared on it. A level that isn't a part of its own holds its values on the building. */
+export function rowsByLevel(building: string, root: LevelPiece, sheet: Sheet, given: Given): Map<string, Row[]> {
+  const out = new Map<string, Row[]>(), rows = new Map([...sheet.here, ...sheet.inside].map(r => [r.entry.key, r])), left = new Set(rows.keys());
+  const pieces = new Set(Object.values(given).flatMap(ds => (Array.isArray(ds) ? ds.flatMap(d => d.piece ?? []) : [])));
+  const visit = (p: LevelPiece) => {
+    let mine: Row[] = [];
+    if (p.path === '') {
+      // (one made by several pieces of a level is shown on the first)
+      for (const d of p.node.decided) { const r = rows.get(d.name); if (r && r.source !== 'above' && left.delete(d.name)) mine.push(r); }
+    } else if (p.part && (p.node.decided.length || pieces.has(p.path))) {
+      const made = new Set(p.node.decided.map(d => d.name));
+      mine = partSheet(building, p, given, sheet).filter(r => r.mine !== undefined || (made.has(r.entry.key) && r.source !== 'above'));
+    }
+    if (mine.length) out.set(p.key, mine);
+    p.children.forEach(visit);
+  };
+  visit(root);
+  // declared on the building, used by a part of it (or by nothing it has)
+  const held = [...left].map(k => rows.get(k)!).filter(r => r.mine !== undefined);
+  if (held.length) out.set(root.key, [...(out.get(root.key) ?? []), ...held]);
+  return out;
 }
 
 /** The decisions a piece inside a building may hold for itself: those it made, and those it and what's
  *  inside it read from above (a wall's color, a window's style). */
-export function partSheet(building: string, part: Part, given: Given): Row[] {
+export function partSheet(building: string, part: Pick<Part, 'path' | 'node'>, given: Given, /** the building's own */ sheet?: Sheet): Row[] {
+  const outer = new Map(sheet && [...sheet.here, ...sheet.inside].map(r => [r.entry.key, r]));
   // a bay is a stretch of its wall
   const reads = new Set([...nodes(part.node)].map(n => (n.rule.endsWith('-bay') ? 'wall' : n.rule))), made = new Map(part.node.decided.map(d => [d.name, d]));
   return settable(STAGES, 'building').map(x => x.field).filter((f, i, all) => all.findIndex(g => g.key === f.key) === i).flatMap((entry): Row[] => {
     let from: DerivationNode | null = part.node;
     while (from && !(entry.key in from.attrs)) from = from.parent;
     const d = made.get(entry.key);
-    if (!d && (!from || !reads.has(levelOf(entry.key)))) return [];
     const ds = given[entry.key], set = (Array.isArray(ds) ? ds : []).filter(x => x.piece);
+    if (!d && (!from || !(reads.has(levelOf(entry.key)) || set.some(x => x.piece === part.path)))) return [];
     const mine = set.find(x => x.piece === part.path), over = set.filter(x => part.path.startsWith(`${x.piece}/`)).sort((a, b) => a.piece!.length - b.piece!.length).at(-1);
     // what it would have without its own
     let up: DerivationNode | null = mine ? part.node.parent : from;
     while (up && !(entry.key in up.attrs)) up = up.parent;
     const value = d ? d.value : from!.attrs[entry.key] as Declared, above: From = { id: building, by: over ? 'user' : 'rule', ...(over ? { piece: over.piece } : {}) };
-    const limit = d && !over ? undefined : up ? { value: up.attrs[entry.key] as Declared, from: above } : undefined;
+    // made here, unless it was declared on the building or above it
+    const o = d && !over ? outer.get(entry.key) : undefined, held = o?.source === 'here' ? { value: o.value!, from: above } : o?.source === 'above' ? { value: o.value!, from: o.from! } : undefined;
+    if (held && !mine) return [{ entry, value, source: 'above', from: held.from, limit: held, options: d!.candidates }];
+    const limit = held ? held : d && !over ? undefined : up ? { value: up.attrs[entry.key] as Declared, from: above } : undefined;
     return [{ entry, value, source: mine ? 'here' : limit ? 'above' : 'drawn', ...(mine ? { mine: mine.value } : limit ? { from: above } : {}), ...(limit ? { limit } : {}), ...(d ? { options: d.candidates } : {}) }];
   });
 }
