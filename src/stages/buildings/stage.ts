@@ -13,14 +13,14 @@
 import { walk } from '../../doc/tree.js';
 import type { RegionData, RegionNode } from '../../doc/types.js';
 import { buildingDecisions, LOT_DECISIONS } from '../../levels/building.js';
-import { givingWay } from '../../levels/decide.js';
+import { givingWay, pieceStream, withoutUsers } from '../../levels/decide.js';
 import { derive, nodes, Refusal, type DerivationNode } from '../../levels/derive.js';
 import { houseDecisions } from '../../levels/house.js';
 import type { Decision, Decisions, Given, Shape } from '../../levels/types.js';
 import { bounds } from '../../grammar/polygon.js';
 import { heightRaster } from '../blocks/height.js';
 import { blockStream } from '../layout/rows.js';
-import { fare, givenOn, layLot, noted, without } from '../layout/stage.js';
+import { fare, givenOn, LAYOUT_DECISIONS, layLot, noted, piecesOf, without } from '../layout/stage.js';
 import { chained, ownOf } from '../declared.js';
 import { kernelOf } from '../kernel.js';
 import type { Stage } from '../types.js';
@@ -50,6 +50,8 @@ export const plinthOf = (pts: [number, number][], at: (x: number, z: number) => 
 
 /** Declared on the building itself, not on a piece inside it. */
 const ownHere = (g: Given[string] | undefined) => Array.isArray(g) && g.some(d => !d.piece);
+/** What a building decides: what users declare of anything else moves nothing in it. */
+const BUILDING_DECISIONS: ReadonlySet<string> = new Set([...buildingDecisions, ...houseDecisions].map(e => e.key));
 const decidedIn = (tree: DerivationNode, name: string): Decision | undefined => { for (const n of nodes(tree)) for (const d of n.decided) if (d.name === name) return d.value; return undefined; };
 
 export const buildings: Stage = {
@@ -82,6 +84,12 @@ export const buildings: Stage = {
       const regions = new Map(lot.children.filter(c => c.kind === 'building').map(c => [c.name, c]));
       const order = laid.buildings.map((b, i) => ({ b, i })).sort((x, y) => Number(x.b.role !== 'main') - Number(y.b.role !== 'main'));
       let shared: Decisions | null = null;
+      // Where users declared something, what each building was without it, shape and all: only what theirs
+      // make impossible is drawn again.
+      const drawn = lot.data!.drawn && layLot(lot, withoutUsers(fromAbove, LAYOUT_DECISIONS) ?? fromAbove, 0, lot.data!.drawn);
+      const drawnOn = drawn && new Map(piecesOf(lot, drawn).map(c => [c.name, c]));
+      const edited = !!drawn || order.some(({ i }) => { const r = regions.get(`building:${i}`); return r && withoutUsers(kernel.declaredOn(r), BUILDING_DECISIONS); });
+      let sharedWas: Decisions | null = null;
       for (const { b, i } of order) {
         const region = regions.get(`building:${i}`);
         if (!region) continue;
@@ -94,8 +102,24 @@ export const buildings: Stage = {
         try {
           // Values set on pieces inside it are checked against the pieces themselves: it's derived whole.
           const inside = Object.values(own).some(ds => Array.isArray(ds) && ds.some(d => d.piece));
+          // the same building then: a garage added or gone renumbers the others
+          const nth = laid.buildings.slice(0, i).filter(x => x.role === b.role).length;
+          const j = drawn ? drawn.buildings.flatMap((x, k) => (x.role === b.role ? [k] : []))[nth] : undefined, on = j === undefined ? undefined : drawnOn!.get(`building:${j}`);
+          const then = on && { i: j!, id: on.id, footprint: on.geometry.footprint }, id = then?.id ?? region.id;
+          const was = edited ? (() => {
+            const before = then ? drawn!.buildings[then.i] : undefined;
+            const free = like(sharedWas ?? {});
+            try {
+              return derive('building', {
+                footprint: [], context: { sides: [], entrances: [] }, draw: false, rng: blockStream(seed, id), given: withoutUsers(free, BUILDING_DECISIONS) ?? free,
+                ...(before ? { shape: roundShape(before.shape), height: mm(before.height), plinth: plinthOf(then!.footprint.flat(2) as [number, number][], ground.at) } : { shape, height: mm(b.height), plinth }),
+              });
+            } catch (e) { if (e instanceof Refusal) return undefined; throw e; }
+          })() : undefined;
+          if (was && !sharedWas) sharedWas = Object.fromEntries(LOT_DECISIONS.flatMap(name => { const v = decidedIn(was.tree, name); return v === undefined ? [] : [[name, v]]; }));
+          const keep = was && { decisions: { ...sharedWas, ...was.decisions }, stream: (name: string) => pieceStream(seed, id, name) };
           const build = (g: Given) => {
-            const d = derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape, height: mm(b.height), plinth, given: g, rng: blockStream(seed, region.id), ...(inside ? {} : { draw: false }) });
+            const d = derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape, height: mm(b.height), plinth, given: g, rng: blockStream(seed, region.id), ...(keep ? { keep } : {}), ...(inside ? {} : { draw: false }) });
             if (d.missing.length) throw new Refusal('building', `it has no ${d.missing[0]} any more`);
             return d;
           };

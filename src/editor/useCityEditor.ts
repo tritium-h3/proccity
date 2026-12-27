@@ -4,12 +4,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createCityDoc } from '../doc/create.js';
-import { findById, near, walk } from '../doc/tree.js';
+import { findById, walk } from '../doc/tree.js';
 import type { CityDoc, Override, Point2, RegionNode } from '../doc/types.js';
 import { pathLabel } from '../levels/parts.js';
 import type { Declared } from '../levels/types.js';
 import { CityDocError } from '../doc/validate.js';
-import { bounds, containsPoint } from '../grammar/polygon.js';
+import { containsPoint } from '../grammar/polygon.js';
 import { createGeneratorClient, type GeneratorClient } from '../pipeline/client.js';
 import { reach } from '../pipeline/within.js';
 import { describeDrop, labelFor, list, pieceOf, told } from './tell.js';
@@ -25,6 +25,7 @@ import { downloadCity, importCityAndSave, readFileText } from '../storage/file.j
 import { clearAfter as clearAfterState, combineFrom, editStateOf, History, rework, type EditState } from './history.js';
 import { isTextEntry } from './keys.js';
 import { normalizeStages } from './normalize.js';
+import { pointIn, reselect } from './reselect.js';
 
 export interface Toast {
   id: string; kind: 'warning' | 'error' | 'info'; message: string; undoable: boolean;
@@ -71,13 +72,6 @@ export function renameFor(doc: CityDoc, node: RegionNode): Override | undefined 
   walk(doc.tree, n => { if (n.attrs.route === route && (n.kind === 'arterial' || n.kind === 'collector' || n.kind === 'local')) strips.push(n); });
   return named.filter(o => strips.some(n => n.kind === o.kind && n.stage === o.stage && containsPoint(n.geometry.footprint, o.anchor)))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-}
-
-/** A point guaranteed (best effort) to lie in the node: its bounds centre, else its first vertex. */
-function pointIn(node: RegionNode): Point2 {
-  const b = bounds(node.geometry.footprint);
-  const c: Point2 = [(b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2];
-  return containsPoint(node.geometry.footprint, c) ? c : node.geometry.footprint[0][0][0];
 }
 
 export function useCityEditor() {
@@ -195,18 +189,7 @@ export function useCityEditor() {
     const latest = docRef.current;
     if (!latest) return;
     const done: CityDoc = { ...latest, tree: result.tree, overrides: result.overrides, parameters: result.parameters };
-    // Ids are positional, so after a regenerate the old id may name a different region.
-    // Re-find the selection the way overrides re-attach: same stage and kind, under the picked point.
-    const sel = selectedRef.current && findById(latest.tree, selectedRef.current);
-    const at = lastPickRef.current;
-    if (sel) {
-      let found: RegionNode | null = null;
-      if (at) near(done.tree, at, n => {
-        if (n.stage === sel.stage && n.kind === sel.kind && containsPoint(n.geometry.footprint, at) &&
-          (!found || n.geometry.height.low < found.geometry.height.low)) found = n;
-      });
-      select((found as RegionNode | null)?.id ?? null);
-    }
+    if (selectedRef.current) select(reselect(latest.tree, done.tree, selectedRef.current, lastPickRef.current));
     setDoc(done);
     autosaver.schedule(done);
     if (result.partitionProblems.length && import.meta.env.DEV) {

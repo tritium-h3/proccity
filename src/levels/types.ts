@@ -183,6 +183,9 @@ export interface BuildInput {
   /** decisions made above the structure (by the city: a sub-district's `building.style`), held like any
    *  made above. Not part of the description: the city provides them, as the ground the plinth. */
   given?: Given;
+  /** what it drew before users declared anything on it (`withoutUsers`): kept wherever it still fits, so a
+   *  value set moves only what it makes impossible. What doesn't fit is drawn from the decision's own `stream`. */
+  keep?: { decisions: Decisions; stream(name: string): () => number };
   /** where to draw decisions not stored (generating); without it, each decision's fallback */
   rng?: () => number;
   /** the first shape, footprint and context together (a compound from lot layout); its heights are

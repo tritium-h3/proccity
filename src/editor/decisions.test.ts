@@ -3,6 +3,7 @@ import { createCityDoc } from '../doc/create.js';
 import { ancestry, heldBy, walk } from '../doc/tree.js';
 import type { CityDoc, Override, RegionNode } from '../doc/types.js';
 import { centroid, containsPoint } from '../grammar/polygon.js';
+import { nearestStep } from '../levels/decide.js';
 import type { Declaration, Declarations, Entry } from '../levels/types.js';
 import { declaredIn } from '../pipeline/declaredIn.js';
 import { generate } from '../pipeline/generate.js';
@@ -149,6 +150,49 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
     // the building's own is untouched, and nothing else moved
     expect(row(sheet(doc, b.id), 'wall.color').mine).toBeUndefined();
     expect(at(doc, b.id).data).toEqual(at(base, b.id).data);
+  });
+
+  it('a value set on a building or a lot moves only what it makes impossible', () => {
+    const lots = gather(base.tree, 'lot').filter(l => l.data?.layout && l.children.some(c => c.data?.building && c.attrs.role === 'main')).slice(0, 25);
+    const main = (doc: CityDoc, l: RegionNode) => at(doc, l.id).children.find(c => c.data?.building && c.attrs.role === 'main')!;
+    const made = (doc: CityDoc, l: RegionNode): Declarations => ({ ...at(doc, l.id).data!.layout, ...at(doc, l.id).data!.alike, ...main(doc, l).data!.building!.decisions });
+    const building = (l: RegionNode): Declarations => ({ ...at(base, l.id).data!.alike, ...main(base, l).data!.building!.decisions });
+    /** the others' values that would still fit, one by one */
+    const fitting = (doc: CityDoc, l: RegionNode, name: string) => {
+      const rows = [at(doc, l.id), main(doc, l)].flatMap(n => sheet(doc, n.id).here), now = made(doc, l);
+      return Object.entries(made(base, l)).filter(([k, v]) => {
+        const c = k !== name && now[k] !== undefined ? rows.find(r => r.entry.key === k)?.options : undefined;
+        return !!c && ('values' in c ? c.values.some(x => x.value === v) : Number(v) >= c.min && Number(v) <= c.max);
+      });
+    };
+    // another value the inspector offers, for each variable a lot or its building decided
+    const tried = new Set<string>(), bad: string[] = [];
+    for (const onLot of [false, true]) {
+      const holder = (l: RegionNode) => (onLot ? at(base, l.id) : main(base, l));
+      const rows = new Map(lots.map(l => [l.id, sheet(base, holder(l).id).here]));
+      for (const name of new Set([...rows.values()].flatMap(rs => rs.map(r => r.entry.key)))) {
+        const edits = lots.flatMap((l, i) => {
+          const r = rows.get(l.id)!.find(x => x.entry.key === name), c = r?.options;
+          if (!r || !c) return [];
+          const other = 'values' in c ? c.values.find(x => x.value !== r.value && !x.unusual)?.value : c.max > c.min ? (r.value === c.min ? nearestStep(c, c.max) : c.min) : undefined;
+          return other === undefined ? [] : [{ l, o: on(holder(l), { [name]: other }, `k${i}`) }];
+        });
+        if (!edits.length) continue;
+        const doc = run(edits.map(e => e.o));
+        for (const { l, o } of edits) {
+          if (!main(doc, l) || at(doc, l.id).data?.gaveWay || main(doc, l).data!.gaveWay) continue;
+          tried.add(name);
+          const kept = fitting(doc, l, name), now = made(doc, l), moved = kept.filter(([k, v]) => now[k] !== v);
+          if (!moved.length) continue;
+          // allowed only if they can't all be had together
+          const split = (own: boolean) => Object.fromEntries(kept.filter(([k]) => (k in building(l)) === own));
+          const both = run([on(at(base, l.id), { ...split(false), ...(onLot ? o.settings : {}) }, 'lot'), on(main(base, l), { ...split(true), ...(onLot ? {} : o.settings) }, 'own')]);
+          if (main(both, l) && !at(both, l.id).data?.gaveWay && !main(both, l).data!.gaveWay) bad.push(...moved.map(([k, v]) => `${name} on ${l.id}: ${k} ${v} → ${now[k]}`));
+        }
+      }
+    }
+    expect([...tried]).toEqual(expect.arrayContaining(['wall.color', 'roof.pitch', 'body.stories', 'layout.setback', 'layout.building-depth']));
+    expect(bad).toEqual([]);
   });
 
   it('lists each of a building’s variables once, on the level where it’s set', () => {

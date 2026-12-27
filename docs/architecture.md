@@ -106,6 +106,11 @@ An example, for `building.style`:
 | building | its style is settled | craftsman |
 | body | craftsman restricts the stories | `body.stories`: 1 or 2 |
 
+**A user's value moves only what it makes impossible.** A piece keeps what it drew before the value was
+declared, wherever that still fits. What doesn't fit is settled again: a number at its nearest step, a
+choice by a new draw. "Before" is worked out by leaving the users' values out, not remembered from the last
+edit, so the order of edits doesn't matter and undoing one brings back what was there.
+
 ## Parameters, and defaults for types
 
 A default may itself depend on decisions, and those are declared like any other. The rule that cuts a
