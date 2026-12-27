@@ -12,18 +12,102 @@ brings them in, then builds the inspector on top.
 - **Every piece has a name**, relative to the nearest named thing that holds it:
   `123 Main St › main building › floor 2 › front wall › bay 3`.
 - When values conflict, the most distant gives way first.
+- **One kind of value: decisions.** A setting is a decision the user specified. Any decision can be made at
+  any level by anything: a district type sets the allowed house styles, a block mandates a setback.
+- **A decision needn't be made once.** It can be made high up and narrowed lower down: the district allows
+  some styles, and a block of row houses may mandate one of them.
 - From before, and unchanged: refusals never cross a stage; users may set anything at or above where it's
   used; nothing is kept compatible.
 
 **With nothing set, the city doesn't change.** That's the test of the refactor: seed 1 gives the same
 tree and the same building fingerprints before and after.
 
+## Definitions
+
+**What there is**
+
+- **Piece**: any part of the city, from the site to a window bay. Each is divided into smaller pieces.
+- **Level**: a kind of piece (district, block, wall) and the rule that divides it.
+- **Rule**: the code at a level that divides a piece and makes decisions about it.
+- **Stage**: a pass that runs some levels' rules over the whole site. A person can stop and look after each.
+- **Type**: what a piece was decided to be (a Rural district, a step 5 sub-district).
+
+**Decisions**
+
+- **Decision**: a named question about a piece, `level.value`, named for the level that uses the answer
+  (`building.style`, `subdistrict.block-size`).
+- **Option**: an answer the rule could build on this piece. Options depend on the piece.
+- **Value**: what someone puts on a decision at a piece: one answer, several with weights, or a range.
+- **Default**: the value a decision has at the site when nobody has set one.
+- **Allowed**: what's left for a piece once the values above it have been applied.
+- **Bundle**: the values that come with a type.
+- **Catalog**: the list of every decision, with its label, widest options and default.
+
+**How an answer is reached**
+
+- **Set**: a user puts a value on a piece (or, proposed, on a type).
+- **Narrow**: a rule puts a value on a piece, within what's allowed there.
+- **Replace**: a user's value takes the place of what was allowed from above.
+- **Settle**: one answer is reached, because only one is left or one is drawn.
+- **Draw**: pick one of what's allowed, by weight, from the piece's own random stream.
+
+**When it doesn't work**
+
+- **Refuse**: a rule can't build the piece from what it was given.
+- **Retry**: build it again with different draws, the user's values held.
+- **Give way**: after the retries run out, a user's value is ignored on that one piece.
+- **Fallback**: what a stage does when nothing works (an empty lot, a plain box).
+- **Note**: the record on a piece that a value gave way there, and why.
+
+"Setting" isn't among them: what the code calls a setting is a decision with a value at the site.
+
+## One kind of value
+
+**A value may leave room**: several answers with weights, or a range. A single answer is just the
+narrowest case. There are no settings beside decisions; the stage panel shows the values at the site, and a
+decision nobody touched has its default there.
+
+**It narrows on the way down.** Each piece starts from what the pieces above it allow, and may allow less.
+It's settled where one answer is needed, at the lowest level whose pieces must agree on it:
+
+| where | value from | allowed for `building.style` |
+|---|---|---|
+| site | default | any |
+| district | its type | colonial, craftsman or brick |
+| block | its row, "one style" | craftsman |
+| building | nothing left to draw | craftsman |
+
+In a block without a row, each building would draw one of the district's three. Three rules decide what
+happens when values meet:
+
+1. **The generator narrows.** A rule chooses only within what's allowed above it, whoever allowed it. If
+   nothing is left, the piece refuses, and the retries begin.
+2. **A user replaces.** A user's value takes the place of what's allowed above, for that piece and all
+   below it, so one lot can be glass in a district of craftsman houses. Rules below narrow it in turn.
+3. **What can be built limits both.** A roof too steep for its story isn't an option for anyone.
+
+This changes some of what's there now:
+
+- **Most defaults aren't drawn, simply because they're one answer.** Give Block size a range of
+  0.8–1.2 and each sub-district draws its own.
+- **Shares become weights.** Row blocks: shops (0.85) is the weight of "yes" in `layout.party-wall`, and
+  Rural vacancy (0.4) the weight of "yes" in `lot.empty`.
+- **A type is a bundle of decisions.** Being Rural sets `lot.empty` to 40% yes; being step 5 sets the block
+  depth, block length and collector spacing. Those 27 per-step settings are three decisions, in nine
+  bundles.
+
+**A user may set a value on a type as well as on a piece** (proposed): "in every Rural district" is
+what Rural vacancy means now, and "at step 5" what the per-step sliders do. It replaces what's in
+the type's bundle. The nearer still wins: a value on one district beats one on its type, which beats the site's.
+
+**Never upward.** A decision reaches the piece it's made on and those below it, and never an earlier
+stage: a building can't ask for a bigger block.
+
 ## One catalog
 
-Every decision is declared once: its name, label, type, and widest options or range. A setting is a
-decision too: its range is its candidates, its default is the panel's value, and it is never drawn. The
-stages' `settings` and `decisions` lists become entries in the catalog, and the levels of lot layouts and
-buildings declare theirs beside their rules. A test fails if a rule decides a name the catalog lacks.
+Every decision is declared once: its name, label, type, widest options or range, and default. The stages'
+`settings` and `decisions` lists become one, and the levels of lot layouts and buildings declare theirs
+beside their rules. A test fails if a rule decides a name the catalog lacks.
 
 **The options at one piece come from the code that generates it**, so the inspector can't offer what the
 generator would refuse:
@@ -41,15 +125,15 @@ full list.
 Today `givenFrom` reads only attributes, so a user's value in the layer never reaches a lot or building,
 and `derive` treats all it's given as a rule's. Instead each given value carries who set it and where.
 
-**The nearest wins**, whoever set it. Two consequences for rows: a value set on one lot beats its block's
-row, and a row's retries (shallower building, shallower setback) no longer replace a setback or depth the
-user set.
+Two consequences for rows: a value the user set on one lot replaces its block's row there, and a row's
+retries (shallower building, shallower setback) stay within a setback or depth the user set.
 
 ## Giving way
 
 A piece is generated with all the user's values that reach it.
 
-1. **Not a candidate here**: the value gives way on this piece at once.
+1. **Nothing it allows is an option here**: the value gives way on this piece at once. If only some of it
+   is, the rest narrows away silently.
 2. **A candidate, but the piece refuses**: everything the generator chose is retried first, the user's
    values held, within the usual limit (12 configurations a piece).
 3. **Still refused**: the user's values give way one at a time, the most distant first; at the same
@@ -126,7 +210,8 @@ For the selected piece, under its name and the trail above it:
   didn't fit* (with the value and why).
 - **Set for everything inside**: decisions used further down, grouped by level and folded, with a filter
   box, since there can be a hundred.
-- Set, change or clear any of them. There's no split between settings and decisions.
+- Set, change or clear any of them: to one value, or to several or a range, for the pieces below to choose
+  from.
 - A value set here says how it fared: `holds on 339 of 380 buildings`, opening the list of the others.
 
 **Inside a building** the trail carries on down: selecting a building derives it and shows its tree as the
@@ -136,10 +221,12 @@ The stage panel stays as it is: the site's values, by stage.
 
 ## Build order
 
-Each step is committed with its tests, and steps 1 and 2 must leave seeds 1 and 2 identical.
+Each step is committed with its tests, and steps 1 and 2 must leave seeds 1 and 2 identical (a share and
+the weight that replaces it draw the same).
 
-1. **The catalog**, settings and structures' decisions included, with the candidates functions.
-2. **Values reach lots and buildings** with who set them, the nearest winning.
+1. **The catalog**, today's settings and the structures' decisions included, with the candidates functions.
+2. **Narrowing**: the kernel takes what's allowed rather than one value, and values reach lots and
+   buildings with who set them. Shares become weights, and types get bundles.
 3. **Giving way**: the retries, the notes, and removal.
 4. **Names**, and the toasts that use them.
 5. **The inspector** for city pieces, down to a building.
@@ -149,10 +236,9 @@ Then facings carried through cuts, and streetscape.
 
 ## Open
 
-- **One value per name in a building.** A name is decided once, where its pieces must agree
-  (`wall.window-style` at the body). Set on floor 2's front wall, it would hold there and leave the rest
-  alone, which the kernel doesn't allow yet. Proposal: step 6 lets the nearest value win inside a building
-  too, checked against the options of the piece that decided it.
-- **Vacancy** stays two settings (Rural, Suburban) until the owner's concerns are discussed.
+- **Setting a value on a type**, above: agreed in principle by what the panel does now, but new as a
+  thing the inspector offers.
+- **Vacancy**: as a weight set by the district type it's one decision, `lot.empty`, not two settings. The
+  owner's concerns about it are still to be discussed.
 - **Cost.** Only failing pieces pay for more tries, but a bad value over a whole city fails often. To be
   measured in step 3, on `building.style` set on the site's largest district.
