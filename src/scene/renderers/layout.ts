@@ -28,10 +28,17 @@ const ALPHA = 0.95;
 
 type V3 = [number, number, number];
 
+type Poly = { footprint: RegionNode['geometry']['footprint']; rgba: Rgba };
+const laid = (n: RegionNode): Poly => ({ footprint: n.geometry.footprint, rgba: rgbaOf(PIECE[n.kind], ALPHA) });
+/** A lot the layout couldn't use keeps its zone's color. */
+const unlaid = (lot: RegionNode, zone: string): Poly => ({ footprint: lot.geometry.footprint, rgba: rgbaOf(ZONE_COLOUR[zone as Zone] ?? UNZONED, ALPHA) });
+/** What the layout painted on a lot. */
+export const paintedOn = (lot: RegionNode, zone: string): Poly[] => (lot.children.length ? lot.children.filter(c => PIECE[c.kind]).map(laid) : [unlaid(lot, zone)]);
+
 /** The lots view with the layout's pieces painted, and what drawing buildings on it needs: the
  *  buildings, each one's zone, and the ground's height as drawn. */
 export function paintLayout(nodes: RegionNode[], ctx: RenderContext) {
-  const polys: { footprint: RegionNode['geometry']['footprint']; rgba: Rgba }[] = [];
+  const polys: Poly[] = [];
   const zoneOf = new Map<string, string>();
   walk(ctx.tree, n => {
     if (n.kind === 'arterial') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(ARTERIAL, 0.9) });
@@ -42,14 +49,13 @@ export function paintLayout(nodes: RegionNode[], ctx: RenderContext) {
       if (!n.children.length) polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(UNZONED, ALPHA) });
       for (const lot of n.children) if (typeof n.attrs['block.zone'] === 'string') {
         zoneOf.set(lot.id, n.attrs['block.zone']);
-        // A lot the layout couldn't use keeps its zone's color.
-        if (lot.kind === 'lot' && !lot.children.length) polys.push({ footprint: lot.geometry.footprint, rgba: rgbaOf(ZONE_COLOUR[n.attrs['block.zone'] as Zone] ?? UNZONED, ALPHA) });
+        if (lot.kind === 'lot' && !lot.children.length) polys.push(unlaid(lot, n.attrs['block.zone']));
       }
     }
   });
   const buildings: RegionNode[] = [];
   for (const n of nodes) {
-    if (PIECE[n.kind]) polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(PIECE[n.kind], ALPHA) });
+    if (PIECE[n.kind]) polys.push(laid(n));
     if (n.kind === 'building') buildings.push(n);
   }
   const out = addBridges(tintedTerrain(ctx, polys, nodes, 4096), ctx);

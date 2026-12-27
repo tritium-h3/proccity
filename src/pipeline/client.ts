@@ -1,10 +1,14 @@
 // Main-thread side of the generation worker. Only the latest request's result
 // is ever delivered; anything older resolves as 'superseded'.
 
-import type { CityDoc } from '../doc/types.js';
+import { createSite } from '../doc/create.js';
+import { graft, pruneStages } from '../doc/tree.js';
+import type { CityDoc, RegionNode } from '../doc/types.js';
+import { STAGES } from '../stages/index.js';
 import type { GenerateResult } from './generate.js';
 import { createLatestGate } from './gate.js';
 import type { WorkerReply, WorkerRequest } from './protocol.js';
+import { cutDown } from './within.js';
 
 export type GenerateOutcome =
   | { status: 'done'; result: GenerateResult }
@@ -12,13 +16,15 @@ export type GenerateOutcome =
   | { status: 'error'; message: string };
 
 export interface GeneratorClient {
-  run(doc: CityDoc, fromStage: number, onProgress?: (stageIndex: number) => void): Promise<GenerateOutcome>;
+  /** `pieces`: the only ones an edit reaches (`within.ts`), if it doesn't reach the whole city. The rest of
+   *  the tree comes back as the very same objects. */
+  run(doc: CityDoc, fromStage: number, pieces: string[] | null, onProgress?: (stageIndex: number) => void): Promise<GenerateOutcome>;
   dispose(): void;
 }
 
 export function createGeneratorClient(): GeneratorClient {
   const gate = createLatestGate();
-  const pending = new Map<number, { resolve: (o: GenerateOutcome) => void; onProgress?: (i: number) => void }>();
+  const pending = new Map<number, { tree: RegionNode; since: number; part: boolean; resolve: (o: GenerateOutcome) => void; onProgress?: (i: number) => void }>();
 
   const settle = (ticket: number, outcome: GenerateOutcome) => {
     pending.get(ticket)?.resolve(outcome);
@@ -27,7 +33,8 @@ export function createGeneratorClient(): GeneratorClient {
 
   // A worker only checks for newer requests between stages, so a stale run inside one long
   // stage (arterials on a big site can take tens of seconds) kept running and queued every
-  // later request behind it. A run still in flight is now killed and the worker replaced.
+  // later request behind it. A run still in flight is now killed and the worker replaced, unless it's
+  // making a few pieces again: that's done sooner than a new worker starts.
   let worker: Worker;
   const start = () => {
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
@@ -39,7 +46,11 @@ export function createGeneratorClient(): GeneratorClient {
     if (!gate.isLatest(msg.ticket)) return settle(msg.ticket, { status: 'superseded' });
     switch (msg.type) {
       case 'progress': pending.get(msg.ticket)?.onProgress?.(msg.stageIndex); break;
-      case 'done': settle(msg.ticket, { status: 'done', result: msg.result }); break;
+      case 'done': {
+        const { tree, ...rest } = msg.result, on = pending.get(msg.ticket);
+        if (on) settle(msg.ticket, { status: 'done', result: { ...rest, tree: tree ?? graft(on.tree, rest.redone ?? []) } });
+        break;
+      }
       case 'error': settle(msg.ticket, { status: 'error', message: msg.message }); break;
       case 'abandoned': settle(msg.ticket, { status: 'superseded' }); break;
     }
@@ -50,13 +61,16 @@ export function createGeneratorClient(): GeneratorClient {
   start();
 
   return {
-    run(doc, fromStage, onProgress) {
+    run(doc, fromStage, pieces, onProgress) {
       const ticket = gate.next();
-      if (pending.size) { worker.terminate(); start(); }
+      if ([...pending.values()].some(p => !p.part || performance.now() - p.since > 500)) { worker.terminate(); start(); }
       for (const older of [...pending.keys()]) settle(older, { status: 'superseded' });
       return new Promise(resolve => {
-        pending.set(ticket, { resolve, onProgress });
-        worker.postMessage({ type: 'generate', ticket, doc, fromStage } satisfies WorkerRequest);
+        pending.set(ticket, { tree: doc.tree, since: performance.now(), part: !!pieces, resolve, onProgress });
+        // Only what the run starts from crosses to the worker: copying a whole city holds up the page.
+        const cut: { tree: RegionNode; within?: string[] } = pieces ? cutDown(doc.tree, pieces, STAGES[fromStage])
+          : { tree: fromStage <= 0 ? createSite(doc.site.size) : pruneStages(doc.tree, new Set(STAGES.slice(fromStage).map(s => s.id))) };
+        worker.postMessage({ type: 'generate', ticket, fromStage, within: cut.within, doc: { ...doc, tree: cut.tree } } satisfies WorkerRequest);
       });
     },
     dispose() {

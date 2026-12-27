@@ -24,6 +24,9 @@ export interface RenderContext {
   /** painted levels around the camera; tinted stages hand it their footprints */
   cascade?: Cascade;
 }
+/** A piece as it was drawn and as it is now. */
+export interface Changed { before: RegionNode; after: RegionNode }
+/** `tree` and `declared` move on with the city when a view is updated: read them when they're needed. */
 export interface PickableMesh {
   mesh: THREE.Mesh;
   /** face-based lookup (merged slab meshes) */
@@ -37,6 +40,11 @@ export interface Rendered {
   ground?: { pos: ArrayLike<number>; tris: ArrayLike<number> };
   /** bridge decks: footprint and the deck's drawn height */
   decks?: { footprint: MultiPolygon; top: number }[];
+  /** draws some pieces again after an edit to them alone (`ctx` holds the new tree by then), if it can:
+   *  false, and everything is drawn again */
+  update?(changed: Changed[]): boolean;
+  /** paints more footprints over the ground (tinted stages) */
+  paintOver?(polys: { footprint: MultiPolygon; rgba: [number, number, number, number] }[]): void;
   /** what's drawn changes with the camera (buildings in detail where they're seen) */
   live?: Live;
 }

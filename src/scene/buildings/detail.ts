@@ -24,11 +24,14 @@ const MAX_DETAILED = 120;
 type Level = 'box' | Detail;
 interface Chunk {
   key: string;
+  buildings: RegionNode[];
   center: THREE.Vector3;
   radius: number;
   items: BuildItem[];
   box: PickableMesh | null;
   shown: Level;
+  /** its buildings changed since what's shown was derived */
+  stale: boolean;
   meshes: THREE.Mesh[];
   /** the job building it, and at which level */
   pending: { job: number; level: Detail } | null;
@@ -96,23 +99,45 @@ export class BuildingDetail {
 
   /** `boxesOf` makes a chunk's box mesh; `itemOf` a building's drawing input (null: never in detail). */
   constructor(buildings: RegionNode[], boxesOf: (bs: RegionNode[]) => PickableMesh | null, itemOf: (b: RegionNode) => BuildItem | null) {
+    this.boxesOf = boxesOf;
+    this.itemOf = itemOf;
+    this.replace(new Set(), buildings);
+  }
+  private boxesOf: (bs: RegionNode[]) => PickableMesh | null;
+  private itemOf: (b: RegionNode) => BuildItem | null;
+
+  /** Takes some buildings away (by id) and adds others. Only their chunks are made again, and those in
+   *  detail stay as they are until they've been derived. */
+  replace(gone: Set<string>, made: RegionNode[]) {
     const byKey = new Map<string, RegionNode[]>();
-    for (const b of buildings) {
+    for (const b of made) {
       const ring = b.geometry.footprint[0]?.[0];
       if (!ring?.length) continue;
       const x = ring.reduce((t, p) => t + p[0], 0) / ring.length, z = ring.reduce((t, p) => t + p[1], 0) / ring.length;
-      const key = `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
-      byKey.set(key, [...(byKey.get(key) ?? []), b]);
+      const key = `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`, l = byKey.get(key);
+      if (l) l.push(b); else byKey.set(key, [b]);
     }
-    for (const [key, bs] of byKey) {
-      const box = boxesOf(bs);
-      if (box) this.group.add(box.mesh);
-      const items = bs.map(itemOf).filter((x): x is BuildItem => !!x);
-      const g = box?.mesh.geometry;
+    const has = new Set(this.chunks.map(c => c.key));
+    for (const key of byKey.keys()) if (!has.has(key))
+      this.chunks.push({ key, buildings: [], center: new THREE.Vector3(), radius: 0, items: [], box: null, shown: 'box', stale: false, meshes: [], pending: null, want: 'box', near: Infinity });
+    for (const c of this.chunks) {
+      const more = byKey.get(c.key) ?? [], kept = gone.size ? c.buildings.filter(b => !gone.has(b.id)) : c.buildings;
+      if (!more.length && kept.length === c.buildings.length) continue;
+      c.buildings = [...kept, ...more];
+      if (c.box) { this.group.remove(c.box.mesh); c.box.mesh.geometry.dispose(); (c.box.mesh.material as THREE.Material).dispose(); }
+      c.box = this.boxesOf(c.buildings);
+      c.items = c.buildings.map(this.itemOf).filter((x): x is BuildItem => !!x);
+      const g = c.box?.mesh.geometry;
       g?.computeBoundingSphere();
       const sphere = g?.boundingSphere ?? new THREE.Sphere();
-      this.chunks.push({ key, center: sphere.center.clone(), radius: sphere.radius, items, box, shown: 'box', meshes: [], pending: null, want: 'box', near: Infinity });
+      c.center = sphere.center.clone();
+      c.radius = sphere.radius;
+      if (c.box) { this.group.add(c.box.mesh); c.box.mesh.visible = c.shown === 'box'; }
+      // a job under way is building what it was
+      if (c.pending) { owners.delete(c.pending.job); c.pending = null; }
+      c.stale = c.shown !== 'box';
     }
+    this.onChange?.();
   }
 
   /** The chunks' box meshes, for picking (a hidden one still picks its building). */
@@ -138,7 +163,7 @@ export class BuildingDetail {
     // queue: nearest first, to idle workers
     const pool = workers();
     for (const c of detailed) {
-      if (c.want === 'box' || c.want === c.shown || c.pending?.level === c.want) continue;
+      if (c.want === 'box' || (c.want === c.shown && !c.stale) || c.pending?.level === c.want) continue;
       const free = pool.find(w => !w.busy);
       if (!free) break;
       const job = nextJob++, level = c.want;
@@ -178,6 +203,7 @@ export class BuildingDetail {
     c.meshes = meshes;
     for (const m of meshes) this.group.add(m);
     c.shown = level;
+    c.stale = false;
     if (c.box) c.box.mesh.visible = level === 'box';
   }
 

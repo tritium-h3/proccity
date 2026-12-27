@@ -24,7 +24,9 @@ export default function App() {
   const [walking, setWalking] = useState(false);
   const [place, setPlace] = useState<WalkPlace | null>(null);
   // Names as shown (renames applied): map labels and the walking address read them.
-  const names = useMemo(() => (doc ? displayNames(doc) : undefined), [doc]);
+  // (they come from the city's own data and the renames, so an edit to anything else keeps them)
+  const renames = JSON.stringify([doc?.name, doc?.overrides.filter(o => 'name' in o.settings)]);
+  const names = useMemo(() => (doc ? displayNames(doc) : undefined), [doc?.tree.data, renames]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { sceneRef.current?.setMode(mode); }, [mode]);
   // Walking is for a finished city: one generated through the last stage.
   // Walking is at true heights: doubled hills look wrong from eye level.
@@ -55,13 +57,14 @@ export default function App() {
     sceneRef.current?.onPick(actions.pick);
   }, [actions]);
 
+  // Drawn from the tree: a value just set is drawn once what it changes is generated.
   useEffect(() => {
     if (!doc) return;
     sceneRef.current?.setView({
       tree: doc.tree, stages: STAGES, generatedThrough: doc.generatedThrough, currentStage, selectedId,
       exaggeration: shownHeight, names, declared: declaredIn(doc, STAGES),
     });
-  }, [doc, currentStage, selectedId, shownHeight, names]);
+  }, [doc?.tree, doc?.generatedThrough, currentStage, selectedId, shownHeight, names]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const showPart = useCallback((p: PartShape | null) => { sceneRef.current?.setPart(p); }, []);
 

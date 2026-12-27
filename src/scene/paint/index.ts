@@ -42,8 +42,11 @@ export class PolyIndex {
   private items: { footprint: MultiPolygon; rgba: Rgba; box: [number, number, number, number] }[] = [];
   private cells = new Map<string, number[]>();
 
-  constructor(p: PackedPolys) {
-    const n = p.footprints.length - 1;
+  constructor(p: PackedPolys) { this.add(p); }
+
+  /** More footprints, painted over those already there. */
+  add(p: PackedPolys) {
+    const n = p.footprints.length - 1, first = this.items.length;
     for (let f = 0; f < n; f++) {
       const footprint: MultiPolygon = [];
       let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -66,7 +69,7 @@ export class PolyIndex {
       for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++)
         for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) {
           const k = `${i},${j}`, l = this.cells.get(k);
-          if (l) l.push(f); else this.cells.set(k, [f]);
+          if (l) l.push(first + f); else this.cells.set(k, [first + f]);
         }
     }
   }

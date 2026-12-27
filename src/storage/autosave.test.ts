@@ -45,6 +45,26 @@ describe('autosave', () => {
   });
 });
 
+describe('saves that take a while', () => {
+  it('go one after another, so the newest is what stays', async () => {
+    const log: string[] = [], done: (() => void)[] = [];
+    const a = createAutosaver(d => { log.push(`start ${d.name}`); return new Promise<void>(r => done.push(() => { log.push(`end ${d.name}`); r(); })); }, 1000);
+    const tick = () => new Promise(r => setTimeout(r, 0));
+    a.schedule(doc('1'));
+    const first = a.flush();
+    await tick();
+    a.schedule(doc('2'));
+    const second = a.flush();
+    await tick();
+    expect(log).toEqual(['start 1']);
+    done[0]();
+    await first; await tick();
+    done[1]();
+    await second;
+    expect(log).toEqual(['start 1', 'end 1', 'start 2', 'end 2']);
+  });
+});
+
 describe('autosave cancel (review: Important 6)', () => {
   it('drops a pending save so a deleted city is not written back', async () => {
     vi.useFakeTimers();

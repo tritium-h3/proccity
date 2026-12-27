@@ -70,6 +70,9 @@ export interface Stage {
   /** the decisions its levels settle a piece at a time (`block.zone`): a user may declare them on a
    *  piece of their level or above it (`values.ts`); the kernel takes them as candidates allow */
   decisions?: Entry[];
+  /** Each piece of this kind is made only from the ground, what's declared on the way down to it and what's
+   *  in it, on streams of its own: so one can be made again alone, given only its own leaves. */
+  local?: 'block' | 'lot';
   run(input: StageInput): StageOutput;
   /** Regions with the same scope are one target for overrides (the newest wins across them),
    *  e.g. the pieces of one split terrain flat share a level. Defaults to the node id. */

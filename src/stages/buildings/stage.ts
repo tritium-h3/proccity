@@ -17,6 +17,7 @@ import { givingWay } from '../../levels/decide.js';
 import { derive, nodes, Refusal, type DerivationNode } from '../../levels/derive.js';
 import { houseDecisions } from '../../levels/house.js';
 import type { Decision, Decisions, Given, Shape } from '../../levels/types.js';
+import { bounds } from '../../grammar/polygon.js';
 import { heightRaster } from '../blocks/height.js';
 import { blockStream } from '../layout/rows.js';
 import { fare, givenOn, layLot, noted, without } from '../layout/stage.js';
@@ -53,6 +54,7 @@ const decidedIn = (tree: DerivationNode, name: string): Decision | undefined => 
 
 export const buildings: Stage = {
   id: 'buildings',
+  local: 'lot',
   title: 'Buildings',
   settings: [],
   // what a building is (its role) isn't anyone's to declare
@@ -64,11 +66,11 @@ export const buildings: Stage = {
     const seed = Math.floor(rng() * 2 ** 32);
     const parent = new Map<string, RegionNode>();
     walk(tree, n => { for (const c of n.children) parent.set(c.id, n); });
-    const ground = heightRaster(tree, CELL);
     const data = new Map<string, RegionData>();
     const stats: Record<string, number> = { buildings: 0, derived: 0, refused: 0, threw: 0 };
     const lots = new Set<RegionNode>();
     for (const n of leaves) if (n.kind === 'building') { const lot = parent.get(n.id); if (lot?.data?.layout) lots.add(lot); }
+    const ground = heightRaster(tree, CELL, bounds([...lots].flatMap(l => l.geometry.footprint)));
 
     for (const lot of [...lots].sort((a, b) => a.id.localeCompare(b.id))) {
       const zone = parent.get(lot.id)?.attrs['block.zone'];

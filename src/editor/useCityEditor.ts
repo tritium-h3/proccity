@@ -4,13 +4,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createCityDoc } from '../doc/create.js';
-import { findById, walk } from '../doc/tree.js';
+import { findById, near, walk } from '../doc/tree.js';
 import type { CityDoc, Override, Point2, RegionNode } from '../doc/types.js';
 import { pathLabel } from '../levels/parts.js';
 import type { Declared } from '../levels/types.js';
 import { CityDocError } from '../doc/validate.js';
 import { bounds, containsPoint } from '../grammar/polygon.js';
 import { createGeneratorClient, type GeneratorClient } from '../pipeline/client.js';
+import { reach } from '../pipeline/within.js';
 import { describeDrop, labelFor, list, pieceOf, told } from './tell.js';
 import { newlyConflicting } from './decisions.js';
 import { pieceNames } from '../naming/nameOf.js';
@@ -21,7 +22,7 @@ import { STAGES } from '../stages/index.js';
 import { createAutosaver, type SaveState } from '../storage/autosave.js';
 import * as db from '../storage/db.js';
 import { downloadCity, importCityAndSave, readFileText } from '../storage/file.js';
-import { clearAfter as clearAfterState, combineFrom, editStateOf, History, regenerateFrom, type EditState } from './history.js';
+import { clearAfter as clearAfterState, combineFrom, editStateOf, History, rework, type EditState } from './history.js';
 import { isTextEntry } from './keys.js';
 import { normalizeStages } from './normalize.js';
 
@@ -38,6 +39,10 @@ export interface PickHit { nodeId: string; point: Point2 }
 
 const now = () => new Date().toISOString();
 const uuid = () => crypto.randomUUID();
+/** How long a slider rests before what it's set to is generated, ms: a few pieces, or the whole city. */
+const REST = { part: 120, whole: 350 };
+/** A run shorter than this isn't worth showing as one, ms. */
+const BRIEF = 250;
 const randomSeed = () => Math.floor(Math.random() * 2 ** 32);
 
 function newDoc(): CityDoc {
@@ -90,8 +95,11 @@ export function useCityEditor() {
   const clientRef = useRef<GeneratorClient | null>(null);
   const lastPickRef = useRef<Point2 | null>(null);
   const selectedRef = useRef<string | null>(null);
-  /** Earliest stage a superseded or failed request was meant to rebuild but never applied. */
-  const pendingFromRef = useRef<number | null>(null);
+  /** What superseded or failed requests were meant to rebuild but never applied: from the earliest stage,
+   *  and the pieces they reach (null: the whole city). */
+  const pendingRef = useRef<{ from: number; pieces: string[] | null } | null>(null);
+  /** Counts edits: a result is applied only while its edit is still the latest. */
+  const editRef = useRef(0);
   /** Bumped whenever a city is opened (or deleted); results from an older session are discarded. */
   const sessionRef = useRef(0);
   const inflightRef = useRef<Promise<unknown> | null>(null);
@@ -144,33 +152,45 @@ export function useCityEditor() {
   }, [autosaver, refreshCities]);
 
   /** Apply an edit state to the current doc and regenerate what changed. */
-  const commit = useCallback(async (prev: EditState, next: EditState) => {
+  const regenerate = useCallback(async (prev: EditState, next: EditState, dragging: boolean) => {
     const base = docRef.current;
     if (!base) return;
-    const session = sessionRef.current;
+    const session = sessionRef.current, latestEdit = ++editRef.current;
     const updated: CityDoc = { ...base, ...structuredClone(next), modifiedAt: now() };
     // The tree only reflects applied results: if an earlier request was superseded (or
     // failed), its stages were never rebuilt, so regenerate from the earliest of them.
-    const from = combineFrom(pendingFromRef.current, regenerateFrom(prev, next, STAGES));
+    const work = rework(prev, next, STAGES), pending = pendingRef.current;
+    const from = combineFrom(pending?.from ?? null, work?.from ?? null);
     if (from === null) {
       setDoc(updated);
       autosaver.schedule(updated);
       return;
     }
-    pendingFromRef.current = from;
+    // Only the pieces the edits reach are made again, where they reach nothing else.
+    let pieces = pending ? pending.pieces : [];
+    if (pieces && work) {
+      const more = work.overrides && reach(base, work.overrides, from, STAGES);
+      pieces = more && [...new Set([...pieces, ...more])];
+    }
+    pendingRef.current = { from, pieces };
     setDoc(updated);
-    const run = clientRef.current!.run(updated, from, stageIndex => setGenerating({ stageIndex }));
-    inflightRef.current = run;
-    const outcome = await run;
-    if (outcome.status === 'superseded') return;
-    if (session !== sessionRef.current) return; // a different city (or a fresh load) is open now
+    const overtaken = () => session !== sessionRef.current || latestEdit !== editRef.current; // another city, or a newer edit
+    if (dragging) {
+      await new Promise(r => setTimeout(r, pieces ? REST.part : REST.whole));
+      if (overtaken()) return;
+    }
+    let stageAt = from;
+    const brief = pieces ? setTimeout(() => setGenerating({ stageIndex: stageAt }), BRIEF) : undefined;
+    const outcome = await clientRef.current!.run(updated, from, pieces, stageIndex => { stageAt = stageIndex; if (!pieces) setGenerating({ stageIndex }); });
+    clearTimeout(brief);
+    if (outcome.status === 'superseded' || overtaken()) return;
     setGenerating(null);
     if (outcome.status === 'error') {
-      // pendingFrom stays set, so the next edit rebuilds the stages this one failed to.
+      // pending stays set, so the next edit rebuilds the stages this one failed to.
       toast({ kind: 'error', message: `Generation failed: ${outcome.message}`, undoable: false });
       return;
     }
-    pendingFromRef.current = null;
+    pendingRef.current = null;
     const { result } = outcome;
     const latest = docRef.current;
     if (!latest) return;
@@ -181,7 +201,7 @@ export function useCityEditor() {
     const at = lastPickRef.current;
     if (sel) {
       let found: RegionNode | null = null;
-      if (at) walk(done.tree, n => {
+      if (at) near(done.tree, at, n => {
         if (n.stage === sel.stage && n.kind === sel.kind && containsPoint(n.geometry.footprint, at) &&
           (!found || n.geometry.height.low < found.geometry.height.low)) found = n;
       });
@@ -199,6 +219,11 @@ export function useCityEditor() {
       toast({ kind: 'warning', message: result.dropped.map(d => describeDrop(d, done, names)).join('\n'), undoable: true, undoDepth: historyRef.current?.depth, ...(show ? { show } : {}) });
     }
   }, [autosaver, select, setDoc, toast]);
+  const commit = useCallback((prev: EditState, next: EditState, dragging = false) => {
+    const run = regenerate(prev, next, dragging);
+    inflightRef.current = run;
+    return run;
+  }, [regenerate]);
 
   const edit = useCallback((change: (s: EditState) => void, coalesceKey?: string) => {
     const d = docRef.current;
@@ -209,14 +234,14 @@ export function useCityEditor() {
     change(next);
     h.push(next, coalesceKey);
     syncHistory();
-    void commit(prev, next);
+    void commit(prev, next, coalesceKey !== undefined);
   }, [commit, syncHistory]);
 
   const openDoc = useCallback((loaded: CityDoc, regenerate: boolean) => {
     // Saved cities must survive stages being added, reordered or retired.
     const d = normalizeStages(loaded, STAGES);
     sessionRef.current += 1;
-    pendingFromRef.current = null;
+    pendingRef.current = null;
     setGenerating(null);
     setToasts(ts => ts.filter(t => !t.undoable)); // their Undo belongs to the previous city
     historyRef.current = new History(editStateOf(d));
@@ -296,6 +321,7 @@ export function useCityEditor() {
         // A pending autosave or in-flight result would write the city straight back.
         sessionRef.current += 1;
         autosaver.cancel();
+        await autosaver.flush(); // one already being written
       }
       try {
         await db.deleteCity(id);

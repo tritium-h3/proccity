@@ -4,13 +4,20 @@
 
 import type { MultiPolygon } from '../doc/types.js';
 
-export function rasterise(polys: { footprint: MultiPolygon; rgba: [number, number, number, number] }[],
-  minX: number, minZ: number, size: number, px: number): Uint8Array {
+type Painted = { footprint: MultiPolygon; rgba: [number, number, number, number] };
+
+export function rasterise(polys: Painted[], minX: number, minZ: number, size: number, px: number): Uint8Array {
   const out = new Uint8Array(px * px * 4);
+  paintOver(out, polys, minX, minZ, size, px);
+  return out;
+}
+
+/** Paints more footprints over a grid already painted. */
+export function paintOver(out: Uint8Array, polys: Painted[], minX: number, minZ: number, size: number, px: number): void {
   // Spans are filled as 32-bit words, a run at a time (a byte-wise set per pixel was most of the
   // cascade's paint time). Bytes stay RGBA in memory on little-endian machines, i.e. all of them
   // a browser runs on.
-  const out32 = new Uint32Array(out.buffer);
+  const out32 = new Uint32Array(out.buffer, out.byteOffset, px * px);
   const cell = size / px;
   for (const { footprint, rgba } of polys) {
     const word = (rgba[0] | (rgba[1] << 8) | (rgba[2] << 16) | (rgba[3] << 24)) >>> 0;
@@ -33,5 +40,4 @@ export function rasterise(polys: { footprint: MultiPolygon; rgba: [number, numbe
       }
     }
   }
-  return out;
 }

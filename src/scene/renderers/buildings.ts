@@ -5,14 +5,14 @@
 // description (it refused everything) stays the layout's box.
 
 import type { RegionNode } from '../../doc/types.js';
-import { walk } from '../../doc/tree.js';
+import { ancestry, walk } from '../../doc/tree.js';
 import { answersOf } from '../../stages/declared.js';
 import { describe, type Described } from '../../stages/buildings/describe.js';
 import { appearance } from '../../levels/building.js';
 import { BuildingDetail } from '../buildings/detail.js';
 import type { BuildItem } from '../buildings/build.js';
-import type { StageRenderer } from './index.js';
-import { boxMesh, paintLayout, bandsByUse, type Bands } from './layout.js';
+import type { Changed, StageRenderer } from './index.js';
+import { boxMesh, paintedOn, paintLayout, bandsByUse, type Bands } from './layout.js';
 
 function decidedBands(d: Described | null): Bands | null {
   if (!d) return null;
@@ -34,6 +34,28 @@ export const renderBuildings: StageRenderer = (nodes, ctx) => {
   };
   const detail = new BuildingDetail(buildings, bs => boxMesh(bs, bandsOf, heightAt), itemOf);
   out.object.add(detail.group);
-  out.pickables.unshift(...detail.pickables);
-  return { ...out, live: detail };
+  const ground = out.pickables;
+  /** After an edit to some blocks or lots: their pieces painted where they moved, their buildings' chunks
+   *  made again. */
+  const update = (changed: Changed[]): boolean => {
+    const lotsOf = (n: RegionNode): RegionNode[] => (n.kind === 'lot' ? [n] : n.kind === 'block' ? n.children.filter(c => c.kind === 'lot') : []);
+    if (!changed.every(c => (c.after.kind === 'block' || c.after.kind === 'lot') && c.before.id === c.after.id)) return false;
+    const gone = new Set<string>(), made: RegionNode[] = [], moved: ReturnType<typeof paintedOn> = [];
+    for (const { before, after } of changed) {
+      const block = ancestry(ctx.tree, after.id).find(n => n.kind === 'block'), z = String(block?.attrs['block.zone'] ?? 'LR');
+      const was = new Map(lotsOf(before).map(l => [l.id, l]));
+      for (const lot of lotsOf(after)) {
+        for (const b of was.get(lot.id)?.children ?? []) if (b.kind === 'building') { gone.add(b.id); parent.delete(b.id); }
+        for (const c of lot.children) { parent.set(c.id, lot); if (c.kind === 'building') made.push(c); }
+        const now = paintedOn(lot, z), had = was.get(lot.id);
+        if (!had || JSON.stringify(now) !== JSON.stringify(paintedOn(had, z))) moved.push(...now);
+      }
+    }
+    if (moved.length) out.paintOver!(moved);
+    detail.replace(gone, made);
+    rendered.pickables = [...detail.pickables, ...ground];
+    return true;
+  };
+  const rendered = { ...out, pickables: [...detail.pickables, ...ground], live: detail, update };
+  return rendered;
 };

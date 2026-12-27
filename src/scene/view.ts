@@ -14,7 +14,7 @@ import { declaredIn, type DeclaredOn } from '../pipeline/declaredIn.js';
 import type { Cascade } from './cascade/cascade.js';
 import { rasterise } from './rasterise.js';
 import { heightSampler } from './heightSampler.js';
-import { RENDERERS, type Live, type PickableMesh } from './renderers/index.js';
+import { RENDERERS, type Changed, type Live, type PickableMesh, type RenderContext, type Rendered } from './renderers/index.js';
 import { waterSurfaceAt } from './renderers/terrain.js';
 
 export interface ViewState {
@@ -42,6 +42,8 @@ export interface BuiltView {
   floorAt?: (x: number, z: number) => number;
   /** drawing that follows the camera */
   live?: Live;
+  /** draws only some pieces again, after an edit to them alone; false if it can't */
+  update(v: ViewState, changed: Changed[]): boolean;
 }
 
 function nodesOfStage(tree: RegionNode, stageId: string): RegionNode[] {
@@ -59,10 +61,13 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
   let decks: { footprint: MultiPolygon; top: number }[] = [];
   let live: Live | undefined;
   const declared = v.declared ?? declaredIn({ tree: v.tree, parameters: {}, overrides: [] }, v.stages);
+  let shown: { ctx: RenderContext; r: Rendered } | undefined;
   const add = (stageId: string, nodes: RegionNode[], isCurrent: boolean) => {
     const render = RENDERERS[stageId];
     if (!render || nodes.length === 0) return;
-    const r = render(nodes, { tree: v.tree, isCurrent, exaggeration: v.exaggeration, cascade, declared });
+    const ctx: RenderContext = { tree: v.tree, isCurrent, exaggeration: v.exaggeration, cascade, declared };
+    const r = render(nodes, ctx);
+    shown = { ctx, r };
     group.add(r.object);
     pickables.push(...r.pickables);
     drawn = r.ground ?? drawn;
@@ -114,6 +119,17 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
     surfaceAt,
     floorAt,
     live,
+    update(next, changed) {
+      if (!shown) return false;
+      const { ctx, r } = shown, before = { tree: ctx.tree, declared: ctx.declared };
+      ctx.tree = next.tree;
+      ctx.declared = next.declared ?? ctx.declared;
+      // Only the last stages make a few pieces again; a view of an earlier one shows nothing of theirs.
+      if (!next.stages[next.currentStage]?.local) return true;
+      if (!r.update?.(changed)) { Object.assign(ctx, before); return false; }
+      pickables.splice(0, pickables.length, ...r.pickables);
+      return true;
+    },
     dispose() {
       live?.dispose();
       group.traverse(o => {

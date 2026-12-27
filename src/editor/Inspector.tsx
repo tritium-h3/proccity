@@ -1,7 +1,7 @@
 // The inspector (2026-12-27-decisions-inspector-design.md): the selected piece by name, the way down to
 // it, the decisions made on it, and those further down it may declare for everything inside it.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ancestry } from '../doc/tree.js';
 import type { CityDoc, RegionNode } from '../doc/types.js';
 import { area } from '../grammar/polygon.js';
@@ -47,10 +47,13 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
   const sheet = useMemo(() => sheetOf(doc, node, declared), [doc, node, declared]);
   // Inside a building the way down carries on: its floors, walls and windows, from its derivation.
   const [path, setPath] = useState<string | null>(null), [over, setOver] = useState<Part | null>(null);
+  // Finding them takes a while (a tower has thousands), so the decisions show first; and they follow the
+  // city as generated, so a value just set waits for what it changes.
+  const partsOf = useDeferredValue(node.kind === 'building' ? node : null, null);
   const parts = useMemo(() => {
-    const tree2 = node.kind === 'building' ? derivationOf(doc, ancestry(tree, node.id), declared) : null;
+    const tree2 = partsOf ? derivationOf(doc, ancestry(tree, partsOf.id), declared) : null;
     return tree2 ? partsIn(tree2) : [];
-  }, [doc, tree, node, declared]);
+  }, [partsOf]); // eslint-disable-line react-hooks/exhaustive-deps
   const way = path ? wayTo(parts, path) : [], part = way.at(-1)?.path === path ? way.at(-1) : undefined;
   const outlined = over ?? part, origin = node.data?.building?.origin;
   useEffect(() => {

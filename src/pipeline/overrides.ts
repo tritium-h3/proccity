@@ -12,7 +12,7 @@ import { isValidValue } from '../stages/settings.js';
 import { settableOn, settingNamed } from '../stages/values.js';
 import { pieceKey, type Layer } from '../stages/declared.js';
 import type { Stage } from '../stages/types.js';
-import { walk } from '../doc/tree.js';
+import { near } from '../doc/tree.js';
 
 export type DropReason = 'no-region' | 'invalid-setting' | 'superseded' | 'not-held' | 'nowhere';
 /** `not-held`: a value declared above that some of the pieces below couldn't take (it stays); `nowhere`:
@@ -97,8 +97,12 @@ export function layerOf(tree: RegionNode, overrides: Override[], stages: Stage[]
   const values = new Map<string, Declarations>(), edits = new Map<string, Record<string, { id: string; at: string }>>();
   const used = new Set(overrides.map(o => o.stage));
   if (!used.size) return { values, edits };
-  const made = new Map<string, RegionNode[]>();
-  walk(tree, n => { if (used.has(n.stage)) { const l = made.get(n.stage); if (l) l.push(n); else made.set(n.stage, [n]); }; });
+  const made = new Map<string, RegionNode[]>(), seen = new Set<RegionNode>();
+  for (const o of overrides) near(tree, o.anchor, n => {
+    if (seen.has(n) || !used.has(n.stage)) return;
+    seen.add(n);
+    const l = made.get(n.stage); if (l) l.push(n); else made.set(n.stage, [n]);
+  });
   for (const st of stages) if (made.has(st.id)) {
     const r = resolveOverrides(st, made.get(st.id)!, overrides, stages);
     for (const [id, v] of r.values) values.set(id, v);
