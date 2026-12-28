@@ -111,6 +111,17 @@ declared, wherever that still fits. What doesn't fit is settled again: a number 
 choice by a new draw. "Before" is worked out by leaving the users' values out, not remembered from the last
 edit, so the order of edits doesn't matter and undoing one brings back what was there.
 
+## Decisions that must add up
+
+Some decisions are parts of one **sum**: a building's stories, by use and height, and its roof fit in its
+height. Any of them may be declared, by a user or a rule, and the rule fits the rest to them. The rule states
+the sum, and the kernel narrows each part to what the others leave, again after every draw, so no draw leads
+to a dead end (`docs/superpowers/specs/2026-12-28-sums-design.md`).
+
+What's declared on one part limits them all. So a user's value may override what's declared above on
+**another part of its sum**: six stories on one building of a row override the row's height there. A
+default isn't a declaration, and moves without anything giving way.
+
 ## Parameters, and defaults for types
 
 A default may itself depend on decisions, and those are declared like any other. The rule that cuts a
@@ -206,6 +217,7 @@ It's kept in a layer beside the tree. Where it doesn't hold, a toast says so.
 Each item is fixed when its part is next reworked, unless it says otherwise.
 
 **Decisions** (planned in `2026-12-27-decisions-inspector-design.md`)
+- **No sums yet**: a height is settled before the stories in it (planned in `2026-12-28-sums-design.md`).
 - **Settings' defaults are listed with them**, in the stages' schemas, rather than being the rules' own.
 - **Restrictions work one way.** The style table (`STYLES`) limits stories and pitch once a style is
   chosen, but stories declared first don't limit the styles: the retries have to find out.
