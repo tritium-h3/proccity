@@ -143,7 +143,8 @@ export function appearance(d: Decisions): { wall: number; roof: number; glass: n
   const wall = WALLS[String(d['wall.color'])] ?? (style ? WALLS[Object.keys(style.walls)[0]] : WALLS.white);
   const roof = ROOFS[String(d['roof.color'])] ?? ROOFS.charcoal;
   const shop = style?.flat && d['stack.shop-stories'] !== 0 && usesOf(String(d['block.zone'] ?? 'LR'))[0] === 'shop' ? Number(d['stack.shop-height'] ?? 4.5) : 0;
-  const roofTop = Number(d['roof.parapet']) + DECK, top = style?.flat && !Number.isNaN(roofTop)
-    ? usesOf(String(d['block.zone'] ?? 'LR')).reduce((t, u) => { const n = Number(d[countName(u)] ?? 0); return n ? t + n * Number(d[heightName(u)]) : t; }, roofTop) : undefined;
+  // known only with every count and height there: a building stored without one is as high as it's planned
+  const parts = usesOf(String(d['block.zone'] ?? 'LR')).map(u => (d[countName(u)] === 0 ? 0 : Number(d[countName(u)]) * Number(d[heightName(u)])));
+  const built = parts.reduce((t, x) => t + x, Number(d['roof.parapet']) + DECK), top = style?.flat && Number.isFinite(built) ? built : undefined;
   return { wall, roof, glass: GLASS, shop, ...(top !== undefined ? { top } : {}) };
 }
