@@ -23,8 +23,10 @@ import { makeField } from './field.js';
 import { heightRaster } from './height.js';
 import { extend, offsetPath } from './geometry.js';
 import { RoadIndex } from './roads.js';
-import { familyOf, smallestLot, ZONES, type Category, type Developed } from './rules.js';
-import { facesOf, zoneCandidates } from './zones.js';
+import { familyOf, smallestLot, ZONES, type Developed } from './rules.js';
+import { rankedRoads } from './rank.js';
+import { facesOn, sidesOf } from './sides.js';
+import { zoneCandidates } from './zones.js';
 import { kernelOf } from '../kernel.js';
 import { none } from '../../levels/decide.js';
 import { isStreets } from '../values.js';
@@ -67,9 +69,9 @@ export const BLOCKS_NAMES: Names = {
 /** A block's attributes with its zone settled, from what it faces: nothing about the streets, so it can be settled
  *  again on a block already cut. */
 function zoned(block: RegionNode, input: Pick<StageInput, 'attr' | 'kernel' | 'tree' | 'overridesForStage' | 'seed'>, parent: RegionNode): Settings {
-  const faces = String(block.attrs.faces ?? ''), { candidates } = zoneCandidates(input.attr(parent, 'district.type') as Developed, faces.split(',').filter(Boolean) as Category[]);
+  const { candidates } = zoneCandidates(input.attr(parent, 'district.type') as Developed, facesOn(block));
   const zone = none(candidates) ? null : kernelOf(input).decide({ id: block.id, kind: 'block', parent, footprint: block.geometry.footprint }, 'block.zone', candidates);
-  return { faces, ...(zone === null ? {} : { 'block.zone': zone }) };
+  return zone === null ? {} : { 'block.zone': zone };
 }
 
 export const blocks: Stage = {
@@ -265,14 +267,7 @@ export const blocks: Stage = {
       });
       if (out.streets.some(st => st.category === 'C')) stats.withCollectors++;
       out.blocks.forEach((b, i) => {
-        const faces = facesOf(b, roads);
-        const block = node(`block:${i}`, 'block', b, { faces: faces.join(',') });
-        block.attrs = zoned(block, { ...input, kernel }, sb);
-        const zone = block.attrs['block.zone'];
-        if (zone) stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1;
-        else stats.unzoned++;
-        if (zoneCandidates(type, faces).restricted) stats.zoneRestricted++;
-        kids.push(block);
+        kids.push(node(`block:${i}`, 'block', b, {}));
       });
       stats.blocks += out.blocks.length;
       children.set(sb.id, kids);
@@ -299,6 +294,19 @@ export const blocks: Stage = {
       if ((k.kind !== 'collector' && k.kind !== 'local') || typeof k.attrs.road !== 'string') continue;
       const name = names.get(k.attrs.road);
       if (name) { k.attrs.roadName = name; k.attrs.route = routeOf.get(k.attrs.road)!; }
+    }
+    // What each block faces, now every street is laid and its route known; then its zone, from that.
+    const laid = new RoadIndex(), { lines, rankOf } = rankedRoads({ roads: tree.data?.roads, streets }, arterialHalf);
+    for (const r of lines) laid.add(r);
+    for (const sb of superblocks) for (const block of children.get(sb.id)!) {
+      if (block.kind !== 'block') continue;
+      block.data = { sides: sidesOf(block.geometry.footprint, laid, rankOf) };
+      block.dataStage = { sides: 'blocks' };
+      block.attrs = zoned(block, { ...input, kernel }, sb);
+      const zone = block.attrs['block.zone'];
+      if (zone) stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1;
+      else stats.unzoned++;
+      if (zoneCandidates(attr(sb, 'district.type') as Developed, facesOn(block)).restricted) stats.zoneRestricted++;
     }
     stats.ms = Math.round(performance.now() - t0);
     return { children, data: new Map([[tree.id, { streets, blockStats: stats }]]) };

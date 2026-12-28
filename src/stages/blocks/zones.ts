@@ -2,29 +2,10 @@
 // picked at random weighted by the district's use frequencies. Independent per block: the owner
 // prefers mixes, and commercial corridors come from the facing rules, not from clustering.
 
-import type { MultiPolygon, Point2 } from '../../doc/types.js';
 import type { DistrictType } from '../districts/rules.js';
-import type { RoadIndex } from './roads.js';
 import { draw, none } from '../../levels/decide.js';
 import type { Candidates } from '../../levels/types.js';
 import { DISTRICT_ZONES, FACES, zoneWeight, type Category, type Developed, type Zone } from './rules.js';
-
-const ORDER: Category[] = ['A', 'C', 'L'];
-
-/** The road categories along the block's outline (sampled every `step` metres). */
-export function facesOf(block: MultiPolygon, roads: RoadIndex, step = 5): Category[] {
-  const seen = new Set<Category>();
-  for (const poly of block) for (const ring of poly) for (let i = 0; i < ring.length; i++) {
-    const a = ring[i], b = ring[(i + 1) % ring.length];
-    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
-    for (let k = 0; k < n; k++) {
-      const p: Point2 = [a[0] + ((b[0] - a[0]) * (k + 0.5)) / n, a[1] + ((b[1] - a[1]) * (k + 0.5)) / n];
-      const r = roads.at(p);
-      if (r) seen.add(r.category);
-    }
-  }
-  return ORDER.filter(c => seen.has(c));
-}
 
 /** May a zone go on a block of this district facing these roads? */
 export const zoneFits = (t: DistrictType, faces: Category[], z: Zone) =>

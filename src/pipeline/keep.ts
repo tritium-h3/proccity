@@ -9,7 +9,6 @@ import { ancestry, graft, near, walk } from '../doc/tree.js';
 import type { CityDoc, Override, Point2, RegionData, RegionNode } from '../doc/types.js';
 import { bounds, centroid, containsPoint } from '../grammar/polygon.js';
 import { addressing, around } from '../stages/lots/address.js';
-import { rankedRoads } from '../stages/lots/rank.js';
 import type { CityKernel, Stage } from '../stages/types.js';
 import { fieldsOf } from '../stages/values.js';
 import { digest, stageSeed } from './seeds.js';
@@ -17,8 +16,8 @@ import { digest, stageSeed } from './seeds.js';
 /** The first of the stages that make a block alone, all the way to the last. */
 export const firstLocal = (stages: Stage[]): number => stages.findIndex((s, i) => s.local === 'block' && stages.slice(i).every(x => x.local || x.overlay));
 
-/** Roads and ground as far as this from a block may matter to its lots, m. */
-const REACH = 50, CELL = 200;
+/** Ground as far as this from a block may matter to its lots, m. */
+const REACH = 50;
 
 /** What each block's lots, layouts and buildings are made from, as a digest by block. */
 export function madeFrom(tree: RegionNode, doc: CityDoc, stages: Stage[], kernel: CityKernel): Map<string, string> {
@@ -26,20 +25,8 @@ export function madeFrom(tree: RegionNode, doc: CityDoc, stages: Stage[], kernel
   const names = new Set(['district.type', 'subdistrict.step', 'block.zone', ...local.flatMap(s => fieldsOf(s).map(f => f.key))]);
   const common = JSON.stringify([doc.generatedThrough, local.map(s => stageSeed(doc.seed, s.id, doc.stages.find(x => x.id === s.id)?.seedOffset ?? 0))]);
 
-  // The roads by where they run, in the order they're looked up in.
-  const { lines, rankOf } = rankedRoads(tree.data, around(tree).arterialHalf);
-  type Stretch = { i: number; text: string; key: string; rank: number; box: [number, number, number, number] };
-  const cells = new Map<string, Stretch[]>();
-  let i = 0;
-  for (const r of lines) for (let k = 0; k + 1 < r.points.length; k++) {
-    const [a, b] = [r.points[k], r.points[k + 1]], g = r.half + REACH;
-    const box: Stretch['box'] = [Math.min(a[0], b[0]) - g, Math.min(a[1], b[1]) - g, Math.max(a[0], b[0]) + g, Math.max(a[1], b[1]) + g];
-    const s: Stretch = { i: i++, text: `${a}|${b}|${r.half}`, key: `${r.category}|${r.id}|${r.name ?? ''}`, rank: rankOf(r), box };
-    for (let x = Math.floor(box[0] / CELL); x <= Math.floor(box[2] / CELL); x++) for (let z = Math.floor(box[1] / CELL); z <= Math.floor(box[3] / CELL); z++) {
-      const c = `${x},${z}`, l = cells.get(c);
-      if (l) l.push(s); else cells.set(c, [s]);
-    }
-  }
+  // (an address takes its street's name)
+  const named = new Map([...(tree.data?.roads ?? []), ...(tree.data?.streets ?? [])].map(r => [r.route ?? r.id, r.name ?? '']));
   // The ground, which buildings' plinths are read from (as far off as `heightRaster` fills a gap from).
   const facets: { box: [number, number, number, number]; text: string; level?: number }[] = [];
   walk(tree, n => {
@@ -60,14 +47,11 @@ export function madeFrom(tree: RegionNode, doc: CityDoc, stages: Stage[], kernel
   const out = new Map<string, string>();
   walk(tree, n => {
     if (n.kind !== 'block') return;
-    const b = bounds(n.geometry.footprint), close = new Set<Stretch>();
-    for (let x = Math.floor(b.minX / CELL); x <= Math.floor(b.maxX / CELL); x++) for (let z = Math.floor(b.minZ / CELL); z <= Math.floor(b.maxZ / CELL); z++)
-      for (const s of cells.get(`${x},${z}`) ?? []) if (over(s.box, b)) close.add(s);
-    const roads = [...close].sort((p, q) => p.i - q.i), ranked = [...new Set([...roads].sort((p, q) => q.rank - p.rank).map(s => s.key))];
+    const b = bounds(n.geometry.footprint), sides = n.data?.sides ?? [];
     // level ground is the same to a building at any height
     const under = facets.filter(f => over(f.box, b)), ground = under.every(f => f.level !== undefined && f.level === under[0].level) ? 'level' : under.map(f => f.text);
     const given = Object.entries(kernel.declaredOn(n)).filter(([name]) => names.has(name)).sort(([p], [q]) => (p < q ? -1 : 1));
-    out.set(n.id, digest(common + JSON.stringify([n.geometry.footprint, n.attrs, ground, given, inside.get(n.id) ?? [], ranked, roads.map(s => [ranked.indexOf(s.key), s.text])])));
+    out.set(n.id, digest(common + JSON.stringify([n.geometry.footprint, n.attrs, ground, given, inside.get(n.id) ?? [], sides, sides.map(x => named.get(x.road ?? '') ?? '')])));
   });
   return out;
 }

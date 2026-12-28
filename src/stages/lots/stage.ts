@@ -9,14 +9,13 @@ import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js'
 import { NAME_FIELD } from '../../naming/fields.js';
 import { addressing, around } from './address.js';
 import { makeSlab } from '../../grammar/slab.js';
-import { RoadIndex } from '../blocks/roads.js';
 import { FACES, type Developed, type Zone } from '../blocks/rules.js';
 import type { Stage } from '../types.js';
 import { decisionEntry } from '../../levels/library.js';
 import { kernelOf } from '../kernel.js';
 import { cutBlock } from './cut.js';
 import { edgesOf, frontOf } from './faces.js';
-import { ORDER, rankedRoads } from './rank.js';
+import { sideAt } from '../blocks/sides.js';
 import { lotTarget, openReach } from './rules.js';
 
 /** This stage's settings under the names they go by (`level.value`: the level that uses each). */
@@ -53,10 +52,7 @@ export const lots: Stage = {
     const vacancy = (s: Own, t: Developed | undefined) => (t === 'rural' ? s.ruralVacancy : t === 'suburban' ? s.suburbanVacancy : 0);
     const children = new Map<string, RegionNode[]>();
 
-    const city = input.around ?? around(tree), { arterialHalf } = city;
-    const roads = new RoadIndex(), { lines, rankOf } = rankedRoads(tree.data, arterialHalf);
-    for (const r of lines) roads.add(r);
-    const addressOf = addressing(tree.data, city);
+    const addressOf = addressing(tree.data, input.around ?? around(tree));
 
     const stats: Record<string, number> = { blocks: 0, lots: 0, openGround: 0, openHa: 0, refused: 0 };
     for (const block of leaves.filter(n => n.kind === 'block' && typeof n.attrs['block.zone'] === 'string').sort((a, b) => a.id.localeCompare(b.id))) {
@@ -65,10 +61,11 @@ export const lots: Stage = {
       // This block's settings: set on it or above it, else the site's.
       const own = settingsAt(k => attr(block, k), LOTS_NAMES, site) as unknown as Own, scale = own.lotSize;
       const allowedCats = FACES[zone];
+      const on = sideAt(block.data?.sides ?? []);
       const out = cutBlock(block.geometry.footprint, {
         target: lotTarget(zone, step, scale, type),
-        allowed: p => { const r = roads.at(p); return !!r && allowedCats.includes(r.category); },
-        rank: p => { const r = roads.at(p); return r ? rankOf(r) : 0; },
+        allowed: p => { const s = on(p); return !!s && s.facing !== 'open' && allowedCats.includes(s.facing); },
+        rank: p => on(p)?.rank ?? 0,
         reach: openReach(type),
       });
       const minRun = 0.5 * lotTarget(zone, step, scale, type).frontage;
@@ -85,9 +82,9 @@ export const lots: Stage = {
       const node = (name: string, kind: string, fp: MultiPolygon, attrs: Settings): RegionNode =>
         ({ id: childId(block.id, name), name, kind, stage: 'lots', geometry: makeSlab(fp), attrs, children: [] });
       out.lots.forEach((fp, i) => {
-        const edges = edgesOf(fp, roads, inBlock);
-        const front = frontOf(fp, roads, allowedCats, { rank: rankOf, minRun });
-        const attrs: Settings = { faces: ORDER.filter(c => edges.includes(c)).join(','), edges };
+        const edges = edgesOf(fp, on, inBlock);
+        const front = frontOf(fp, on, allowedCats, minRun);
+        const attrs: Settings = { edges };
         if (front) { attrs.front = front.category; stats[`front:${front.category}`] = (stats[`front:${front.category}`] ?? 0) + 1; } else stats.unfronted = (stats.unfronted ?? 0) + 1;
         const address = front?.road ? addressOf(front.road, centroid(fp)) : null;
         if (address) attrs.address = address; else stats.unaddressed = (stats.unaddressed ?? 0) + 1;

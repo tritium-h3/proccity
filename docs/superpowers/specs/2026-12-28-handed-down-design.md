@@ -47,7 +47,10 @@ Tried on seed 1: carrying sides from blocks to lots this way gives the same answ
 24,422 fronts, in 0.2 s for the city. A block's edge can face two streets (900 of 20,426 do), which is why a side is a stretch and
 not an edge.
 
-It replaces `faces`, `edges` and `front`, and closes the departure "Facings aren't carried through cuts".
+A block keeps its sides (`data.sides`), in place of `faces`. A lot's edges seldom face two things, so it goes on keeping one letter per edge (`edges`)
+and its front, which are its sides in short.
+
+**Built (step 1).** Seeds 1 and 2 keep every block's and lot's shape. One block of 6,638 has another zone, and 13 lots of 38,886 another front.
 
 ### The ground
 
