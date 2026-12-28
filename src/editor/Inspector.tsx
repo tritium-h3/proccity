@@ -6,7 +6,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ancestry } from '../doc/tree.js';
 import type { CityDoc, Point2, RegionNode } from '../doc/types.js';
 import { area } from '../grammar/polygon.js';
-import { isName, levelOf } from '../levels/decide.js';
+import { isLimit, isName, levelOf } from '../levels/decide.js';
 import { levelsIn, partsIn, pathLabel, wayTo, type LevelPiece } from '../levels/parts.js';
 import type { Declared } from '../levels/types.js';
 import { pieceNames, SEP } from '../naming/nameOf.js';
@@ -17,9 +17,10 @@ import { groundOfSide, namedSides, type NamedSide } from '../naming/blockSides.j
 import { sideKey } from '../stages/furniture/sides.js';
 import { footOn } from '../stages/streets/network.js';
 import { STREET_KINDS } from '../stages/streets/declared.js';
-import { aboveInside, allAbove, derivationOf, editIdOf, exceptions, partSheet, placed, rowsByLevel, sheetOf, sideSheet, type From, type Row } from './decisions.js';
+import { aboveInside, allAbove, derivationOf, editIdOf, exceptions, holderOf, partSheet, placed, possible, rowsByLevel, setWhere, sheetOf, sideSheet, type From, type Row } from './decisions.js';
 import styles from './editor.module.css';
 import { SettingField } from './SettingField.js';
+import { rawValue } from './tell.js';
 import { renameFor, type CityEditor } from './useCityEditor.js';
 import { Variable } from './Variable.js';
 
@@ -60,7 +61,10 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
   const side = sides.find(s => s.path === path), [overSide, setOverSide] = useState<NamedSide | null>(null);
   // The variables with their details showing, kept here since setting one may move it to another list.
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const toggle = (k: string) => setOpen(x => { const y = new Set(x); if (!y.delete(k)) y.add(k); return y; });
+  // Those set above that are opened for a change, and those to change where they were set.
+  const [editing, setEditing] = useState<ReadonlySet<string>>(new Set()), [wide, setWide] = useState<ReadonlySet<string>>(new Set());
+  const flip = (set: typeof setOpen, k: string, on?: boolean) => set(x => { const y = new Set(x), add = on ?? !y.has(k); if (add) y.add(k); else y.delete(k); return y; });
+  const toggle = (k: string) => flip(setOpen, k);
   // Walls and windows take a while (a tower has thousands), so the levels that decide show first; and they
   // follow the city as generated, so a value just set waits for what it changes.
   const wholeOf = useDeferredValue(node.kind === 'building' ? node : null, null);
@@ -97,13 +101,37 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
     if (f.id === node.id) setPath(f.piece ?? null);
     else actions.selectNode(f.id ?? tree.id);
   };
+  // Set above, a variable opens for a change: on the nearest piece that may hold it, or (ticked) where it was set.
+  const above = side ? [...ancestry(tree, side.side.on.id).slice(0, -1), node] : part ? ancestry(tree, node.id) : ancestry(tree, node.id).slice(0, -1);
+  const rowAt = (id: string | null, piece: string | undefined, key: string): Row | undefined => {
+    const n = id === null ? tree : id === node.id ? node : above.find(a => a.id === id), p = piece ? way.find(w => w.path === piece) : undefined;
+    if (!n || (piece && !p)) return undefined;
+    const s = n === node ? sheet : sheetOf(doc, n, declared);
+    return (p ? partSheet(node.id, p, declared(node), sheet) : [...s.here, ...s.inside]).find(r => r.entry.key === key);
+  };
   const draw: Draw = (row, at = '', moves = false) => {
-    const key = row.entry.key, k = `${at}|${key}`;
-    const shared = {
-      row, moves, place, open: open.has(k), onToggle: () => toggle(k), onSelect: go,
-      onDeclare: (v: Declared | undefined, drag?: string) => actions.declare(node.id, key, v, drag && `${node.id}#${k}|${drag}`, at || undefined),
+    const key = row.entry.key, k = `${at}|${key}`, held = row.mine === undefined && row.source === 'above' && !isLimit(row.value), change = editing.has(k);
+    const holder = row.there ? holderOf(above, row) : undefined, may = held && (!row.there || !!holder);
+    const shared = { moves, place, open: open.has(k), onToggle: () => toggle(k), onSelect: go };
+    if (held && !change) return <Variable key={k} {...shared} row={row} onDeclare={() => {}} {...(may ? { onEdit: () => flip(setEditing, k) } : {})} />;
+    // where it goes: the piece itself or the one above that holds it, unless it's to be where it was set
+    const near = holder ? { id: holder.kind === 'site' ? null : holder.id, piece: undefined } : { id: node.id, piece: at || undefined };
+    const own = holder ? rowAt(near.id, undefined, key) ?? row : row, from = change || own.mine !== undefined ? setWhere(own) : undefined;
+    const up = from && (from.id !== near.id || from.piece !== near.piece) ? rowAt(from.id, from.piece, key) : undefined, all = !!up && wide.has(k);
+    const to = all ? from! : near, shown = all ? up! : own, target = to.id === null ? tree : to.id === node.id ? node : above.find(a => a.id === to.id) ?? node;
+    const setAll = (on: boolean) => {
+      flip(setWide, k, on);
+      setEditing(x => new Set(x).add(k));
+      // one just set moves up with it
+      if (on && own.mine !== undefined) actions.declare(from!.id ?? tree.id, key, own.mine, undefined, from!.piece, { nodeId: near.id ?? tree.id, piece: near.piece });
     };
-    return at ? <Variable key={k} {...shared} answersOnly /> : <OnPiece key={k} {...shared} doc={doc} node={node} declared={declared} nameOf={names.of} />;
+    const field = {
+      ...shared, row: shown, editing: change, ...(change && held ? { onEdit: () => flip(setEditing, k) } : {}),
+      ...(up || holder ? { scope: { ...(holder ? { on: place({ ...near, by: 'user' }) } : {}), ...(up ? { wide: { place: place(from!), on: all, set: setAll, ...(!all && own.mine !== undefined && !possible(up.options, own.mine) ? { not: rawValue(own.mine) } : {}) } } : {}) } } : {}),
+      onDeclare: (v: Declared | undefined, drag?: string) => actions.declare(target.id, key, v, drag && `${target.id}#${k}|${drag}`, to.piece),
+    };
+    const id = `${k}|${to.id}#${to.piece ?? ''}`;
+    return to.piece ? <Variable key={id} {...field} answersOnly /> : <OnPiece key={id} {...field} doc={doc} node={target} declared={declared} nameOf={names.of} />;
   };
 
   return (

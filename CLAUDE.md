@@ -708,7 +708,7 @@ update the document's list of departures.
   Components: Toolbar, StagePanel (the parameters, by stage), Inspector, Toasts.
   **The inspector** (`decisions.ts` is its pure model; `Variable.tsx` one variable): **raw variables, by their own
   names and stored values, each listed once where it's set** (the owner, 2026-12-27; labels only in the details):
-  Set here, Set above (all that each place above holds, `allAbove`; `there`: changed only there), what's inside, and what isn't set, folded by level. A building shows its levels
+  Set here, Set above (all that each place above holds, `allAbove`; `there`: this piece can't hold it; its pencil changes it on the nearest that can, `holderOf`, or, ticked, where it was set, `setWhere`), what's inside, and what isn't set, folded by level. A building shows its levels
   as the grammar has them (`levelsIn`, `rowsByLevel`), wrappers like `body` included, whose values are held on the
   building. Options come from `stages/options.ts` for city pieces, a derivation's candidates for lots and
   buildings; **Override** opens a control to what's above it. Pieces are outlined in the view (`setPart`). `declare` is the one action: a new value clears

@@ -371,13 +371,15 @@ export function useCityEditor() {
     },
     /** Declares a decision on a piece, or (undefined) makes it undeclared there again. On the site it's a
      *  parameter: it holds for the whole city. The user's own values further down that this newly goes
-     *  against are cleared in the same step, with an offer to keep them. `piece`: one inside the building. */
-    declare(nodeId: string, name: string, value: Declared | undefined, coalesceKey?: string, piece?: string) {
+     *  against are cleared in the same step, with an offer to keep them. `piece`: one inside the building.
+     *  `instead`: where the user's own is taken away in the same step (it moves here from there). */
+    declare(nodeId: string, name: string, value: Declared | undefined, coalesceKey?: string, piece?: string, instead?: { nodeId: string; piece?: string }) {
       const d = docRef.current;
       const node = d && findById(d.tree, nodeId);
       if (!d || !node) return;
-      const site = node.kind === 'site', existing = site ? undefined : STREET_KINDS.has(node.kind) ? onRoute(d, node, name, piece) : overrideOn(d, node, name, piece);
-      const cleared = value === undefined ? [] : newlyConflicting(d, node, name, value, piece);
+      const set = (n: RegionNode, p?: string) => (n.kind === 'site' ? undefined : STREET_KINDS.has(n.kind) ? onRoute(d, n, name, p) : overrideOn(d, n, name, p));
+      const site = node.kind === 'site', existing = set(node, piece), was = instead && findById(d.tree, instead.nodeId), moved = was && set(was, instead.piece);
+      const cleared = value === undefined ? [] : newlyConflicting(d, node, name, value, piece).filter(o => o.id !== moved?.id);
       const anchor = lastPickRef.current && containsPoint(node.geometry.footprint, lastPickRef.current) ? lastPickRef.current : pointIn(node);
       const strip = (list: Override[], ids: Set<string>) => list.flatMap(o => {
         if (!ids.has(o.id)) return [o];
@@ -385,7 +387,7 @@ export function useCityEditor() {
         return Object.keys(settings).length ? [{ ...o, settings }] : [];
       });
       edit(s => {
-        s.overrides = strip(s.overrides, new Set(cleared.map(o => o.id)));
+        s.overrides = strip(s.overrides, new Set([...cleared, ...(moved ? [moved] : [])].map(o => o.id)));
         if (site) { if (value === undefined) delete s.parameters[name]; else s.parameters[name] = value; }
         else if (value === undefined) { if (existing) s.overrides = strip(s.overrides, new Set([existing.id])); }
         else if (existing) { const o = s.overrides.find(x => x.id === existing.id)!; o.settings = { ...o.settings, [name]: value }; }

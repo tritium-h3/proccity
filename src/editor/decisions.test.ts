@@ -9,7 +9,7 @@ import { declaredIn } from '../pipeline/declaredIn.js';
 import { generate } from '../pipeline/generate.js';
 import { STAGES } from '../stages/index.js';
 import { levelsIn, partsIn, wayTo, type LevelPiece } from '../levels/parts.js';
-import { aboveInside, allAbove, derivationOf, editIdOf, exceptions, newlyConflicting, partSheet, placed, rowOf, rowsByLevel, sheetOf, within, type Sheet } from './decisions.js';
+import { aboveInside, allAbove, derivationOf, editIdOf, exceptions, holderOf, newlyConflicting, partSheet, placed, possible, rowOf, rowsByLevel, setWhere, sheetOf, within, type Sheet } from './decisions.js';
 
 const setback: Entry = { key: 'layout.setback', label: 'Setback', type: 'number', min: 0, max: 60, step: 0.5, unit: 'm' };
 const path = ['site', 'site/d', 'site/d/l'].map(id => ({ id, attrs: {} }) as RegionNode);
@@ -248,5 +248,32 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
     const parts = partsIn(derivationOf(doc, way, declared)!), wall = wayTo(parts, parts[0].children[0]?.path ?? parts[0].path), part = wall.at(-1)!;
     const reads = partSheet(house.id, part, declared(house), s), inside = aboveInside(house.id, wall, s, placed(reads).above, reads.map(r => r.entry.key));
     expect(inside.some(g => g.from.id === house.id && g.rows.some(r => r.entry.key === 'building.style'))).toBe(true);
+  });
+  it('says where a value set above would be changed, for one piece or for all it holds for', () => {
+    const lotOf = (doc: CityDoc, b: RegionNode) => ancestry(doc.tree, b.id).at(-2)!, row = (doc: CityDoc, id: string, key: string) => { const s = sheet(doc, id); return [...s.here, ...s.inside].find(r => r.entry.key === key)!; };
+    const above = (doc: CityDoc, b: RegionNode) => {
+      const declared = declaredIn(doc, STAGES), s = sheetOf(doc, b, declared), own = [...s.here, ...s.inside], way = ancestry(doc.tree, b.id).slice(0, -1);
+      const rows = allAbove(doc, way, declared, { listed: placed(own).above, taken: own.map(r => r.entry.key), streets: false }).flatMap(g => g.rows);
+      return { way, of: (key: string) => rows.find(r => r.entry.key === key)! };
+    };
+    // a height set on a block is changed on a building's lot, or on the block
+    const house = gather(base.tree, 'building').find(x => x.data?.building && x.attrs.role === 'main')!, whole = ancestry(base.tree, house.id).at(-3)!;
+    const tall = Number(row(base, lotOf(base, house).id, 'layout.height').value) + 0.5, set = on(whole, { 'layout.height': tall }), first = run([set]);
+    const b = at(first, house.id), { way, of } = above(first, b), lot = lotOf(first, b), block = way.at(-2)!, height = of('layout.height');
+    expect(height).toMatchObject({ value: tall, there: true, from: { id: block.id } });
+    expect(holderOf(way, height)?.id).toBe(lot.id);
+    expect(setWhere(row(first, lot.id, 'layout.height'))).toMatchObject({ id: block.id });
+    // what only the place it's set on can hold is changed there
+    expect(holderOf(way, of('block.zone'))?.id).toBe(block.id);
+    expect(holderOf(way, of('district.type'))?.kind).toBe('district');
+    expect(setWhere(row(first, block.id, 'block.zone'))).toBeUndefined();
+    // changed on the lot, it's the lot's, and may still move up to the block
+    const to = tall + 0.5, doc = run([set, on(lot, { 'layout.height': to }, 'v', 2)]), after = at(doc, b.id);
+    expect(above(doc, after).of('layout.height')).toMatchObject({ value: to, from: { id: lot.id, by: 'user' } });
+    expect(setWhere(row(doc, lot.id, 'layout.height'))).toMatchObject({ id: block.id });
+    // it moves up only where it could hold
+    expect([possible({ min: 3, max: 9, step: 1 }, 10), possible({ values: [{ value: 'a' }] }, 'b'), possible({ values: [{ value: 'a' }] }, 'a'), possible(undefined, 10)]).toEqual([false, false, true, true]);
+    // within a range from the city, there's nowhere else to change it
+    expect(setWhere({ ...height, value: { min: 3, max: 9 } })).toBeUndefined();
   });
 });
