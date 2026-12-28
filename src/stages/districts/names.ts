@@ -24,7 +24,7 @@ export function nameDistricts(ds: DistrictToName[], naming: StageInput['naming']
     const { node, parent, centroid, neighbours } = ds[i];
     const named = neighbours.filter(j => typeof ds[j].node.attrs.nameStem === 'string');
     const related = [parent.attrs.nameStem, ...named.map(j => ds[j].node.attrs.nameStem)].filter((s): s is string => typeof s === 'string' && s.length > 0);
-    let name = districtName(namer, { type: node.attrs['district.type'] as DistrictType, related, slope: node.attrs.terrain === 'slope' });
+    let name = districtName(namer.on(node.id), { type: node.attrs['district.type'] as DistrictType, related, slope: node.attrs.terrain === 'slope' });
     const stem = namer.lastStem;
     const twin = stem ? named.find(j => ds[j].node.attrs.nameStem === stem) : undefined;
     if (twin !== undefined && !/^(Downtown|the |Old |North |South |East |West )/.test(name)) {

@@ -73,6 +73,8 @@ export interface RegionData {
   gaveWay?: GaveWay[];
   /** the layout stage's numbers */
   layoutStats?: Record<string, number>;
+  /** a block's: a digest of all its lots, layouts and buildings were made from (`pipeline/keep.ts`) */
+  made?: string;
   /** a block's row (the layout stage's): what its lots are given, party walls, setback, depth, … */
   row?: Decisions;
   /** a building's description (2026-12-12-buildings-stage-design.md): its shape as the layout made it

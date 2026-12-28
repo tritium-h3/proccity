@@ -12,14 +12,13 @@ import { addressOn, project, stitch, type RouteGeom } from '../../naming/address
 interface RouteData { name: string; segments: Point2[][]; half: number }
 const CELL = 100;
 
-/** What addresses take from the whole city (`made`: the pieces whose lots are being made again). */
-export function around(tree: RegionNode, made: string[]): Around {
+/** What addresses take from the whole city. */
+export function around(tree: RegionNode): Around {
   let arterialHalf = 12.5, origin: Point2 = [0, 0];
-  const addresses: string[] = [], ruralArea = new Map<string, number>(), allArea = new Map<string, number>();
+  const ruralArea = new Map<string, number>(), allArea = new Map<string, number>();
   const typeOf = heldBy(tree, 'district', 'district.type');
   const visit = (n: RegionNode) => {
-    if (made.includes(n.id)) return;
-    if (n.kind === 'lot') { if (typeof n.attrs.address === 'string') addresses.push(n.attrs.address); return; }
+    if (n.kind === 'block') return;
     if (n.kind === 'arterial' && typeof n.attrs.width === 'number') arterialHalf = n.attrs.width / 2;
     if (n.kind === 'district' && n.attrs.anchor === 'main') origin = centroid(n.geometry.footprint);
     // Country roads: those lying mostly in Rural districts (by strip area).
@@ -31,7 +30,7 @@ export function around(tree: RegionNode, made: string[]): Around {
     n.children.forEach(visit);
   };
   visit(tree);
-  return { arterialHalf, origin, rural: [...allArea].filter(([id, a]) => (ruralArea.get(id) ?? 0) > 0.5 * a).map(([id]) => id), addresses };
+  return { arterialHalf, origin, rural: [...allArea].filter(([id, a]) => (ruralArea.get(id) ?? 0) > 0.5 * a).map(([id]) => id) };
 }
 
 export function addressing(data: RegionData | undefined, city: Around): (route: string, p: Point2) => string | null {
@@ -82,8 +81,8 @@ export function addressing(data: RegionData | undefined, city: Around): (route: 
   };
 
   // Two close lots on one side can round to the same number: the later moves to the nearest free
-  // number on its side (±2, ±4, …), so no address repeats. Those of lots not being made stay theirs.
-  const used = new Set(city.addresses);
+  // number on its side (±2, ±4, …), so no address repeats.
+  const used = new Set<string>();
   return (route, p) => {
     const g = geom(route);
     if (!g) return null;

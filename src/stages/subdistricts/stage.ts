@@ -84,7 +84,7 @@ export const subdistricts: Stage = {
     for (const sb of superblocks) {
       const a = area(sb.geometry.footprint) / 1e4, size = own.get(sb.id)!.subdistrictSize;
       const k = a > 1.5 * size ? Math.round(a / size) : 1;
-      cutRegion(sb.geometry.footprint, k, rng).forEach((fp, i) => {
+      cutRegion(sb.geometry.footprint, k, pieceStream(seed, sb.id, 'cut')).forEach((fp, i) => {
         const name = `sub:${i}`;
         pieces.push({ parent: sb, id: childId(sb.id, name), name, fp, type: attr(sb, 'district.type') as Developed, district: sb.id.slice(0, sb.id.lastIndexOf('/')) });
       });

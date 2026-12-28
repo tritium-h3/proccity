@@ -13,6 +13,7 @@ import { difference, intersect, offsetPolyline, union } from '../../grammar/clip
 import { area, bounds, containsPoint } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { TYPE_LABEL } from '../districts/rules.js';
+import { digest } from '../../pipeline/seeds.js';
 import type { SettingField, Stage, StageInput } from '../types.js';
 import { STEP_BLOCKS, STEPS } from '../subdistricts/rules.js';
 import { divideAll, HARD_GRADE, type BlockSettings, type DivideCtx, type Item, type Street } from './divide.js';
@@ -228,10 +229,13 @@ export const blocks: Stage = {
       const node = (name: string, kind: string, footprint: MultiPolygon, attrs: Settings): RegionNode =>
         ({ id: childId(sb.id, name), name, kind, stage: 'blocks', geometry: makeSlab(footprint), attrs, children: [] });
       const count = { collector: 0, local: 0 };
+      // Streets are numbered within the sub-district that made them, so those of others keep their ids.
+      const mine = `st:${digest(sb.id).slice(0, 6)}`;
+      let made = 0;
       const addStreet = (st: Street, strip: MultiPolygon, record: boolean, extra: Settings = {}) => {
         const kind = st.category === 'C' ? 'collector' : 'local';
         // A shared border street keeps the id it was first recorded under.
-        const id = record ? `st:${streets.length}` : streetIds.get(key(st.points)) ?? `st:${streets.length}`;
+        const id = record ? `${mine}:${made++}` : streetIds.get(key(st.points)) ?? `${mine}:${made++}`;
         if (record) {
           // A route is named by its first recorded segment.
           let route: string | undefined;
@@ -278,10 +282,11 @@ export const blocks: Stage = {
     // end. A route is known by its first recorded segment. Names go as far as they can (the owner,
     // 2026-12-04): a street turning up to 60° across a road, or jogging up to a lot's width (25 m)
     // sideways, or turning a lone corner at any angle, keeps its name.
-    const chained = chainRoutes(streets, { maxTurn: STREET_TURN, maxGap: 2 * arterialHalf + s.localWidth, lateral: STREET_JOG, corners: true, group: id => streets[Number(id.slice(3))].route });
+    const byStreet = new Map(streets.map((st, i) => [st.id, { st, i }]));
+    const chained = chainRoutes(streets, { maxTurn: STREET_TURN, maxGap: 2 * arterialHalf + s.localWidth, lateral: STREET_JOG, corners: true, group: id => byStreet.get(id)!.st.route });
     const merged = new Map<string, string>();
     for (const c of chained) if (c.ids.length > 1) {
-      const first = c.ids.reduce((a, b) => (Number(a.slice(3)) <= Number(b.slice(3)) ? a : b));
+      const first = c.ids.reduce((a, b) => (byStreet.get(a)!.i <= byStreet.get(b)!.i ? a : b));
       for (const id of c.ids) merged.set(id, first);
     }
     for (const st of streets) { const r = merged.get(st.id); if (r) st.route = r; else delete st.route; }

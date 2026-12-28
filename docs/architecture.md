@@ -42,13 +42,15 @@ answer. Whatever is left open is drawn at random. If the answers can't be built,
   |---|---|---|
   | number | `1.2` | a **range**, low to high: `0–1.5` |
   | choice | `craftsman` | a **selection**: `[craftsman, cape]` |
-  | yes or no | `yes` | none: both is the same as undeclared |
+  | yes or no | `yes` | a **selection** of both: `[yes, no]` |
 
   A number also has a unit and a step (stories go by 1). A choice whose answers happen to be digits, such
   as which side of a lot is the front, is still a choice.
 - **Declare**: put a value on a decision at a piece. It holds for that piece and everything below it.
 - **Override**: a user's declaration that goes against what's declared above, and holds.
 - **Undeclared**: nobody has. Every decision starts so, and the rule that uses it supplies the default.
+  It isn't the same as declaring every answer: `[yes, no]` below a `yes` overrides it and leaves the rule free
+  to choose, while undeclared below a `yes` is still `yes`.
 - **Default**: how that rule behaves when the decision is undeclared: what it draws from. It's part of the
   rule, not a value anyone declared, so it may depend on whatever else is declared or settled, and nothing
   gives way when it changes.
@@ -251,8 +253,13 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   (`not in craftsman`) would have to come from the rule.
 
 **The city**
-- **An edit should make only what's below it again**, and does from a block's zone down. A value the terrain, districts, arterials,
-  sub-districts or streets are cut from still makes the whole city again: their stages run over the site at once.
+- **An edit should redo only what really comes out different**, and give exactly what making the whole city again would. From
+  a block's zone down it does. A value read higher up still runs the terrain through the blocks over the whole site, then
+  keeps every block whose insides would be the same (`pipeline/keep.ts`). Two things make such edits reach further than they
+  might: streets carry on from one sub-district into the next, and the districts' cuts and the arterials' pairs still draw
+  from one stream in turn, so a change to one can move those after it.
+- **A yes or no can't be declared as both** (`[yes, no]`): selections hold only a choice's answers, and the inspector offers
+  yes, no or undeclared. So a user can't free a piece from a `yes` above it.
 - **Refuse and retry only for rows**: the layout stage retries a block's row before its lots go empty.
   Elsewhere a stage that can't satisfy its rules repairs and counts it: the districts' overflows and
   repairs, the arterials' `localLoops`, `askew` and `extended`. Retries high in the city would redo whole

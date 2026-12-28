@@ -44,6 +44,13 @@ describe('zones and lots, a block at a time', { timeout: 60_000 }, () => {
     return [on(rezoned().block, { 'block.lot-size': 1.6 }, 'a'), on(empty, { 'lot.empty': true }, 'b')];
   });
 
+  it('empties a single lot, and fills it again', () => {
+    const lot = gather(base.tree, 'lot').find(l => l.children.some(c => c.kind === 'building') && containsPoint(l.geometry.footprint, centroid(l.geometry.footprint)))!, o = on(lot, { 'lot.empty': true }, 'u');
+    const { tree } = again({ ...base, overrides: [o] }, [o], LOTS), now = gather(tree, 'lot').find(l => l.id === lot.id)!;
+    expect(gather(now, 'building')).toEqual([]);
+    expect(bare(again({ ...base, tree, overrides: [] }, [o], LOTS).tree)).toEqual(bare(base.tree));
+  });
+
   it('puts a block back as it was, addresses and all, and never gives two lots one address', () => {
     for (const nth of [0, 7, 15]) {
       const { block, zone } = rezoned(nth), o = on(block, { 'block.zone': zone }, 'u');

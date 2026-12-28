@@ -74,6 +74,7 @@ export const buildings: Stage = {
     const stats: Record<string, number> = { buildings: 0, derived: 0, refused: 0, threw: 0 };
     const lots = new Set<RegionNode>();
     for (const n of leaves) if (n.kind === 'building') { const lot = parent.get(n.id); if (lot?.data?.layout) lots.add(lot); }
+    if (!lots.size) return { children: new Map(), data: new Map([[tree.id, { buildingStats: stats }]]) }; // (a lot left empty)
     const ground = heightRaster(tree, CELL, bounds([...lots].flatMap(l => l.geometry.footprint)));
 
     for (const lot of [...lots].sort((a, b) => a.id.localeCompare(b.id))) {

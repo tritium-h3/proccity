@@ -47,7 +47,7 @@ export function cutDown(tree: RegionNode, pieces: string[], later: Stage[]): { t
     within.some(id => n.id === id || n.id.startsWith(`${id}/`)) ? n : { ...n, children: n.children.filter(c => within.some(id => related(id, c.id))).map(cut) };
   return {
     tree: { ...root, ...(reads.length ? { data: kept(data), dataStage: kept(dataStage) } : {}), children: tree.children.map(cut) }, within,
-    ...(asks ? { around: asks.around!(tree, within) } : {}),
+    ...(asks ? { around: asks.around!(tree) } : {}),
   };
 }
 

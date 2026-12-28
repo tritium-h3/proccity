@@ -11,6 +11,7 @@ import { containsPoint } from '../grammar/polygon.js';
 import { checkPartition } from '../grammar/partition.js';
 import { resolveAttr, settingsOf, settled } from '../stages/settings.js';
 import type { Around, Stage, StageInput, StageOutput } from '../stages/types.js';
+import { blockUnder, firstLocal, madeFrom } from './keep.js';
 import { localTo } from './within.js';
 import { settingNamed } from '../stages/values.js';
 import { PARAMETER } from '../stages/declared.js';
@@ -27,15 +28,19 @@ export interface GenerateRequest {
   within?: string[];
   /** what those need of the rest of the city */
   around?: Around;
+  /** the digests of the blocks there already (`keep.ts`): those that would be made from the same again are left out */
+  had?: Record<string, string>;
 }
 export interface GenerateResult {
   tree: RegionNode; overrides: Override[]; /** less what held nowhere */ parameters: Declarations; dropped: DroppedOverride[]; partitionProblems: string[];
   /** made again within an edit's pieces: `tree` holds only these and the way down to them */
   redone?: RegionNode[];
+  /** the blocks (ids) left as they are: `tree` holds nothing in them */
+  kept?: string[];
 }
 
 export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: number }, GenerateResult> {
-  const { doc, stages, devChecks = false, within, around } = req;
+  const { doc, stages, devChecks = false, within, around, had } = req;
   const from = Math.max(req.fromStage, 0);
   // A stage that isn't local keeps the pieces it made, and only settles them again.
   const settles = within && !stages[from].local ? stages[from].settles : undefined;
@@ -57,6 +62,9 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     const i = stageIndex.get(o.stage);
     return i === undefined || i < from || i > doc.generatedThrough || (within && !here(o));
   });
+  // Each block's digest, once its stages are run from; and the blocks that come to the one they had.
+  const first = firstLocal(stages), marks = !within && from >= 0 && first >= 0 && !stages[from]?.overlay ? Math.max(from, first) : -1, kept = new Set<string>();
+  const under = (o: Override) => { if (!kept.size) return false; const b = blockUnder(tree, o.anchor); return !!b && kept.has(b.id); };
   const dropped: DroppedOverride[] = [], fared: Fared[] = [];
   const partitionProblems: string[] = [];
   // Values users set on pieces (Block size on one district), by piece id: landed afresh on every run,
@@ -80,9 +88,16 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     const settings = settingsOf(stage.settings, doc.parameters, seed);
     const mine = doc.overrides.filter(o => o.stage === stage.id);
     const kernel = cityKernel({ tree: current, overrides: mine, seed, parameters: doc.parameters, layer });
+    if (i === marks) for (const [id, made] of madeFrom(current, doc, stages, kernel)) {
+      const block = findById(tree, id)!;
+      block.data = { ...block.data, made };
+      block.dataStage = { ...block.dataStage, made: stages[first - 1].id };
+      if (from <= first && had?.[id] === made) kept.add(id);
+    }
+    const some = kept.size > 0 && !!stage.local;
     const input: StageInput = {
       tree: current,
-      leaves: within ? redone.flatMap(leaves) : leaves(current),
+      leaves: within ? redone.flatMap(leaves) : some ? leaves(current).filter(n => !kept.has(n.id)) : leaves(current),
       settings,
       rng: createRng(seed),
       seed,
@@ -97,7 +112,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     const out: StageOutput = again ? { children: new Map() } : stage.run(input);
     tree = attachTo(tree, out.children);
     for (const [nodeId, data] of out.data ?? []) {
-      if (within && nodeId === tree.id) continue; // the city's stats stay the last whole run's
+      if ((within || some) && nodeId === tree.id) continue; // the city's stats stay the last whole run's
       const node = findById(tree, nodeId);
       if (!node) throw new Error(`stage ${stage.id} annotated unknown region ${nodeId}`);
       node.data = { ...node.data, ...data };
@@ -118,7 +133,8 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
       if (f.own && f.missed && o) { refused.add(o.id); dropped.push({ override: o, reason: 'invalid-setting', detail: `${f.name}: ${showDeclared(f.value)}${f.why ? ` ${f.why}` : ''}` }); }
       else if (!f.own) fared.push(f);
     }
-    const res = resolveOverrides(stage, created, doc.overrides.filter(o => !refused.has(o.id) && (!within || o.stage !== stage.id || here(o))), stages);
+    const res = resolveOverrides(stage, created, doc.overrides.filter(o => !refused.has(o.id) && (!within || o.stage !== stage.id || here(o)) && !(some && o.stage === stage.id && under(o))), stages);
+    if (some) overrides = [...overrides, ...doc.overrides.filter(o => o.stage === stage.id && under(o))];
     for (const [nodeId, settingsApplied] of res.applied) Object.assign(findById(tree, nodeId)!.attrs, settingsApplied);
     land(res);
     overrides = [...overrides, ...res.kept.filter(o => o.stage === stage.id)];
@@ -143,9 +159,12 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
   // those wholly inside are judged.
   const judged = new Set<string>();
   if (within) for (const [id, made] of layer.edits) if (inside(id.split('#')[0])) for (const e of Object.values(made)) judged.add(e.id);
+  // (nor is it where some of what it holds for was left as it is)
+  const partly = new Set<string>();
+  if (kept.size) for (const [id, made] of layer.edits) if ([...kept].some(k => k.startsWith(`${id}/`) || k === id)) for (const e of Object.values(made)) partly.add(e.id);
   for (const f of fared) {
     const key = `${f.override}|${f.name}`;
-    if (seen.has(key) || (within && !judged.has(f.override))) continue;
+    if (seen.has(key) || (within && !judged.has(f.override)) || partly.has(f.override) || (kept.size && f.override.startsWith(PARAMETER))) continue;
     seen.add(key);
     const all = fared.filter(x => `${x.override}|${x.name}` === key);
     if (!all.some(x => x.missed)) continue;
@@ -168,7 +187,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     if (o.kind === 'city') parameters = less(parameters);
     else overrides = overrides.flatMap(x => { if (x.id !== o.id) return [x]; const settings = less(x.settings); return Object.keys(settings).length ? [{ ...x, settings }] : []; });
   }
-  return { tree, overrides, parameters, dropped, partitionProblems, ...(within ? { redone } : {}) };
+  return { tree, overrides, parameters, dropped, partitionProblems, ...(within ? { redone } : {}), ...(kept.size ? { kept: [...kept] } : {}) };
 }
 
 export function generate(req: GenerateRequest): GenerateResult {
