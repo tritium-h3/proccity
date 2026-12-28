@@ -6,7 +6,7 @@
 
 import { isLevel } from './city.js';
 import { compact } from './compact.js';
-import { answerOf, choose, declaredAs, effective, fits, isLimit, isName, levelOf, nearest, nearestStep, options as optionsOf, Refusal, usualOf } from './decide.js';
+import { answerOf, choose, declaredAs, effective, fits, isSeveral, isName, levelOf, nearest, nearestStep, options as optionsOf, Refusal, usualOf } from './decide.js';
 import { LEVELS, QUIET_LEVELS } from './library.js';
 import { frontOf, joinPath, stepsOf } from './parts.js';
 import { ModelBuilder, toModel } from './mesh.js';
@@ -96,7 +96,7 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
 
   // What users set on pieces inside, by the piece's path: it stands in for what the piece would inherit.
   const onPiece = new Map<string, Attrs>(), front = frontOf(shape0);
-  for (const [name, g] of Object.entries(input.given ?? {})) if (Array.isArray(g)) for (const d of g) if (d.piece && !isLimit(d.value)) onPiece.set(d.piece, { ...onPiece.get(d.piece), [name]: d.value });
+  for (const [name, g] of Object.entries(input.given ?? {})) if (Array.isArray(g)) for (const d of g) if (d.piece && !isSeveral(d.value)) onPiece.set(d.piece, { ...onPiece.get(d.piece), [name]: d.value });
   const met = new Set<string>(), attrs0: Attrs = {};
 
   const expand = (rule: string, shape: Shape, above: Attrs, parent: DerivationNode | null, path = ''): DerivationNode => {
@@ -188,7 +188,7 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
   // they're decided.
   for (const [name, g] of Object.entries(given)) {
     if (Array.isArray(g) && !effective(g).length) continue;
-    if (Array.isArray(g) && effective(g).some(d => d.by === 'user' || isLimit(d.value))) chains.set(name, g);
+    if (Array.isArray(g) && effective(g).some(d => d.by === 'user' || isSeveral(d.value))) chains.set(name, g);
     else { const v = answerOf(g); if (v !== undefined) attrs0[name] = v; }
   }
   const tree = expand(start, shape0, attrs0, null);

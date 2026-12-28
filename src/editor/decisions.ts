@@ -7,7 +7,7 @@ import type { CityDoc, Override, RegionNode, SettingValue } from '../doc/types.j
 import { groundHeightAt } from '../doc/ground.js';
 import { ancestry, near, walk } from '../doc/tree.js';
 import { containsPoint } from '../grammar/polygon.js';
-import { declaredAs, effective, isLimit, isRange, levelOf } from '../levels/decide.js';
+import { declaredAs, effective, isSeveral, isRange, levelOf } from '../levels/decide.js';
 import { derive, nodes, Refusal, type Decided, type DerivationNode } from '../levels/derive.js';
 import type { Candidates, Declaration, Declared, Entry, Given } from '../levels/types.js';
 import type { LevelPiece, Part } from '../levels/parts.js';
@@ -16,7 +16,7 @@ import { describe } from '../stages/buildings/describe.js';
 import { plinthOf } from '../stages/buildings/stage.js';
 import { PARAMETER } from '../stages/declared.js';
 import { STAGES } from '../stages/index.js';
-import { givenOn, layLot, without } from '../stages/layout/stage.js';
+import { givenOn, layLot, RULED, without } from '../stages/layout/stage.js';
 import { heightNeeds, HEIGHT_PARTS } from '../levels/stories.js';
 import { optionsAt, storyOptions } from '../stages/options.js';
 import { BY_STREET, curbsideCandidates, DISTRICTS, onSide, POWER_SIDE } from '../stages/furniture/rules.js';
@@ -46,7 +46,7 @@ export interface Row {
   options?: Candidates;
   /** what it could be if what's declared above on decisions linked to it gave way, which only an override may ask */
   wider?: Candidates;
-  /** those that hold it back: a row's height, for its stories */
+  /** those declared that hold it back: a height, for its stories */
   linked?: { name: string; value: Declared; from: From }[];
   /** it's settled above, and this piece can't hold one of its own: it's changed on one above (`holderOf`) */
   there?: true;
@@ -101,7 +101,7 @@ export function rowOf(entry: Row['entry'], path: RegionNode[], chain: Declaratio
   if (answer !== undefined) {
     row.value = answer;
     // an answer declared (not a limit it was drawn within) came from there
-    const d = inForce.findLast(x => x !== ruled && !isLimit(x.value) && x.value === answer);
+    const d = inForce.findLast(x => x !== ruled && !isSeveral(x.value) && x.value === answer);
     if (d) { row.source = d === mine ? 'here' : 'above'; if (d !== mine) row.from = whence(d); }
   } else if (mine && mine !== lost) { row.value = mine.value; row.source = 'here'; }
   else if (limit && limit !== lost) { row.value = limit.value; row.source = 'above'; row.from = whence(limit); }
@@ -160,7 +160,9 @@ function storiesOn(doc: CityDoc, lot: RegionNode, path: RegionNode[], declared: 
   const b = lot.children.find(c => c.data?.building && c.attrs.role === 'main'), tree = b && derivationOf(doc, [...path, b], declared, false);
   if (!tree) return undefined;
   for (const n of nodes(tree)) for (const d of n.decided) if (HEIGHT_PARTS.includes(d.name) && !made.has(d.name)) made.set(d.name, d);
-  const zone = String(path.at(-2)?.attrs['block.zone'] ?? ''), depth = path.length, gone = lot.data?.gaveWay ?? [];
+  const zone = String(path.at(-2)?.attrs['block.zone'] ?? ''), depth = path.length;
+  // (what a rule declared still holds the rest back, though it gave way to a user's here)
+  const gone = (lot.data?.gaveWay ?? []).filter(g => g.id !== RULED);
   const under = without(given, gone), linked = [...HEIGHT_PARTS, 'layout.height'];
   const chain = (g: Given, name: string) => { const ds = g[name]; return Array.isArray(ds) ? ds : []; };
   const own: Given = Object.fromEntries(linked.map(name => [name, chain(under, name).filter(d => d.depth === depth)]));
@@ -176,11 +178,12 @@ function storiesOn(doc: CityDoc, lot: RegionNode, path: RegionNode[], declared: 
       const least = heightNeeds(zone, n => declaredAs(own[n]))?.least ?? 0, min = Math.max(4, Math.ceil(least * 2) / 2);
       if (min < row.options.min) row.wider = { ...row.options, min };
     }
-    if (!row.wider) return;
-    row.linked = linked.filter(n => n !== name).flatMap(n => {
-      const d = effective(chain(under, n).filter(x => (x.depth ?? 0) < depth)).at(-1);
+    // a height holds the stories in it back, and stories the height they add up to
+    row.linked = (name === 'layout.height' ? HEIGHT_PARTS : ['layout.height']).flatMap(n => {
+      const d = effective(chain(under, n)).at(-1);
       return d ? [{ name: n, value: d.value, from: { id: d.depth ? path[d.depth - 1]?.id ?? null : null, by: d.by } }] : [];
     });
+    if (!row.linked.length) delete row.linked;
   };
 }
 const size = (c: Candidates) => ('values' in c ? c.values.length : c.max - c.min);
@@ -271,12 +274,12 @@ export function holderOf(above: RegionNode[], row: Row): RegionNode | undefined 
  *  holds for. None for a limit, which the change would only narrow. */
 export function setWhere(row: Row): From | undefined {
   const above = row.mine !== undefined ? row.limit : row.source === 'above' && row.from && row.value !== undefined ? { value: row.value, from: row.from } : undefined;
-  return above && !isLimit(above.value) ? above.from : undefined;
+  return above && !isSeveral(above.value) ? above.from : undefined;
 }
 
 /** Whether a value could be held, as far as the options tell. */
 export function possible(options: Candidates | undefined, v: Declared): boolean {
-  if (!options || isLimit(v)) return true;
+  if (!options || isSeveral(v)) return true;
   if ('values' in options) return options.values.some(x => x.value === v);
   return typeof v === 'number' && v >= options.min - 1e-9 && v <= options.max + 1e-9;
 }

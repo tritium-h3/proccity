@@ -6,7 +6,7 @@
 import { walk } from '../../doc/tree.js';
 import type { GaveWay, RegionNode } from '../../doc/types.js';
 import { area } from '../../grammar/polygon.js';
-import { choose, isLimit, pieceStream } from '../../levels/decide.js';
+import { choose, isSeveral, pieceStream } from '../../levels/decide.js';
 import type { Declaration, Decision, Decisions, Given } from '../../levels/types.js';
 import { kernelOf } from '../kernel.js';
 import { streetGiven, stripsOf } from '../streets/declared.js';
@@ -84,7 +84,7 @@ export const furniture: Stage = {
             // (its own hold here as a street's do on the street)
             const low = users.filter(d => d.piece || (d.depth ?? 0) > district.split('/').length).map(d => (d.piece ? { ...d, piece: undefined } : d)), options = onSide(type, name, b.strip);
             const c = choose('curbside', name, options, { declared: low, stored: base[name], rng: pieceStream(seed, key, name), yielding: true });
-            const last = users.at(-1)!, v = last.value, held = !c.gaveWay && (isLimit(v) || c.value === v);
+            const last = users.at(-1)!, v = last.value, held = !c.gaveWay && (isSeveral(v) || c.value === v);
             kernel.count({ id: b.on.id, kind: b.on.kind }, name, last, held, held ? undefined : 'there’s no room beside the roadway');
             if (!held && last.id) (gaveWay[key] ??= []).push({ name, id: last.id, value: v });
             if (c.value !== base[name]) mine[name] = c.value;

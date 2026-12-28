@@ -239,11 +239,10 @@ It's kept in a layer beside the tree. Where it doesn't hold, a toast says so.
 Each item is fixed when its part is next reworked, unless it says otherwise.
 
 **Decisions** (planned in `2026-12-27-decisions-inspector-design.md`)
-- **Rules can't see what's declared.** Each decision is settled in a fixed order, on its own, so a rule can't
-  reconcile several: a height is settled before the stories in it (planned in `2026-12-28-reconciling-design.md`).
 - **Settings' defaults are listed with them**, in the stages' schemas, rather than being the rules' own.
-- **Restrictions work one way.** The style table (`STYLES`) narrows stories and pitch once a style is
-  chosen, but stories declared first don't narrow the styles: the retries have to find out (planned in the same spec).
+- **Only heights and styles are reconciled so far** (`2026-12-28-reconciling-design.md`). Elsewhere each decision is settled
+  in a fixed order, on its own.
+- **A drawn height may be one no whole number of stories reaches**, leaving up to 2 m of airspace over low buildings.
 - **One style per building.** A wall or a floor may hold its own color and windows, but shops can't be in one
   style and the apartments above in another.
 - **A declared name a form doesn't use doesn't limit the form**: a declared `roof.pitch` still allows a

@@ -6,7 +6,7 @@
 
 import type { Override, RegionNode, Settings } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
-import { isLimit, showDeclared } from '../levels/decide.js';
+import { isSeveral, showDeclared } from '../levels/decide.js';
 import type { Declarations } from '../levels/types.js';
 import { isValidValue } from '../stages/settings.js';
 import { settableOn, settingNamed } from '../stages/values.js';
@@ -80,7 +80,7 @@ export function resolveOverrides(stage: Stage, created: RegionNode[], overrides:
     }
     for (const { o, nodeId } of list) if (survivors.has(o)) {
       for (const [k, v] of Object.entries(o.settings)) {
-        if (isPin(k, nodeKind.get(nodeId)!)) { if (!isLimit(v)) applied.set(nodeId, { ...applied.get(nodeId), [k]: v }); continue; }
+        if (isPin(k, nodeKind.get(nodeId)!)) { if (!isSeveral(v)) applied.set(nodeId, { ...applied.get(nodeId), [k]: v }); continue; }
         const on = o.piece ? pieceKey(nodeId, o.piece) : nodeId;
         values.set(on, { ...values.get(on), [k]: v });
         edits.set(on, { ...edits.get(on), [k]: { id: o.id, at: o.createdAt } });

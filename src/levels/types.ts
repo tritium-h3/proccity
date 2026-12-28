@@ -113,10 +113,10 @@ export interface WindowRow { L: number; h: number; n: number; glass: number; sil
 /** A decision's value: a number, a choice, or yes or no. */
 export type Decision = string | number | boolean;
 /** A limit on a number: low to high. */
-export interface Limits { min: number; max: number }
+export interface NumberRange { min: number; max: number }
 /** What may be declared on a decision: an answer, or a limit on it, a selection of a choice's answers
  *  (`['craftsman', 'cape']`) or a number's range. */
-export type Declared = Decision | string[] | Limits;
+export type Declared = Decision | string[] | NumberRange;
 export type Declarations = Record<string, Declared>;
 /** A value declared on a piece or above it, by whom, and (a user's) the edit it came from. */
 export interface Declaration {

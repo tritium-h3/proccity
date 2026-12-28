@@ -12,7 +12,7 @@
 // `derive` (the structures' interpreter) adds retrying on top: the value chosen here is a piece's
 // first option, and a refusal below moves it through the rest (`options`).
 
-import type { AttrValue, Candidates, Decision, Declaration, Declared, Given, Limits } from './types.js';
+import type { AttrValue, Candidates, Decision, Declaration, Declared, Given, NumberRange } from './types.js';
 
 /** A piece couldn't be built from what it was given. */
 export class Refusal extends Error {
@@ -108,9 +108,9 @@ export function options(all: Candidates, first: Decision, rng?: () => number): D
   return out;
 }
 
-/** Whether a declared value is a limit rather than an answer. */
-export const isLimit = (v: unknown): v is string[] | Limits => typeof v === 'object' && v !== null;
-export const isRange = (v: unknown): v is Limits => isLimit(v) && !Array.isArray(v);
+/** Whether a declared value is several to choose from (a range or a selection) rather than an answer. */
+export const isSeveral = (v: unknown): v is string[] | NumberRange => typeof v === 'object' && v !== null;
+export const isRange = (v: unknown): v is NumberRange => isSeveral(v) && !Array.isArray(v);
 export const showDeclared = (v: Declared): string =>
   Array.isArray(v) ? v.join(' or ') : isRange(v) ? `${v.min}–${v.max}` : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
 
@@ -133,7 +133,7 @@ export function effective(chain: Declaration[]): Declaration[] {
   const at = all.findLastIndex(d => d.by === 'user');
   if (at < 0) return all;
   const [user, ...below] = all.slice(at);
-  const against = below.some(r => !isLimit(r.value) && (isLimit(user.value) ? !(Array.isArray(user.value) ? user.value.includes(String(r.value)) : typeof r.value === 'number' && r.value >= user.value.min && r.value <= user.value.max) : user.value !== r.value));
+  const against = below.some(r => !isSeveral(r.value) && (isSeveral(user.value) ? !(Array.isArray(user.value) ? user.value.includes(String(r.value)) : typeof r.value === 'number' && r.value >= user.value.min && r.value <= user.value.max) : user.value !== r.value));
   return against ? below : [user, ...below];
 }
 
@@ -142,7 +142,7 @@ export function declaredAs(given: Decision | Declaration[] | undefined): Declare
   if (given === undefined || !Array.isArray(given)) return given;
   let out: Declared | undefined;
   for (const { value } of effective(given)) {
-    if (out === undefined || !isLimit(value) || !isLimit(out)) out = out !== undefined && !isLimit(out) ? out : value;
+    if (out === undefined || !isSeveral(value) || !isSeveral(out)) out = out !== undefined && !isSeveral(out) ? out : value;
     else if (isRange(out) && isRange(value)) out = { min: Math.max(out.min, value.min), max: Math.min(out.max, value.max) };
     else if (Array.isArray(out) && Array.isArray(value)) { const had: string[] = out; out = value.filter(v => had.includes(v)); }
   }
@@ -152,7 +152,7 @@ export function declaredAs(given: Decision | Declaration[] | undefined): Declare
 /** The answer a piece's declarations come to, if one of them is an answer. */
 export function answerOf(given: Decision | Declaration[] | undefined): Decision | undefined {
   if (given === undefined || !Array.isArray(given)) return given;
-  return effective(given).findLast(d => !isLimit(d.value))?.value as Decision | undefined;
+  return effective(given).findLast(d => !isSeveral(d.value))?.value as Decision | undefined;
 }
 
 /** What's given, less all that users declared of some names, or undefined if they declared none of them. */
@@ -193,7 +193,7 @@ export function choose(rule: string, name: string, c: Candidates, how: { declare
       throw new Refusal(rule, `${name} was ${d.by === 'user' ? 'declared' : 'made above'} as ${showDeclared(d.value)}, which this ${rule} can't take`);
     }
     left = next;
-    if (!isLimit(d.value)) answer = d;
+    if (!isSeveral(d.value)) answer = d;
     if (d.by === 'user') user = d;
   }
   if (none(left)) throw new Refusal(rule, `nothing it can choose for ${name}`);

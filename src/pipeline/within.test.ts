@@ -6,6 +6,8 @@ import type { CityDoc, Override, RegionNode } from '../doc/types.js';
 import { centroid } from '../grammar/polygon.js';
 import type { Declarations } from '../levels/types.js';
 import { STAGES } from '../stages/index.js';
+import { possible, sheetOf } from '../editor/decisions.js';
+import { declaredIn } from './declaredIn.js';
 import { generate } from './generate.js';
 import { cutDown, pieceUnder, reach } from './within.js';
 
@@ -81,6 +83,11 @@ describe('making part of the city again', { timeout: 120_000 }, () => {
     expect(tall).toBeGreaterThan(6 * 2.8 + 4);
     expect(tall).toBeLessThan(6 * 3.2 + 10 + 1.5);
     expect(after.children.find(c => c.kind === 'building')!.data?.building).toBeDefined();
+    // the inspector still tells the row's height it goes over
+    const doc = { ...base, tree, overrides: part.overrides }, row = sheetOf(doc, after, declaredIn(doc, STAGES)).here.find(r => r.entry.key === 'stack.home-stories')!;
+    const block = ancestry(tree, lot.id).at(-2)!;
+    expect(row).toMatchObject({ mine: 6, value: 6, linked: [{ name: 'layout.height', value: block.data!.row!['layout.height'], from: { id: block.id, by: 'rule' } }] });
+    expect([possible(row.options, 6), possible(row.wider, 6)]).toEqual([false, true]);
     const others = (t: RegionNode) => gather(t, 'building').filter(b => !b.id.startsWith(`${lot.id}/`));
     expect(others(tree)).toEqual(others(base.tree));
   });

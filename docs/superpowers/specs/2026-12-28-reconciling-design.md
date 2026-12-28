@@ -18,10 +18,10 @@ stories. Apartments get what's left and aren't a decision. So:
 ## Seeing what's declared
 
 `kit.declared(name)` tells a rule what a decision holds: an answer, a range or selection, or nothing. It doesn't
-say who declared it. Values stored from an earlier derivation don't count as declared, or rebuilding a building
+say who declared it. Values drawn, or stored from an earlier derivation, don't count as declared, or rebuilding a building
 could go differently from making it.
 
-A range or selection isn't a separate thing from a value, and the code's names (`Limits`, `isLimit`) change to say so.
+A range or selection isn't a separate thing from a value, and the code's names say so (`NumberRange`, `isSeveral`).
 
 ## The tools
 
@@ -84,7 +84,7 @@ are settled as they are for one name, applied to all the linked ones:
 | 6 home stories on a lot; its row declares 11 m | the inspector offers up to 3. **Override** opens the rest, and then the row's height gives way on that lot |
 | 6 home stories on a row's block | the row's height is drawn to hold them |
 | 12 m on a block, then 6 home stories on a lot, both a user's | the more distant, the height, gives way on that lot |
-| 12 m and 6 home stories on the same lot | the newer holds. The older is removed, with a toast that offers to keep it |
+| 12 m and 6 home stories on the same lot | the inspector offers only what fits. Where both are declared anyway, the older gives way, and a toast says so |
 | a district's rule declares `layout.height` 0–15 m, or 0–1 shop stories | it holds below. A user may override it |
 
 As everywhere, a user's value moves only what it makes impossible: a height drawn at 22 m stays if the stories
@@ -93,8 +93,19 @@ fit in it, else it moves to the nearest that holds them.
 ## The inspector
 
 - A decision's options are what the ones linked to it leave, so they change as the others are declared.
-- **Override** opens it to what's possible with this piece's own declarations but without those above.
-- A building lists its airspace among its pieces, with its height.
+- It says what holds it back (`held to layout.height 9.5 on 3700 block of Glen Place`). **Override** opens it to what's
+  possible with this piece's own declarations but without those above, and then it says what it goes over.
+- The stories of a lot's first main building are listed on the lot, where they're held.
+- A building lists its airspace among its pieces.
+
+## As built (2026-12-28)
+
+`levels/stories.ts` holds the sum. The table is `goesWith` and each style's `suits`. A value drawn before a user's edit is
+kept wherever it's possible, except that a decision whose linked ones are declared keeps it only while it's usual
+(`Candidates.follows`), so a height follows the stories declared.
+
+Seed 1: 0 to 0.1 m of airspace in the median building of most zones, where 60–75% had over 1 m to spare. Low buildings
+may have up to 2 m, where no whole number of stories reaches the height drawn. As many buildings refuse as before.
 
 ## Steps
 
