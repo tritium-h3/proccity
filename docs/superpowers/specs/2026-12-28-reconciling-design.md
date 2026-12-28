@@ -28,8 +28,8 @@ A range or selection isn't a separate thing from a value, and the code's names (
 Both work the same way. The kernel narrows each linked decision to what the others can still go with, draws
 an undeclared one from its default, and narrows again, so a draw never leads to a dead end. If a default has
 nothing left but the possible values do, it takes the nearest to the default. The rule states how the
-decisions are linked and the order to draw in, and never picks. A rule that needs more reconciles in its own
-code.
+decisions are linked and the order to draw in, and never picks. Rules are open code, so neither tool is required:
+a rule may reconcile in its own code from `kit.declared`, and other tools may come later.
 
 - **A sum**: numbers that add up to a total. The rule may name a filler that takes up what's left.
 - **A table**: answers that go together, of any kind. For a house: each style with its stories, roof forms and

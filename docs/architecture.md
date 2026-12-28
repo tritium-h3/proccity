@@ -141,10 +141,12 @@ above on **a linked decision**: six stories on one building of a row override th
 allows at most 15 m declares it as a range, 0–15 m. If something can only ever be a limit, its name says so.
 
 Rules share tools for reconciling (`docs/superpowers/specs/2026-12-28-reconciling-design.md`): a **sum**, for numbers
-that must add up, and a **table**, for answers that go together.
+that must add up, and a **table**, for answers that go together. They're conveniences: **rules are open code**, and one
+may reconcile however it needs to. A tool is added when several rules would use it.
 
-**When something new doesn't fit, the architecture is adjusted until it does** (the owner, 2026-12-28), rather than
-given an exception. This is a framework for generating things, and each case should make it more general.
+**When something new doesn't fit, adjusting the architecture is much preferred to an exception** (the owner,
+2026-12-28): this is a framework for generating things. But it's a preference, not a law. Where an exception makes
+sense, the architecture isn't reworked for one case.
 
 ## Parameters, and defaults for types
 
