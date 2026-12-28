@@ -13,7 +13,7 @@ we go**, not by a rewrite.
 A city is made by dividing. The site is divided into regions, regions into
 districts, and so on down to lots, buildings, stories, walls and window bays. At each piece, a rule
 answers some questions (what type of district? how deep a setback?) and divides the piece accordingly.
-Anyone, a user or a rule, may answer or limit a question early, at any piece above the one that needs the
+Anyone, a user or a rule, may answer or narrow a question early, at any piece above the one that needs the
 answer. Whatever is left open is drawn at random. If the answers can't be built, the rule tries others.
 
 ## Definitions
@@ -34,14 +34,15 @@ answer. Whatever is left open is drawn at random. If the answers can't be built,
 
 - **Decision**: a named question about a piece, `level.value`, always named for the level whose rule uses
   the answer: `building.style`, `block.vacancy-rural`.
-- **Value**: what's put on a decision: one **answer**, or a limit on it, a **selection** or a **range**.
-- **Kind**: what sort of answer a decision takes, which settles how it can be limited:
+- **Value**: what's put on a decision: one **answer**, or several to
+  choose from: a **range** or a **selection**. With nothing on it, a decision is undeclared.
+- **Kind**: what sort of answer a decision takes, which settles what several look like:
 
-  | kind | an answer | a limit |
+  | kind | an answer | several |
   |---|---|---|
   | number | `1.2` | a **range**, low to high: `0–1.5` |
   | choice | `craftsman` | a **selection**: `[craftsman, cape]` |
-  | yes or no | `yes` | none: allowing both is no limit |
+  | yes or no | `yes` | none: both is the same as undeclared |
 
   A number also has a unit and a step (stories go by 1). A choice whose answers happen to be digits, such
   as which side of a lot is the front, is still a choice.
@@ -51,8 +52,8 @@ answer. Whatever is left open is drawn at random. If the answers can't be built,
 - **Default**: how that rule behaves when the decision is undeclared: what it draws from. It's part of the
   rule, not a value anyone declared, so it may depend on whatever else is declared or settled, and nothing
   gives way when it changes.
-- **Slack**: room a rule may leave unused so that what's declared can hold (empty space above a building).
-- **Restriction**: a limit one answer puts on another decision (craftsman: one or two stories).
+- **Linked**: decisions a rule has to reconcile, because an answer to one rules out answers to another.
+- **Restriction**: what one answer rules out on a linked decision (craftsman: one or two stories).
 - **Option**: an answer that can be built on this piece and that no restriction rules out.
 - **Settle**: reach one answer, because only one is left or because one is drawn.
 - **Draw**: pick one at random, by weight, from the piece's own random stream.
@@ -121,8 +122,9 @@ any of them may be, by a user or a rule above, from none to all. So a rule:
 
 1. **Takes what it's given.** That may be more than it needs, and redundant: a height and a story count, either
    of which could have been worked out from the other.
-2. **Reconciles it.** What's given may agree exactly, or agree with some slack: three stories under a
-   height that would hold five leave empty space above. Which slack is allowed is the rule's business.
+2. **Reconciles it**, whatever its kind: numbers that must add up, or a style that allows only some roofs and
+   stories. A rule has whatever means suit its piece: a building's may stretch its stories, or
+   leave airspace above its roof.
 3. **Fills in the rest** with the most sensible answers that fit. What's sensible may depend on what was
    given: with only a height, a building's stories fill it, and with only stories, the height follows them.
 4. **Refuses** if nothing fits, and says why. Then the retries run, and what's declared gives way as below.
@@ -132,12 +134,17 @@ Three things keep this predictable:
 - **It never changes what's declared.** It builds to it or refuses.
 - **It still only proposes.** It works out the options, and the kernel picks.
 
-Decisions reconciled together are **linked**, and what's declared on one limits the others. So a user's value may
-override what's declared above on **a linked decision**: six stories on one building of a row override the
-row's height there.
+What's declared on one linked decision narrows the others. So a user's value may override what's declared
+above on **a linked decision**: six stories on one building of a row override the row's height there.
 
-Rules share tools for this. The first is a **sum**: parts that must fit in a total, each narrowed to what the
-others leave (`docs/superpowers/specs/2026-12-28-sums-design.md`).
+**A name says what a value means.** `layout.height` is the height a building is planned at. A district that
+allows at most 15 m declares it as a range, 0–15 m. If something can only ever be a limit, its name says so.
+
+Rules share tools for reconciling (`docs/superpowers/specs/2026-12-28-reconciling-design.md`): a **sum**, for numbers
+that must add up, and a **table**, for answers that go together.
+
+**When something new doesn't fit, the architecture is adjusted until it does** (the owner, 2026-12-28), rather than
+given an exception. This is a framework for generating things, and each case should make it more general.
 
 ## Parameters, and defaults for types
 
@@ -235,10 +242,10 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
 
 **Decisions** (planned in `2026-12-27-decisions-inspector-design.md`)
 - **Rules can't see what's declared.** Each decision is settled in a fixed order, on its own, so a rule can't
-  reconcile several: a height is settled before the stories in it (planned in `2026-12-28-sums-design.md`).
+  reconcile several: a height is settled before the stories in it (planned in `2026-12-28-reconciling-design.md`).
 - **Settings' defaults are listed with them**, in the stages' schemas, rather than being the rules' own.
-- **Restrictions work one way.** The style table (`STYLES`) limits stories and pitch once a style is
-  chosen, but stories declared first don't limit the styles: the retries have to find out.
+- **Restrictions work one way.** The style table (`STYLES`) narrows stories and pitch once a style is
+  chosen, but stories declared first don't narrow the styles: the retries have to find out (planned in the same spec).
 - **One style per building.** A wall or a floor may hold its own color and windows, but shops can't be in one
   style and the apartments above in another.
 - **A declared name a form doesn't use doesn't limit the form**: a declared `roof.pitch` still allows a
