@@ -2,7 +2,15 @@
 
 The owner (2026-12-28): a rule should be able to be specified in several ways. Several things *may* be
 declared, by a user or by a rule above, and the rule fits it all together. Height and stories come first;
-once they're right, we look at what else would benefit.
+once they're right, we look at what else would benefit. The principle is in `docs/architecture.md`, "What a rule
+does": a rule takes what's declared, possibly more than it needs, reconciles it, and fills in the rest. This spec
+gives rules two things for it: seeing what's declared, and a tool, the sum.
+
+## Seeing what's declared
+
+`kit.declared(name)` tells a rule what's declared on a decision: an answer, a limit or nothing. It doesn't say by whom.
+Values stored from an earlier derivation don't count as declared, or rebuilding a building could go
+differently from making it.
 
 ## Today
 
@@ -28,7 +36,9 @@ together:
    so a draw never leads to a dead end.
 4. If a term's default has nothing left but its possible values do, it takes the one nearest its default.
 
-The rule states the sum and the order to draw in. It still never picks (principle 4).
+The rule states the sum, the order to draw in, and **what slack is allowed**: none, or a named remainder (for a
+building, empty space above it). It still never picks (principle 4). A rule that needs more than a sum
+reconciles in its own code, from `kit.declared`.
 
 ## Height and stories
 
@@ -39,7 +49,7 @@ The rule states the sum and the order to draw in. It still never picks (principl
 - story heights settle last, and stretch to fill. The parapet takes what it can of the rest;
 - the building ends at its parapet: the height that's drawn and shown for it is what it reaches.
 
-If all the counts are declared and come to less than the height, the building is simply lower.
+If what's declared can't fill the height, the rest is slack: the building is lower, with empty space above it.
 
 A declared range of heights limits what the allowed height is drawn from. It isn't a least height for the
 building: to make a building tall, declare its stories.
@@ -61,7 +71,7 @@ hold for all of them.
 
 ## What gives way
 
-A usual range is a default, not a declaration, so it never makes anything give way. Declared values that
+A zone's usual height is only how the rule behaves when no height is declared, so it never makes anything give way. Declared values that
 can't all hold are settled by the rules we have, applied to the whole sum rather than to one name:
 
 | case | what happens |
@@ -84,7 +94,7 @@ fit in it, else it moves to the nearest that holds them.
 
 ## Steps
 
-1. The kernel's sum (`levels/decide.ts`), tested on made-up rules.
+1. `kit.declared` and the sum (`levels/decide.ts`), tested on made-up rules.
 2. Flat-roofed buildings: the counts, filling the height, the height they reach.
 3. The layout and rows: height from declared stories, and giving way across the sum.
 4. Houses.

@@ -22,7 +22,8 @@ answer. Whatever is left open is drawn at random. If the answers can't be built,
 
 - **Piece**: any part of the city. Each is divided into smaller pieces.
 - **Level**: a kind of piece (district, block, wall) and the rule that divides it.
-- **Rule**: the code at a level: it settles decisions about a piece, then divides it.
+- **Rule**: the code at a level. It takes what's been declared, settles the rest to fit, and divides the
+  piece, or refuses.
 - **Parameters**: the top of the tree, above the site. It isn't a place: it's where whatever holds
   everywhere is declared.
 - **Type**: an answer that says what a piece is (a Rural district, a craftsman house).
@@ -47,8 +48,10 @@ answer. Whatever is left open is drawn at random. If the answers can't be built,
 - **Declare**: put a value on a decision at a piece. It holds for that piece and everything below it.
 - **Override**: a user's declaration that goes against what's declared above, and holds.
 - **Undeclared**: nobody has. Every decision starts so, and the rule that uses it supplies the default.
-- **Default**: what that rule draws from when the decision is undeclared: whatever its code says, which
-  may depend on other decisions.
+- **Default**: how that rule behaves when the decision is undeclared: what it draws from. It's part of the
+  rule, not a value anyone declared, so it may depend on whatever else is declared or settled, and nothing
+  gives way when it changes.
+- **Slack**: room a rule may leave unused so that what's declared can hold (empty space above a building).
 - **Restriction**: a limit one answer puts on another decision (craftsman: one or two stories).
 - **Option**: an answer that can be built on this piece and that no restriction rules out.
 - **Settle**: reach one answer, because only one is left or because one is drawn.
@@ -111,16 +114,30 @@ declared, wherever that still fits. What doesn't fit is settled again: a number 
 choice by a new draw. "Before" is worked out by leaving the users' values out, not remembered from the last
 edit, so the order of edits doesn't matter and undoing one brings back what was there.
 
-## Decisions that must add up
+## What a rule does
 
-Some decisions are parts of one **sum**: a building's stories, by use and height, and its roof fit in its
-height. Any of them may be declared, by a user or a rule, and the rule fits the rest to them. The rule states
-the sum, and the kernel narrows each part to what the others leave, again after every draw, so no draw leads
-to a dead end (`docs/superpowers/specs/2026-12-28-sums-design.md`).
+**A rule takes some decisions as declared and fills in the others.** It doesn't say which must be declared:
+any of them may be, by a user or a rule above, from none to all. So a rule:
 
-What's declared on one part limits them all. So a user's value may override what's declared above on
-**another part of its sum**: six stories on one building of a row override the row's height there. A
-default isn't a declaration, and moves without anything giving way.
+1. **Takes what it's given.** That may be more than it needs, and redundant: a height and a story count, either
+   of which could have been worked out from the other.
+2. **Reconciles it.** What's given may agree exactly, or agree with some slack: three stories under a
+   height that would hold five leave empty space above. Which slack is allowed is the rule's business.
+3. **Fills in the rest** with the most sensible answers that fit. What's sensible may depend on what was
+   given: with only a height, a building's stories fill it, and with only stories, the height follows them.
+4. **Refuses** if nothing fits, and says why. Then the retries run, and what's declared gives way as below.
+
+Three things keep this predictable:
+- **A rule sees what's declared, not who declared it.** Whose value gives way isn't the rule's to decide.
+- **It never changes what's declared.** It builds to it or refuses.
+- **It still only proposes.** It works out the options, and the kernel picks.
+
+Decisions reconciled together are **linked**, and what's declared on one limits the others. So a user's value may
+override what's declared above on **a linked decision**: six stories on one building of a row override the
+row's height there.
+
+Rules share tools for this. The first is a **sum**: parts that must fit in a total, each narrowed to what the
+others leave (`docs/superpowers/specs/2026-12-28-sums-design.md`).
 
 ## Parameters, and defaults for types
 
@@ -157,8 +174,8 @@ takes its fallback. **Refusals never leave their stage**: a person may have appr
    Nothing is read from anywhere else.
 3. **Any decision may be declared at any level, by anyone**, at or above where it's settled. It never
    reaches upward: a building can't ask for a bigger block.
-4. **Rules propose and the kernel picks.** A rule gives options, restrictions and defaults, never
-   an answer of its own.
+4. **Rules reconcile and propose, and the kernel picks.** A rule fits its options to whatever is declared, however
+   much that is, and never gives an answer of its own.
 5. **Coordination lives where it must.** A rule that has to see several pieces at once (the district
    puzzle, the arterial network, a road carrying on across blocks) belongs to the lowest level that
    contains them all. That's why the top of the city is a few heavy rules.
@@ -217,7 +234,8 @@ It's kept in a layer beside the tree. Where it doesn't hold, a toast says so.
 Each item is fixed when its part is next reworked, unless it says otherwise.
 
 **Decisions** (planned in `2026-12-27-decisions-inspector-design.md`)
-- **No sums yet**: a height is settled before the stories in it (planned in `2026-12-28-sums-design.md`).
+- **Rules can't see what's declared.** Each decision is settled in a fixed order, on its own, so a rule can't
+  reconcile several: a height is settled before the stories in it (planned in `2026-12-28-sums-design.md`).
 - **Settings' defaults are listed with them**, in the stages' schemas, rather than being the rules' own.
 - **Restrictions work one way.** The style table (`STYLES`) limits stories and pitch once a style is
   chosen, but stories declared first don't limit the styles: the retries have to find out.
