@@ -2,7 +2,7 @@
 // (no DOM, no Three.js) so it can run in the generation worker. How a stage's
 // regions look lives in src/scene/renderers/, keyed by stage id.
 
-import type { MultiPolygon, Override, RegionData, RegionNode, SettingValue, Settings } from '../doc/types.js';
+import type { MultiPolygon, Override, Point2, RegionData, RegionNode, SettingValue, Settings } from '../doc/types.js';
 import type { Candidates, Declaration, Declared, Decision, Decisions, Entry, Given } from '../levels/types.js';
 
 /** A decision with its rule's default, for the stages' own (an `Entry`, plus what it is undeclared). */
@@ -33,6 +33,19 @@ export interface StageInput {
   kernel?: CityKernel;
   /** this stage's seed, for the pieces' own streams (absent in some tests: 0) */
   seed?: number;
+  /** what it needs of the rest of the city, when `tree` is cut down to a few pieces (`Stage.around`) */
+  around?: Around;
+}
+
+/** What lots take from the whole city, for their addresses. */
+export interface Around {
+  arterialHalf: number;
+  /** the main center, where numbers count up from */
+  origin: Point2;
+  /** the country roads, by route */
+  rural: string[];
+  /** the addresses taken by lots that aren't being made */
+  addresses: string[];
 }
 
 /** A piece a stage is making, for the kernel: its id (its stream), kind and footprint (where the
@@ -75,6 +88,12 @@ export interface Stage {
   /** Each piece of this kind is made only from the ground, what's declared on the way down to it and what's
    *  in it, on streams of its own: so one can be made again alone, given only its own leaves. */
   local?: 'block' | 'lot';
+  /** For a stage that isn't local as a whole: decisions it can settle again on a piece it has already made, which
+   *  change nothing but the piece's own attributes. `run` returns them all, and the stage's own `run` uses it too. */
+  settles?: { kind: 'block'; names: string[]; run(piece: RegionNode, input: Pick<StageInput, 'attr' | 'kernel' | 'tree' | 'overridesForStage' | 'seed'>, parent: RegionNode): Settings };
+  /** the site's data a local stage reads, and what else it needs of the city (`tree` whole, less the pieces `made` again) */
+  reads?: (keyof RegionData)[];
+  around?(tree: RegionNode, made: string[]): Around;
   /** The stage (by id) it reads the tree through, for one that writes only to the site's data: it's made again
    *  alone, from a tree without anything later, and an edit to what later stages use never reaches it. */
   overlay?: string;

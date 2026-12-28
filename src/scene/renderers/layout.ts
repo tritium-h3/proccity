@@ -36,6 +36,11 @@ const unlaid = (lot: RegionNode, zone: string): Poly => ({ footprint: lot.geomet
 /** What the layout painted on a lot. */
 export const paintedOn = (lot: RegionNode, zone: string): Poly[] => (lot.children.length ? lot.children.filter(c => PIECE[c.kind]).map(laid) : [unlaid(lot, zone)]);
 
+/** What's painted within a block: its lots' pieces, and open ground. Keyed by piece. */
+export const paintedIn = (block: RegionNode): Map<string, Poly[]> => new Map(block.children.flatMap(c =>
+  c.kind === 'lot' ? [[c.id, paintedOn(c, String(block.attrs['block.zone'] ?? 'LR'))] as const] : c.kind === 'open' ? [[c.id, [openGround(c)]] as const] : []));
+const openGround = (n: RegionNode): Poly => ({ footprint: n.geometry.footprint, rgba: rgbaOf(OPEN, ALPHA) });
+
 /** The lots view with the layout's pieces painted, and what drawing buildings on it needs: the
  *  buildings, each one's zone, and the ground's height as drawn. */
 export function paintLayout(nodes: RegionNode[], ctx: RenderContext, /** painted over it all */ over: Painted[] = [], streets = false) {
@@ -45,7 +50,7 @@ export function paintLayout(nodes: RegionNode[], ctx: RenderContext, /** painted
     if (n.kind === 'arterial') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(ARTERIAL, 0.9) });
     else if (n.kind === 'collector') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(COLLECTOR, 1) });
     else if (n.kind === 'local') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(LOCAL, 1) });
-    else if (n.kind === 'open' && n.stage === 'lots') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(OPEN, ALPHA) });
+    else if (n.kind === 'open' && n.stage === 'lots') polys.push(openGround(n));
     else if (n.kind === 'block') {
       if (!n.children.length) polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(UNZONED, ALPHA) });
       for (const lot of n.children) if (typeof n.attrs['block.zone'] === 'string') {
@@ -65,7 +70,7 @@ export function paintLayout(nodes: RegionNode[], ctx: RenderContext, /** painted
   const sb = bounds(ctx.tree.geometry.footprint), size = Math.max(sb.maxX - sb.minX, sb.maxZ - sb.minZ);
   const heightAt = out.ground ? heightSampler(out.ground.pos, out.ground.tris, { minX: sb.minX, minZ: sb.minZ, size }, size / 1500)
     : (x: number, z: number) => groundHeightAt(ctx.tree, x, z) * ctx.exaggeration;
-  return { out, buildings, heightAt, zone: (n: RegionNode) => zoneOf.get(n.id.slice(0, n.id.lastIndexOf('/'))) ?? 'LR' };
+  return { out, buildings, heightAt, zoneOf, zone: (n: RegionNode) => zoneOf.get(n.id.slice(0, n.id.lastIndexOf('/'))) ?? 'LR' };
 }
 
 export const renderLayout: StageRenderer = (nodes, ctx) => {

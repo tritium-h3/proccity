@@ -13,7 +13,7 @@ import { BuildingDetail } from '../buildings/detail.js';
 import type { BuildItem } from '../buildings/build.js';
 import type { Painted } from '../paint/index.js';
 import type { Changed, RenderContext, Rendered } from './index.js';
-import { boxMesh, paintedOn, paintLayout, bandsByUse, type Bands } from './layout.js';
+import { boxMesh, paintedIn, paintLayout, bandsByUse, type Bands } from './layout.js';
 
 function decidedBands(d: Described | null): Bands | null {
   if (!d) return null;
@@ -22,7 +22,7 @@ function decidedBands(d: Described | null): Bands | null {
 }
 
 export const renderBuildings = (nodes: RegionNode[], ctx: RenderContext, over: Painted[] = [], streets = false): Rendered => {
-  const { out, buildings, heightAt, zone } = paintLayout(nodes, ctx, over, streets);
+  const { out, buildings, heightAt, zone, zoneOf } = paintLayout(nodes, ctx, over, streets);
   const parent = new Map<string, RegionNode>();
   walk(ctx.tree, n => { if (n.kind === 'lot') for (const c of n.children) parent.set(c.id, n); });
   const described = (b: RegionNode) => describe(b, parent.get(b.id)!, ctx.declared);
@@ -39,18 +39,19 @@ export const renderBuildings = (nodes: RegionNode[], ctx: RenderContext, over: P
   /** After an edit to some blocks or lots: their pieces painted where they moved, their buildings' chunks
    *  made again. */
   const update = (changed: Changed[]): boolean => {
-    const lotsOf = (n: RegionNode): RegionNode[] => (n.kind === 'lot' ? [n] : n.kind === 'block' ? n.children.filter(c => c.kind === 'lot') : []);
     if (!changed.every(c => (c.after.kind === 'block' || c.after.kind === 'lot') && c.before.id === c.after.id)) return false;
-    const gone = new Set<string>(), made: RegionNode[] = [], moved: ReturnType<typeof paintedOn> = [];
+    const gone = new Set<string>(), made: RegionNode[] = [], moved: Painted[] = [];
     for (const { before, after } of changed) {
-      const block = ancestry(ctx.tree, after.id).find(n => n.kind === 'block'), z = String(block?.attrs['block.zone'] ?? 'LR');
-      const was = new Map(lotsOf(before).map(l => [l.id, l]));
-      for (const lot of lotsOf(after)) {
-        for (const b of was.get(lot.id)?.children ?? []) if (b.kind === 'building') { gone.add(b.id); parent.delete(b.id); }
-        for (const c of lot.children) { parent.set(c.id, lot); if (c.kind === 'building') made.push(c); }
-        const now = paintedOn(lot, z), had = was.get(lot.id);
-        if (!had || JSON.stringify(now) !== JSON.stringify(paintedOn(had, z))) moved.push(...now);
+      // A block may have been cut into other lots: what stood on the old ones goes, whether or not they're still there.
+      const lot = after.kind === 'lot', block = lot ? ancestry(ctx.tree, after.id).find(n => n.kind === 'block')! : after;
+      const whole = (n: RegionNode): RegionNode => (lot ? { ...block, children: [n] } : n), was = whole(before), now = whole(after);
+      for (const l of was.children) for (const b of l.children) { if (b.kind === 'building') gone.add(b.id); parent.delete(b.id); }
+      for (const l of now.children) {
+        zoneOf.set(l.id, String(block.attrs['block.zone'] ?? 'LR'));
+        for (const c of l.children) { parent.set(c.id, l); if (c.kind === 'building') made.push(c); }
       }
+      const had = paintedIn(was);
+      for (const [id, polys] of paintedIn(now)) if (JSON.stringify(polys) !== JSON.stringify(had.get(id))) moved.push(...polys);
     }
     if (moved.length) out.paintOver!(moved);
     detail.replace(gone, made);

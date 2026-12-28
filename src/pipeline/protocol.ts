@@ -1,7 +1,8 @@
 import type { CityDoc } from '../doc/types.js';
+import type { Around } from '../stages/types.js';
 import type { GenerateResult } from './generate.js';
 
-export type WorkerRequest = { type: 'generate'; ticket: number; doc: CityDoc; fromStage: number; within?: string[] };
+export type WorkerRequest = { type: 'generate'; ticket: number; doc: CityDoc; fromStage: number; within?: string[]; around?: Around };
 
 export type WorkerReply =
   | { type: 'progress'; ticket: number; stageIndex: number }

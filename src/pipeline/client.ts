@@ -5,7 +5,7 @@ import { createSite } from '../doc/create.js';
 import { graft, pruneStages } from '../doc/tree.js';
 import type { CityDoc, RegionNode } from '../doc/types.js';
 import { STAGES } from '../stages/index.js';
-import type { Stage } from '../stages/types.js';
+import type { Around, Stage } from '../stages/types.js';
 import type { GenerateResult } from './generate.js';
 import { createLatestGate } from './gate.js';
 import type { WorkerReply, WorkerRequest } from './protocol.js';
@@ -71,9 +71,9 @@ export function createGeneratorClient(): GeneratorClient {
         const overlay = !pieces && STAGES[fromStage]?.overlay ? STAGES.slice(fromStage) : undefined;
         pending.set(ticket, { tree: doc.tree, since: performance.now(), part: !!pieces, overlay, resolve, onProgress });
         // Only what the run starts from crosses to the worker: copying a whole city holds up the page.
-        const cut: { tree: RegionNode; within?: string[] } = pieces ? cutDown(doc.tree, pieces, STAGES[fromStage])
+        const cut: { tree: RegionNode; within?: string[]; around?: Around } = pieces ? cutDown(doc.tree, pieces, STAGES.slice(fromStage, doc.generatedThrough + 1))
           : overlay ? { tree: treeFor(doc.tree, overlay[0], STAGES) } : { tree: fromStage <= 0 ? createSite(doc.site.size) : pruneStages(doc.tree, new Set(STAGES.slice(fromStage).map(s => s.id))) };
-        worker.postMessage({ type: 'generate', ticket, fromStage, within: cut.within, doc: { ...doc, tree: cut.tree } } satisfies WorkerRequest);
+        worker.postMessage({ type: 'generate', ticket, fromStage, within: cut.within, around: cut.around, doc: { ...doc, tree: cut.tree } } satisfies WorkerRequest);
       });
     },
     dispose() {

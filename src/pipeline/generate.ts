@@ -10,7 +10,8 @@ import type { Declarations } from '../levels/types.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { checkPartition } from '../grammar/partition.js';
 import { resolveAttr, settingsOf, settled } from '../stages/settings.js';
-import type { Stage } from '../stages/types.js';
+import type { Around, Stage, StageInput, StageOutput } from '../stages/types.js';
+import { localTo } from './within.js';
 import { settingNamed } from '../stages/values.js';
 import { PARAMETER } from '../stages/declared.js';
 import { showDeclared } from '../levels/decide.js';
@@ -24,6 +25,8 @@ export interface GenerateRequest {
   /** the pieces (ids) an edit is on, when it reaches nothing outside them: only what's in them is made
    *  again, from a tree cut down to them (`within.ts`) */
   within?: string[];
+  /** what those need of the rest of the city */
+  around?: Around;
 }
 export interface GenerateResult {
   tree: RegionNode; overrides: Override[]; /** less what held nowhere */ parameters: Declarations; dropped: DroppedOverride[]; partitionProblems: string[];
@@ -32,15 +35,19 @@ export interface GenerateResult {
 }
 
 export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: number }, GenerateResult> {
-  const { doc, stages, devChecks = false, within } = req;
+  const { doc, stages, devChecks = false, within, around } = req;
   const from = Math.max(req.fromStage, 0);
+  // A stage that isn't local keeps the pieces it made, and only settles them again.
+  const settles = within && !stages[from].local ? stages[from].settles : undefined;
   let tree = req.fromStage <= 0
     ? createSite(doc.site.size)
-    : pruneStages(doc.tree, new Set(stages.slice(from).map(s => s.id)));
+    : pruneStages(doc.tree, new Set(stages.slice(settles ? from + 1 : from).map(s => s.id)));
 
   // The blocks or lots to make again, whole.
   const redone: RegionNode[] = [];
-  if (within) walk(tree, n => { if (n.kind === stages[from].local && within.some(id => related(id, n.id))) redone.push(n); });
+  if (within) walk(tree, n => { if (n.kind === localTo(stages[from]) && within.some(id => related(id, n.id))) redone.push(n); });
+  // (what's settled again isn't yet: left on the piece, it would count as declared there)
+  if (settles) for (const n of redone) n.attrs = Object.fromEntries(Object.entries(n.attrs).filter(([k]) => !settles.names.includes(k)));
   const inside = (id: string) => [...within!, ...redone.map(n => n.id)].some(p => id === p || id.startsWith(`${p}/`));
   const here = (o: Override) => redone.some(n => containsPoint(n.geometry.footprint, o.anchor));
 
@@ -73,7 +80,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     const settings = settingsOf(stage.settings, doc.parameters, seed);
     const mine = doc.overrides.filter(o => o.stage === stage.id);
     const kernel = cityKernel({ tree: current, overrides: mine, seed, parameters: doc.parameters, layer });
-    const out = stage.run({
+    const input: StageInput = {
       tree: current,
       leaves: within ? redone.flatMap(leaves) : leaves(current),
       settings,
@@ -83,7 +90,11 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
       attr: (node, key) => resolveAttr(ancestry(current, node.id), key, settings, layer.values, v => settled(fieldNamed(key), v, seed, node.id)),
       overridesForStage: mine,
       naming: { ...siteNaming(doc), rng: namingRng(doc.seed, stage.id, state?.seedOffset ?? 0) },
-    });
+      ...(around ? { around } : {}),
+    };
+    const again = settles && i === from;
+    if (again) for (const n of redone) n.attrs = settles.run(n, input, ancestry(current, n.id).at(-2)!);
+    const out: StageOutput = again ? { children: new Map() } : stage.run(input);
     tree = attachTo(tree, out.children);
     for (const [nodeId, data] of out.data ?? []) {
       if (within && nodeId === tree.id) continue; // the city's stats stay the last whole run's
@@ -94,7 +105,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
       for (const key of Object.keys(data) as (keyof typeof data)[]) node.dataStage[key] = stage.id;
     }
 
-    const created: RegionNode[] = [];
+    const created: RegionNode[] = again ? [...redone] : [];
     for (const parentId of out.children.keys()) {
       for (const child of findById(tree, parentId)!.children) walk(child, n => { if (n.stage === stage.id) created.push(n); });
     }

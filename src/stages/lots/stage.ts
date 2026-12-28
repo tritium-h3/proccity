@@ -3,11 +3,11 @@
 // Design: docs/superpowers/specs/2026-11-27-lots-design.md
 
 import { settingsAt, settingsFrom, type Names } from '../settings.js';
-import { childId, walk } from '../../doc/tree.js';
+import { childId } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
 import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js';
 import { NAME_FIELD } from '../../naming/fields.js';
-import { addressing } from './address.js';
+import { addressing, around } from './address.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { RoadIndex, type RoadLine } from '../blocks/roads.js';
 import { FACES, type Category, type Developed, type Zone } from '../blocks/rules.js';
@@ -30,6 +30,10 @@ export const LOTS_NAMES = {
 export const lots: Stage = {
   id: 'lots',
   title: 'Lots',
+  // cut and settled a block at a time, but for its addresses, which look past it
+  local: 'block',
+  reads: ['roads', 'streets'],
+  around,
   settings: [
     { key: LOTS_NAMES.lotSize, label: 'Lot size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every zone’s target lot' },
     { key: LOTS_NAMES.ruralVacancy, label: 'Rural vacancy', type: 'number', min: 0, max: 0.9, step: 0.05, default: 0.4, help: 'Share of rural lots left empty' },
@@ -50,12 +54,11 @@ export const lots: Stage = {
     const vacancy = (s: Own, t: Developed | undefined) => (t === 'rural' ? s.ruralVacancy : t === 'suburban' ? s.suburbanVacancy : 0);
     const children = new Map<string, RegionNode[]>();
 
-    let arterialHalf = 12.5;
-    walk(tree, n => { if (n.kind === 'arterial' && typeof n.attrs.width === 'number') arterialHalf = n.attrs.width / 2; });
+    const city = input.around ?? around(tree, []), { arterialHalf } = city;
     const roads = new RoadIndex();
     for (const r of tree.data?.roads ?? []) roads.add({ points: r.points, category: 'A', half: arterialHalf, id: r.route ?? r.id });
     for (const st of tree.data?.streets ?? []) roads.add({ points: st.points, category: st.category, half: st.width / 2, id: st.route ?? st.id });
-    const addressOf = addressing(tree, arterialHalf);
+    const addressOf = addressing(tree.data, city);
     // A total order on roads (the owner: lots favour fronting the same road, larger always beating
     // lesser): category, then the longer route, then the route id. A road is a route at the category
     // of the segment a lot touches.

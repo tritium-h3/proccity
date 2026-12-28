@@ -9,10 +9,10 @@ const post = (msg: WorkerReply) => (self as unknown as { postMessage(m: WorkerRe
 let newest = 0;
 
 self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
-  const { ticket, doc, fromStage, within } = e.data;
+  const { ticket, doc, fromStage, within, around } = e.data;
   newest = Math.max(newest, ticket);
   try {
-    const it = generateIter({ doc, fromStage, within, stages: STAGES, devChecks: import.meta.env.DEV });
+    const it = generateIter({ doc, fromStage, within, around, stages: STAGES, devChecks: import.meta.env.DEV });
     for (;;) {
       await new Promise(r => setTimeout(r, 0)); // let newer messages in
       if (ticket !== newest) return post({ type: 'abandoned', ticket });
