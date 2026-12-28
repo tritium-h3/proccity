@@ -82,6 +82,7 @@ export interface RegionData {
   building?: { origin: Point2; shape: Shape; decisions: Decisions };
   /** every street's cross-sections, on the site (the streets stage's) */
   sections?: StreetSection[];
+  junctions?: JunctionAnswers[];
   streetStats?: Record<string, number>;
   /** the buildings stage's numbers */
   buildingStats?: Record<string, number>;
@@ -99,6 +100,10 @@ export interface StreetSection {
   decisions: Decisions;
   gaveWay?: GaveWay[];
 }
+
+/** What was settled where streets meet. Where that is and what meets there is worked out from the streets
+ *  (`stages/streets/network.ts`), which gives the same id. */
+export interface JunctionAnswers { id: string; decisions: Decisions }
 
 export interface GaveWay { name: string; /** the edit it came from */ id: string; value: Declared }
 

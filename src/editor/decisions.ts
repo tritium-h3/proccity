@@ -142,7 +142,7 @@ export function sheetOf(doc: CityDoc, node: RegionNode, declared: DeclaredOn): S
 /** A street's: what its stretch settled, from what's declared on any strip of it and above this one. */
 function streetSheet(doc: CityDoc, node: RegionNode, path: RegionNode[], declared: DeclaredOn): Sheet {
   const { byRoad, byRoute } = stripsOf(doc.tree), road = String(node.attrs.road ?? node.id);
-  const given = streetGiven([node, ...(byRoad.get(road) ?? []).filter(n => n !== node)], byRoute.get(routeOf(node)) ?? [node], declared, path.length);
+  const given = streetGiven([node, ...(byRoad.get(road) ?? []).filter(n => n !== node)], byRoute.get(routeOf(node)) ?? [node], declared, path.length, ['street', 'junction']);
   const s = doc.tree.data?.sections?.find(x => x.roads.some(r => r.id === road));
   const here: Row[] = [], inside: Row[] = [];
   for (const { field } of settable(STAGES, node.kind)) {

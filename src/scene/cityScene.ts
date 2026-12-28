@@ -5,11 +5,14 @@
 // panning had left that pivot (floating over valleys, buried under hills).
 
 import * as THREE from 'three/webgpu';
+import { soften } from './softShadow.js';
 import { addLights, SKY, TONE_MAPPING } from './look.js';
 import { changedPieces } from '../doc/tree.js';
 import type { Point2, RegionNode } from '../doc/types.js';
 import { Cascade } from './cascade/cascade.js';
+import { sharpWindow, type SharpView } from './cascade/sharp.js';
 import { FlyControls } from './controls/fly.js';
+import { rayGround, type Vec3 } from './controls/maths.js';
 import { MapControls } from './controls/map.js';
 import { headingAlong, WalkControls } from './controls/walk.js';
 import { RoadNetwork, roadFootprints } from './walk/network.js';
@@ -104,6 +107,7 @@ export function createCityScene(container: HTMLElement): CityScene {
 
   const { sun } = addLights(scene);
   sun.shadow.mapSize.set(4096, 4096);
+  soften(sun.shadow);
   // The shadow map only changes when the city does (the sun and its shadow box are fixed to
   // the site), so it isn't redrawn every frame: re-rendering the ground into 4096² each frame
   // was a large share of the cost of orbiting. After a change it's redrawn for a second, since
@@ -131,9 +135,42 @@ export function createCityScene(container: HTMLElement): CityScene {
     cascade.update([hit[0], hit[2]], (dist * 2 * Math.tan((flyCam.fov * Math.PI) / 360)) / (dom.height || 1));
   }
 
+  /** The ground near the camera, drawn sharp for this very view (cascade/sharp.ts). */
+  const buffer = new THREE.Vector2(), forward = new THREE.Vector3(), corner = new THREE.Vector3();
+  function drawSharp() {
+    if (!cascade) return;
+    renderer.getDrawingBufferSize(buffer);
+    const view = (camera: SharpView['camera'], height: number): SharpView => ({ camera, height, width: buffer.x, tall: buffer.y });
+    if (mode === 'map' || picking === 'map') {
+      const pixel = map.width / buffer.x, across = Math.max(map.width, (map.width * buffer.y) / buffer.x);
+      let size = 400;
+      while (size < across * 1.4) size *= 2;
+      // zoomed far out, the cascade is as fine as the screen
+      cascade.updateNear(pixel > 2 ? null : { size, focus: [map.centre.x, map.centre.y] }, pixel);
+      cascade.sharp.draw(renderer, view(mapCam, 0));
+      return;
+    }
+    const walking = mode === 'walk' && !picking, cam = walking ? walkCam : flyCam, ground = built?.groundAt;
+    if (!ground) return;
+    cam.updateMatrixWorld();
+    const p = cam.position, under = Math.min(p.y - 0.5, ground(p.x, p.z));
+    cam.getWorldDirection(forward);
+    // The plane goes under all the ground seen nearest (what's under it would fall off the picture's foot),
+    // but not so far that the picture gets coarse.
+    const low = [-0.9, 0, 0.9].flatMap(x => {
+      corner.set(x, -1, 0.5).unproject(cam).sub(p).normalize();
+      const hit = rayGround([p.x, p.y, p.z], corner.toArray() as Vec3, ground, 6000);
+      return hit ? [hit[1]] : [];
+    });
+    const near = low.length ? Math.min(...low) : under, clear = Math.max(0.5, p.y - (low.length ? low.reduce((a, b) => a + b, 0) / low.length : under));
+    const height = Math.min(p.y - 0.5 * clear, Math.max(near, p.y - 1.5 * clear));
+    cascade.updateNear(sharpWindow([p.x, p.z], [forward.x, forward.z], clear), (clear * 2 * Math.tan((cam.fov * Math.PI) / 360)) / buffer.y);
+    cascade.sharp.draw(renderer, view(cam, height));
+  }
+
   /** The sun's shadow box follows the view (the owner: boxes' shadows were streaky): sized by how far
    *  the camera is from what it looks at, from 300 m across up to the whole site, centred on that
-   *  point. Both are snapped (sizes in powers of two, centres to an eighth of the box), and the shadow
+   *  point. Both are snapped (sizes in powers of √2, centres to an eighth of the box), and the shadow
    *  map is redrawn only when the box steps, never every frame. Off the box there are no shadows. */
   const SUN = new THREE.Vector3(-0.9, 0.9, 1.0).normalize();
   let shadowKey = '';
@@ -146,7 +183,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     }
     const most = site() * 0.6;
     let half = most;
-    if (at) { half = 150; while (half < dist * 1.2 && half < most) half *= 2; half = Math.min(half, most); }
+    if (at) { half = 150; while (half < dist * 1.2 && half < most) half *= Math.SQRT2; half = Math.min(half, most); }
     const step = half / 4, c = at && half < most ? [Math.round(at[0] / step) * step, at[1], Math.round(at[2] / step) * step] : [0, at?.[1] ?? 0, 0];
     const key = `${c[0]},${c[2]},${half}`;
     if (key === shadowKey) return;
@@ -161,10 +198,10 @@ export function createCityScene(container: HTMLElement): CityScene {
     cam.near = Math.max(1, r - depth); cam.far = r + depth;
     cam.updateProjectionMatrix();
     // Biases in meters, kept small: the depth bias is a share of the depth range (a fixed -0.0005 of
-    // ~2 km lifted shadows a meter off their objects), the normal bias about half a texel.
+    // ~2 km lifted shadows a meter off their objects), the normal bias about the shadow filter's reach.
     const texel = (half * 2) / sun.shadow.mapSize.x;
     sun.shadow.bias = -Math.max(0.05, texel * 0.5) / (cam.far - cam.near);
-    sun.shadow.normalBias = texel * 0.5;
+    sun.shadow.normalBias = texel * 1.5;
     sun.shadow.needsUpdate = true;
   }
 
@@ -411,6 +448,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       if (sun.castShadow === onMap) { sun.castShadow = !onMap; if (!onMap) refreshShadows(); }
       if (!onMap) updateShadowBox();
       if (!onMap && performance.now() < shadowUntil) sun.shadow.needsUpdate = true;
+      drawSharp();
       renderer.render(scene, camera());
       labels.draw(onMap ? { cx: map.centre.x, cz: map.centre.y, gpp: map.width / (dom.clientWidth || 1), w: dom.clientWidth, h: dom.clientHeight } : null);
     });

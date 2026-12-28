@@ -105,6 +105,7 @@ function checkNode(v: unknown, path: string) {
       const at = `${path}.data.sections`;
       if (!Array.isArray(v.data.sections) || !v.data.sections.every((x: unknown) => isObj(x) && Array.isArray(x.roads) && isObj(x.decisions) && typeof x.width === 'number')) fail(at, 'should be an array of cross-sections');
     }
+    if (v.data.junctions !== undefined && !(Array.isArray(v.data.junctions) && v.data.junctions.every((x: unknown) => isObj(x) && typeof x.id === 'string' && isObj(x.decisions)))) fail(`${path}.data.junctions`, 'should be an array of junctions');
     if (v.data.blockStats !== undefined) {
       if (!isObj(v.data.blockStats) || !Object.values(v.data.blockStats).every(x => typeof x === 'number')) fail(`${path}.data.blockStats`, 'should map names to numbers');
     }

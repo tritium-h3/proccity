@@ -86,6 +86,18 @@ describe('the streets stage', () => {
     expect(r.dropped.map(d => d.reason)).toEqual(['nowhere']);
     expect(r.overrides).toEqual([]);
   });
+  it('settles every junction, and holds what’s set on a street at those along it', () => {
+    const p = new StreetPaint(doc.tree);
+    expect(p.junctions.length).toBe(doc.tree.data!.junctions!.length);
+    const { j } = p.junctions.find(x => x.d['junction.collector-crosswalks'] === true)!, c = j.arms.find(a => a.road.category === 'C')!.road;
+    const next = make({ ...doc, overrides: [on(c.strips[0], { 'junction.collector-crosswalks': false })] });
+    expect(next.dropped).toEqual([]);
+    expect(next.doc.tree.data!.junctions!.find(x => x.id === j.id)!.decisions['junction.collector-crosswalks']).toBe(false);
+    expect(next.doc.tree.data!.junctions!.some(x => x.decisions['junction.collector-crosswalks'] === true)).toBe(true);
+    const over = new StreetPaint(next.doc.tree).since(p);
+    expect(over.length).toBeGreaterThan(0);
+    expect(over.length).toBeLessThan(p.all().length / 3);
+  });
   it('isn’t made again for an edit to a lot, nor lots for an edit to it', () => {
     const at = STAGES.findIndex(s => s.id === 'layout');
     const l = strips('local')[0];

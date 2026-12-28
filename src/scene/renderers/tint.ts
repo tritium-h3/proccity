@@ -36,7 +36,9 @@ export function tintedTerrain(ctx: RenderContext, polys: Painted[], pick: Region
   const tex = new THREE.DataTexture(pixels, px, px, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter; // seen at a slant, thin lines broke up without
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
   tex.needsUpdate = true;
   ctx.cascade?.setPolys(polys);
   const base = buildTerrain(terrainNodes, { tint: { texture: tex, minX: b.minX, minZ: b.minZ, size, cascade: ctx.cascade }, exaggeration: ctx.exaggeration });

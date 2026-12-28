@@ -3,6 +3,7 @@
 
 import { walk } from '../../doc/tree.js';
 import type { RegionNode } from '../../doc/types.js';
+import { levelOf } from '../../levels/decide.js';
 import type { Declaration, Given } from '../../levels/types.js';
 
 export const STREET_KINDS = new Set(['arterial', 'collector', 'local']);
@@ -18,11 +19,11 @@ export function stripsOf(tree: RegionNode): Strips {
 
 /** The street decisions declared on the way down to some strips of a road; `route`: all its street's strips.
  *  The street's own come last, at `depth`. */
-export function streetGiven(strips: RegionNode[], route: RegionNode[], on: (n: RegionNode) => Given, depth = 99): Given {
+export function streetGiven(strips: RegionNode[], route: RegionNode[], on: (n: RegionNode) => Given, depth = 99, levels = ['street']): Given {
   const above = new Map<string, Map<string, Declaration>>(), own = new Map<string, Declaration>();
   const each = (n: RegionNode, fn: (name: string, d: Declaration, mine: boolean) => void) => {
     const deep = n.id.split('/').length;
-    for (const [name, ds] of Object.entries(on(n))) if (name.startsWith('street.') && Array.isArray(ds)) for (const d of ds) fn(name, d, d.depth === deep);
+    for (const [name, ds] of Object.entries(on(n))) if (levels.includes(levelOf(name)) && Array.isArray(ds)) for (const d of ds) fn(name, d, d.depth === deep);
   };
   for (const n of strips) each(n, (name, d, mine) => {
     if (mine) return;

@@ -225,3 +225,23 @@ Cars and people, bike lanes and transit, roundabouts, alleys, cul-de-sacs, trees
 - Seed 1: 1,296 streets, 13 changes along the way, 0.12 s, 0.4 MB. Working out what to paint takes 0.3 s. An edit
   to a street shows in about half a second. Seeds 1 and 2 keep their geometry, layouts and buildings.
 - Lines and curbs still run straight through junctions, and corners are square: step 2.
+
+## As built: step 2, junctions (2026-12-27)
+
+- `stages/streets/network.ts` works out the network from the roads as drawn: which meet where, and each junction's
+  arms. `junction.ts` settles what a junction gets and works out its shape. The city stores only each junction's
+  answers (`data.junctions`); the rest is derived.
+- The decisions: `junction.control` (signals, stop, none), `junction.crosswalks`, `junction.collector-crosswalks`
+  (over a collector without a light: on for now) and `junction.corner-radius`. Set on a street or anything above
+  it, they hold at the junctions along it.
+- Two streets running into each other end to end are a bend, not a junction: the corner is rounded, nothing more.
+- Driveways and paths cut the curb where they reach the street, and follow a lot's edits.
+- Seed 1: 496 junctions with lights, 1,774 where a local road meets a larger one, 2,748 of local roads; 0.3 s,
+  0.7 MB. About 170,000 painted pieces, in 0.4 s.
+- Where streets meet at a very sharp angle (18 in seed 1) their roadways overlap for 30 m or more, 138 m at worst,
+  and the crosswalk is that far back.
+- **Jagged edges** (the owner's report) had three causes. The painted ground had no mipmaps, so lines broke up at a
+  slant: now mipmaps and anisotropic filtering. And near the camera its pixels, 0.1 m, showed: finer textures only
+  halved that, so there the shapes are now drawn afresh for each view (`scene/cascade/sharp.ts`). The shadow filter
+  reached one texel: now a smooth 5×5 (`scene/softShadow.ts`). Rounding left millimeters between lots and
+  sidewalks: the street is painted 3 cm over.
