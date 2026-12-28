@@ -25,7 +25,7 @@ export interface GeneratorClient {
 
 export function createGeneratorClient(): GeneratorClient {
   const gate = createLatestGate();
-  const pending = new Map<number, { tree: RegionNode; since: number; part: boolean; overlay?: Stage; resolve: (o: GenerateOutcome) => void; onProgress?: (i: number) => void }>();
+  const pending = new Map<number, { tree: RegionNode; since: number; part: boolean; overlay?: Stage[]; resolve: (o: GenerateOutcome) => void; onProgress?: (i: number) => void }>();
 
   const settle = (ticket: number, outcome: GenerateOutcome) => {
     pending.get(ticket)?.resolve(outcome);
@@ -67,11 +67,12 @@ export function createGeneratorClient(): GeneratorClient {
       if ([...pending.values()].some(p => !p.part || performance.now() - p.since > 500)) { worker.terminate(); start(); }
       for (const older of [...pending.keys()]) settle(older, { status: 'superseded' });
       return new Promise(resolve => {
-        const overlay = !pieces && STAGES[fromStage]?.overlay ? STAGES[fromStage] : undefined;
+        // (every stage after an overlay is one too)
+        const overlay = !pieces && STAGES[fromStage]?.overlay ? STAGES.slice(fromStage) : undefined;
         pending.set(ticket, { tree: doc.tree, since: performance.now(), part: !!pieces, overlay, resolve, onProgress });
         // Only what the run starts from crosses to the worker: copying a whole city holds up the page.
         const cut: { tree: RegionNode; within?: string[] } = pieces ? cutDown(doc.tree, pieces, STAGES[fromStage])
-          : overlay ? { tree: treeFor(doc.tree, overlay, STAGES) } : { tree: fromStage <= 0 ? createSite(doc.site.size) : pruneStages(doc.tree, new Set(STAGES.slice(fromStage).map(s => s.id))) };
+          : overlay ? { tree: treeFor(doc.tree, overlay[0], STAGES) } : { tree: fromStage <= 0 ? createSite(doc.site.size) : pruneStages(doc.tree, new Set(STAGES.slice(fromStage).map(s => s.id))) };
         worker.postMessage({ type: 'generate', ticket, fromStage, within: cut.within, doc: { ...doc, tree: cut.tree } } satisfies WorkerRequest);
       });
     },

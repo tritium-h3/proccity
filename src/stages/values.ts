@@ -16,6 +16,11 @@ const KIND_LEVEL: Record<string, string> = {
 };
 export const levelOfKind = (kind: string): string | undefined => KIND_LEVEL[kind];
 
+/** The levels beside the blocks: a street, where streets meet, and what stands along them. */
+export const STREET_LEVELS: ReadonlySet<string> = new Set(['street', 'junction', 'curbside']);
+/** Whether a value is a street's: set on one, it holds for its whole route. */
+export const isStreets = (name: string) => STREET_LEVELS.has(levelOf(name));
+
 const rank = (level: string) => {
   const i = (LEVEL_ORDER as readonly string[]).indexOf(level);
   return i < 0 ? LEVEL_ORDER.length : i; // the levels below a building come after it
@@ -27,7 +32,7 @@ export function settableOn(field: Entry, kind: string): boolean {
   const level = levelOfKind(kind);
   if (!level || level === 'site') return false;
   // a street runs between the blocks: its own values go on it or on what it runs through, and it takes no others
-  const street = ['street', 'junction'].includes(levelOf(field.key));
+  const street = isStreets(field.key);
   if (level === 'street') return street;
   if (street) return rank(level) <= rank('subdistrict');
   if (field.on && level === levelOf(field.key) && !field.on.includes(kind)) return false;

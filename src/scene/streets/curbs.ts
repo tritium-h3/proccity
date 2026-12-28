@@ -4,7 +4,7 @@
 
 import * as THREE from 'three/webgpu';
 import type { Live } from '../renderers/index.js';
-import { GroundIndex, type DrawnGround } from './drape.js';
+import type { GroundIndex } from './drape.js';
 import type { StreetPaint } from './paint.js';
 import { raise, raisedAt, type Raised } from './raised.js';
 
@@ -20,17 +20,15 @@ export class CurbDetail implements Live {
   /** ms each chunk took, newest last */
   readonly times: number[] = [];
   private chunks = new Map<string, Chunk>();
-  private index: GroundIndex | null = null;
   private face = new THREE.MeshStandardNodeMaterial({ color: FACE, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
 
   /** `top` is the ground's material, which owns itself. */
-  constructor(private paint: () => StreetPaint, private ground: DrawnGround, private top: THREE.Material) {}
+  constructor(private paint: () => StreetPaint, private ground: () => GroundIndex, private top: THREE.Material) {}
 
   update(camera: THREE.PerspectiveCamera | null) {
     this.group.visible = !!camera;
     if (!camera) return;
-    this.index ??= new GroundIndex(this.ground);
-    const { x, y, z } = camera.position, floor = this.index.at([x, z]) ?? 0;
+    const { x, y, z } = camera.position, floor = this.ground().at([x, z]) ?? 0;
     const far = (i: number, j: number) => Math.hypot(Math.max(0, i * CHUNK - x, x - (i + 1) * CHUNK), Math.max(0, y - floor), Math.max(0, j * CHUNK - z, z - (j + 1) * CHUNK));
     for (const [k, c] of this.chunks) if (far(c.i, c.j) > FAR) { this.drop(c); this.chunks.delete(k); }
     // one a frame, the nearest
@@ -44,7 +42,7 @@ export class CurbDetail implements Live {
 
   private make(i: number, j: number) {
     const t0 = performance.now(), box = { minX: i * CHUNK, minZ: j * CHUNK, maxX: (i + 1) * CHUNK, maxZ: (j + 1) * CHUNK };
-    const r = raise(this.paint().curbsIn(box), box, this.index!), was = this.chunks.get(`${i},${j}`), meshes: THREE.Mesh[] = [];
+    const r = raise(this.paint().curbsIn(box), box, this.ground()), was = this.chunks.get(`${i},${j}`), meshes: THREE.Mesh[] = [];
     const mesh = (pos: number[], normals: number[], material: THREE.Material, weights?: number[]) => {
       if (!pos.length) return;
       const g = new THREE.BufferGeometry();

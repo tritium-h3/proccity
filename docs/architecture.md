@@ -178,6 +178,7 @@ given here.
 | layout | lots | buildings' footprints, yards, drives, parking, … | regions, and each lot's answers (`data.layout`) |
 | buildings | buildings | stories, walls, roofs, bays | each building's description (`data.building`), derived when drawn |
 | streets | roads, across their width | lanes, parking, planting, sidewalks | the site's list of stretches (`data.sections`) and junctions' answers (`data.junctions`), derived when drawn |
+| street furniture | block sides (a street from one junction to the next, one side) | trees, lights, power poles | each district’s and street’s answers, and block sides’ exceptions (`data.furniture`), derived when drawn |
 
 **Two kinds of piece.** In the city a piece is a `RegionNode`: a multipolygon with a height range, kept in
 the saved tree. In a lot or a building it's a `Shape`: a convex polygon with a height range and what each

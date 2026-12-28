@@ -13,12 +13,12 @@ import { STAGES } from '../index.js';
 import { stripsOf } from './declared.js';
 import { section } from './section.js';
 
-const BLOCKS = STAGES.findIndex(s => s.id === 'blocks'), LAST = STAGES.length - 1;
+const BLOCKS = STAGES.findIndex(s => s.id === 'blocks'), LAST = STAGES.findIndex(s => s.id === 'streets');
 const streets = STAGES[LAST];
 let doc: CityDoc;
 const make = (d: CityDoc) => { // as the editor does: from a tree without the later stages
   const r = generate({ doc: { ...d, tree: treeFor(d.tree, streets, STAGES) }, fromStage: LAST, stages: STAGES });
-  return { ...r, doc: { ...d, overrides: r.overrides, parameters: r.parameters, tree: overlaid(d.tree, r.tree, streets) } };
+  return { ...r, doc: { ...d, overrides: r.overrides, parameters: r.parameters, tree: overlaid(d.tree, r.tree, [streets]) } };
 };
 const on = (n: RegionNode, settings: Declarations): Override => ({ id: 'u', stage: n.stage, kind: n.kind, anchor: pointIn(n), settings, createdAt: '2026-12-27T00:00:00Z' });
 const sections = (d: CityDoc) => d.tree.data!.sections!;
@@ -32,8 +32,7 @@ beforeAll(() => {
 }, 120_000);
 
 describe('the streets stage', () => {
-  it('is last, and reads nothing the stages after the blocks make', () => {
-    expect(streets.id).toBe('streets');
+  it('reads nothing the stages after the blocks make', () => {
     expect(streets.overlay).toBe('blocks');
   });
   it('gives every road one cross-section that fills it', () => {

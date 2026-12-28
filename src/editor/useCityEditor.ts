@@ -362,6 +362,8 @@ export function useCityEditor() {
       select(hit?.nodeId ?? null);
       lastPickRef.current = hit?.point ?? null;
     },
+    /** where the selection was clicked */
+    picked: () => lastPickRef.current,
     selectNode(id: string) {
       select(id);
       const node = docRef.current && findById(docRef.current.tree, id);
@@ -374,7 +376,7 @@ export function useCityEditor() {
       const d = docRef.current;
       const node = d && findById(d.tree, nodeId);
       if (!d || !node) return;
-      const site = node.kind === 'site', existing = site ? undefined : STREET_KINDS.has(node.kind) ? onRoute(d, node, name) : overrideOn(d, node, name, piece);
+      const site = node.kind === 'site', existing = site ? undefined : STREET_KINDS.has(node.kind) ? onRoute(d, node, name, piece) : overrideOn(d, node, name, piece);
       const cleared = value === undefined ? [] : newlyConflicting(d, node, name, value, piece);
       const anchor = lastPickRef.current && containsPoint(node.geometry.footprint, lastPickRef.current) ? lastPickRef.current : pointIn(node);
       const strip = (list: Override[], ids: Set<string>) => list.flatMap(o => {

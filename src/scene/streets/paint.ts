@@ -10,8 +10,9 @@ import { bounds } from '../../grammar/polygon.js';
 import { difference, offsetPolyline } from '../../grammar/clipper.js';
 import type { Decisions } from '../../levels/types.js';
 import { offsetPath } from '../../stages/blocks/geometry.js';
-import { shapeOf, type Corner, type Mouth, type Shape } from '../../stages/streets/junction.js';
-import { between, footOn, networkOf, type Junction, type Network, type Road } from '../../stages/streets/network.js';
+import type { Corner, Mouth, Shape } from '../../stages/streets/junction.js';
+import { blocksOf, type Link } from '../../stages/streets/links.js';
+import { between, footOn, type Junction, type Network, type Road } from '../../stages/streets/network.js';
 import type { PartKind } from '../../stages/streets/section.js';
 import type { Painted, Rgba } from '../paint/index.js';
 import type { CurbPlan } from './raised.js';
@@ -38,14 +39,8 @@ const FINE = 0.45;
 const GROUND = 0, PLANTING = 1, EDGE = 2, ASPHALT = 3, CORNER = 4, ROADWAY = 5, CROSSING = 6, CUT = 7;
 interface Item extends Painted { pass: number }
 
-/** A road between two junctions, along its `ext`: past the corners (`from`–`to`), and where lines, parking and
- *  planting run (`a`–`b`). */
-interface Link { from: number; to: number; a: number; b: number; /** past the corners on its left, and its right */ sides: [[number, number], [number, number]] }
 /** A way into a lot, along a road's `ext`. */
-interface Way { road: string; side: 1 | -1; from: number; to: number }
-
-/** A bend's corner is rounded, and that's all. */
-const BEND: Decisions = { 'junction.control': 'none', 'junction.crosswalks': false, 'junction.corner-radius': 5 };
+export interface Way { road: string; side: 1 | -1; from: number; to: number }
 
 /** A band of a line, `from` to `to` meters right of it. */
 function band(line: Point2[], from: number, to: number, ends: 'butt' | 'round' = 'butt'): MultiPolygon {
@@ -73,27 +68,18 @@ export function cornerPiece(c: Corner, by = 0): MultiPolygon {
 }
 
 export class StreetPaint {
-  private net: Network;
-  private shapes = new Map<string, Shape>();
+  readonly net: Network;
+  private shapes: Map<string, Shape>;
   private answers: Map<string, Decisions>;
-  private links = new Map<string, Link[]>();
-  private bridges = new Map<string, MultiPolygon>();
+  readonly links: Map<string, Link[]>;
+  readonly bridges = new Map<string, MultiPolygon>();
   /** ways in by lot, and by road */
   private ways = new Map<string, Way[]>();
   private waysOn = new Map<string, Way[]>();
 
   constructor(tree: RegionNode) {
-    this.net = networkOf(tree);
     this.answers = new Map((tree.data?.junctions ?? []).map(j => [j.id, j.decisions]));
-    const mouths = new Map<string, Mouth[]>();
-    for (const j of [...this.net.junctions, ...this.net.bends]) {
-      const d = j.arms.length > 2 ? this.answers.get(j.id) : BEND;
-      if (!d) continue;
-      const shape = shapeOf(j, d);
-      this.shapes.set(j.id, shape);
-      for (const m of shape.mouths) { const l = mouths.get(m.arm.road.id); if (l) l.push(m); else mouths.set(m.arm.road.id, [m]); }
-    }
-    for (const r of this.net.roads.values()) this.links.set(r.id, linksOf(r, mouths.get(r.id) ?? []));
+    ({ net: this.net, shapes: this.shapes, links: this.links } = blocksOf(tree));
     walk(tree, n => {
       if (n.kind === 'bridge') { const k = String(n.attrs.road); this.bridges.set(k, [...(this.bridges.get(k) ?? []), ...n.geometry.footprint]); }
       if (n.kind === 'lot') this.enter(n);
@@ -142,7 +128,7 @@ export class StreetPaint {
   }
   private told(road: string): string {
     const r = this.net.roads.get(road);
-    return JSON.stringify([r?.s.decisions, r?.line, this.links.get(road), this.waysOn.get(road)]);
+    return JSON.stringify([r?.s.decisions, r?.line, this.links.get(road)?.map(l => [l.from, l.to, l.a, l.b, l.sides]), this.waysOn.get(road)]);
   }
 
   /** What to paint over after some lots changed: the streets whose driveways did. */
@@ -316,25 +302,6 @@ const plantingOf = (r: Road, side: 1 | -1) => { const p = r.x.parts.find(x => x.
 function ringOf(c: Corner, wide: number): MultiPolygon {
   const [[outer]] = cornerPiece(c), [[inner]] = cornerPiece(c, -wide);
   return [[[...outer.slice(2, -1), ...inner.slice(2, -1).reverse()]]];
-}
-
-/** The stretches of a road between its junctions. */
-export function linksOf(r: Road, mouths: Mouth[]): Link[] {
-  const ups = mouths.filter(m => m.arm.way === 1).sort((a, b) => a.arm.t - b.arm.t), downs = mouths.filter(m => m.arm.way === -1).sort((a, b) => a.arm.t - b.arm.t);
-  const out: Link[] = [];
-  const link = (a: Mouth | undefined, b: Mouth | undefined) => {
-    // an open end keeps its curb round it; one running on into another street goes all the way
-    const lo = a ? a.arm.t : r.meets[0] ? 0 : r.before, hi = b ? b.arm.t : r.length - (r.meets[1] ? 0 : r.after), half = (hi - lo) / 2;
-    if (half <= 0) return;
-    const both = (x: number, y: number) => (x + y > 2 * half ? [Math.min(x, half), Math.min(y, half)] : [x, y]);
-    const [ca, cb] = both(a?.corner ?? 0, b?.corner ?? 0), [la, lb] = both(a?.clear ?? 0, b?.clear ?? 0);
-    const side = (i: 0 | 1): [number, number] => { const [x, y] = both(a?.sides[i] ?? 0, b?.sides[i] ?? 0); return [lo + x, hi - y]; };
-    out.push({ sides: [side(0), side(1)], from: lo + ca, to: hi - cb, a: lo + Math.max(la, ca), b: hi - Math.max(lb, cb) });
-  };
-  if (downs.length && (!ups.length || downs[0].arm.t <= ups[0].arm.t)) link(undefined, downs[0]);
-  for (const u of ups) link(u, downs.find(d => d.arm.t > u.arm.t));
-  if (!mouths.length) link(undefined, undefined);
-  return out;
 }
 
 /** The pieces of a line under a dashed one's dashes. */
