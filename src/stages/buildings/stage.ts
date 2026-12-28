@@ -20,7 +20,9 @@ import type { Decision, Decisions, Given, Shape } from '../../levels/types.js';
 import { bounds } from '../../grammar/polygon.js';
 import { heightRaster } from '../blocks/height.js';
 import { blockStream } from '../layout/rows.js';
-import { fare, givenOn, LAYOUT_DECISIONS, layLot, noted, piecesOf, without } from '../layout/stage.js';
+import { drawnUnder, fare, givenOn, LAYOUT_DECISIONS, layLot, noted, piecesOf, without } from '../layout/stage.js';
+import { forRole } from './describe.js';
+import { LINKED } from '../../levels/stories.js';
 import { chained, ownOf } from '../declared.js';
 import { kernelOf } from '../kernel.js';
 import type { Stage } from '../types.js';
@@ -86,7 +88,8 @@ export const buildings: Stage = {
       let shared: Decisions | null = null;
       // Where users declared something, what each building was without it, shape and all: only what theirs
       // make impossible is drawn again.
-      const drawn = lot.data!.drawn && layLot(lot, withoutUsers(fromAbove, LAYOUT_DECISIONS) ?? fromAbove, 0, lot.data!.drawn);
+      // (with what rules declared, even what gave way to a user's since)
+      const above = drawnUnder(kernel.declaredOn, lot), drawn = lot.data!.drawn && layLot(lot, withoutUsers(above, LAYOUT_DECISIONS) ?? above, 0, lot.data!.drawn);
       const drawnOn = drawn && new Map(piecesOf(lot, drawn).map(c => [c.name, c]));
       const edited = !!drawn || order.some(({ i }) => { const r = regions.get(`building:${i}`); return r && withoutUsers(kernel.declaredOn(r), BUILDING_DECISIONS); });
       let sharedWas: Decisions | null = null;
@@ -97,7 +100,7 @@ export const buildings: Stage = {
         const shape = roundShape(b.shape), plinth = plinthOf(region.geometry.footprint.flat(2) as [number, number][], ground.at);
         // What the lot's buildings share holds like any rule's answer made on the lot.
         const own = ownOf(kernel.declaredOn(region), region.id);
-        const like = (names: Decisions): Given => chained({ ...fromAbove, 'building.role': b.role, ...names }, own);
+        const like = (names: Decisions, from = fromAbove): Given => chained({ ...forRole(from, b.role), 'building.role': b.role, ...names }, own);
         const all = like(shared ?? {});
         try {
           // Values set on pieces inside it are checked against the pieces themselves: it's derived whole.
@@ -108,7 +111,7 @@ export const buildings: Stage = {
           const then = on && { i: j!, id: on.id, footprint: on.geometry.footprint }, id = then?.id ?? region.id;
           const was = edited ? (() => {
             const before = then ? drawn!.buildings[then.i] : undefined;
-            const free = like(sharedWas ?? {});
+            const free = like(sharedWas ?? {}, above);
             try {
               return derive('building', {
                 footprint: [], context: { sides: [], entrances: [] }, draw: false, rng: blockStream(seed, id), given: withoutUsers(free, BUILDING_DECISIONS) ?? free,
@@ -126,11 +129,11 @@ export const buildings: Stage = {
           // Its own style frees it from the lot's colors, which follow from the lot's style; unless that
           // style can't be built, and then it's like the others.
           const styled = shared && ownHere(own['building.style']) ? like({ 'building.style': shared['building.style'] }) : undefined;
-          let given = styled ?? all, r = givingWay(given, build);
-          const lost = styled && r.gaveWay.find(g => g.name === 'building.style');
+          let given = styled ?? all, r = givingWay(given, build, LINKED);
+          const lost = styled && r.gaveWay.find(g => g.name === 'building.style' && g.declaration.by === 'user');
           if (lost) {
             given = all;
-            const again = givingWay(without(all, noted([lost])), build);
+            const again = givingWay(without(all, noted([lost])), build, LINKED);
             r = { built: again.built, gaveWay: [lost, ...again.gaveWay] };
           }
           fare(kernel, { id: region.id, kind: 'building' }, given, r.built.tree, r.gaveWay);

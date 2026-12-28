@@ -18,7 +18,7 @@ import { boxMesh, paintedOn, paintLayout, bandsByUse, type Bands } from './layou
 function decidedBands(d: Described | null): Bands | null {
   if (!d) return null;
   const look = appearance({ ...answersOf(d.given), ...d.decisions });
-  return { bands: [...(look.shop ? [{ to: look.shop, color: look.glass }] : []), { to: null, color: look.wall }], top: look.roof };
+  return { bands: [...(look.shop ? [{ to: look.shop, color: look.glass }] : []), { to: null, color: look.wall }], top: look.roof, ...(look.top !== undefined ? { height: look.top } : {}) };
 }
 
 export const renderBuildings = (nodes: RegionNode[], ctx: RenderContext, over: Painted[] = [], streets = false): Rendered => {

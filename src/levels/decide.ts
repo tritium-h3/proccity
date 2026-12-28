@@ -12,7 +12,7 @@
 // `derive` (the structures' interpreter) adds retrying on top: the value chosen here is a piece's
 // first option, and a refusal below moves it through the rest (`options`).
 
-import type { AttrValue, Candidates, Decision, Declaration, Declared, Given, Limits } from './types.js';
+import type { AttrValue, Candidates, Decision, Declaration, Declared, Given, NumberRange } from './types.js';
 
 /** A piece couldn't be built from what it was given. */
 export class Refusal extends Error {
@@ -108,9 +108,9 @@ export function options(all: Candidates, first: Decision, rng?: () => number): D
   return out;
 }
 
-/** Whether a declared value is a limit rather than an answer. */
-export const isLimit = (v: unknown): v is string[] | Limits => typeof v === 'object' && v !== null;
-export const isRange = (v: unknown): v is Limits => isLimit(v) && !Array.isArray(v);
+/** Whether a declared value is several to choose from (a range or a selection) rather than an answer. */
+export const isSeveral = (v: unknown): v is string[] | NumberRange => typeof v === 'object' && v !== null;
+export const isRange = (v: unknown): v is NumberRange => isSeveral(v) && !Array.isArray(v);
 export const showDeclared = (v: Declared): string =>
   Array.isArray(v) ? v.join(' or ') : isRange(v) ? `${v.min}–${v.max}` : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
 
@@ -133,14 +133,26 @@ export function effective(chain: Declaration[]): Declaration[] {
   const at = all.findLastIndex(d => d.by === 'user');
   if (at < 0) return all;
   const [user, ...below] = all.slice(at);
-  const against = below.some(r => !isLimit(r.value) && (isLimit(user.value) ? !(Array.isArray(user.value) ? user.value.includes(String(r.value)) : typeof r.value === 'number' && r.value >= user.value.min && r.value <= user.value.max) : user.value !== r.value));
+  const against = below.some(r => !isSeveral(r.value) && (isSeveral(user.value) ? !(Array.isArray(user.value) ? user.value.includes(String(r.value)) : typeof r.value === 'number' && r.value >= user.value.min && r.value <= user.value.max) : user.value !== r.value));
   return against ? below : [user, ...below];
+}
+
+/** What a piece's declarations come to together, as a rule sees them: an answer, a range or selection, or nothing. */
+export function declaredAs(given: Decision | Declaration[] | undefined): Declared | undefined {
+  if (given === undefined || !Array.isArray(given)) return given;
+  let out: Declared | undefined;
+  for (const { value } of effective(given)) {
+    if (out === undefined || !isSeveral(value) || !isSeveral(out)) out = out !== undefined && !isSeveral(out) ? out : value;
+    else if (isRange(out) && isRange(value)) out = { min: Math.max(out.min, value.min), max: Math.min(out.max, value.max) };
+    else if (Array.isArray(out) && Array.isArray(value)) { const had: string[] = out; out = value.filter(v => had.includes(v)); }
+  }
+  return out;
 }
 
 /** The answer a piece's declarations come to, if one of them is an answer. */
 export function answerOf(given: Decision | Declaration[] | undefined): Decision | undefined {
   if (given === undefined || !Array.isArray(given)) return given;
-  return effective(given).findLast(d => !isLimit(d.value))?.value as Decision | undefined;
+  return effective(given).findLast(d => !isSeveral(d.value))?.value as Decision | undefined;
 }
 
 /** What's given, less all that users declared of some names, or undefined if they declared none of them. */
@@ -181,7 +193,7 @@ export function choose(rule: string, name: string, c: Candidates, how: { declare
       throw new Refusal(rule, `${name} was ${d.by === 'user' ? 'declared' : 'made above'} as ${showDeclared(d.value)}, which this ${rule} can't take`);
     }
     left = next;
-    if (!isLimit(d.value)) answer = d;
+    if (!isSeveral(d.value)) answer = d;
     if (d.by === 'user') user = d;
   }
   if (none(left)) throw new Refusal(rule, `nothing it can choose for ${name}`);
@@ -193,12 +205,16 @@ export function choose(rule: string, name: string, c: Candidates, how: { declare
   return out(fallback(left), 'fallback');
 }
 
+/** For a decision, those a user's value on it may override above: ones it has to be reconciled with. */
+export type Linked = Record<string, readonly string[]>;
+
 /** Builds a piece with everything users declared that reaches it, and where that's refused, without the
  *  most distant of their declarations, then the next (docs/architecture.md, "When the answers can't be
  *  built"). Once it works, those already given up are put back, the nearest first, wherever it still
  *  works, so only the ones at fault are lost. `build` throws a Refusal for what can't be built. If it's
- *  refused without any of them, they weren't the cause: its last refusal is thrown. */
-export function givingWay<T>(given: Given, build: (given: Given) => T): { built: T; gaveWay: { name: string; declaration: Declaration }[] } {
+ *  refused without any of them, they weren't the cause: its last refusal is thrown. What rules declared above a
+ *  user's value, on a decision linked to it, goes first: the user overrides it. */
+export function givingWay<T>(given: Given, build: (given: Given) => T, linked: Linked = {}): { built: T; gaveWay: { name: string; declaration: Declaration }[] } {
   const attempt = (g: Given): { built: T } | { refusal: Refusal } => {
     try { return { built: build(g) }; } catch (e) { if (e instanceof Refusal) return { refusal: e }; throw e; }
   };
@@ -208,6 +224,10 @@ export function givingWay<T>(given: Given, build: (given: Given) => T): { built:
   const users = Object.entries(given).flatMap(([name, ds]) => (Array.isArray(ds) ? [...effective(ds).filter(d => d.by === 'user'), ...ds.filter(d => d.piece)].map(declaration => ({ name, declaration })) : []))
     .sort((a, b) => (a.declaration.depth ?? 0) - (b.declaration.depth ?? 0) || (a.declaration.at ?? '').localeCompare(b.declaration.at ?? ''));
   if (!users.length) throw first.refusal;
+  const over = users.flatMap(u => (linked[u.name] ?? []).flatMap(name => {
+    const ds = given[name];
+    return Array.isArray(ds) ? ds.filter(d => d.by === 'rule' && (d.depth ?? 0) < (u.declaration.depth ?? 0)).map(declaration => ({ name, declaration })) : [];
+  })).filter((x, i, all) => all.findIndex(y => y.declaration === x.declaration) === i).sort((a, b) => (a.declaration.depth ?? 0) - (b.declaration.depth ?? 0));
   const without = (gone: typeof users): Given => Object.fromEntries(Object.entries(given).flatMap(([name, ds]) => {
     const drop = gone.filter(g => g.name === name).map(g => g.declaration);
     if (!drop.length || !Array.isArray(ds)) return [[name, ds]];
@@ -215,7 +235,7 @@ export function givingWay<T>(given: Given, build: (given: Given) => T): { built:
     return kept.length ? [[name, kept]] : [];
   }));
   let gone: typeof users = [], last = first.refusal, found: { built: T } | undefined;
-  for (const u of users) {
+  for (const u of [...over, ...users]) {
     gone.push(u);
     const r = attempt(without(gone));
     if ('built' in r) { found = r; break; }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { choose, effective, givingWay, pieceStream, Refusal } from './decide.js';
-import type { Candidates, Declared } from './types.js';
+import { choose, declaredAs, effective, givingWay, pieceStream, Refusal } from './decide.js';
+import type { Candidates, Declaration, Declared, Given } from './types.js';
 
 const C: Candidates = { values: [{ value: 'a', weight: 3 }, { value: 'b', weight: 1 }, { value: 'c', weight: 0 }] };
 const R: Candidates = { min: 2, max: 6, step: 0.5 };
@@ -67,5 +67,32 @@ describe('the kernel', () => {
     const a = pieceStream(1, 'site/p', 'x.v')(), b = pieceStream(1, 'site/q', 'x.v')(), c = pieceStream(1, 'site/p', 'x.w')();
     expect(new Set([a, b, c]).size).toBe(3);
     expect(pieceStream(1, 'site/p', 'x.v')()).toBe(a);
+  });
+});
+
+describe('giving way across linked decisions', () => {
+  const linked = { 'a.count': ['b.height'] };
+  const build = (g: Given) => {
+    const one = (name: string) => declaredAs(g[name]) as number | undefined;
+    if ((one('a.count') ?? 0) * 3 > (one('b.height') ?? Infinity)) throw new Refusal('a', 'no room');
+    return [one('a.count'), one('b.height')];
+  };
+  const by = (who: 'user' | 'rule', value: number, depth: number): Declaration[] => [{ value, by: who, depth, ...(who === 'user' ? { id: `${who}${depth}` } : {}) }];
+  it('a user’s value overrides what a rule declared above it on a linked decision', () => {
+    const r = givingWay({ 'a.count': by('user', 6, 5), 'b.height': by('rule', 11, 4) }, build, linked);
+    expect(r.built).toEqual([6, undefined]);
+    expect(r.gaveWay.map(g => g.name)).toEqual(['b.height']);
+  });
+  it('but not one below it, nor one that isn’t linked', () => {
+    expect(givingWay({ 'a.count': by('user', 6, 3), 'b.height': by('rule', 11, 4) }, build, linked).built).toEqual([undefined, 11]);
+    expect(givingWay({ 'a.count': by('user', 6, 5), 'b.height': by('rule', 11, 4) }, build).built).toEqual([undefined, 11]);
+  });
+  it('of two users’ values the more distant gives way', () => {
+    expect(givingWay({ 'a.count': by('user', 6, 5), 'b.height': by('user', 12, 4) }, build, linked).built).toEqual([6, undefined]);
+    expect(givingWay({ 'a.count': by('user', 6, 2), 'b.height': by('user', 12, 4) }, build, linked).built).toEqual([undefined, 12]);
+  });
+  it('a rule sees ranges declared together', () => {
+    expect(declaredAs([{ value: { min: 0, max: 15 }, by: 'user', depth: 1 }, { value: { min: 5, max: 20 }, by: 'rule', depth: 2 }])).toEqual({ min: 5, max: 15 });
+    expect(declaredAs([])).toBeUndefined();
   });
 });

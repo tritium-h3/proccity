@@ -8,27 +8,15 @@
 
 import { checkFootprint } from './footprint.js';
 import { ZONE_CODES } from './layout.js';
-import { choices, HOUSE_STYLES, margins, range, ROOFS, standsIn, STYLES, WALLS, type Weights } from './house.js';
+import { choices, HOUSE_STYLES, margins, ROOFS, standsIn, STYLES, suits, WALLS, type Weights } from './house.js';
 import { GLASS } from './palette.js';
 import { partsOf, setback, splitHeight } from './shape.js';
 import { choice, number } from './entries.js';
+import { none } from './decide.js';
+import { countCandidates, countName, DECK, followsHeight, heightCandidates, heightName, partsFor, roofFor, STORY, usesOf } from './stories.js';
 import type { Candidates, Decisions, Entry, Level, RuleKit, Shape, Start } from './types.js';
 
 export const ROLES = ['main', 'garage'] as const;
-type Use = 'shop' | 'office' | 'home';
-
-/** Story heights by use, m: [least, most, fallback]. */
-const STORY: Record<Use, [number, number, number]> = { shop: [4, 5, 4.5], office: [3.5, 4, 3.7], home: [2.8, 3.2, 3] };
-/** the least a flat roof needs over the top story: its deck and a low parapet */
-const ROOF_MIN = 0.6;
-
-/** A zone's uses from the ground up: C shops (all stories), R apartments, O offices; CR and CO shops
- *  on the ground floor then the other; COR shops, then offices, then apartments. */
-export function usesOf(zone: string): Use[] {
-  const u = zone.slice(1);
-  return [...(u.includes('C') ? ['shop' as const] : []), ...(u.includes('O') ? ['office' as const] : []), ...(u.includes('R') ? ['home' as const] : [])];
-}
-
 /** The styles that aren't houses, weighted by density and use (settings to tune, not fixed). */
 function stackWeights(zone: string): Weights {
   const d = zone[0], offices = zone.includes('O') && !zone.includes('R');
@@ -64,15 +52,18 @@ export const buildingStart: Start = {
   ranges: { width: [4.2, 60], depth: [4.2, 60], height: [3, 99] },
 };
 
+const ON_LOT = { setAt: 'layout' };
 export const buildingDecisions: Entry[] = [
   choice('building.role', 'Role', ROLES, { labels: { main: 'Main building' } }),
   choice('building.style', 'Style', Object.keys(STYLES)),
   choice('building.row', 'Row alike', ['uniform', 'one-style', 'eclectic'], { setAt: 'block', help: 'How alike a row\u2019s buildings are: one style and its colors, one style, or each its own' }),
-  number('stack.shop-height', 'Shop story height', [STORY.shop[0], STORY.shop[1]], 0.1, 'm'),
-  number('stack.office-height', 'Office story height', [STORY.office[0], STORY.office[1]], 0.1, 'm'),
-  number('stack.home-height', 'Apartment story height', [STORY.home[0], STORY.home[1]], 0.1, 'm'),
-  number('stack.shop-stories', 'Shop stories', [1, 2], 1),
-  number('stack.office-stories', 'Office stories', [1, 50], 1),
+  number('stack.shop-height', 'Shop story height', [STORY.shop[0], STORY.shop[1]], 0.1, 'm', ON_LOT),
+  number('stack.office-height', 'Office story height', [STORY.office[0], STORY.office[1]], 0.1, 'm', ON_LOT),
+  number('stack.home-height', 'Apartment story height', [STORY.home[0], STORY.home[1]], 0.1, 'm', ON_LOT),
+  // (the layout needs these for the height: they're held on the lot)
+  number('stack.shop-stories', 'Shop stories', [0, 30], 1, undefined, ON_LOT),
+  number('stack.office-stories', 'Office stories', [0, 42], 1, undefined, ON_LOT),
+  number('stack.home-stories', 'Apartment stories', [0, 53], 1, undefined, ON_LOT),
 ];
 
 export const buildingLevels: Record<string, Level> = {
@@ -85,7 +76,7 @@ export const buildingLevels: Record<string, Level> = {
     // house styles need four corners near square (`checkFootprint`): their roofs assume it
     const houses = (zone === 'LR' || zone === 'HR') && !s.parts && !checkFootprint(s.poly);
     let fit: Weights = {};
-    if (houses) for (const name of HOUSE_STYLES) if (standsIn(STYLES[name], s.sides, s.poly, s.high, k.plinth, garage)) fit[name] = STYLES[name].weight;
+    if (houses) for (const name of HOUSE_STYLES) if (standsIn(STYLES[name], s.sides, s.poly, s.high, k.plinth, garage, k.declared('body.stories'))) fit[name] = STYLES[name].weight;
     if (!Object.keys(fit).length) {
       if (zone === 'LR' || zone === 'HR') {
         if (s.parts) k.refuse('a house on several parts waits for wings');
@@ -93,13 +84,15 @@ export const buildingLevels: Record<string, Level> = {
       } else fit = stackWeights(zone);
     }
     if (!Object.keys(fit).length) k.refuse(`no style fits in ${s.high.toFixed(1)} m on this footprint`);
-    const style = String(k.decide('building.style', withUnusual(fit)));
+    // those that go with what's declared of what a style restricts: three stories, a color
+    const suited = Object.fromEntries(Object.entries(fit).filter(([name]) => suits(STYLES[name], k.declared, garage)));
+    const style = String(k.decide('building.style', withUnusual(Object.keys(suited).length ? suited : fit)));
     k.add(STYLES[style]?.flat ? 'stack' : 'house', s);
   },
   // Stories in bands by use, from the ground up, then the roof's space; a base where the ground falls,
   // with steps up to the doors (a compound has a plain foundation under each part).
   stack(s, k) {
-    const uses = usesOf(zoneOf(k)), style = STYLES[String(k.attr('building.style'))];
+    const style = STYLES[String(k.attr('building.style'))];
     const ms = s.parts ? [] : margins(s.sides, 0, k.plinth);
     const pieces = splitHeight(s, k.plinth > 0 ? [k.plinth, '1r'] : ['1r']);
     if (k.plinth > 0) {
@@ -107,49 +100,50 @@ export const buildingLevels: Record<string, Level> = {
       if (s.parts) partsOf(base).forEach(p => k.add('foundation', p));
       else k.add('base', base, { 'house.setback': ms });
     }
-    const b = pieces[0], room = b.high - b.low - ROOF_MIN;
-    const height = (u: Use) => Number(k.decide(`stack.${u}-height`, range(STORY[u][0], STORY[u][1], 0.1, STORY[u][2])));
-    const hs = Object.fromEntries(uses.map(u => [u, height(u)])) as Record<Use, number>;
-    // How many stories each use takes: shops one (sometimes two) under the rest, or every story; then
-    // offices under apartments, as many as the volume holds.
-    const stories: Use[] = [];
-    let left = room;
-    const take = (u: Use, n: number) => { for (let j = 0; j < n; j++) { stories.push(u); left -= hs[u]; } };
-    const upper = uses.filter(u => u !== 'shop');
-    if (uses[0] === 'shop') {
-      if (!upper.length) take('shop', Math.floor(left / hs.shop + 1e-9));
-      else {
-        const most = Math.min(2, Math.floor(left / hs.shop + 1e-9));
-        if (most < 1) k.refuse(`no room for a shop story in ${(b.high - b.low).toFixed(1)} m`);
-        take('shop', Number(k.decide('stack.shop-stories', { values: [1, 2].filter(n => n <= most).map(value => ({ value, weight: value === 1 ? 4 : 1 })) })));
-      }
-    }
-    if (upper.length === 2) {
-      // offices under apartments: at least one apartment story above them where there's room
-      const most = Math.floor(left / hs.office + 1e-9), fits = (n: number) => left - n * hs.office >= hs.home - 1e-9;
-      const values = Array.from({ length: most + 1 }, (_, n) => n).filter(n => n >= 1 && fits(n));
-      take('office', values.length ? Number(k.decide('stack.office-stories', { values: values.map(value => ({ value, weight: 1 })) })) : most);
-      take('home', Math.floor(left / hs.home + 1e-9));
-    } else if (upper.length === 1) take(upper[0], Math.floor(left / hs[upper[0]] + 1e-9));
-    if (!stories.length) k.refuse(`no room for a story in ${(b.high - b.low).toFixed(1)} m`);
+    const b = pieces[0], room = b.high - b.low, roof = roofFor(k.declared), parts = partsFor(zoneOf(k), k.declared);
+    // How many stories each use takes, from the ground up: enough to fill the height, where they may.
+    const counts: number[] = [], follows = followsHeight(k.declared);
+    let settled = { n: 0, span: [0, 0] as [number, number] };
+    parts.forEach((p, i) => {
+      const c = countCandidates(p, room, roof, settled, parts.slice(i + 1));
+      if (none(c)) k.refuse(`no room for a story in ${room.toFixed(1)} m`);
+      const n = Number(k.decide(countName(p.use), { ...c, follows }));
+      counts.push(n);
+      settled = { n: settled.n + n, span: [settled.span[0] + n * p.h[0], settled.span[1] + n * p.h[1]] };
+    });
+    // Then how high they are, stretched to meet the roof.
+    const walls: [number, number] = [room - roof[1], room - roof[0]], hs: number[] = [];
+    const rest = parts.map((p, i): [number, number] => [counts[i] * p.h[0], counts[i] * p.h[1]]);
+    parts.forEach((p, i) => {
+      if (!counts[i]) { hs.push(0); return; }
+      const h = Number(k.decide(heightName(p.use), { ...heightCandidates(p.use, p.h, counts[i], walls, rest.filter((_, j) => j !== i)), follows }));
+      hs.push(h);
+      rest[i] = [counts[i] * h, counts[i] * h];
+    });
+    const stories = parts.flatMap((p, i) => Array.from({ length: counts[i] }, () => ({ use: p.use, h: hs[i] })));
     // what every wall shares
     k.decide('wall.color', choices(style.walls));
     k.decide('wall.window-style', choices(style.windows));
-    const total = stories.reduce((t, u) => t + hs[u], 0);
-    const [walls, space] = splitHeight(b, [total, '1r']);
-    let core: Shape = walls;
-    if (!s.parts) { const r = setback(walls, ms); r.ring.forEach(x => k.add('void', x)); core = r.core; }
-    splitHeight(core, stories.map(u => hs[u])).forEach((st, j) => k.add('story', st, { 'stack.use': stories[j] }));
+    const total = stories.reduce((t, x) => t + x.h, 0), over = Math.min(room - total, roof[1]);
+    const [lower, space, air] = room - total - over > 0.01 ? splitHeight(b, [total, over, '1r']) : splitHeight(b, [total, '1r']);
+    let core: Shape = lower;
+    if (!s.parts) { const r = setback(lower, ms); r.ring.forEach(x => k.add('void', x)); core = r.core; }
+    splitHeight(core, stories.map(x => x.h)).forEach((st, j) => k.add('story', st, { 'stack.use': stories[j].use }));
     k.add('roof', space);
+    if (air) k.add('airspace', air);
   },
+  /** Above a roof, what of the building's height its stories don't fill: counted in it, and empty. */
+  airspace: () => {},
 };
 
 /** How a building looks from afar, from its decisions (those it made, else those given it): its walls'
  *  and roof's colors, and a storefront's band along the ground floor (m; 0: none). Colors are sRGB. */
-export function appearance(d: Decisions): { wall: number; roof: number; glass: number; shop: number } {
+export function appearance(d: Decisions): { wall: number; roof: number; glass: number; shop: number; /** how high it's built, m, where that's short of its height */ top?: number } {
   const style = STYLES[String(d['building.style'])];
   const wall = WALLS[String(d['wall.color'])] ?? (style ? WALLS[Object.keys(style.walls)[0]] : WALLS.white);
   const roof = ROOFS[String(d['roof.color'])] ?? ROOFS.charcoal;
-  const shop = style?.flat && usesOf(String(d['block.zone'] ?? 'LR'))[0] === 'shop' ? Number(d['stack.shop-height'] ?? 4.5) : 0;
-  return { wall, roof, glass: GLASS, shop };
+  const shop = style?.flat && d['stack.shop-stories'] !== 0 && usesOf(String(d['block.zone'] ?? 'LR'))[0] === 'shop' ? Number(d['stack.shop-height'] ?? 4.5) : 0;
+  const roofTop = Number(d['roof.parapet']) + DECK, top = style?.flat && !Number.isNaN(roofTop)
+    ? usesOf(String(d['block.zone'] ?? 'LR')).reduce((t, u) => { const n = Number(d[countName(u)] ?? 0); return n ? t + n * Number(d[heightName(u)]) : t; }, roofTop) : undefined;
+  return { wall, roof, glass: GLASS, shop, ...(top !== undefined ? { top } : {}) };
 }

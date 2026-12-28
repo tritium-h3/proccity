@@ -1,5 +1,5 @@
 import type { RegionNode, SettingValue, Settings } from '../doc/types.js';
-import { draw, isLimit, isRange, pieceStream } from '../levels/decide.js';
+import { draw, isSeveral, isRange, pieceStream } from '../levels/decide.js';
 import type { Candidates, Declarations, Declared, Entry } from '../levels/types.js';
 import type { SettingsSchema } from './types.js';
 
@@ -14,7 +14,7 @@ export function settingsOf(schema: SettingsSchema, parameters: Declarations, see
 
 /** A declared value as one answer: a limit is settled by a draw from the piece's own stream. */
 export function settled(f: Entry, v: Declared | undefined, seed: number, id: string): SettingValue | undefined {
-  if (!isLimit(v)) return v;
+  if (!isSeveral(v)) return v;
   const c: Candidates = isRange(v) ? { min: v.min, max: v.max, step: f.type === 'number' ? f.step : 1 } : { values: v.map(value => ({ value })) };
   return draw(c, pieceStream(seed, id, f.key));
 }
@@ -36,7 +36,7 @@ export type ValueLayer = ReadonlyMap<string, Declarations>;
 
 /** Strongest first: the node's own attrs, then the values set on it, then the nearest ancestor's
  *  (attrs, then values), then the stage setting (the site's value: the panel). */
-export function resolveAttr(ancestry: RegionNode[], key: string, stageSettings: Settings, layer?: ValueLayer, settle: (v: Declared, id: string) => SettingValue | undefined = v => (isLimit(v) ? undefined : v)): SettingValue | undefined {
+export function resolveAttr(ancestry: RegionNode[], key: string, stageSettings: Settings, layer?: ValueLayer, settle: (v: Declared, id: string) => SettingValue | undefined = v => (isSeveral(v) ? undefined : v)): SettingValue | undefined {
   for (let i = ancestry.length - 1; i >= 0; i--) {
     if (key in ancestry[i].attrs) return ancestry[i].attrs[key];
     const set = layer?.get(ancestry[i].id);

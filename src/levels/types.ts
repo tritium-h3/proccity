@@ -113,10 +113,10 @@ export interface WindowRow { L: number; h: number; n: number; glass: number; sil
 /** A decision's value: a number, a choice, or yes or no. */
 export type Decision = string | number | boolean;
 /** A limit on a number: low to high. */
-export interface Limits { min: number; max: number }
+export interface NumberRange { min: number; max: number }
 /** What may be declared on a decision: an answer, or a limit on it, a selection of a choice's answers
  *  (`['craftsman', 'cape']`) or a number's range. */
-export type Declared = Decision | string[] | Limits;
+export type Declared = Decision | string[] | NumberRange;
 export type Declarations = Record<string, Declared>;
 /** A value declared on a piece or above it, by whom, and (a user's) the edit it came from. */
 export interface Declaration {
@@ -159,10 +159,11 @@ export type Entry =
  *  built; what's usual may be narrower (`unusual` values, a range's `usual` part), and only that is
  *  drawn or retried: the rest is for a user to declare. With nothing stored and nothing to draw from, the first heaviest value, or `fallback` (else the
  *  middle step) of a range. `fixed`: what the piece is rather than a choice it makes (a building's
- *  zone), so a refusal below never makes it try another value. */
-export type Candidates =
+ *  zone), so a refusal below never makes it try another value. `follows`: something linked to it is
+ *  declared, so what it drew before is kept only while it's usual (a height follows the stories declared). */
+export type Candidates = { follows?: boolean } & (
   | { values: { value: Decision; weight?: number; unusual?: boolean }[]; fixed?: boolean }
-  | { min: number; max: number; step: number; fallback?: number; usual?: [number, number] };
+  | { min: number; max: number; step: number; fallback?: number; usual?: [number, number] });
 
 /** The decisions a description stores, by name: `level.value`, the level that uses it and what it
  *  means there (`roof.pitch`, `body.story-height`). */
@@ -212,6 +213,9 @@ export interface RuleKit {
   /** an attribute: set on this piece (its decisions included), else on the nearest ancestor
    *  that set it */
   attr(key: string): AttrValue | undefined;
+  /** what's declared on a decision, on this piece or above it: an answer, a range or selection, or nothing.
+   *  Not by whom: whose value gives way isn't a rule's to decide. What was only drawn or stored isn't declared. */
+  declared(name: string): Declared | undefined;
   /** make the decision `level.value` among candidates computed from the context: one made above
    *  if there is one (refusing if it isn't a candidate), else the stored value if it still fits
    *  (else the nearest), else drawn, else the fallback. It becomes an attribute of this piece. No

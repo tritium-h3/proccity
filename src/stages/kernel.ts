@@ -8,7 +8,7 @@
 import { ancestry, walk } from '../doc/tree.js';
 import type { Override, RegionNode } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
-import { choose, isLimit, pieceStream, showDeclared } from '../levels/decide.js';
+import { choose, declaredAs, isSeveral, pieceStream, showDeclared } from '../levels/decide.js';
 import type { Candidates, Declaration, Declarations, Declared, Decision } from '../levels/types.js';
 import { declarer, EMPTY_LAYER, type Layer } from './declared.js';
 import type { CityKernel, Piece } from './types.js';
@@ -68,6 +68,7 @@ export function cityKernel(o: { tree: RegionNode; overrides: Override[]; seed: n
 
   return {
     given, count,
+    declared: (piece, name) => declaredAs(declaredOn(piece, name)),
     declaredOn: (node, row) => declared.on(pathOf(node), row),
     decide(piece, name, c) {
       const g = given(piece, name, c);
@@ -86,7 +87,7 @@ export function whyNot(c: Candidates, v: Declared): string {
     const vs = c.values.map(x => showDeclared(x.value));
     return vs.length ? `(here: ${vs.length > 6 ? `${vs.slice(0, 6).join(', ')}, …` : vs.join(', ')})` : '(nothing here)';
   }
-  if (isLimit(v)) return `(here: ${showDeclared({ min: c.min, max: c.max })})`;
+  if (isSeveral(v)) return `(here: ${showDeclared({ min: c.min, max: c.max })})`;
   return typeof v === 'number' && v < c.min ? `(the minimum here is ${c.min})` : `(the maximum here is ${c.max})`;
 }
 

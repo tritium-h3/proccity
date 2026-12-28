@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { SettingValue } from '../doc/types.js';
-import { isLimit } from '../levels/decide.js';
+import { isSeveral } from '../levels/decide.js';
 import type { Declared, Entry } from '../levels/types.js';
 import styles from './editor.module.css';
 
@@ -14,7 +14,7 @@ interface Props {
 }
 
 export function SettingField({ field, value: declared, onChange }: Props) {
-  const value = isLimit(declared) ? undefined : declared;
+  const value = isSeveral(declared) ? undefined : declared;
   // A fresh token per interaction: each drag is one undo step, but two drags are two.
   const session = useRef(0);
   const begin = () => { session.current += 1; };

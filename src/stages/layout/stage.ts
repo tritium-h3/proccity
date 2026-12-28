@@ -18,6 +18,7 @@ import { lotFromCity } from '../../levels/fromCity.js';
 import { decisionEntry } from '../../levels/library.js';
 import { GROUND_LEVELS, layoutDecisions } from '../../levels/layout.js';
 import { partsOf } from '../../levels/shape.js';
+import { HEIGHT_PARTS, LINKED } from '../../levels/stories.js';
 import type { Declaration, Decisions, Given, P2, Shape } from '../../levels/types.js';
 import { blockRow, blockStream, ROW_TRIES } from './rows.js';
 import { kernelOf } from '../kernel.js';
@@ -70,16 +71,17 @@ export function layLot(lot: RegionNode, given: Given, seed: number, stored?: Dec
 }
 
 /** What a layout decides: what users declare of anything else moves nothing on a lot. */
-export const LAYOUT_DECISIONS: ReadonlySet<string> = new Set(layoutDecisions.map(e => e.key));
+export const LAYOUT_DECISIONS: ReadonlySet<string> = new Set([...layoutDecisions.map(e => e.key), ...HEIGHT_PARTS]);
 
 const NO_ROW: Decisions = { 'layout.party-wall': 'none' };
 
 /** What a finished lot is given: everything declared on the way down to it, less what gave way on it (a
  *  row that gave way there gives none of its answers). */
-export function givenOn(declared: (node: RegionNode, row?: Decisions) => Given, lot: RegionNode): Given {
-  const gone = lot.data?.gaveWay ?? [];
+export function givenOn(declared: (node: RegionNode, row?: Decisions) => Given, lot: RegionNode, gone: GaveWay[] = lot.data?.gaveWay ?? []): Given {
   return without(declared(lot, gone.some(g => g.name === 'layout.party-wall') ? NO_ROW : undefined), gone);
 }
+/** What a lot was given when it drew without the users' values (`data.drawn`). */
+export const drawnUnder = (declared: (node: RegionNode, row?: Decisions) => Given, lot: RegionNode): Given => givenOn(declared, lot, (lot.data?.gaveWay ?? []).filter(g => g.id !== RULED));
 /** What's given, less the declarations that gave way (by their edit's id). */
 export function without(given: Given, gone: GaveWay[]): Given {
   if (!gone.length) return given;
@@ -87,14 +89,16 @@ export function without(given: Given, gone: GaveWay[]): Given {
   for (const { name, id } of gone) {
     const ds = out[name];
     if (!Array.isArray(ds)) continue;
-    const kept = ds.filter(d => d.id !== id);
+    const kept = ds.filter(d => (id === RULED ? d.by !== 'rule' : d.id !== id));
     if (kept.length) out[name] = kept; else delete out[name];
   }
   return out;
 }
 
+/** Noted in place of an edit's id: what rules declared above of a decision gave way to a user's on one linked to it. */
+export const RULED = 'rule';
 /** What gave way on a piece, as it's stored there: only these can't be worked out again. */
-export const noted = (gone: { name: string; declaration: Declaration }[]): GaveWay[] => gone.map(g => ({ name: g.name, id: g.declaration.id!, value: g.declaration.value }));
+export const noted = (gone: { name: string; declaration: Declaration }[]): GaveWay[] => gone.map(g => ({ name: g.name, id: g.declaration.id ?? RULED, value: g.declaration.value }));
 
 /** Tells the kernel how each user's declaration fared on a structure: held where a decision kept to it;
  *  missed where it gave way, there or to a rule's answer above. */
@@ -173,7 +177,7 @@ export const layout: Stage = {
   // A row: a block's lots built side line to side line. A user may say no rows (or rows) for a block or
   // anything above it; rows only in H zones.
   // Anything else a layout decides may be declared too, and what a row decides for its buildings.
-  decisions: [...layoutDecisions.filter(e => e.key !== 'lot.empty' && e.key !== 'layout.front'), ...['building.row', 'building.style', 'wall.color', 'roof.color'].map(decisionEntry)],
+  decisions: [...layoutDecisions.filter(e => e.key !== 'lot.empty' && e.key !== 'layout.front'), ...HEIGHT_PARTS.map(decisionEntry), ...['building.row', 'building.style', 'wall.color', 'roof.color'].map(decisionEntry)],
 
   run(input) {
     const { tree, leaves, rng, settings, attr } = input, kernel = kernelOf(input);
@@ -202,7 +206,7 @@ export const layout: Stage = {
           const l = plain(lot, g, drawn);
           if (l === 'threw' || l?.decisions['lot.empty'] === true) throw new Refusal('lot', 'left empty');
           return l;
-        });
+        }, LINKED);
         return { laid: r.built, given, gone: r.gaveWay, ...more };
       } catch (e) {
         if (!(e instanceof Refusal)) throw e;

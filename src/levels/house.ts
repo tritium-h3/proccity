@@ -14,7 +14,8 @@ import { DOOR, FOUNDATION, GLASS, TRIM } from './palette.js';
 import { openSpans } from './compound.js';
 import { inset, outerSide, partsOf, prism, setback, shapeFrame, sideAxes, shell, splitAlong, splitHeight } from './shape.js';
 import { choice, number } from './entries.js';
-import type { Candidates, Entry, Level, Opening, P2, RuleKit, Shape, Side, V3, WindowRow } from './types.js';
+import { DECK, followsHeight, goesWith, PARAPET, spanOf, type SeesDeclared } from './stories.js';
+import type { Candidates, Declared, Entry, Level, Opening, P2, RuleKit, Shape, Side, V3, WindowRow } from './types.js';
 
 export const WALLS: Record<string, number> = {
   white: 0xece8df, cream: 0xe6d9b8, sage: 0xa9b59a, blue: 0x8fa3b3, red: 0xa65446, gray: 0x9a9c99,
@@ -40,8 +41,8 @@ export { AIR };
 const DOOR_MARGIN = 0.25;
 const STORY: [number, number] = [2.6, 3.6];
 const HIP_MAX = 40;
-/** a flat roof's deck, its parapet's height range and thickness */
-const DECK = 0.3, PARAPET: [number, number] = [0.3, 1.2], PARAPET_W = 0.25;
+/** a flat roof's parapet's thickness */
+const PARAPET_W = 0.25;
 /** a storefront's bays and the piers between them */
 const SHOP_BAY = 3.6, SHOP_PIER = 0.5;
 const MANSARD = { lower: [55, 80], break: [1.6, 3.4], upper: [10, 35] } as const;
@@ -168,6 +169,15 @@ function roofNeeds(form: string, poly: P2[], wallLine: number[], oh: number[], r
   return b <= 0.7 * least(E) * Math.tan(rad(MANSARD.lower[1])) ? SLAB + b + halfSpan(B, ridge) * Math.tan(rad(MANSARD.upper[0])) : Infinity;
 }
 
+/** The most height each roof form can take up over the walls, at the style's steepest. */
+function roofReaches(form: string, poly: P2[], wallLine: number[], oh: number[], ridge: string, style: Style): number {
+  if (form === 'gable') return layout(faces(poly, wallLine), ridge, style.pitch[1], Math.max(...oh), 0).top;
+  const E = eavesOf(poly, wallLine, oh);
+  if (form === 'hip') return SLAB + halfSpan(E, ridge) * Math.tan(rad(Math.min(style.pitch[1], HIP_MAX)));
+  const lower = MANSARD.lower[1], b = highestBreak(E, ridge, lower, Infinity), B = faces(E, b / Math.tan(rad(lower)));
+  return SLAB + b + halfSpan(B, ridge) * Math.tan(rad(MANSARD.upper[1]));
+}
+
 /** The roof forms a roof space allows: the style's, but only a gable against a party wall. */
 const formsFor = (style: Style, sides: Side[]) => Object.keys(style.roofs).filter(f => f === 'gable' || !hasParty(sides));
 
@@ -183,18 +193,30 @@ function ridgesFor(sides: Side[], W: P2[]): string[] {
 const lowestRoof = (style: Style, sides: Side[], poly: P2[], wallLine: number[], oh: number[], ridge: string) =>
   Math.min(...formsFor(style, sides).map(f => roofNeeds(f, poly, wallLine, oh, ridge, style)));
 
-/** Whether a style can stand in this volume: its least overhang, a ridge, its fewest stories at the
- *  least story height and its lowest roof, within `height`. */
-export function standsIn(style: Style, sides: Side[], poly: P2[], height: number, plinth: number, garage = false): boolean {
+/** Whether a style goes with what's declared of the decisions it restricts. */
+export function suits(style: Style, declared: SeesDeclared, garage = false): boolean {
+  const pitch = { min: style.pitch[0], max: style.pitch[1] }, overhang = { min: style.overhang[0], max: style.overhang[1] };
+  return goesWith(Object.keys(style.walls), declared('wall.color')) && goesWith(Object.keys(style.windows), declared('wall.window-style'))
+    && goesWith(Object.keys(style.roofs), declared('roof.form')) && goesWith(Object.keys(style.roofColors), declared('roof.color'))
+    && (!!style.flat || ((garage || goesWith(style.stories, declared('body.stories'))) && goesWith(pitch, declared('roof.pitch')) && goesWith(overhang, declared('house.overhang'))));
+}
+
+/** Whether a style can stand in this volume: its least overhang, a ridge, its fewest stories (of those
+ *  declared, `stories`) at the least story height and its lowest roof, within `height`. */
+export function standsIn(style: Style, sides: Side[], poly: P2[], height: number, plinth: number, garage = false, stories?: Declared): boolean {
   if (style.flat) return false;
   if (sides.some(party) && !('gable' in style.roofs)) return false;
   const o = style.overhang[0], wallLine = margins(sides, o, plinth).map(m => m + AIR), oh = overhangs(sides, o);
-  const W = faces(poly, wallLine), walls = Math.min(...storiesOf(style, garage)) * STORY[0];
+  const W = faces(poly, wallLine), walls = Math.min(...storiesOf(style, garage, stories)) * STORY[0];
   return ridgesFor(sides, W).some(r => walls + lowestRoof(style, sides, poly, wallLine, oh, r) <= height + 1e-9);
 }
 
 /** A style's numbers of stories: a garage has one, whatever its house's. */
-const storiesOf = (style: Style, garage: boolean) => (garage ? [1] : style.stories);
+const storiesOf = (style: Style, garage: boolean, declared?: Declared) => {
+  if (garage) return [1];
+  const some = style.stories.filter(n => goesWith([n], declared));
+  return some.length ? some : style.stories;
+};
 const isGarage = (k: RuleKit) => k.attr('building.role') === 'garage';
 const styleOf = (k: RuleKit) => STYLES[String(k.attr('building.style'))] ?? STYLES.colonial;
 const wallColor = (k: RuleKit) => WALLS[String(k.attr('wall.color'))] ?? WALLS.white;
@@ -217,8 +239,8 @@ const widest = (f: (s: Style) => readonly number[]): [number, number] => { const
 /** What the house, its body, walls and roof decide (a flat roof's too, whatever stands under it). */
 export const houseDecisions: Entry[] = [
   number('house.overhang', 'Eaves overhang', widest(s => s.overhang), 0.05, 'm'),
-  number('body.stories', 'Stories', widest(s => s.stories), 1),
-  number('body.story-height', 'Story height', STORY, 0.1, 'm'),
+  number('body.stories', 'Stories', widest(s => s.stories), 1, undefined, { setAt: 'layout' }),
+  number('body.story-height', 'Story height', STORY, 0.1, 'm', { setAt: 'layout' }),
   choice('wall.color', 'Wall color', Object.keys(WALLS)),
   choice('wall.window-style', 'Windows', Object.keys(WINDOWS)),
   choice('roof.form', 'Roof form', ['gable', 'hip', 'mansard', 'flat']),
@@ -271,7 +293,7 @@ export const houseLevels: Record<string, Level> = {
     const W = faces(s.poly, wallLine);
     // The ridge: party walls must be gable ends; a span a gable can cover; eaves facing a street,
     // and along the longer side, weigh more.
-    const counts = storiesOf(style, isGarage(k)), least = Math.min(...counts) * STORY[0];
+    const counts = storiesOf(style, isGarage(k), k.declared('body.stories')), least = Math.min(...counts) * STORY[0];
     const ridges = ridgesFor(s.sides, W).filter(r => least + lowestRoof(style, s.sides, s.poly, wallLine, oh, r) <= s.high - s.low + 1e-9).map(r => {
       const e = r === 'across' ? 1 : 0, street = [s.sides[e], s.sides[e + 2]].some(x => x.facing.startsWith('street'));
       const longer = sideAxes(s.poly, e).L >= sideAxes(s.poly, e + 1).L;
@@ -283,16 +305,23 @@ export const houseLevels: Record<string, Level> = {
     // Stories: as many as the style allows whose height leaves the roof space room for the
     // lowest roof the style can make here.
     const room = s.high - s.low - lowestRoof(style, s.sides, s.poly, wallLine, oh, ridge);
-    const n = Number(k.decide('body.stories', { values: counts.filter(c => c * STORY[0] <= room + 1e-9).map(value => ({ value })) }));
-    const h = Number(k.decide('body.story-height', range(STORY[0], Math.min(STORY[1], room / n), 0.1, 3)));
+    // They fill the height with the roof, where the style's numbers of them can.
+    const reach = Math.max(...formsFor(style, s.sides).filter((f, _, all) => goesWith([f], k.declared('roof.form')) || !all.some(x => goesWith([x], k.declared('roof.form')))).map(f => roofReaches(f, s.poly, wallLine, oh, ridge, style)));
+    const follows = followsHeight(k.declared), total = s.high - s.low, hs = spanOf(STORY, k.declared('body.story-height'));
+    const fit = counts.filter(c => c * STORY[0] <= room + 1e-9), filling = fit.filter(c => c * hs[0] <= room + 1e-9 && c * hs[1] + reach >= total - 1e-9), most = filling.length ? filling : fit.slice(-1);
+    const n = Number(k.decide('body.stories', { values: fit.map(value => (most.includes(value) ? { value } : { value, unusual: true })), follows }));
+    const top = Math.floor(Math.min(STORY[1], room / n) * 10 + 1e-6) / 10, low = Math.min(top, Math.max(STORY[0], Math.ceil(((total - reach) / n) * 10 - 1e-6) / 10));
+    const h = Number(k.decide('body.story-height', { ...range(STORY[0], Math.min(STORY[1], room / n), 0.1, 3), usual: [low, top], follows } as Candidates));
     // What every wall shares, so made here.
     k.decide('wall.color', choices(style.walls));
     k.decide('wall.window-style', choices(style.windows));
-    const [walls, space] = splitHeight(s, [n * h, '1r']);
+    const over = total - n * h;
+    const [walls, space, air] = over - reach > 0.01 ? splitHeight(s, [n * h, reach, '1r']) : splitHeight(s, [n * h, '1r']);
     const { ring, core } = setback(walls, nums(k, 'house.setback'));
     ring.forEach(r => k.add('void', r));
     splitHeight(core, Array(n).fill(h)).forEach(st => k.add('story', st));
     k.add('roof', space);
+    if (air) k.add('airspace', air);
   },
   // A ring of walls round the story's room; each part of a compound its own (its walls where it
   // meets another part are inside the building).
@@ -429,13 +458,16 @@ function doors(s: Shape, k: RuleKit): [number, number][] {
   return out;
 }
 
+/** A pitch that takes up the room there is: any that fits is possible, and the steepest usual. */
+const steep = (k: RuleKit, min: number, max: number): Candidates => ({ min, max, step: 1, follows: followsHeight(k.declared), ...(max >= min ? { usual: [max, max] as [number, number] } : {}) });
+
 // The roof's forms. Walls rising to the gable ends, the roof planes, and slabs out over the eaves: within the roof
 // space, which reaches to the footprint; above the ridge it's left void.
 function gable(s: Shape, k: RuleKit) {
   const ins = nums(k, 'house.wall-line'), oh = nums(k, 'house.overhangs'), ridge = ridgeOf(k), e = ridge === 'across' ? 1 : 0;
   const W = faces(s.poly, ins), o = Math.max(...oh), style = styleOf(k);
   const most = steepest(p => layout(W, ridge, p, o, 0).top, s.high - s.low);
-  const pitchDeg = Number(k.decide('roof.pitch', range(style.pitch[0], Math.min(style.pitch[1], Math.floor(most)), 1)));
+  const pitchDeg = Number(k.decide('roof.pitch', steep(k, style.pitch[0], Math.min(style.pitch[1], Math.floor(most + 1e-6)))));
   const { c, pitch, plate, Hr } = layout(W, ridge, pitchDeg, o, s.low);
   const wall = wallColor(k), roof = roofColor(k), m = k.m;
   const M1 = at(mid(c[1], c[2]), Hr), M3 = at(mid(c[3], c[0]), Hr);
@@ -470,7 +502,7 @@ function gable(s: Shape, k: RuleKit) {
 function hip(s: Shape, k: RuleKit) {
   const E = eavesOf(s.poly, nums(k, 'house.wall-line'), nums(k, 'house.overhangs')), y = s.low + SLAB, ridge = ridgeOf(k), style = styleOf(k);
   const most = deg(Math.atan((s.high - y) / halfSpan(E, ridge)));
-  const pitch = Number(k.decide('roof.pitch', range(style.pitch[0], Math.min(style.pitch[1], HIP_MAX, Math.floor(most)), 1)));
+  const pitch = Number(k.decide('roof.pitch', steep(k, style.pitch[0], Math.min(style.pitch[1], HIP_MAX, Math.floor(most + 1e-6)))));
   const h = hipped(E, ridge, pitch, y);
   k.m.shell([...fascia(h.c, s.low, y), ...hipFaces(h, y)], roofColor(k));
 }
@@ -482,7 +514,7 @@ function mansard(s: Shape, k: RuleKit) {
   const rise = Number(k.decide('roof.break', range(MANSARD.break[0], Math.min(MANSARD.break[1], Math.floor(highestBreak(E, ridge, lower, room) * 10) / 10), 0.1, 2.6)));
   const B = faces(E, rise / Math.tan(rad(lower)));
   const most = deg(Math.atan((s.high - y - rise) / halfSpan(B, ridge)));
-  const upper = Number(k.decide('roof.upper-pitch', range(MANSARD.upper[0], Math.min(MANSARD.upper[1], Math.floor(most)), 1, 20)));
+  const upper = Number(k.decide('roof.upper-pitch', steep(k, MANSARD.upper[0], Math.min(MANSARD.upper[1], Math.floor(most + 1e-6)))));
   const h = hipped(B, ridge, upper, y + rise);
   // the eaves in the same rotation as the upper hip's corners
   const c = turned(E, ridge), ce = c.map(p => at(p, y)), b = h.c.map(p => at(p, y + rise));
@@ -495,7 +527,9 @@ function mansard(s: Shape, k: RuleKit) {
 function flat(s: Shape, k: RuleKit) {
   const room = s.high - s.low, color = roofColor(k);
   if (room < DECK + PARAPET[0] - 1e-9) k.refuse(`no room for a deck and a parapet in ${room.toFixed(2)} m`);
-  const p = Number(k.decide('roof.parapet', range(PARAPET[0], Math.min(PARAPET[1], Math.floor((room - DECK) * 10 + 1e-9) / 10), 0.1, 0.9)));
+  // it takes up what the stories left
+  const full = Math.min(PARAPET[1], Math.floor((room - DECK) * 10 + 1e-6) / 10);
+  const p = Number(k.decide('roof.parapet', { min: PARAPET[0], max: full, step: 0.1, usual: [full, full], follows: followsHeight(k.declared) }));
   for (const part of partsOf(s)) {
     prism(k.m, part, color, 'solid', s.low, s.low + DECK);
     // a mitered ring round the deck, each side's piece kept where it's open
@@ -517,4 +551,12 @@ function flat(s: Shape, k: RuleKit) {
 function fascia(c: P2[], y0: number, y1: number): V3[][] {
   const g = c.map(p => at(p, y0)), t = c.map(p => at(p, y1));
   return [g, ...g.map((p, i) => [p, g[(i + 1) % g.length], t[(i + 1) % t.length], t[i]])];
+}
+
+/** About the lowest roof over a house this far across, m, with the numbers of stories declared for it: its
+ *  style is settled later, in the building. */
+export function houseRoof(across: number, declared: SeesDeclared): number {
+  const fit = Object.values(STYLES).filter(s => !s.flat && goesWith(s.stories, declared('body.stories')));
+  const pitch = Math.min(...(fit.length ? fit : Object.values(STYLES).filter(s => !s.flat)).map(s => s.pitch[0]));
+  return 0.6 + (across / 2) * Math.tan((pitch * Math.PI) / 180);
 }

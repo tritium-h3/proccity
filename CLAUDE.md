@@ -65,6 +65,12 @@ freely and regenerate; no versions or migrations.
 description instead of resolved geometry, as long as it rebuilds deterministically. Generating the
 city lazily, by area, is a door kept open: keep layout and building local to a lot.
 
+## Design principle
+
+**When something new doesn't fit, adjusting the architecture is much preferred to an exception** (the owner,
+2026-12-28): this is a framework for generating things. But it's a preference, not a law. Where an exception makes
+sense, the architecture isn't reworked for one case.
+
 ## Architecture (`src/`)
 
 **`docs/architecture.md` is how it works, overall**: the definitions (piece, level, rule, decision,
@@ -531,6 +537,12 @@ update the document's list of departures.
   `neighbor` at distance 0) and a distance, and lists **entrances** (side, left and right in meters
   along it, low and high, kind pedestrian/vehicle/service, main or not; any number may be main; no
   required front). `plinth` (how far the ground falls) is a build input, not stored.
+  - `stories.ts`: **a building's height and stories are one sum** (`2026-12-28-reconciling-design.md`): any of the height, the
+    story counts by use (`stack.shop-stories`, `.office-stories`, `.home-stories`, or `body.stories`) and the story heights may be
+    declared, and the rules fit the rest: stories fill the height, stretched to the roof, and `airspace` (a piece, not a decision)
+    takes what's left. `kit.declared(name)` tells a rule what's declared, not by whom; what's drawn or stored isn't. The layout
+    settles a height that holds the stories declared (`heightNeeds`, `withStories`), so they're held on the lot. A user's
+    may override what's declared above on a linked decision (`LINKED`, `givingWay`; noted as `RULED`).
   - `types.ts`: a **`Shape`** is a convex polygon, a height range and a `Side` per edge (facing,
     distance, its entrances in the side's own meters; `inside` where it meets a sibling). The volume
     (`height`) is an input, and **every level divides the fixed volume it's given** (it may leave voids:
@@ -609,7 +621,7 @@ update the document's list of departures.
     concrete or glass weighted by density and use; those go to **`stack`**: a base, then stories in bands by
     use from the ground up (C shops at every story; CR and CO shops below; COR shops, offices, apartments;
     `stack.shop-height` 4–5 m, `.office-height` 3.5–4, `.home-height` 2.8–3.2, `stack.shop-stories`,
-    `stack.office-stories`), then the roof (form `flat`: a deck and a parapet, `roof.parapet`); compounds
+    `stack.office-stories`, `stack.home-stories`), then the roof (form `flat`: a deck and a parapet, `roof.parapet`); compounds
     stack part by part, walls where parts meet void or windowless; a shop story's street walls are
     storefronts), `house.ts` (`house`, in the style the building decided (colonial, craftsman, second empire,
     southwestern; a garage one story), decides `house.overhang`, → `base`/`body`; **the body holds

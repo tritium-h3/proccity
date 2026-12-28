@@ -3,7 +3,7 @@
 // Sidewalks are never given up (the owner: a basic matter of human dignity). What's declared is held
 // throughout; if that can't be built, a user's gives way (`givingWay`).
 
-import { choose, givingWay, isLimit, narrow, none, pieceStream, Refusal } from '../../levels/decide.js';
+import { choose, givingWay, isSeveral, narrow, none, pieceStream, Refusal } from '../../levels/decide.js';
 import type { Declaration, Decision, Decisions, Given } from '../../levels/types.js';
 import { LEAST, section, streetCandidates, type Beside } from './section.js';
 
@@ -31,7 +31,7 @@ export function settle(b: Beside, given: Given, seed: number, route: string, str
     /** whether what's declared leaves room for a lesser value */
     const free = (name: string, v: Decision) => {
       let c = streetCandidates(b, name);
-      for (const x of declared(name) ?? []) { if (!isLimit(x.value) && x.value !== v) return false; c = narrow(c, x.value); }
+      for (const x of declared(name) ?? []) { if (!isSeveral(x.value) && x.value !== v) return false; c = narrow(c, x.value); }
       return !none(narrow(c, v));
     };
     const fits = () => { try { section(b.category, b.width, d); return null; } catch (e) { if (e instanceof Refusal) return e; throw e; } };

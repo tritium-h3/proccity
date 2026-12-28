@@ -6,12 +6,12 @@
 
 import { isLevel } from './city.js';
 import { compact } from './compact.js';
-import { answerOf, choose, effective, fits, isLimit, isName, levelOf, nearestStep, options as optionsOf, Refusal, usualOf } from './decide.js';
+import { answerOf, choose, declaredAs, effective, fits, isSeveral, isName, levelOf, nearest, nearestStep, options as optionsOf, Refusal, usualOf } from './decide.js';
 import { LEVELS, QUIET_LEVELS } from './library.js';
 import { frontOf, joinPath, stepsOf } from './parts.js';
 import { ModelBuilder, toModel } from './mesh.js';
 import { isEmpty, startShape } from './shape.js';
-import type { AttrValue, Attrs, BuildInput, Candidates, Decision, Decisions, Declaration, Level, Model, Shape } from './types.js';
+import type { AttrValue, Attrs, BuildInput, Candidates, Decision, Decisions, Declaration, Declared, Level, Model, Shape } from './types.js';
 
 /** A decision as a piece made it: what it could have been, whether a stored value had to be
  *  replaced because it no longer fit, and whether it was made above (and only checked here). */
@@ -87,16 +87,17 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
   /** What it drew before, where that says something: a number moves to the nearest that fits, a choice is drawn again. */
   const kept = (name: string, c: Candidates): Decision | undefined => {
     const v = input.keep?.decisions[name];
-    if (v === undefined || fits(c, v)) return v;
-    return typeof v !== 'number' ? undefined : 'values' in c ? v : nearestStep(c, v);
+    const u = c.follows ? usualOf(c) : c;
+    if (v === undefined || fits(u, v)) return v;
+    return typeof v !== 'number' ? undefined : 'values' in u ? nearest(u, v) : nearestStep(u, v);
   };
   let made: Decisions = {}, count = 0, work = 0;
   const shape0 = input.shape ? heights(input.shape, -input.plinth, input.height) : startShape(input.footprint, input.context, -input.plinth, input.height);
 
   // What users set on pieces inside, by the piece's path: it stands in for what the piece would inherit.
   const onPiece = new Map<string, Attrs>(), front = frontOf(shape0);
-  for (const [name, g] of Object.entries(input.given ?? {})) if (Array.isArray(g)) for (const d of g) if (d.piece && !isLimit(d.value)) onPiece.set(d.piece, { ...onPiece.get(d.piece), [name]: d.value });
-  const met = new Set<string>();
+  for (const [name, g] of Object.entries(input.given ?? {})) if (Array.isArray(g)) for (const d of g) if (d.piece && !isSeveral(d.value)) onPiece.set(d.piece, { ...onPiece.get(d.piece), [name]: d.value });
+  const met = new Set<string>(), attrs0: Attrs = {};
 
   const expand = (rule: string, shape: Shape, above: Attrs, parent: DerivationNode | null, path = ''): DerivationNode => {
     const set = path ? onPiece.get(path) : undefined, attrs = set ? { ...above, ...set } : above;
@@ -116,6 +117,8 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
       let calls = 0;
       const pending: [string, Shape, Attrs][] = [];
       const refuse = (reason: string): never => { throw new Refusal(rule, reason); };
+      // (not what a level above drew in this derivation: that's settled, and read as an attribute)
+      const declared = (name: string): Declared | undefined => set?.[name] as Decision ?? attrs0[name] as Decision ?? declaredAs(chains.get(name));
       const decide = (name: string, c: Candidates): Decision => {
         if (!isName(name) || !isLevel(levelOf(name), levels)) throw new Error(`${rule}: a decision is named level.value, for a known level: ${JSON.stringify(name)}`);
         // Made above: it holds, and this piece can only check it (the kernel refuses what doesn't fit).
@@ -152,7 +155,7 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
         return value;
       };
       const kit = {
-        plinth: input.plinth, attr: (k: string) => attrOf(node, k), decide, refuse, m, detail: input.detail ?? 'full',
+        plinth: input.plinth, attr: (k: string) => attrOf(node, k), decide, refuse, declared, m, detail: input.detail ?? 'full',
         add: (r: string, s: Shape, a: Attrs = {}) => { if (!isEmpty(s)) pending.push([r, s, a]); },
       };
       try {
@@ -183,10 +186,9 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
   for (const name of Object.keys(given)) if (!isName(name) || !isLevel(levelOf(name), levels)) throw new Error(`a decision given from above is named level.value, for a known level: ${JSON.stringify(name)}`);
   // An answer nobody but rules had a say in is an attribute of the start; the rest are settled where
   // they're decided.
-  const attrs0: Attrs = {};
   for (const [name, g] of Object.entries(given)) {
     if (Array.isArray(g) && !effective(g).length) continue;
-    if (Array.isArray(g) && effective(g).some(d => d.by === 'user' || isLimit(d.value))) chains.set(name, g);
+    if (Array.isArray(g) && effective(g).some(d => d.by === 'user' || isSeveral(d.value))) chains.set(name, g);
     else { const v = answerOf(g); if (v !== undefined) attrs0[name] = v; }
   }
   const tree = expand(start, shape0, attrs0, null);

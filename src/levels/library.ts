@@ -32,7 +32,7 @@ export function decisionEntry(name: string): Entry {
 
 /** Levels that never decide or refuse, nor does anything below them (they only draw): a derivation
  *  that only decides (`draw: false`) doesn't expand them. Most of a tall building's pieces are here. */
-export const QUIET_LEVELS = new Set(['story', 'base', 'foundation', 'steps']);
+export const QUIET_LEVELS = new Set(['story', 'base', 'foundation', 'steps', 'airspace']);
 
 /** The levels a structure may start from (the bench's menu), until lot layout hands them out. */
 export const STARTS: Start[] = [massingStart, buildingStart, barrierStart, layoutStart];

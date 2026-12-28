@@ -12,6 +12,9 @@ import { group, openSpans } from './compound.js';
 import { checkConvexFootprint } from './footprint.js';
 import { area, clip, inset, isEmpty, sideAxes, splitHeight } from './shape.js';
 import { choice, number, yesNo } from './entries.js';
+import { none } from './decide.js';
+import { houseRoof } from './house.js';
+import { heightNeeds, withStories } from './stories.js';
 import type { Candidates, EntranceKind, Entry, Level, P2, Rule, RuleKit, Shape, Side, Start } from './types.js';
 
 /** The level the main building and the garage are handed to: boxes until the buildings stage. */
@@ -108,6 +111,14 @@ const range = (min: number, max: number, fallback: number, step = 0.5, possible?
   if (!possible) return { min, max: hi, ...usual };
   return { min: Math.min(min, possible[0]), max: Math.max(hi, down(possible[1])), ...usual, usual: [min, hi] };
 };
+
+/** A building's height: the zone's usual one, or what the stories declared in it need. `across`: how wide a
+ *  house is, for its roof. */
+function heightFor(zone: string, usual: Range, top: number, k: RuleKit, across?: number): Candidates | null {
+  const c = range(Math.min(usual.min, top), Math.min(usual.max, top), usual.fallback, 0.5, [4, Math.min(150, top)]);
+  const out = c && withStories(c, heightNeeds(zone, k.declared, across === undefined ? undefined : { roof: houseRoof(across, k.declared) }));
+  return out && none(out) ? null : out;
+}
 
 export const layoutStart: Start = {
   level: 'lot',
@@ -295,7 +306,7 @@ const layout: Rule = (s, k) => {
   }
   const ahead = plan === 'rectangle' ? 0 : clamp(0.4 * deep, 3, deep - BAR_MIN);
 
-  const hc = range(Math.min(P.height.min, s.high), Math.min(P.height.max, s.high), P.height.fallback, 0.5, [4, Math.min(150, s.high)]);
+  const hc = heightFor(zone, P.height, s.high, k, P.house ? Math.min(12, Math.max(wide, deep)) : undefined);
   if (!hc) return k.refuse('no room for a building');
   const height = Number(k.decide('layout.height', hc));
   // Lawn or paving around the building.
@@ -561,7 +572,9 @@ function fill(s: Shape, k: RuleKit, F: Frame): void {
   const fw = M_FILLS[zone] ?? { box: 1 };
   const scheme = String(k.decide('layout.fill', { values: FILLS.filter(x => fits[x] && (fw[x] || x === 'box')).map(x => ({ value: x, weight: fw[x] ?? 0 })) })) as Fill;
   const H = scheme === 'strip' || (scheme === 'campus' && zone === 'MC') ? LOW : M_HEIGHT[zone] ?? M_HEIGHT.MO;
-  const height = Number(k.decide('layout.height', range(Math.min(H.min, s.high), Math.min(H.max, s.high), H.fallback, 0.5, [4, Math.min(150, s.high)])!));
+  const hc = heightFor(zone, H, s.high, k);
+  if (!hc) return k.refuse('no room for a building');
+  const height = Number(k.decide('layout.height', hc));
   const grounds = String(k.decide('layout.grounds', { values: zone === 'MR' ? [{ value: 'yard', weight: 2 }, { value: 'plaza', weight: 1 }] : [{ value: 'plaza', weight: 1 }, { value: 'yard', weight: 1 }] }));
   /** parking among what the scheme allows, the lot fits and the zone weighs */
   const parkingOf = (allowed: Record<string, boolean>) => {
@@ -593,7 +606,7 @@ function fill(s: Shape, k: RuleKit, F: Frame): void {
     pieces.push({ u0, u1, t0, t1, b: 0 }); heights.push(height);
     const padsFit = t0 - setback >= PAD + 2 * PARK && Wb >= 2 * PAD + 2 * PARK;
     const pads = padsFit ? Number(k.decide('layout.count', { values: [{ value: 0, weight: 1 }, { value: 1, weight: 1 }, { value: 2, weight: 2 }] })) : 0;
-    const padHeight = Math.min(height, 6);
+    const padHeight = heightNeeds(zone, k.declared) ? height : Math.min(height, 6);
     if (pads >= 1) { pieces.push({ u0, u1: u0 + PAD, t0: setback, t1: setback + PAD, b: 1 }); heights.push(padHeight); }
     if (pads >= 2) { pieces.push({ u0: u1 - PAD, u1, t0: setback, t1: setback + PAD, b: 2 }); heights.push(padHeight); }
     entries = spread(W > 120 ? 2 : 1);

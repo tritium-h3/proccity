@@ -13,7 +13,7 @@ we go**, not by a rewrite.
 A city is made by dividing. The site is divided into regions, regions into
 districts, and so on down to lots, buildings, stories, walls and window bays. At each piece, a rule
 answers some questions (what type of district? how deep a setback?) and divides the piece accordingly.
-Anyone, a user or a rule, may answer or limit a question early, at any piece above the one that needs the
+Anyone, a user or a rule, may answer or narrow a question early, at any piece above the one that needs the
 answer. Whatever is left open is drawn at random. If the answers can't be built, the rule tries others.
 
 ## Definitions
@@ -22,7 +22,8 @@ answer. Whatever is left open is drawn at random. If the answers can't be built,
 
 - **Piece**: any part of the city. Each is divided into smaller pieces.
 - **Level**: a kind of piece (district, block, wall) and the rule that divides it.
-- **Rule**: the code at a level: it settles decisions about a piece, then divides it.
+- **Rule**: the code at a level. It takes what's been declared, settles the rest to fit, and divides the
+  piece, or refuses.
 - **Parameters**: the top of the tree, above the site. It isn't a place: it's where whatever holds
   everywhere is declared.
 - **Type**: an answer that says what a piece is (a Rural district, a craftsman house).
@@ -33,23 +34,26 @@ answer. Whatever is left open is drawn at random. If the answers can't be built,
 
 - **Decision**: a named question about a piece, `level.value`, always named for the level whose rule uses
   the answer: `building.style`, `block.vacancy-rural`.
-- **Value**: what's put on a decision: one **answer**, or a limit on it, a **selection** or a **range**.
-- **Kind**: what sort of answer a decision takes, which settles how it can be limited:
+- **Value**: what's put on a decision: one **answer**, or several to
+  choose from: a **range** or a **selection**. With nothing on it, a decision is undeclared.
+- **Kind**: what sort of answer a decision takes, which settles what several look like:
 
-  | kind | an answer | a limit |
+  | kind | an answer | several |
   |---|---|---|
   | number | `1.2` | a **range**, low to high: `0–1.5` |
   | choice | `craftsman` | a **selection**: `[craftsman, cape]` |
-  | yes or no | `yes` | none: allowing both is no limit |
+  | yes or no | `yes` | none: both is the same as undeclared |
 
   A number also has a unit and a step (stories go by 1). A choice whose answers happen to be digits, such
   as which side of a lot is the front, is still a choice.
 - **Declare**: put a value on a decision at a piece. It holds for that piece and everything below it.
 - **Override**: a user's declaration that goes against what's declared above, and holds.
 - **Undeclared**: nobody has. Every decision starts so, and the rule that uses it supplies the default.
-- **Default**: what that rule draws from when the decision is undeclared: whatever its code says, which
-  may depend on other decisions.
-- **Restriction**: a limit one answer puts on another decision (craftsman: one or two stories).
+- **Default**: how that rule behaves when the decision is undeclared: what it draws from. It's part of the
+  rule, not a value anyone declared, so it may depend on whatever else is declared or settled, and nothing
+  gives way when it changes.
+- **Linked**: decisions a rule has to reconcile, because an answer to one rules out answers to another.
+- **Restriction**: what one answer rules out on a linked decision (craftsman: one or two stories).
 - **Option**: an answer that can be built on this piece and that no restriction rules out.
 - **Settle**: reach one answer, because only one is left or because one is drawn.
 - **Draw**: pick one at random, by weight, from the piece's own random stream.
@@ -111,6 +115,35 @@ declared, wherever that still fits. What doesn't fit is settled again: a number 
 choice by a new draw. "Before" is worked out by leaving the users' values out, not remembered from the last
 edit, so the order of edits doesn't matter and undoing one brings back what was there.
 
+## What a rule does
+
+**A rule takes some decisions as declared and fills in the others.** It doesn't say which must be declared:
+any of them may be, by a user or a rule above, from none to all. So a rule:
+
+1. **Takes what it's given.** That may be more than it needs, and redundant: a height and a story count, either
+   of which could have been worked out from the other.
+2. **Reconciles it**, whatever its kind: numbers that must add up, or a style that allows only some roofs and
+   stories. A rule has whatever means suit its piece: a building's may stretch its stories, or
+   leave airspace above its roof.
+3. **Fills in the rest** with the most sensible answers that fit. What's sensible may depend on what was
+   given: with only a height, a building's stories fill it, and with only stories, the height follows them.
+4. **Refuses** if nothing fits, and says why. Then the retries run, and what's declared gives way as below.
+
+Three things keep this predictable:
+- **A rule sees what's declared, not who declared it.** Whose value gives way isn't the rule's to decide.
+- **It never changes what's declared.** It builds to it or refuses.
+- **It still only proposes.** It works out the options, and the kernel picks.
+
+What's declared on one linked decision narrows the others. So a user's value may override what's declared
+above on **a linked decision**: six stories on one building of a row override the row's height there.
+
+**A name says what a value means.** `layout.height` is the height a building is planned at. A district that
+allows at most 15 m declares it as a range, 0–15 m. If something can only ever be a limit, its name says so.
+
+Rules share tools for reconciling (`docs/superpowers/specs/2026-12-28-reconciling-design.md`): a **sum**, for numbers
+that must add up, and a **table**, for answers that go together. They're conveniences: **rules are open code**, and one
+may reconcile however it needs to. A tool is added when several rules would use it.
+
 ## Parameters, and defaults for types
 
 A default may itself depend on decisions, and those are declared like any other. The rule that cuts a
@@ -146,8 +179,8 @@ takes its fallback. **Refusals never leave their stage**: a person may have appr
    Nothing is read from anywhere else.
 3. **Any decision may be declared at any level, by anyone**, at or above where it's settled. It never
    reaches upward: a building can't ask for a bigger block.
-4. **Rules propose and the kernel picks.** A rule gives options, restrictions and defaults, never
-   an answer of its own.
+4. **Rules reconcile and propose, and the kernel picks.** A rule fits its options to whatever is declared, however
+   much that is, and never gives an answer of its own.
 5. **Coordination lives where it must.** A rule that has to see several pieces at once (the district
    puzzle, the arterial network, a road carrying on across blocks) belongs to the lowest level that
    contains them all. That's why the top of the city is a few heavy rules.
@@ -207,8 +240,9 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
 
 **Decisions** (planned in `2026-12-27-decisions-inspector-design.md`)
 - **Settings' defaults are listed with them**, in the stages' schemas, rather than being the rules' own.
-- **Restrictions work one way.** The style table (`STYLES`) limits stories and pitch once a style is
-  chosen, but stories declared first don't limit the styles: the retries have to find out.
+- **Only heights and styles are reconciled so far** (`2026-12-28-reconciling-design.md`). Elsewhere each decision is settled
+  in a fixed order, on its own.
+- **A drawn height may be one no whole number of stories reaches**, leaving up to 2 m of airspace over low buildings.
 - **One style per building.** A wall or a floor may hold its own color and windows, but shops can't be in one
   style and the apartments above in another.
 - **A declared name a form doesn't use doesn't limit the form**: a declared `roof.pitch` still allows a

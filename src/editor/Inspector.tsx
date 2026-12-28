@@ -6,7 +6,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ancestry } from '../doc/tree.js';
 import type { CityDoc, Point2, RegionNode } from '../doc/types.js';
 import { area } from '../grammar/polygon.js';
-import { isLimit, isName, levelOf } from '../levels/decide.js';
+import { isSeveral, isName, levelOf } from '../levels/decide.js';
 import { levelsIn, partsIn, pathLabel, wayTo, type LevelPiece } from '../levels/parts.js';
 import type { Declared } from '../levels/types.js';
 import { pieceNames, SEP } from '../naming/nameOf.js';
@@ -113,7 +113,7 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
     return (p ? partSheet(node.id, p, declared(node), sheet) : [...s.here, ...s.inside]).find(r => r.entry.key === key);
   };
   const draw: Draw = (row, at = '', moves = false) => {
-    const key = row.entry.key, k = `${at}|${key}`, held = row.mine === undefined && row.source === 'above' && !isLimit(row.value), change = editing.has(k);
+    const key = row.entry.key, k = `${at}|${key}`, held = row.mine === undefined && row.source === 'above' && !isSeveral(row.value), change = editing.has(k);
     const holder = row.there ? holderOf(above, row) : undefined, may = held && (!row.there || !!holder);
     const shared = { moves, place, open: open.has(k), onToggle: () => toggle(k), onSelect: go };
     if (held && !change) return <Variable key={k} {...shared} row={row} onDeclare={() => {}} {...(may ? { onEdit: () => flip(setEditing, k) } : {})} />;
@@ -129,7 +129,7 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
         // taken back to this piece alone: it keeps the value, the rest go back to what they had
         const was = before.current.get(k), now = up?.mine;
         before.current.delete(k);
-        if (was && now !== undefined && !(near.piece && isLimit(now)) && JSON.stringify(was) !== JSON.stringify(actions.heldNow(key))) actions.declareOnly(near.id ?? tree.id, key, now, was, near.piece);
+        if (was && now !== undefined && !(near.piece && isSeveral(now)) && JSON.stringify(was) !== JSON.stringify(actions.heldNow(key))) actions.declareOnly(near.id ?? tree.id, key, now, was, near.piece);
         return;
       }
       const held = actions.heldNow(key);

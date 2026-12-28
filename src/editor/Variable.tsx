@@ -3,9 +3,9 @@
 // values, Override. A value set above shows as text until it's overridden.
 
 import { useRef, useState } from 'react';
-import { isLimit, isRange, nearestStep } from '../levels/decide.js';
-import type { Candidates, Declared, Limits } from '../levels/types.js';
-import { within, type From, type Row } from './decisions.js';
+import { isSeveral, isRange, nearestStep } from '../levels/decide.js';
+import type { Candidates, Declared, NumberRange } from '../levels/types.js';
+import { possible as holds, within, type From, type Row } from './decisions.js';
 import styles from './editor.module.css';
 import { rawValue } from './tell.js';
 
@@ -38,20 +38,23 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
   /** no ranges or selections (nothing is drawn on a piece inside a building) */
   answersOnly?: boolean;
 }) {
-  const { entry: e, mine, limit, options } = row;
+  const { entry: e, mine, limit } = row;
   const against = mine !== undefined && limit !== undefined && !within(limit.value, mine);
   const [ticked, setTicked] = useState(false);
-  const loose = !!editing && !!limit && !isLimit(limit.value), free = !limit || ticked || against || loose;
-  const [several, setSeveral] = useState(isLimit(mine));
-  const many = !answersOnly && (several || isLimit(mine));
+  const loose = !!editing && !!limit && !isSeveral(limit.value), free = !limit || ticked || against || loose;
+  // past what's declared above on a decision linked to it (a row's height, for its stories)
+  const beyond = !!row.wider && mine !== undefined && !isSeveral(mine) && !holds(row.options, mine), options = row.wider && (ticked || beyond) ? row.wider : row.options;
+  const [several, setSeveral] = useState(isSeveral(mine));
+  const many = !answersOnly && (several || isSeveral(mine));
   // each drag of a slider is one step to undo
   const session = useRef(0);
   const [draft, setDraft] = useState<Declared | null>(null);
-  const held = limit && !free && !isLimit(limit.value);
-  const answer = isLimit(row.value) ? undefined : row.value;
+  const held = limit && !free && !isSeveral(limit.value);
+  const answer = isSeveral(row.value) ? undefined : row.value;
 
   // the widest a number can take here: what this piece allows, within what's above
   let lo = e.type === 'number' ? e.min : 0, hi = e.type === 'number' ? e.max : 0;
+  if (e.type === 'number' && options && 'values' in options) { const vs = options.values.map(x => Number(x.value)); if (vs.length) { lo = Math.max(lo, Math.min(...vs)); hi = Math.min(hi, Math.max(...vs)); } }
   if (options && !('values' in options)) { lo = Math.max(lo, options.min); hi = Math.min(hi, options.max); }
   if (!free && limit && isRange(limit.value)) { lo = Math.max(lo, limit.value.min); hi = Math.min(hi, limit.value.max); }
 
@@ -61,7 +64,7 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
   const control = () => {
     if (held || many || row.there) return <button className={styles.varValue} onClick={onToggle}>{row.value === undefined ? '—' : rawValue(draft ?? row.value)}</button>;
     if (e.type === 'number') {
-      return <NumberBox name={e.key} value={typeof draft === 'number' ? draft : typeof answer === 'number' ? answer : undefined} hint={isLimit(row.value) ? rawValue(row.value) : '—'} lo={lo} hi={hi} step={e.step} onSet={onDeclare} />;
+      return <NumberBox name={e.key} value={typeof draft === 'number' ? draft : typeof answer === 'number' ? answer : undefined} hint={isSeveral(row.value) ? rawValue(row.value) : '—'} lo={lo} hi={hi} step={e.step} onSet={onDeclare} />;
     }
     if (e.type === 'text') return null;
     const values = e.type === 'boolean' ? ['true', 'false'] : possible, now = answer === undefined ? '' : String(answer);
@@ -86,7 +89,7 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
   const detail = () => {
     if (held || row.there) return null;
     if (e.type === 'number' && hi > lo) {
-      const now = draft ?? mine, range: Limits = isRange(now) ? now : { min: lo, max: hi };
+      const now = draft ?? mine, range: NumberRange = isRange(now) ? now : { min: lo, max: hi };
       return many
         ? <>{slider(range.min, 'from', v => ({ min: v, max: Math.max(v, range.max) }))}{slider(range.max, 'to', v => ({ min: Math.min(v, range.min), max: v }))}</>
         : slider(typeof draft === 'number' ? draft : typeof answer === 'number' ? answer : (lo + hi) / 2, '', v => v);
@@ -135,22 +138,23 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
             {mine === undefined && row.source === 'drawn' && answer !== undefined && <button className={styles.link} title="Hold this value when the city is generated again" onClick={() => onDeclare(answer)}>keep it</button>}
             {canLimit && (
               <button className={styles.link} onClick={() => {
-                if (many && isLimit(mine)) onDeclare(undefined);
+                if (many && isSeveral(mine)) onDeclare(undefined);
                 setSeveral(!many);
               }}>{many ? 'one value' : e.type === 'number' ? 'a range' : 'several'}</button>
             )}
-            {limit && !loose && !onEdit && (
-              <label title={`${rawValue(limit.value)} is set above it: tick to go against it here`}>
-                <input type="checkbox" checked={free} onChange={x => {
+            {((limit && !loose && !onEdit) || row.wider) && (
+              <label title={row.wider ? `${row.linked?.map(x => `${x.name} is ${rawValue(x.value)}`).join(', ')} above it: tick to go past that here` : `${rawValue(limit!.value)} is set above it: tick to go against it here`}>
+                <input type="checkbox" checked={row.wider ? ticked || beyond : free} onChange={x => {
                   setTicked(x.target.checked);
-                  if (!x.target.checked && against) onDeclare(undefined);
+                  if (!x.target.checked && (against || beyond)) onDeclare(undefined);
                 }} /> Override
               </label>
             )}
           </div>
         </div>
       )}
-      {limit && (isLimit(limit.value) || mine !== undefined) && <div className={styles.varNote}>{rawValue(limit.value)} on {link(limit.from)}</div>}
+      {limit && (isSeveral(limit.value) || mine !== undefined) && <div className={styles.varNote}>{rawValue(limit.value)} on {link(limit.from)}</div>}
+      {(open || beyond || editing) && !row.there && row.linked?.map(x => <div key={x.name} className={styles.varNote}>{beyond ? 'over' : 'held to'} {x.name} {rawValue(x.value)} on {link(x.from)}</div>)}
       {row.gaveWay && <div className={styles.varNote}>⚠ {rawValue(row.gaveWay.value)}, set on {link(row.gaveWay.from)}, didn’t fit here</div>}
       {!!lost && <div className={styles.varNote}>⚠ doesn’t hold on <button className={styles.link} onClick={onShowLost}>{lost} {lost === 1 ? 'piece' : 'pieces'}</button></div>}
     </div>
