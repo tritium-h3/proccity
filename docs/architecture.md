@@ -22,7 +22,8 @@ answer. Whatever is left open is drawn at random. If the answers can't be built,
 
 - **Piece**: any part of the city. Each is divided into smaller pieces.
 - **Level**: a kind of piece (district, block, wall) and the rule that divides it.
-- **Rule**: the code at a level. It takes what's been declared, settles the rest to fit, and divides the
+- **Shape**: a piece's outline and height, what each of its sides faces, and how the ground lies under it.
+- **Rule**: the code at a level. It's handed the piece's shape and what's declared above, and knows nothing else. It takes what's been declared, settles the rest to fit, and divides the
   piece, or refuses.
 - **Parameters**: the top of the tree, above the site. It isn't a place: it's where whatever holds
   everywhere is declared.
@@ -262,6 +263,8 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   Elsewhere a stage that can't satisfy its rules repairs and counts it: the districts' overflows and
   repairs, the arterials' `localLoops`, `askew` and `extended`. Retries high in the city would redo whole
   subtrees, so they should stay near the bottom.
+- **The city's rules are handed the whole city**, not just their piece's shape and what's declared above
+  (`2026-12-28-handed-down-design.md`, proposed).
 - **Facings aren't carried through cuts.** Clipper doesn't track which edge a new edge came from, so
   blocks and lots work out what they face afterwards (`blocks/edges.ts`, `lots/faces.ts`). Streets don't need it:
   what they run through is found by position.
