@@ -119,7 +119,35 @@ Every flat-roofed building changes, so the fingerprints are recorded again on pu
 airspace make up the height exactly; no draw dead-ends; each row of the table above; airspace is negligible
 wherever the counts are open and the story ranges can reach the height; undo is exact.
 
-## Not now
+## What else
 
-What else would benefit, to discuss after this: a lot's width (side yards + building + drive) is the likeliest, then
-its depth (setback + building + back yard), and a street's section, which already drops what doesn't fit.
+The list agreed with the owner (2026-12-28), from going through every rule. *New* marks decisions that don't exist yet.
+
+**On a lot**
+1. **Width**: side yards + building + drive or side parking. The building's width can't be declared, and both yards share a value.
+2. **Depth**: setback + building + back yard + parking. *New*: the back yard.
+3. **Coverage and floor area**: width × depth, × stories. *New*: both.
+4. **Parking and floor area**: it assumes a story every 3.5 m, not the real ones, and is cut short where it doesn't fit.
+   *New*: the number of spaces.
+5. **Several buildings on an M lot**: count × size + gaps, with the count settled last.
+6. **The back yard**: garage, garden and rear path are settled in turn, so a declared garden can't claim its room.
+
+**In a block or district**
+
+7. **A row and its lots**: a row guesses a depth and setback, then retries.
+8. **Lots along a block**: frontage × count. *New*: frontage, depth and count.
+9. **Block size and lot size**: two tables that agree only on a minimum.
+10. **Zone, district type and density step**: they only narrow downward. What's declared on a block or above it should steer its
+    zone; what's declared on one lot or building shouldn't.
+
+**Buildings and streets**
+
+11. **Roof**: pitch, span and height. *New*: roof height. A declared pitch still allows a mansard.
+12. **Windows along a wall**: count × width + spacing.
+13. **A street's section**: already reconciled, by its own list of what to drop first. It moves onto the shared tools.
+
+**Order**: the lot's footprint (1, 2, 7, with the inspector's links: `2026-12-28-lot-footprint-design.md`); how much is
+built (3, 4); M lots and back yards (5, 6); lots, blocks and zones (8–10); then 13, 11 and 12. A guide, as ever.
+
+**Left alone**: terrain, the district puzzle and arterial routes search the whole map rather than settle one piece.
+Junctions, street furniture and barriers have few decisions that depend on each other.

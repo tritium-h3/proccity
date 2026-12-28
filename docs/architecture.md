@@ -246,8 +246,8 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
 
 **Decisions** (planned in `2026-12-27-decisions-inspector-design.md`)
 - **Settings' defaults are listed with them**, in the stages' schemas, rather than being the rules' own.
-- **Only heights and styles are reconciled so far** (`2026-12-28-reconciling-design.md`). Elsewhere each decision is settled
-  in a fixed order, on its own.
+- **Only heights and styles are reconciled so far.** Elsewhere each decision is settled in a fixed order, on its own. What's next,
+  and in what order, is listed in `2026-12-28-reconciling-design.md`, "What else".
 - **A drawn height may be one no whole number of stories reaches**, leaving up to 2 m of airspace over low buildings.
 - **One style per building.** A wall or a floor may hold its own color and windows, but shops can't be in one
   style and the apartments above in another.
