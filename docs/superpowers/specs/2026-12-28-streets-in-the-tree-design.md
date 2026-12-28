@@ -59,16 +59,20 @@ Lanes and the median may still change along a long arterial or collector, only a
 ## Not showing the seams
 
 The owner's concern (2026-12-28): the city mustn't reveal how it was divided, with every local street changing where it crosses a certain other street.
-A border could show in three ways, and each has its rule:
+A border could show in four ways, and each has its rule:
 
 - **Every street changes there.** So whatever is *drawn* for a street that crosses a border is drawn once, by the plan, for all of it: its sidewalks, trees and lights as
   well as its lanes. A part differs only where something is declared for it: by a user, or by a type's rule (no sidewalks in far rural land). Being cut separately is never
   a reason to differ. Where two districts draw differently (a tree's shape), a street through both takes the one most of it runs through.
+- **One side of a street has a look the other hasn't.** The owner's example: trees on every street left of Main St. and none on the right, so it's plain Main St. was cut first. This
+  would show even where no street crosses. So **a sub-district never draws a look for its streets.** A look is drawn street by street, or by the district, where a change of character is real.
+  Main St. itself is one piece, so its own two sides are settled together.
 - **Every street stops there.** So crossings must carry on at least as often as today, below.
 - **The grid shifts there.** Blocks change size with density, and should. But streets on both sides line up at crossings, and a side with room to
   choose follows the direction of the streets it's handed.
 
-**It's measured**: how often streets change, stop or turn where they meet a border street, against the same where they meet an ordinary collector inside a sub-district. If borders
+**It's measured**: how often streets change, stop or turn where they meet a border street, against the same where they meet an ordinary collector inside a sub-district. And how much the streets left and right of a border street
+differ (the share with trees, lights, sidewalks), against those either side of an ordinary collector. If borders
 stand out, they show. That's part of what's compared before crossings replace today's streets.
 
 ## Laying them

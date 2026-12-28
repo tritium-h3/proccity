@@ -2,8 +2,8 @@
 // larger always beating lesser): by category, then the longer route, then the route id.
 
 import type { Point2, RegionData } from '../../doc/types.js';
-import type { RoadLine } from '../blocks/roads.js';
-import type { Category } from '../blocks/rules.js';
+import type { RoadLine } from './roads.js';
+import type { Category } from './rules.js';
 
 export const ORDER: Category[] = ['A', 'C', 'L'];
 const lengthOf = (pts: Point2[]) => pts.reduce((m, p, i) => (i ? m + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : m), 0);

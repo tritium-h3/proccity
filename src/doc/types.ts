@@ -73,6 +73,8 @@ export interface RegionData {
   gaveWay?: GaveWay[];
   /** the layout stage's numbers */
   layoutStats?: Record<string, number>;
+  /** a block's: what each stretch of its outline faces, as the rule that laid the streets left it */
+  sides?: OutlineSide[];
   /** a block's: a digest of all its lots, layouts and buildings were made from (`pipeline/keep.ts`) */
   made?: string;
   /** a block's row (the layout stage's): what its lots are given, party walls, setback, depth, … */
@@ -137,6 +139,9 @@ export interface RegionNode {
   /** which stage wrote each data key, so pruning that stage removes it */
   dataStage?: Partial<Record<keyof RegionData, string>>;
 }
+
+/** A stretch of a block's outline and what it faces: a road, by category, or open land (`stages/blocks/sides.ts`). */
+export interface OutlineSide { from: Point2; to: Point2; facing: 'A' | 'C' | 'L' | 'open'; /** its route */ road?: string; /** which its lots would rather front, higher first */ rank?: number }
 
 export interface StageState { id: string; seedOffset: number }
 

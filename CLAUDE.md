@@ -368,8 +368,9 @@ update the document's list of departures.
     it runs on the diagonal at the ceiling. `height.ts` rasterises the terrain's
     triangles once (`groundHeightAt` per query was far too slow); slope **and the grade check**
     use it smoothed over 200 m (the terrain's facets kinked every streamline).
-  - `zones.ts`: a block's faces are the road categories along its outline (`roads.ts` indexes
-    every centreline); its zone is a weighted pick among its district's zones whose lots may face
+  - `sides.ts`: **a block's sides** (`data.sides`; `2026-12-28-handed-down-design.md`): what each stretch of its outline faces, by category,
+    with the road's route and its rank among the block's own. Written once the streets are laid and named, so nothing below a block looks for a road.
+  - `zones.ts`: a block's zone is a weighted pick among its district's zones whose lots may face
     one of them, decided by the kernel from the block's own stream. A user's zone (`block.zone`, on the
     block or above it) holds only where the generator could have chosen it.
   - Site data: `streets` (centrelines) and `blockStats` (its own key: the arterials own `stats`).
@@ -397,10 +398,8 @@ update the document's list of departures.
     ground** is the land more than twice the lot depth (once in rural land, `openReach`, so rural
     blocks keep fields behind the roadside lots) from an allowed road (the owner chose this
     over rear lots with access strips); measured from every edge, far sides on roads the zone
-    can't face became lots with no frontage. The allowed test and the rank are precomputed per block
-    as an index of the outline's allowed stretches (the road index per sample was two thirds of the
-    time).
-  - `faces.ts`: `edges`, one character per outline edge (`A` `C` `L`, `-` another lot, `o` open
+    can't face became lots with no frontage. The allowed test and the rank come from the block's sides (`sideAt`).
+  - `faces.ts` (from the block's sides; an edge on none was made by a cut): `edges`, one character per outline edge (`A` `C` `L`, `-` another lot, `o` open
     land), for buildings to read; `front` (and the address's road), the highest-ranked allowed road
     the lot runs along for half its zone's target frontage, else the one it runs along furthest,
     sampled along the whole outline. Stats count fronts by category (`front:A`…).

@@ -3,7 +3,8 @@ import { rect } from '../../grammar/polygon.js';
 import { createRng } from '../../pipeline/seeds.js';
 import { RoadIndex } from './roads.js';
 import { DISTRICT_ZONES, USES } from './rules.js';
-import { facesOf, pickZone } from './zones.js';
+import { facesOf, sidesOf } from './sides.js';
+import { pickZone } from './zones.js';
 
 describe('zones', () => {
   it('leaves a Suburban block facing only arterials unzoned', () => {
@@ -31,6 +32,6 @@ describe('zones', () => {
     const roads = new RoadIndex();
     roads.add({ points: [[-100, -6], [300, -6]], category: 'L', half: 6 });
     roads.add({ points: [[209, -100], [209, 300]], category: 'C', half: 9 });
-    expect(facesOf(rect(0, 0, 200, 100), roads)).toEqual(['C', 'L']);
+    expect(facesOf(sidesOf(rect(0, 0, 200, 100), roads, () => 1))).toEqual(['C', 'L']);
   });
 });
