@@ -170,7 +170,7 @@ export class StreetPaint {
     const outer = parts.find(p => flat(p.kind))?.kind ?? 'sidewalk';
     // (a hair over the lots beside it: rounding left millimeters between them, and grass showed through)
     add(GROUND, band(r.line, -r.width / 2 - OVER, r.width / 2 + OVER), COLOR[outer], FINE);
-    for (const n of r.strips) add(GROUND, n.geometry.footprint, COLOR[outer]);
+    for (const l of r.land) add(GROUND, l.footprint, COLOR[outer]);
     for (const p of parts) if (flat(p.kind) && p.kind !== outer && p.kind !== 'planting') add(PLANTING, band(r.line, p.from, p.to), COLOR[p.kind]);
     const open = (k: 0 | 1) => (curbed && !r.meets[k] ? ROUND_END : 0);
     const start = r.meets[0] ? 0 : r.before + open(0), end = r.length - (r.meets[1] ? 0 : open(1));
@@ -258,15 +258,15 @@ export class StreetPaint {
   private boxes: Map<string, ReturnType<typeof bounds>> | null = null;
   /** What's raised in a place, and where it's cut (`raised.ts`). Streets without curbs lie flat. */
   curbsIn(at: ReturnType<typeof bounds>): CurbPlan {
-    this.boxes ??= new Map([...this.net.roads.values()].map(r => [r.id, bounds(r.strips.flatMap(s => s.geometry.footprint))]));
+    this.boxes ??= new Map([...this.net.roads.values()].map(r => [r.id, bounds(r.land.flatMap(l => l.footprint))]));
     const out: CurbPlan = { land: [], roadway: [], cuts: [], medians: [] }, items: Item[] = [], met = new Set<Junction>(), M = 15;
     for (const r of this.net.roads.values()) {
       const b = this.boxes.get(r.id)!;
       if (b.minX > at.maxX + M || b.maxX < at.minX - M || b.minZ > at.maxZ + M || b.maxZ < at.minZ - M) continue;
       for (const j of this.net.on.get(r.id) ?? []) met.add(j);
       this.road(r, items);
-      if (!r.x.curbed) { out.roadway.push(...r.strips.flatMap(s => s.geometry.footprint)); continue; }
-      const land = r.strips.flatMap(s => s.geometry.footprint), over = this.bridges.get(r.id);
+      if (!r.x.curbed) { out.roadway.push(...r.land.flatMap(l => l.footprint)); continue; }
+      const land = r.land.flatMap(l => l.footprint), over = this.bridges.get(r.id);
       out.land.push(...(over ? difference(land, over) : land)); // (a bridge raises its own)
       const cut = (side: 1 | -1, from: number, to: number, deep: number) => out.cuts.push({ line: r.ext, side, from, to, deep, ground: (a, b2) => (b2 - a > 1e-3 ? this.beside(r, side, between(r.ext, a, b2), deep) : []) });
       for (const w of this.waysOn.get(r.id) ?? []) cut(w.side, w.from, w.to, Math.max(0.9, plantingOf(r, w.side)));

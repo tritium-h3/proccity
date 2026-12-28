@@ -15,12 +15,14 @@ const MEDIAN = 3, PARKING: Record<Category, number> = { A: 2.2, C: 2.2, L: 2.1 }
 /** beside the lanes of a road without curbs */
 const SHOULDER: Record<Category, number> = { A: 1.5, C: 1.2, L: 0 };
 
-const choice = (key: string, label: string, options: [string, string][]): Entry => ({ key, label, type: 'choice', options: options.map(([value, l]) => ({ value, label: l })) });
+const choice = (key: string, label: string, options: [string, string][], help?: string): Entry => ({ key, label, type: 'choice', options: options.map(([value, l]) => ({ value, label: l })), ...(help ? { help } : {}) });
+/** (`isShared`) */
+const WHOLE = 'Set on any part of a street, it holds for the whole street';
 export const STREET_DECISIONS: Entry[] = [
-  { key: 'street.lanes', label: 'Lanes', type: 'number', min: 2, max: 6, step: 2 },
-  { key: 'street.lane-width', label: 'Lane width', type: 'number', min: LEAST.lane, max: 4.5, step: 0.1, unit: 'm' },
+  { key: 'street.lanes', label: 'Lanes', type: 'number', min: 2, max: 6, step: 2, help: WHOLE },
+  { key: 'street.lane-width', label: 'Lane width', type: 'number', min: LEAST.lane, max: 4.5, step: 0.1, unit: 'm', help: WHOLE },
   choice('street.sidewalk', 'Sidewalks', [['both', 'Both sides'], ['one', 'One side'], ['none', 'None']]),
-  choice('street.median', 'Median', [['none', 'None'], ['planted', 'Planted']]),
+  choice('street.median', 'Median', [['none', 'None'], ['planted', 'Planted']], WHOLE),
   choice('street.parking', 'Parking', [['both', 'Both sides'], ['one', 'One side'], ['none', 'None']]),
   choice('street.planting', 'Planting', [['strip', 'Lawn strips'], ['none', 'None']]),
   { key: 'street.sidewalk-width', label: 'Sidewalk width', type: 'number', min: LEAST.sidewalk, max: 6, step: 0.1, unit: 'm', help: 'Beside a lawn strip; without one, sidewalks take all the room there is' },

@@ -316,7 +316,7 @@ update the document's list of departures.
     above it, through the kernel's `given`) apply first; the Undeveloped draw is each piece's own stream.
   - `borders.ts`: **the streets along the borders are this stage's** (`2026-12-28-streets-in-the-tree-design.md`), laid by the rule that makes the borders, before
     anything divides what's between them: a collector for each pair of developed neighbors, or a whole one on a dense piece's side of Undeveloped land (`edge`). One piece (`collector:<n>`, a child of
-    the superblock, its centerline in `data.line`), or half in each superblock along a district's border. A sub-district no wider than its street is all street, and isn't made.
+    the superblock, its centerline in `data.along`), or half in each superblock along a district's border. A sub-district no wider than its street is all street, and isn't made.
     Named here, before the streets the blocks stage lays, which take the name of one they line up with. A stage reading a setting an earlier one lists has it in `Stage.uses` (`subdistrict.collector-width`).
   - Attrs `subdistrict.step` (a string: the pipeline writes choice overrides straight into attrs), `code`,
     `label` (the type is its district's: `heldBy`). Site data `subdistrictStats`.
@@ -460,7 +460,7 @@ update the document's list of departures.
   measures chunks (a chunk of towers in full is 184k triangles, 2.5 s: lighten them first).
 - **`stages/furniture/`: street furniture**, the last stage (its own rule, `curbside`, and stage: the owner). An overlay on
   the streets. The piece is a **block side** (`sides.ts`: one side of a street between junctions, or a median), not a region:
-  known by its road and a path (`block:3/side:left`, in `Override.piece`); a value may also be set on the whole street block (`block:3`). Tree shape, lights and power lines are drawn on the
+  known by its street's piece and a path (`block:3/side:left`, in `Override.piece`); a value may also be set on the whole street block (`block:3`). Tree shape, lights and power lines are drawn on the
   **district**, whether it's tree-lined and the lines' side on the **route**; `data.furniture` holds those and, for a block side, only what a user made
   different. `place.ts` works out where things stand when drawn, most important first, clear of driveways, crosswalks and
   bridges. The owner: **mostly boulevards are tree-lined**, suburbs too
@@ -476,8 +476,10 @@ update the document's list of departures.
   district). `stretches.ts`: a local road never changes, a collector or arterial only at a junction with another
   and for 400 m / 1 km (seed 1: 13 changes on 1,296 streets). A route may go from a collector to a local road: each
   category has its own width and sections. `settle.ts`: what doesn't fit drops parking, lawn strips, the median,
-  then lane width; **never sidewalks**, which only far rural (R1) roads lack. A value set on any strip holds for the
-  whole route (`declared.ts`, `onRoute`). 0.12 s for seed 1, 0.4 MB saved.
+  then lane width; **never sidewalks**, which only far rural (R1) roads lack. **A street is one piece in each place it runs
+  through** (`joinStreets`, `declared.ts`; `data.along`: the roads it's made of, each with its share of the footprint). What its pieces share (`isShared`: lanes, their width,
+  the median, the power lines' side, and the name) is set for the whole street from any of them (`onRoute`); the rest holds on the piece it's set on. Along a
+  district's border a road has land in two pieces: what's set on either holds along it, and its blocks and junctions are the first one's (`Road.home`). 0.12 s for seed 1, 0.4 MB saved.
   **Junctions**: `network.ts` derives which roads meet where from the geometry (three arms or more; two are a bend),
   `junction.ts` settles `junction.control`, `.crosswalks`, `.collector-crosswalks`, `.corner-radius` and works out the
   shape (`shapeOf`). Only the answers are stored (`data.junctions`).

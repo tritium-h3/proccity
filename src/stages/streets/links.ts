@@ -13,6 +13,8 @@ export interface Link {
   from: number; to: number; a: number; b: number;
   /** past the corners on its left, and its right */
   sides: [[number, number], [number, number]];
+  /** which block of its street's piece it is, from 1 */
+  n: number;
   /** what it runs from and to, where that's a junction */
   ends: [Junction | undefined, Junction | undefined];
 }
@@ -36,7 +38,12 @@ export function blocksOf(tree: RegionNode): Blocks {
     shapes.set(j.id, shape);
     for (const m of shape.mouths) { const l = mouths.get(m.arm.road.id); if (l) l.push([m, j]); else mouths.set(m.arm.road.id, [[m, j]]); }
   }
-  for (const r of net.roads.values()) links.set(r.id, linksOf(r, mouths.get(r.id) ?? []));
+  const numbered = new Map<RegionNode, number>();
+  for (const r of net.roads.values()) {
+    const l = linksOf(r, mouths.get(r.id) ?? []), before = numbered.get(r.home) ?? 0;
+    links.set(r.id, l.map(x => ({ ...x, n: x.n + before })));
+    numbered.set(r.home, before + l.length);
+  }
   const blocks = { net, shapes, links, junctions: junctionPieces(net) };
   made.set(sections, { junctions, blocks });
   return blocks;
@@ -55,7 +62,7 @@ export function linksOf(r: Road, mouths: [Mouth, Junction][]): Link[] {
     const [ca, cb] = both(a?.corner ?? 0, b?.corner ?? 0), [la, lb] = both(a?.clear ?? 0, b?.clear ?? 0);
     const side = (i: 0 | 1): [number, number] => { const [x, y] = both(a?.sides[i] ?? 0, b?.sides[i] ?? 0); return [lo + x, hi - y]; };
     const junction = (x?: [Mouth, Junction]) => (x && x[1].arms.length > 2 ? x[1] : undefined);
-    out.push({ sides: [side(0), side(1)], from: lo + ca, to: hi - cb, a: lo + Math.max(la, ca), b: hi - Math.max(lb, cb), ends: [junction(from), junction(to)] });
+    out.push({ n: out.length + 1, sides: [side(0), side(1)], from: lo + ca, to: hi - cb, a: lo + Math.max(la, ca), b: hi - Math.max(lb, cb), ends: [junction(from), junction(to)] });
   };
   if (downs.length && (!ups.length || downs[0][0].arm.t <= ups[0][0].arm.t)) link(undefined, downs[0]);
   for (const u of ups) link(u, downs.find(([d]) => d.arm.t > u[0].arm.t));

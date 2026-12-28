@@ -62,8 +62,8 @@ export function overrideOn(doc: CityDoc, node: RegionNode, key: string, piece?: 
     o.stage === node.stage && o.kind === node.kind && o.piece === piece && key in o.settings && containsPoint(node.geometry.footprint, o.anchor));
 }
 
-/** The rename on a region: for a road strip, the newest rename on any strip of its route (a
- *  rename names the whole route). */
+/** The rename on a region: for a street, the newest on any of its pieces (a
+ *  rename names the whole street). */
 export function renameFor(doc: CityDoc, node: RegionNode): Override | undefined {
   return STREET_KINDS.has(node.kind) ? onRoute(doc, node, 'name') : overrideOn(doc, node, 'name');
 }

@@ -99,7 +99,7 @@ export class Placer {
   /** Everything on a block side, and the wires leaving its poles. */
   on(b: BlockSide): { things: Standing[]; wires: Wire[] } {
     if (b.link.b - b.link.a < SHORTEST) return { things: [], wires: [] };
-    const d = answersOn(this.answers, b), key = sideKey(b.road.id, b.path), out: Standing[] = [], spots = this.spotsOn(b), corners = b.link.ends.flatMap(j => (j ? this.at(j) : []));
+    const d = answersOn(this.answers, b), key = sideKey(b.road, b.path), out: Standing[] = [], spots = this.spotsOn(b), corners = b.link.ends.flatMap(j => (j ? this.at(j) : []));
     // (inside a sharp bend, spots well apart along the street are close together)
     const crowded = (s: Standing) => [...corners, ...out].some(o => Math.hypot(o.at[0] - s.at[0], o.at[1] - s.at[1]) < CLOSE) || this.inRoad(b, s);
     const keepOff = (s: Standing) => { if (crowded(s)) return; out.push(s); spots.block(s.t - APART + ROOM.tree, s.t + APART - ROOM.tree); };
@@ -213,8 +213,8 @@ export class Placer {
     for (let i = Math.max(0, Math.ceil((start + lo - first) / apart)); first + i * apart < start + hi; i++) {
       if (turns === 'both' || (turns === 'one' || i % 2 === 0) === (b.side === 'right')) out.push(first + i * apart - start);
     }
-    const mine = (path: string) => this.answers.sides[sideKey(b.road.id, path)]?.[name] === true;
-    if (!out.length && mine(b.path) && !(b.road.s.roads.length > 1 && b.road.s.roads.every(({ id }) => { const r = this.around.net.roads.get(id); return !r || this.of(r).some(x => x.side === b.side && this.answers.sides[sideKey(id, x.path)]?.[name] === true); }))) out.push((lo + hi) / 2);
+    const mine = (path: string) => this.answers.sides[sideKey(b.road, path)]?.[name] === true;
+    if (!out.length && mine(b.path) && !(b.road.s.roads.length > 1 && b.road.s.roads.every(({ id }) => { const r = this.around.net.roads.get(id); return !r || this.of(r).some(x => x.side === b.side && this.answers.sides[sideKey(r, x.path)]?.[name] === true); }))) out.push((lo + hi) / 2);
     return out;
   }
 
@@ -306,7 +306,7 @@ export class Placer {
         const road = this.around.net.roads.get(id);
         if (!road) continue;
         for (const x of this.of(road)) {
-          const key = sideKey(id, x.path);
+          const key = sideKey(road, x.path);
           if (!this.hasLine(x)) continue;
           const poles = this.setPoles(x);
           by.set(key, poles);
@@ -317,7 +317,7 @@ export class Placer {
         }
       }
     }
-    return by.get(sideKey(b.road.id, b.path)) ?? [];
+    return by.get(sideKey(b.road, b.path)) ?? [];
   }
 
   private setPoles(b: BlockSide): Standing[] {
@@ -350,7 +350,7 @@ export class Placer {
     };
     if (how === 'junctions') return ([0, 1] as const).flatMap(end => {
       const j = b.link.ends[end];
-      if (!j || this.lighter(j) !== sideKey(b.road.id, b.path) + `|${end}`) return [];
+      if (!j || this.lighter(j) !== sideKey(b.road, b.path) + `|${end}`) return [];
       const p = end ? poles.at(-1) : poles[0];
       if (p) { p.lamp = true; return []; }
       return put(end ? to - ROOM.light : from + ROOM.light, 12);
@@ -374,7 +374,7 @@ export class Placer {
       if (how === 'along') { this.lit.set(j.id, null); return null; }
       if (how !== 'junctions' || b.link.b - b.link.a < SHORTEST) continue;
       const pole = this.hasLine(b, d);
-      if (at === null || (pole && !poled)) { at = `${sideKey(b.road.id, b.path)}|${end}`; poled = pole; }
+      if (at === null || (pole && !poled)) { at = `${sideKey(b.road, b.path)}|${end}`; poled = pole; }
     }
     this.lit.set(j.id, at);
     return at;

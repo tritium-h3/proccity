@@ -80,10 +80,12 @@ describe('blocks stage', () => {
     const owners = new Map<string, Set<string>>();
     walk(tree, n => {
       if (n.kind !== 'collector' && n.kind !== 'local') return;
-      const st = streets.find(x => x.id === n.attrs.road);
-      if (!st?.route) return;
-      const sub = n.id.slice(0, n.id.lastIndexOf('/'));
-      owners.set(st.route, (owners.get(st.route) ?? new Set()).add(sub));
+      const sub = n.id.slice(0, n.id.lastIndexOf('/')), route = String(n.attrs.route);
+      for (const { road } of n.data!.along!) expect(streets.find(x => x.id === road)?.route ?? road).toBe(route);
+      // one piece of a street in each place, whose land is all listed
+      expect(n.data!.along!.reduce((t, a) => t + a.polys, 0)).toBe(n.geometry.footprint.length);
+      if (n.kind === 'local') expect(owners.get(route)?.has(sub) ?? false).toBe(false);
+      if (n.kind === 'local') owners.set(route, (owners.get(route) ?? new Set()).add(sub));
     });
     expect([...owners.values()].some(o => o.size > 1)).toBe(true);
   }, 120_000);

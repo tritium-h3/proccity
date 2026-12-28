@@ -4,11 +4,14 @@
 // borders). Worked out the same way when a junction is settled and when it's drawn, so it isn't stored.
 
 import type { Point2, RegionNode, StreetSection } from '../../doc/types.js';
-import { stripsOf } from './declared.js';
+import { stripsOf, type Land } from './declared.js';
 import { section, type Category, type Section } from './section.js';
 
 export interface Road {
-  id: string; category: Category; width: number; s: StreetSection; x: Section; strips: RegionNode[];
+  id: string; category: Category; width: number; s: StreetSection; x: Section;
+  /** the street's piece whose it is: its blocks and junctions are that one's */
+  home: RegionNode;
+  land: Land[];
   /** its line, the way its section reads */
   line: Point2[];
   /** the line, from the middle of what it meets at one end to the middle of what it meets at the other */
@@ -66,10 +69,10 @@ export function networkOf(tree: RegionNode, sections: StreetSection[] = tree.dat
   const lines = new Map([...(tree.data?.roads ?? []), ...(tree.data?.streets ?? [])].map(r => [r.id, r.points])), { byRoad } = stripsOf(tree);
   const roads = new Map<string, Road>();
   for (const s of sections) for (const { id, back } of s.roads) {
-    const points = lines.get(id), strips = byRoad.get(id);
-    if (!points || points.length < 2 || !strips) continue;
+    const points = lines.get(id), land = byRoad.get(id);
+    if (!points || points.length < 2 || !land) continue;
     const line = back ? [...points].reverse() : points;
-    roads.set(id, { id, category: s.category, width: s.width, s, x: section(s.category, s.width, s.decisions), strips, line, ext: line, length: 0, before: 0, after: 0, meets: [false, false] });
+    roads.set(id, { id, category: s.category, width: s.width, s, x: section(s.category, s.width, s.decisions), home: land[0].on, land, line, ext: line, length: 0, before: 0, after: 0, meets: [false, false] });
   }
   return connect(roads);
 }

@@ -5,7 +5,9 @@
 
 import type { Decisions } from '../../levels/types.js';
 import type { FurnitureAnswers, Point2, RegionNode } from '../../doc/types.js';
+import { pieceKey } from '../declared.js';
 import { containsPoint } from '../../grammar/polygon.js';
+import { routeOf } from '../streets/declared.js';
 import type { Link } from '../streets/links.js';
 import { pointAt, type Road } from '../streets/network.js';
 import { blockPath } from '../streets/pieces.js';
@@ -17,7 +19,7 @@ export interface BlockSide {
   on: RegionNode;
   strip: Strip;
 }
-export const sideKey = (road: string, path: string) => `${road}|${path}`;
+export const sideKey = (road: Pick<Road, 'home'>, path: string) => pieceKey(road.home.id, path);
 export const pathOf = (block: number, side: Side) => `${blockPath(block)}/${side === 'median' ? side : `side:${side}`}`;
 
 /** The block a side is of, by its path. */
@@ -32,13 +34,13 @@ export function frameAt(line: Point2[], t: number): { p: Point2; right: Point2; 
 
 /** A road's block sides, in order along it. */
 export function sidesOf(road: Road, links: Link[]): BlockSide[] {
-  return links.flatMap((link, i) => {
+  return links.flatMap(link => {
     const f = frameAt(road.ext, (link.from + link.to) / 2);
     return (['left', 'right', 'median'] as const).flatMap((side): BlockSide[] => {
       const strip = stripOf(road.x, side);
       if (!strip) return [];
       const by = side === 'median' ? 0 : (side === 'right' ? 1 : -1) * road.width / 4, q: Point2 = [f.p[0] + f.right[0] * by, f.p[1] + f.right[1] * by];
-      return [{ road, link, side, path: pathOf(i + 1, side), strip, on: road.strips.find(n => containsPoint(n.geometry.footprint, q)) ?? road.strips[0] }];
+      return [{ road, link, side, path: pathOf(link.n, side), strip, on: road.land.find(l => containsPoint(l.footprint, q))?.on ?? road.home }];
     });
   });
 }
@@ -46,7 +48,7 @@ export function sidesOf(road: Road, links: Link[]): BlockSide[] {
 export const districtIdOf = (id: string): string => /^.*?\/district:[^/]+/.exec(id)?.[0] ?? '';
 /** and the sub-district; none for an arterial, which runs between them */
 export const subdistrictIdOf = (id: string): string => /^.*?\/sub:[^/]+/.exec(id)?.[0] ?? '';
-export const routeKey = (r: Road) => String(r.strips[0].attrs.route ?? r.id);
+export const routeKey = (r: Road) => routeOf(r.home);
 
 const NONE: Decisions = Object.fromEntries(BY_STREET.map(name => [name, false]));
 /** What holds on a piece of a street before its block sides' own. */
@@ -54,4 +56,4 @@ export const above = (f: Pick<FurnitureAnswers, 'districts' | 'subdistricts' | '
 
 /** What holds on a block side: its own answers, over its sub-district's, its district's and its street's (which
  *  are only what's usual: a district with none, or a user's answer for one, comes first). */
-export const answersOn = (f: FurnitureAnswers, b: BlockSide): Decisions => ({ ...above(f, routeKey(b.road), b.on.id), ...f.sides[sideKey(b.road.id, b.path)] });
+export const answersOn = (f: FurnitureAnswers, b: BlockSide): Decisions => ({ ...above(f, routeKey(b.road), b.on.id), ...f.sides[sideKey(b.road, b.path)] });

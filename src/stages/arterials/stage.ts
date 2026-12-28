@@ -20,7 +20,7 @@ import { BLOCKED, buildGrid, cellOf, centreOf, HILLS, isUsable, LAND, markRoad, 
 import { placeOnBorder, sharedBorder } from './gateways.js';
 import { pairGateways } from './inside.js';
 import { chooseLinks, type LinkCand } from './links.js';
-import { streetScope } from '../streets/declared.js';
+import { joinStreets, streetScope } from '../streets/declared.js';
 import { route } from './route.js';
 import { smoothRoad, tightBends } from './smooth.js';
 import { cutPiece, districtsIn, junctions, loopsOf, pointAt, project, slice } from './loops.js';
@@ -1153,6 +1153,7 @@ export const arterials: Stage = {
       const nr = typeof k.attrs.road === 'string' ? named.get(k.attrs.road) : undefined;
       if (nr && (k.kind === 'arterial' || k.kind === 'bridge')) { k.attrs.roadName = nr.name; k.attrs.route = nr.route; }
     }
+    for (const [parent, kids] of children) children.set(parent, joinStreets(parent, kids));
     return {
       children,
       data: new Map([[tree.id, {
