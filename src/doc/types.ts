@@ -46,6 +46,8 @@ export interface RegionData {
   ground?: GroundSurface;
   /** a centreline, e.g. a river's course from source to mouth */
   course?: Point2[];
+  /** a street's centerline, on its piece (those along sub-districts' borders so far) */
+  line?: Point2[];
   /** a value per course point, e.g. the river's surface elevation (m above sea level) */
   profile?: number[];
   /** numbers a stage reports about a region (e.g. the terrain's pondsPlaced) */

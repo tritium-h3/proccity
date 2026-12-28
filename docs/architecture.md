@@ -209,7 +209,7 @@ given here.
 | districts | regions | districts | regions |
 | arterials | districts, the river | superblocks, roads, bridges | regions |
 | sub-districts | superblocks | sub-districts | regions |
-| blocks | sub-districts | blocks, streets | regions |
+| blocks | sub-districts | blocks, the streets between them | regions |
 | lots | blocks | lots, open ground | regions |
 | layout | lots | buildings' footprints, yards, drives, parking, … | regions, and each lot's answers (`data.layout`) |
 | buildings | buildings | stories, walls, roofs, bays | each building's description (`data.building`), derived when drawn |
@@ -267,7 +267,7 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   (`2026-12-28-handed-down-design.md`, proposed).
 - **Facings are carried only from blocks to lots** (`blocks/sides.ts`): the rule that lays the streets says what each side of a block faces.
   Sub-districts and districts still look around for their roads and borders (`blocks/edges.ts`).
-- **A street isn't in the tree** (planned: `2026-12-28-streets-in-the-tree-design.md`). Its roads are, as strips cut by whatever they cross, so a street's answers are
+- **A street isn't in the tree** (under way: `2026-12-28-streets-in-the-tree-design.md`; those along sub-districts' borders are pieces of the superblock that made the border). Its roads are, as strips cut by whatever they cross, so a street's answers are
   kept on the site, by road, and what's declared on one strip is read on them all.
 
 **Buildings**

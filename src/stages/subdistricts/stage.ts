@@ -10,6 +10,14 @@ import { area, bounds } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import type { Developed } from '../blocks/rules.js';
 import { RoadIndex } from '../blocks/roads.js';
+import { familyOf } from '../blocks/rules.js';
+import { nameStreets, type StreetToName } from '../blocks/names.js';
+import { groundHeightAt } from '../../doc/ground.js';
+import { NAME_FIELD } from '../../naming/fields.js';
+import { chainRoutes } from '../../naming/routes.js';
+import { digest } from '../../pipeline/seeds.js';
+import { streetScope } from '../streets/declared.js';
+import { COLLECTOR_WIDTH, layBorders } from './borders.js';
 import { cutRegion } from '../districts/cut.js';
 import { sharedLength, TOUCH } from '../districts/graph.js';
 import type { Stage } from '../types.js';
@@ -19,6 +27,8 @@ import { codeOf, labelOf, nominal, stepCandidates } from './rules.js';
 import { kernelOf } from '../kernel.js';
 import { pieceStream } from '../../levels/decide.js';
 
+export const STREET_TURN = 60; // degrees: a street carries its name on across a junction turning this much
+export const STREET_JOG = 25; // m: or jogging this far sideways across a road
 const SAMPLE = 20; // m between outline samples when looking for an arterial alongside
 // How strongly a piece's difference from its district's mean field moves its step (measured: 1.5
 // shows every level somewhere without emptying the middle ones).
@@ -39,6 +49,7 @@ export const SUBDISTRICTS_NAMES = {
   subdistrictSize: 'superblock.subdistrict-size',
   variation: 'site.variation',
   openLand: 'superblock.open-land',
+  collectorWidth: 'subdistrict.collector-width',
 } satisfies Names;
 
 export const subdistricts: Stage = {
@@ -48,7 +59,10 @@ export const subdistricts: Stage = {
     { key: SUBDISTRICTS_NAMES.subdistrictSize, label: 'Sub-district size', type: 'number', min: 50, max: 600, step: 10, default: 150, unit: 'ha', help: 'Superblocks over 1.5× this are cut' },
     { key: SUBDISTRICTS_NAMES.variation, label: 'Variation', type: 'number', min: 0, max: 3, step: 0.1, default: 1, unit: 'steps', help: 'Noise on the density field' },
     { key: SUBDISTRICTS_NAMES.openLand, label: 'Open land', type: 'number', min: 0, max: 2, step: 0.1, default: 1, unit: '×', help: 'How often sub-districts are left Undeveloped' },
+    COLLECTOR_WIDTH,
   ],
+  overridable: { collector: [NAME_FIELD] },
+  overrideScope: streetScope,
 
   // A sub-district's step, among its district type's (or Undeveloped): set by the user on a
   // sub-district, or above it for every sub-district there, it holds where the type allows it.
@@ -57,7 +71,7 @@ export const subdistricts: Stage = {
   run(input) {
     const { tree, leaves, settings, rng, attr } = input, kernel = kernelOf(input), seed = input.seed ?? 0;
     const t0 = performance.now();
-    const s = settingsFrom(settings, SUBDISTRICTS_NAMES) as Settings & { subdistrictSize: number; variation: number; openLand: number };
+    const s = settingsFrom(settings, SUBDISTRICTS_NAMES) as Settings & { subdistrictSize: number; variation: number; openLand: number; collectorWidth: number };
     const children = new Map<string, RegionNode[]>();
     rng(); // (the draws were the stage's stream; now each piece's own, and the field keeps its seed)
     const fieldSeed = Math.floor(rng() * 2 ** 31);
@@ -123,14 +137,40 @@ export const subdistricts: Stage = {
     }));
     const { steps, openRefused } = assignSteps(infos, neighbours, s.openLand);
 
-    // 4. Nodes and stats.
-    const stats: Record<string, number> = { subdistricts: pieces.length, undeveloped: 0, undevelopedHa: 0, openRefused };
+    // 4. The streets along their borders, and what they leave of each. A name goes as far as the street does; the
+    // streets the blocks stage lays take theirs from these where they line up.
+    const { streets, rest } = layBorders(pieces.map((p, i) => ({ id: p.id, parent: p.parent.id, fp: p.fp, developed: steps[i] !== 0, dense: familyOf(p.type) === 'dense' })), s.collectorWidth, q => !!roads.at(q));
+    const numbered = new Map<string, number>();
+    const laid = streets.map(st => {
+      const p = pieces[st.along[0]], n = numbered.get(p.parent.id) ?? 0, stem = attr(p.parent, 'nameStem');
+      numbered.set(p.parent.id, n + 1);
+      return { ...st, id: `st:${digest(p.parent.id).slice(0, 6)}:${n}`, type: p.type, stem: typeof stem === 'string' && stem ? stem : undefined };
+    });
+    const routes = new Map(chainRoutes(laid.map(st => ({ id: st.id, points: st.line })), { maxTurn: STREET_TURN, maxGap: 2 * arterialHalf + s.collectorWidth, lateral: STREET_JOG, corners: true })
+      .flatMap(c => { const first = laid.find(st => c.ids.includes(st.id))!.id; return c.ids.map(id => [id, first] as const); }));
+    const names = nameStreets(laid.map((st): StreetToName => ({ id: st.id, route: routes.get(st.id), category: 'C', points: st.line, type: st.type, stem: st.stem })),
+      (tree.data?.roads ?? []).flatMap(r => (r.name ? [r.name] : [])), (x, z) => groundHeightAt(tree, x, z), input.naming);
+    const count = new Map<string, number>();
+    for (const st of laid) for (const [parent, land] of st.land) {
+      const n = count.get(parent) ?? 0, name = `collector:${n}`;
+      count.set(parent, n + 1);
+      children.set(parent, [...(children.get(parent) ?? []), {
+        id: childId(parent, name), name, kind: 'collector', stage: 'subdistricts', geometry: makeSlab(land), children: [],
+        attrs: { road: st.id, width: st.width, route: routes.get(st.id)!, roadName: names.get(st.id)!, ...(st.edge ? { edge: true } : {}) },
+        data: { line: st.line }, dataStage: { line: 'subdistricts' },
+      }]);
+    }
+
+    // 5. Nodes and stats.
+    const stats: Record<string, number> = { subdistricts: 0, undeveloped: 0, undevelopedHa: 0, openRefused, borderStreets: laid.filter(st => !st.edge).length, edgeStreets: laid.filter(st => st.edge).length };
     pieces.forEach((p, i) => {
+      if (!rest[i].length) return; // (all street)
+      stats.subdistricts++;
       const step = steps[i], code = codeOf(p.type, step), ha = area(p.fp) / 1e4;
       if (step === 0) { stats.undeveloped++; stats.undevelopedHa += ha; }
       stats[`ha:${code}`] = Math.round((stats[`ha:${code}`] ?? 0) + ha);
       const node: RegionNode = {
-        id: p.id, name: p.name, kind: 'subdistrict', stage: 'subdistricts', geometry: makeSlab(p.fp),
+        id: p.id, name: p.name, kind: 'subdistrict', stage: 'subdistricts', geometry: makeSlab(rest[i]),
         attrs: { 'subdistrict.step': step, code, label: labelOf(p.type, step) }, children: [],
       };
       const kids = children.get(p.parent.id) ?? [];

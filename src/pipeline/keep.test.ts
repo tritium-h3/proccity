@@ -28,8 +28,8 @@ const edited = (doc: CityDoc, from: string) => {
 beforeAll(() => {
   const d = { ...createCityDoc({ name: 'd', seed: 1, now: 'n', id: 'o', size: 5000, stages: STAGES }), generatedThrough: STAGES.length - 1 };
   base = { ...d, tree: generate({ doc: d, fromStage: 0, stages: STAGES }).tree };
-  // with edits already made in it: a style on a building, stories on a lot, a zone's size of lots on a block
-  const b = gather(base.tree, 'building').filter(x => x.data?.building && inIt(x)), lots = gather(base.tree, 'lot').filter(l => l.children.length > 2 && inIt(l)), blocks = gather(base.tree, 'block').filter(x => x.children.length > 3 && inIt(x));
+  // with edits already made in it: a style on a building (no house: they have their own), stories on a lot, a zone's size of lots on a block
+  const b = gather(base.tree, 'block').filter(x => !/R$/.test(String(x.attrs['block.zone']))).flatMap(x => gather(x, 'building')).filter(x => x.data?.building && inIt(x)), lots = gather(base.tree, 'lot').filter(l => l.children.length > 2 && inIt(l)), blocks = gather(base.tree, 'block').filter(x => x.children.length > 3 && inIt(x));
   const edit = (o: Override, from: string) => {
     const doc = { ...base, overrides: [...base.overrides, o] }, { part, tree } = again(doc, [o], at(from));
     base = { ...doc, tree, overrides: part.overrides };

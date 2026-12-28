@@ -9,19 +9,17 @@ import { nameStreets, type StreetToName } from './names.js';
 import { chainRoutes } from '../../naming/routes.js';
 import { childId, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
-import { difference, intersect, offsetPolyline, union } from '../../grammar/clipper.js';
 import { area, bounds, containsPoint } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { TYPE_LABEL } from '../districts/rules.js';
 import { digest } from '../../pipeline/seeds.js';
 import type { SettingField, Stage, StageInput } from '../types.js';
 import { STEP_BLOCKS, STEPS } from '../subdistricts/rules.js';
-import { divideAll, HARD_GRADE, type BlockSettings, type DivideCtx, type Item, type Street } from './divide.js';
+import { divideAll, HARD_GRADE, type BlockSettings, type DivideCtx, type Item } from './divide.js';
 import { Junctions } from './junctions.js';
 import { classifyBoundary, runsOf } from './edges.js';
 import { makeField } from './field.js';
 import { heightRaster } from './height.js';
-import { extend, offsetPath } from './geometry.js';
 import { RoadIndex } from './roads.js';
 import { familyOf, smallestLot, ZONES, type Developed } from './rules.js';
 import { rankedRoads } from './rank.js';
@@ -29,7 +27,9 @@ import { facesOn, sidesOf } from './sides.js';
 import { zoneCandidates } from './zones.js';
 import { kernelOf } from '../kernel.js';
 import { none } from '../../levels/decide.js';
-import { isStreets } from '../values.js';
+import { streetScope } from '../streets/declared.js';
+import { areaAt, areaOf, beyond, COLLECTOR_WIDTH, type Area } from '../subdistricts/borders.js';
+import { STREET_JOG, STREET_TURN } from '../subdistricts/stage.js';
 
 /** Each density step's block depth, length and collector spacing, densest first, grouped per step
  *  (the panel folds each group away). Defaults: `STEP_BLOCKS`. */
@@ -47,10 +47,6 @@ function stepFields(): SettingField[] {
   return out;
 }
 
-const PROBE = 2; // m beyond an outline edge, to see what's on the other side
-const CRUMB = 100; // m²
-const STREET_TURN = 60; // degrees: a street carries its name on across a junction turning this much
-const STREET_JOG = 25; // m: or jogging this far sideways across a road
 
 export interface StreetData { id: string; points: Point2[]; category: 'C' | 'L'; width: number; route?: string; name?: string }
 
@@ -78,19 +74,19 @@ export const blocks: Stage = {
   id: 'blocks',
   title: 'Blocks',
   settings: [
-    { key: BLOCKS_NAMES.collectorWidth, label: 'Collector width', type: 'number', min: 12, max: 30, step: 1, default: 18, unit: 'm', help: 'Including verges', setAt: 'site' },
     { key: BLOCKS_NAMES.localWidth, label: 'Local road width', type: 'number', min: 8, max: 20, step: 1, default: 12, unit: 'm', help: 'Including verges' },
     { key: BLOCKS_NAMES.blockSize, label: 'Block size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every step’s block depth, length and collector spacing' },
     { key: BLOCKS_NAMES.localGrade, label: 'Max grade', type: 'number', min: 4, max: 20, step: 1, default: 10, unit: '%', help: 'For collectors and local roads' },
     ...stepFields(),
   ],
+  uses: [COLLECTOR_WIDTH],
 
   overridable: {
     collector: [NAME_FIELD], local: [NAME_FIELD],
   },
   // A rename, or a street's own value, applies to the whole route, whichever strip it was made on.
   overrideScope(node, keys) {
-    return keys.some(k => k === 'name' || isStreets(k)) && typeof node.attrs.route === 'string' ? `route:${node.attrs.route}` : node.id;
+    return streetScope(node, keys);
   },
 
   // A block's zone, among its district's zones whose lots may face a road it borders: the user's holds
@@ -116,85 +112,46 @@ export const blocks: Stage = {
     for (const r of tree.data?.roads ?? []) roads.add({ points: r.points, category: 'A', half: arterialHalf });
 
     const streets: StreetData[] = [];
-    const stats: Record<string, number> = { subdistricts: 0, blocks: 0, collectors: 0, locals: 0, borderStreets: 0, edgeStreets: 0, withCollectors: 0, unzoned: 0, zoneRestricted: 0, roadless: 0, roadlessHa: 0 };
+    const routeIds = new Map<string, string>();
+    const toName: StreetToName[] = [];
+    const stats: Record<string, number> = { subdistricts: 0, blocks: 0, collectors: 0, locals: 0, withCollectors: 0, unzoned: 0, zoneRestricted: 0, roadless: 0, roadlessHa: 0 };
     const superblocks = leaves
       .filter(n => n.kind === 'subdistrict' && n.attrs['subdistrict.step'] !== 0)
       .sort((a, b) => a.id.localeCompare(b.id));
 
-    // 1. Shared border streets, for every sub-district before any is divided: each side cuts half a
-    //    collector along a border with another developed sub-district, and together they make one
-    //    street. Both sides find the same border line, so the street is recorded once. Beside an
-    //    Undeveloped sub-district a dense one takes a whole collector (`edge`): there's no block
-    //    stage on the other side to take half.
-    type Area = { id: string; developed: boolean; fp: MultiPolygon; b: ReturnType<typeof bounds> };
-    const areaOf = (n: RegionNode, developed: boolean): Area => ({ id: n.id, developed, fp: n.geometry.footprint, b: bounds(n.geometry.footprint) });
-    const dists: Area[] = [], subs: Area[] = [];
+    // 1. The streets along the borders are laid already. What's open round each sub-district: water, the site's edge,
+    //    Undeveloped land with no street beside it.
+    const along = new Map<string, StreetData>(), names0 = new Set<string>();
     walk(tree, n => {
-      if (n.kind === 'district') dists.push(areaOf(n, n.attrs['district.type'] !== 'undeveloped'));
-      if (n.kind === 'subdistrict') subs.push(areaOf(n, n.attrs['subdistrict.step'] !== 0));
+      if (n.kind !== 'collector' || !n.data?.line) return;
+      const id = String(n.attrs.road), route = String(n.attrs.route), name = String(n.attrs.roadName);
+      if (!along.has(id)) along.set(id, { id, points: n.data.line, category: 'C', width: Number(n.attrs.width), route, name });
+      names0.add(name);
     });
-    const find = (list: Area[], p: Point2) => list.find(d => p[0] >= d.b.minX && p[0] <= d.b.maxX && p[1] >= d.b.minZ && p[1] <= d.b.maxZ && containsPoint(d.fp, p));
-    const half = s.collectorWidth / 2;
+    for (const st of along.values()) { streets.push({ ...st }); roads.add({ points: st.points, category: 'C', half: st.width / 2 }); }
+    const dists: (Area & { developed: boolean })[] = [], subs: (Area & { developed: boolean })[] = [];
+    walk(tree, n => {
+      if (n.kind === 'district') dists.push({ ...areaOf(n.geometry.footprint), developed: n.attrs['district.type'] !== 'undeveloped' });
+      if (n.kind === 'subdistrict') subs.push({ ...areaOf(n.geometry.footprint), developed: n.attrs['subdistrict.step'] !== 0 });
+    });
     const site = bounds(tree.geometry.footprint);
     const offSite = (p: Point2) => p[0] < site.minX || p[0] > site.maxX || p[1] < site.minZ || p[1] > site.maxZ;
     const water = tree.children.filter(n => ['sea', 'river', 'pond'].includes(n.kind)).map(n => n.geometry.footprint);
-    const borders = new Map<string, { lines: Point2[][]; strips: MultiPolygon[]; edges: Point2[][]; edgeStrips: MultiPolygon[]; pieces: MultiPolygon[]; open: RoadIndex }>();
-    const seen = new Set<string>();
-    const streetIds = new Map<string, string>();
-    const routeIds = new Map<string, string>();
-    const toName: StreetToName[] = [];
-    const key = (line: Point2[]) => [line[0], line[line.length - 1]].map(p => `${Math.round(p[0])},${Math.round(p[1])}`).sort().join('|');
+    const openRound = new Map<string, RoadIndex>();
     for (const sb of superblocks) {
-      const dense = familyOf(attr(sb, 'district.type') as Developed) === 'dense';
       const runs = classifyBoundary(sb.geometry.footprint, (mid, out) => {
-        if (roads.at(mid)) return 'A';
-        const p: Point2 = [mid[0] + out[0] * PROBE, mid[1] + out[1] * PROBE];
+        if (roads.at(mid)) return 'road';
+        const p = beyond(mid, out);
         if (offSite(p) || water.some(w => containsPoint(w, p))) return 'open';
-        const sub = find(subs, p);
-        if (sub) return sub.id === sb.id ? 'none' : sub.developed ? 'border' : dense ? 'edge' : 'open';
-        const d = find(dists, p);
-        return d && !d.developed ? 'open' : 'none';
+        const land = areaAt(subs, p) ?? areaAt(dists, p);
+        return land && !land.developed ? 'open' : 'none';
       });
-      // No arterial or border anywhere round it (a district the arterials never reached): any road
-      // here would join nothing, so it stays one block.
-      if (!runs.flat().some(r => r.kind === 'A' || r.kind === 'border' || r.kind === 'edge')) { stats.roadless++; stats.roadlessHa += Math.round(area(sb.geometry.footprint) / 1e4); }
+      // No road anywhere round it (a district the arterials never reached): any road here would join
+      // nothing, so it stays one block.
+      if (!runs.flat().some(r => r.kind === 'road')) { stats.roadless++; stats.roadlessHa += Math.round(area(sb.geometry.footprint) / 1e4); }
       const open = new RoadIndex();
       for (const line of runsOf(runs, 'open')) open.add({ points: line, category: 'L', half: 0 });
-      const lines = runsOf(runs, 'border');
-      const strips: MultiPolygon[] = [];
-      // Each strip takes only what earlier ones left: cut independently, strips overlapped where
-      // they met at a corner (an edge collector beside a border one, most often).
-      let claimed: MultiPolygon = [];
-      const claim = (strip: MultiPolygon) => {
-        const own = claimed.length && strip.length ? difference(strip, claimed) : strip;
-        if (area(own) > 0) claimed = union([...claimed, ...own], []);
-        return own;
-      };
-      for (const line of lines) {
-        const strip = claim(intersect(sb.geometry.footprint, offsetPolyline(extend(line, s.collectorWidth), half, 'butt')));
-        strips.push(strip);
-        if (area(strip) > 0) roads.add({ points: line, category: 'C', half });
-      }
-      const edges: Point2[][] = [], edgeStrips: MultiPolygon[] = [];
-      for (const line of runsOf(runs, 'edge')) {
-        const strip = claim(intersect(sb.geometry.footprint, offsetPolyline(extend(line, s.collectorWidth), s.collectorWidth, 'butt')));
-        if (area(strip) <= 0) continue;
-        // Rings keep the interior on their left, so a positive offset moves the centreline inwards.
-        const centre = offsetPath(line, half);
-        edges.push(centre);
-        edgeStrips.push(strip);
-        roads.add({ points: centre, category: 'C', half });
-      }
-      const taken = union([...strips, ...edgeStrips].flat(), []);
-      const rest = taken.length ? difference(sb.geometry.footprint, taken) : sb.geometry.footprint;
-      // Crumbs where a strip's end meets an arterial at a slant join the strip, not a block.
-      const pieces: MultiPolygon[] = [];
-      for (const poly of rest) {
-        if (area([poly]) < CRUMB && strips.length) strips[0] = union(strips[0], [poly]);
-        else if (area([poly]) < CRUMB && edgeStrips.length) edgeStrips[0] = union(edgeStrips[0], [poly]);
-        else pieces.push([poly]);
-      }
-      borders.set(sb.id, { lines, strips, edges, edgeStrips, pieces, open });
+      openRound.set(sb.id, open);
     }
 
     // 2. Divide every sub-district in one queue, each piece by its own sub-district's context, so
@@ -211,19 +168,18 @@ export const blocks: Stage = {
       if (!fields.has(fieldKey)) fields.set(fieldKey, makeField(height, family, mine.localGrade / 100, (HARD_GRADE * mine.localGrade) / 100));
       // A block must hold one lot of its district's smallest zone (the lots stage's table).
       const lot = smallestLot(type, step);
-      const open = borders.get(sb.id)!.open;
+      const open = openRound.get(sb.id)!;
       const ctx: DivideCtx = {
         family, step, s: mine, minBlockArea: lot.area, minDepth: lot.depth, rng, roads, junctions,
         field: fields.get(fieldKey), height, openAt: p => !!open.at(p),
       };
-      for (const piece of borders.get(sb.id)!.pieces) items.push({ owner: sb.id, piece, ctx });
+      for (const poly of sb.geometry.footprint) items.push({ owner: sb.id, piece: [poly], ctx });
     }
     const divided = divideAll(items);
     for (const [k, v] of Object.entries(divided.stats)) stats[k] = (stats[k] ?? 0) + v;
 
     for (const sb of superblocks) {
       const type = attr(sb, 'district.type') as Developed;
-      const border = borders.get(sb.id)!;
       const out = divided.byOwner.get(sb.id) ?? { streets: [], strips: [], blocks: [] };
       stats.subdistricts++;
       // A superblock no cut fits is still a block (one child), so it gets a zone like any other.
@@ -234,35 +190,15 @@ export const blocks: Stage = {
       // Streets are numbered within the sub-district that made them, so those of others keep their ids.
       const mine = `st:${digest(sb.id).slice(0, 6)}`;
       let made = 0;
-      const addStreet = (st: Street, strip: MultiPolygon, record: boolean, extra: Settings = {}) => {
-        const kind = st.category === 'C' ? 'collector' : 'local';
-        // A shared border street keeps the id it was first recorded under.
-        const id = record ? `${mine}:${made++}` : streetIds.get(key(st.points)) ?? `${mine}:${made++}`;
-        if (record) {
-          // A route is named by its first recorded segment.
-          let route: string | undefined;
-          if (st.route) { route = routeIds.get(st.route) ?? id; routeIds.set(st.route, route); }
-          streets.push({ id, points: st.points, category: st.category, width: st.width, ...(route ? { route } : {}) });
-          const stem = attr(sb, 'nameStem');
-          toName.push({ id, route, category: st.category, points: st.points, type, stem: typeof stem === 'string' && stem ? stem : undefined });
-          streetIds.set(key(st.points), id);
-        }
-        kids.push(node(`${kind}:${count[kind]++}`, kind, strip, { road: id, width: st.width, ...extra }));
-      };
-      border.lines.forEach((line, i) => {
-        // A strip earlier strips took all of (or that missed the footprint) makes no region.
-        if (!border.strips[i] || area(border.strips[i]) <= 0) return;
-        const k = key(line), first = !seen.has(k);
-        seen.add(k);
-        if (first) { stats.borderStreets++; stats.collectors++; }
-        addStreet({ points: line, category: 'C', width: s.collectorWidth }, border.strips[i], first);
-      });
-      border.edges.forEach((line, i) => {
-        stats.edgeStreets++; stats.collectors++;
-        addStreet({ points: line, category: 'C', width: s.collectorWidth }, border.edgeStrips[i], true, { edge: true });
-      });
       out.streets.forEach((st, i) => {
-        addStreet(st, out.strips[i], true);
+        const kind = st.category === 'C' ? 'collector' : 'local', id = `${mine}:${made++}`;
+        // A route is named by its first recorded segment.
+        let route: string | undefined;
+        if (st.route) { route = routeIds.get(st.route) ?? id; routeIds.set(st.route, route); }
+        streets.push({ id, points: st.points, category: st.category, width: st.width, ...(route ? { route } : {}) });
+        const stem = attr(sb, 'nameStem');
+        toName.push({ id, route, category: st.category, points: st.points, type, stem: typeof stem === 'string' && stem ? stem : undefined });
+        kids.push(node(`${kind}:${count[kind]++}`, kind, out.strips[i], { road: id, width: st.width }));
         stats[st.category === 'C' ? 'collectors' : 'locals']++;
       });
       if (out.streets.some(st => st.category === 'C')) stats.withCollectors++;
@@ -279,20 +215,23 @@ export const blocks: Stage = {
     // sideways, or turning a lone corner at any angle, keeps its name.
     const byStreet = new Map(streets.map((st, i) => [st.id, { st, i }]));
     const chained = chainRoutes(streets, { maxTurn: STREET_TURN, maxGap: 2 * arterialHalf + s.localWidth, lateral: STREET_JOG, corners: true, group: id => byStreet.get(id)!.st.route });
+    // (one along a border has its name already, and a street lined up with it takes that)
     const merged = new Map<string, string>();
     for (const c of chained) if (c.ids.length > 1) {
-      const first = c.ids.reduce((a, b) => (byStreet.get(a)!.i <= byStreet.get(b)!.i ? a : b));
-      for (const id of c.ids) merged.set(id, first);
+      const first = c.ids.reduce((a, b) => (byStreet.get(a)!.i <= byStreet.get(b)!.i ? a : b)), route = along.get(first)?.route ?? first;
+      for (const id of c.ids) if (!along.has(id)) merged.set(id, route);
     }
-    for (const st of streets) { const r = merged.get(st.id); if (r) st.route = r; else delete st.route; }
+    for (const st of streets) if (!along.has(st.id)) { const r = merged.get(st.id); if (r) st.route = r; else delete st.route; }
     for (const t of toName) t.route = merged.get(t.id);
+    const known = new Map([...along.values()].map(st => [st.route!, st.name!]));
     // Names, one per route, after every street is known (a route crosses sub-districts).
-    const names = nameStreets(toName, (tree.data?.roads ?? []).flatMap(r => (r.name ? [r.name] : [])), (x, z) => height.at(x, z), naming);
+    const names = nameStreets(toName.filter(t => !known.has(t.route ?? t.id)), [...(tree.data?.roads ?? []).flatMap(r => (r.name ? [r.name] : [])), ...names0], (x, z) => height.at(x, z), naming);
     const routeOf = new Map(streets.map(st => [st.id, st.route ?? st.id]));
-    for (const st of streets) st.name = names.get(st.id);
+    for (const st of streets) st.name = known.get(st.route ?? st.id) ?? names.get(st.id);
+    const nameOf = new Map(streets.map(st => [st.id, st.name]));
     for (const kids of children.values()) for (const k of kids) {
       if ((k.kind !== 'collector' && k.kind !== 'local') || typeof k.attrs.road !== 'string') continue;
-      const name = names.get(k.attrs.road);
+      const name = nameOf.get(k.attrs.road);
       if (name) { k.attrs.roadName = name; k.attrs.route = routeOf.get(k.attrs.road)!; }
     }
     // What each block faces, now every street is laid and its route known; then its zone, from that.

@@ -1,6 +1,6 @@
 # Streets in the tree
 
-Status: proposed. The owner (2026-12-28) agreed where a street belongs and what holds for the whole of one; the rest is for review.
+Status: agreed (the owner, 2026-12-28), being built. Done: streets along sub-districts' borders are pieces (step 1, first half).
 
 It builds on `2026-12-28-handed-down-design.md`: a piece knows only what the piece above hands it. A street has no piece above it today, so it
 can't be handed anything, and everything about streets is found, stored and edited in its own way.
@@ -135,6 +135,9 @@ alleys, pedestrian streets and squares become levels like any other. None of it 
 ## Building it
 
 1. **Streets, parts and junctions as pieces**, from the streets as they're laid now. Border streets become one piece. The city looks the same.
+   - *Built: border streets.* `subdistricts/borders.ts` lays them, one piece in the superblock. Along a **district's** border the land is two districts', each with its own superblocks,
+     so there the street is still two halves; it becomes one when the streets on districts' borders are the site's, as arterials' gateways are. (Seed 1: 25 of 46.)
+   - *Next:* the other streets' parts, their blocks and sides, and junctions.
 2. **Their decisions on them**: shared ones on the plan, the rest on parts, and the inspector over ordinary pieces. `overlay` and `onRoute` go. The city looks the
    same.
 3. **Crossings**, each sub-district laying its own streets. This is the one that changes the city, and it's looked at with the owner.

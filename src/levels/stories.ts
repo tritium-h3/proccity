@@ -30,12 +30,14 @@ export const STACK_PARTS = (['shop', 'office', 'home'] as const).flatMap(u => [c
 /** What's linked to a height, whichever kind of building fills it. */
 export const HEIGHT_PARTS = [...STACK_PARTS, 'body.stories', 'body.story-height'];
 
-/** What a user's stories, or height, may override above them: a row's height, and its style, which allows only
+/** What a user's stories, height or look may override above them: a row's height, and its style, which allows only
  *  some numbers of stories (its colors go with it). */
 const LOOK = ['building.style', 'wall.color', 'roof.color'];
 export const LINKED: Linked = {
   ...Object.fromEntries(HEIGHT_PARTS.map(name => [name, ['layout.height', ...HEIGHT_PARTS.filter(x => x !== name), ...LOOK]])),
   'layout.height': [...HEIGHT_PARTS, ...LOOK],
+  // and a style overrides the colors of the one above it, as a color does the style
+  ...Object.fromEntries(LOOK.map(name => [name, LOOK.filter(x => x !== name)])),
 };
 
 /** Whether a building's height or anything it adds up to is declared: then the rest follow it. */

@@ -7,6 +7,7 @@ import { derive, nodes } from '../../levels/derive.js';
 import { generate } from '../../pipeline/generate.js';
 import { declaredIn } from '../../pipeline/declaredIn.js';
 import { answersOf } from '../declared.js';
+import { again, on } from '../../pipeline/testing.js';
 import { STAGES } from '../index.js';
 import { describe as describeBuilding } from './describe.js';
 
@@ -96,5 +97,19 @@ describe('buildings stage', () => {
       if (d['stack.home-height'] !== undefined) expect(Number(d['stack.home-height'])).toBeLessThanOrEqual(3.2);
     }
     expect([...nodes(derive('building', { footprint: [[-5, 4], [5, 4], [5, -4], [-5, -4]], context: { sides: [0, 1, 2, 3].map(() => ({ facing: 'neighbor' as const, distance: 3 })), entrances: [] }, height: 9, plinth: 0 }).tree)].length).toBeGreaterThan(5);
+  });
+
+  it('lets a user give one building of a uniform row a style its row’s colors don’t go with', { timeout: 60_000 }, () => {
+    const b = lotsOf().filter(x => x.block.data?.row?.['building.row'] === 'uniform').flatMap(x => x.buildings)
+      .find(x => x.data?.building && valueOf(x, 'building.style') === 'concrete' && String(valueOf(x, 'wall.color')).includes('concrete'))!;
+    const o = on(b, { 'building.style': 'stucco' }, 'u'), doc = { ...createCityDoc({ name: 'buildings', seed: 1, now: 'n', id: 'o', stages: STAGES }), generatedThrough: STAGES.length - 1, tree: city(), overrides: [o] };
+    const { part, tree } = again(doc, [o], STAGES.findIndex(s => s.id === 'buildings'));
+    expect(part.dropped).toEqual([]);
+    let now: RegionNode | undefined, lot: RegionNode | undefined;
+    walk(tree, n => { if (n.kind === 'lot' && b.id.startsWith(`${n.id}/`)) lot = n; if (n.id === b.id) now = n; });
+    const d = describeBuilding(now!, lot!, declaredIn({ tree, parameters: {}, overrides: [o] }, STAGES))!;
+    const all = { ...answersOf(d.given), ...d.decisions };
+    expect(all['building.style']).toBe('stucco');
+    expect(String(all['wall.color'])).not.toContain('concrete');
   });
 });

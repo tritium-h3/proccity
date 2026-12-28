@@ -210,7 +210,8 @@ export function walkToRoad(piece: MultiPolygon, e: Point2, isRoad: (p: Point2) =
   return best;
 }
 
-/** Shift a polyline sideways by `d` (+ left of its direction), mitring at its vertices. */
+/** Shift a polyline sideways by `d` (+ left of its direction), mitering at its vertices: no farther than about 3 × `d`,
+ *  since where a path nearly doubles back a full miter runs off for kilometers. */
 export function offsetPath(path: Point2[], d: number): Point2[] {
   const normals = path.slice(1).map((q, i) => {
     const p = path[i], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
@@ -218,7 +219,7 @@ export function offsetPath(path: Point2[], d: number): Point2[] {
   });
   return path.map((p, i) => {
     const a = normals[Math.max(0, i - 1)], b = normals[Math.min(normals.length - 1, i)];
-    const mx = a[0] + b[0], mz = a[1] + b[1], dot = a[0] * mx + a[1] * mz || 1;
+    const mx = a[0] + b[0], mz = a[1] + b[1], dot = Math.max(0.2, a[0] * mx + a[1] * mz);
     return [p[0] + (mx * d) / dot, p[1] + (mz * d) / dot];
   });
 }

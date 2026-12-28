@@ -314,6 +314,10 @@ update the document's list of departures.
     in sparser types (`OPEN`; never Financial unpinned), refused if it cuts a developed piece off
     from the arterials or empties a district. Steps a user set (`subdistrict.step`, on the piece or
     above it, through the kernel's `given`) apply first; the Undeveloped draw is each piece's own stream.
+  - `borders.ts`: **the streets along the borders are this stage's** (`2026-12-28-streets-in-the-tree-design.md`), laid by the rule that makes the borders, before
+    anything divides what's between them: a collector for each pair of developed neighbors, or a whole one on a dense piece's side of Undeveloped land (`edge`). One piece (`collector:<n>`, a child of
+    the superblock, its centerline in `data.line`), or half in each superblock along a district's border. A sub-district no wider than its street is all street, and isn't made.
+    Named here, before the streets the blocks stage lays, which take the name of one they line up with. A stage reading a setting an earlier one lists has it in `Stage.uses` (`subdistrict.collector-width`).
   - Attrs `subdistrict.step` (a string: the pipeline writes choice overrides straight into attrs), `code`,
     `label` (the type is its district's: `heldBy`). Site data `subdistrictStats`.
 - **`stages/blocks/`:** each developed **sub-district** is divided by collectors, then local
@@ -321,11 +325,10 @@ update the document's list of departures.
   zones, road facing and use weights are in `rules.ts`, copied from the owner's notes
   (`docs/notes/zoningBlocks.md` is the source of truth). Undeveloped sub-districts and
   superblocks are left alone.
-  - `edges.ts`: a sub-district's outline is arterial, **border** (another developed
-    sub-district: every border gets a shared collector, half each side, since every block must
-    face a road), **edge** (an Undeveloped sub-district beside a dense type: a whole collector on
-    this side, "big lots, then across the street nothing") or **open** (water, Undeveloped land,
-    the site edge, and Undeveloped sub-districts beside Suburban or Rural). Blocks meet open land
+  - `edges.ts`: an outline as runs, by what lies beyond. A sub-district meets a road (an arterial, or a street along its
+    border, laid by the sub-districts stage: every block must face a road; beside Undeveloped land a dense type has a whole
+    collector on its side, "big lots, then across the street nothing") or **open** land (water, Undeveloped land,
+    the site edge). Blocks meet open land
     with a rough edge; the owner wants rough outskirts and no shore or park-edge roads.
   - **The principle (the owner, 2026-11-27): a road carries on as far as it can, and the bigger
     the road, the wider the spacing of the junctions along it** (arterials met rarely, collectors
