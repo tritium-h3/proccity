@@ -132,16 +132,15 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
     const steps = new Map<string, number>();
     walk(doc.tree, n => { if (n.kind === 'subdistrict') steps.set(n.id, Number(n.attrs['subdistrict.step'])); });
     const kinds = new Map<string, Record<string, number>>();
-    let km = 0, wells = 0, props = 0;
+    let km = 0, props = 0;
     for (const { b, things } of all) {
       const type = typeOf(b)!, step = steps.get(subdistrictIdOf(b.on.id)), k = kinds.get(type) ?? {};
       for (const s of things) k[s.kind] = (k[s.kind] ?? 0) + 1;
       kinds.set(type, k);
-      if (type === 'suburban' && step !== undefined && step < 3 && ++wells) expect(things.some(s => s.kind === 'hydrant')).toBe(false);
+      if (type === 'suburban' && step !== undefined && step < 3) expect(things.some(s => s.kind === 'hydrant')).toBe(false);
       if (b.side !== 'median' && type !== 'rural') { km += (b.link.to - b.link.from) / 2000; props += things.filter(s => s.kind === 'bench' || s.kind === 'can' || s.kind === 'shelter').length; }
       if (things.some(s => s.kind === 'shelter')) expect(b.strip.deep).toBeGreaterThanOrEqual(2.9);
     }
-    expect(wells).toBeGreaterThan(20);
     expect(props).toBeGreaterThan(20);
     expect(props / km).toBeLessThan(4);
     for (const [type, k] of kinds) {
@@ -151,6 +150,17 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
       if (type === 'town-core') expect(k.shelter).toBeUndefined();
       if (type === 'town-business') expect(k.bench).toBeUndefined();
     }
+  });
+  it('gives a low-density part of a suburb no hydrants, though the rest is on mains', () => {
+    const tree = structuredClone(doc.tree), parts: RegionNode[] = [];
+    walk(tree, n => { if (n.kind === 'subdistrict' && typeOfDistrict(n) === 'suburban') parts.push(n); });
+    const low = parts.find(n => Number(n.attrs['subdistrict.step']) > 0)!;
+    for (const n of parts) n.attrs['subdistrict.step'] = n === low ? 2 : 3;
+    const hydrants = (d: CityDoc) => { const p = placerOf(d); return sidesOf(p).filter(b => subdistrictIdOf(b.on.id) === low.id).flatMap(b => p.on(b).things).filter(s => s.kind === 'hydrant').length; };
+    const next = make({ ...doc, tree }).doc;
+    expect(Object.keys(next.tree.data!.furniture!.subdistricts ?? {}).length).toBeGreaterThan(0); // those that aren’t as most of the district
+    expect(hydrants(doc)).toBeGreaterThan(0);
+    expect(hydrants(next)).toBe(0);
   });
   it('sets a bench on one block side where a user asks for one', () => {
     const { b } = all.find(x => x.b.road.category === 'L' && x.b.side !== 'median' && benchesFit(x.b.strip) && x.b.link.b - x.b.link.a > 60 && !x.things.some(s => s.kind === 'bench'))!;
