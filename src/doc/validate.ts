@@ -101,6 +101,10 @@ function checkNode(v: unknown, path: string) {
         (r.points as unknown[]).forEach((p, j) => checkPoint(p, `${at}[${i}].points[${j}]`));
       });
     }
+    if (v.data.sections !== undefined) {
+      const at = `${path}.data.sections`;
+      if (!Array.isArray(v.data.sections) || !v.data.sections.every((x: unknown) => isObj(x) && Array.isArray(x.roads) && isObj(x.decisions) && typeof x.width === 'number')) fail(at, 'should be an array of cross-sections');
+    }
     if (v.data.blockStats !== undefined) {
       if (!isObj(v.data.blockStats) || !Object.values(v.data.blockStats).every(x => typeof x === 'number')) fail(`${path}.data.blockStats`, 'should map names to numbers');
     }

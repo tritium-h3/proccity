@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createCityDoc } from '../doc/create.js';
-import { findById, walk } from '../doc/tree.js';
+import { findById } from '../doc/tree.js';
 import type { CityDoc, Override, Point2, RegionNode } from '../doc/types.js';
 import { pathLabel } from '../levels/parts.js';
 import type { Declared } from '../levels/types.js';
@@ -13,7 +13,8 @@ import { containsPoint } from '../grammar/polygon.js';
 import { createGeneratorClient, type GeneratorClient } from '../pipeline/client.js';
 import { reach } from '../pipeline/within.js';
 import { describeDrop, labelFor, list, pieceOf, told } from './tell.js';
-import { newlyConflicting } from './decisions.js';
+import { newlyConflicting, onRoute } from './decisions.js';
+import { STREET_KINDS } from '../stages/streets/declared.js';
 import { pieceNames } from '../naming/nameOf.js';
 import { cityName } from '../naming/forms.js';
 import { Namer } from '../naming/namer.js';
@@ -64,14 +65,7 @@ export function overrideOn(doc: CityDoc, node: RegionNode, key: string, piece?: 
 /** The rename on a region: for a road strip, the newest rename on any strip of its route (a
  *  rename names the whole route). */
 export function renameFor(doc: CityDoc, node: RegionNode): Override | undefined {
-  const route = node.attrs.route;
-  if (typeof route !== 'string') return overrideOn(doc, node, 'name');
-  const named = doc.overrides.filter(o => 'name' in o.settings && (o.kind === 'arterial' || o.kind === 'collector' || o.kind === 'local'));
-  if (!named.length) return undefined;
-  const strips: RegionNode[] = [];
-  walk(doc.tree, n => { if (n.attrs.route === route && (n.kind === 'arterial' || n.kind === 'collector' || n.kind === 'local')) strips.push(n); });
-  return named.filter(o => strips.some(n => n.kind === o.kind && n.stage === o.stage && containsPoint(n.geometry.footprint, o.anchor)))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  return STREET_KINDS.has(node.kind) ? onRoute(doc, node, 'name') : overrideOn(doc, node, 'name');
 }
 
 export function useCityEditor() {
@@ -380,7 +374,7 @@ export function useCityEditor() {
       const d = docRef.current;
       const node = d && findById(d.tree, nodeId);
       if (!d || !node) return;
-      const site = node.kind === 'site', existing = site ? undefined : overrideOn(d, node, name, piece);
+      const site = node.kind === 'site', existing = site ? undefined : STREET_KINDS.has(node.kind) ? onRoute(d, node, name) : overrideOn(d, node, name, piece);
       const cleared = value === undefined ? [] : newlyConflicting(d, node, name, value, piece);
       const anchor = lastPickRef.current && containsPoint(node.geometry.footprint, lastPickRef.current) ? lastPickRef.current : pointIn(node);
       const strip = (list: Override[], ids: Set<string>) => list.flatMap(o => {

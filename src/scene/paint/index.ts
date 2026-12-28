@@ -16,9 +16,13 @@ export interface PackedPolys {
   footprints: Uint32Array;
   /** 4 bytes per footprint */
   rgba: Uint8Array;
+  /** per footprint: the coarsest pixel (m) it's painted at (thin lines only speckle a coarse one) */
+  upTo: Float32Array;
 }
 
-export function pack(list: { footprint: MultiPolygon; rgba: Rgba }[]): PackedPolys {
+export interface Painted { footprint: MultiPolygon; rgba: Rgba; upTo?: number }
+
+export function pack(list: Painted[]): PackedPolys {
   const coords: number[] = [], rings: number[] = [], polys: number[] = [], footprints: number[] = [];
   const rgba = new Uint8Array(list.length * 4);
   list.forEach(({ footprint, rgba: c }, i) => {
@@ -33,13 +37,13 @@ export function pack(list: { footprint: MultiPolygon; rgba: Rgba }[]): PackedPol
     rgba.set(c, i * 4);
   });
   rings.push(coords.length / 2); polys.push(rings.length); footprints.push(polys.length);
-  return { coords: Float64Array.from(coords), rings: Uint32Array.from(rings), polys: Uint32Array.from(polys), footprints: Uint32Array.from(footprints), rgba };
+  return { coords: Float64Array.from(coords), rings: Uint32Array.from(rings), polys: Uint32Array.from(polys), footprints: Uint32Array.from(footprints), rgba, upTo: Float32Array.from(list, p => p.upTo ?? Infinity) };
 }
 
 const CELL = 250; // m
 
 export class PolyIndex {
-  private items: { footprint: MultiPolygon; rgba: Rgba; box: [number, number, number, number] }[] = [];
+  private items: { footprint: MultiPolygon; rgba: Rgba; upTo: number; box: [number, number, number, number] }[] = [];
   private cells = new Map<string, number[]>();
 
   constructor(p: PackedPolys) { this.add(p); }
@@ -64,7 +68,7 @@ export class PolyIndex {
         footprint.push(poly);
       }
       const rgba = Array.from(p.rgba.subarray(f * 4, f * 4 + 4)) as Rgba;
-      this.items.push({ footprint, rgba, box: [x0, z0, x1, z1] });
+      this.items.push({ footprint, rgba, upTo: p.upTo[f], box: [x0, z0, x1, z1] });
       if (x0 > x1) continue;
       for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++)
         for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) {
@@ -78,7 +82,7 @@ export class PolyIndex {
    *  than step (the owner saw 0.1 m stair-steps at eye level). Colours average weighted by alpha:
    *  an empty sample has no colour to darken the edge with. */
   paint(minX: number, minZ: number, size: number, px: number, ss = 1): Uint8Array {
-    const fine = this.paintRaw(minX, minZ, size, px * ss);
+    const fine = this.paintRaw(minX, minZ, size, px * ss, size / px);
     if (ss === 1) return fine;
     const out = new Uint8Array(px * px * 4), n = ss * ss, w = px * ss;
     for (let j = 0; j < px; j++) for (let i = 0; i < px; i++) {
@@ -98,7 +102,7 @@ export class PolyIndex {
     return out;
   }
 
-  private paintRaw(minX: number, minZ: number, size: number, px: number): Uint8Array {
+  private paintRaw(minX: number, minZ: number, size: number, px: number, pixel: number): Uint8Array {
     const maxX = minX + size, maxZ = minZ + size;
     const ids = new Set<number>();
     const i0 = Math.floor(minX / CELL), i1 = Math.floor(maxX / CELL), j0 = Math.floor(minZ / CELL), j1 = Math.floor(maxZ / CELL);
@@ -109,7 +113,7 @@ export class PolyIndex {
     }
     // In the original order: later footprints paint over earlier ones.
     const chosen = [...ids].sort((a, b) => a - b).map(f => this.items[f])
-      .filter(({ box }) => box[2] >= minX && box[0] <= maxX && box[3] >= minZ && box[1] <= maxZ);
+      .filter(({ box, upTo }) => pixel <= upTo && box[2] >= minX && box[0] <= maxX && box[3] >= minZ && box[1] <= maxZ);
     return rasterise(chosen, minX, minZ, size, px);
   }
 }

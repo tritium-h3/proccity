@@ -6,9 +6,8 @@
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { UniformNode } from 'three/webgpu';
-import type { MultiPolygon } from '../../doc/types.js';
 import { bounds } from '../../grammar/polygon.js';
-import { pack, type Rgba } from '../paint/index.js';
+import { pack, type Painted } from '../paint/index.js';
 import type { PaintReply, PaintRequest } from '../paint/protocol.js';
 import { accepts, cascadeSizes, liveLevels, place, PX, SS, type LevelPlace } from './layout.js';
 
@@ -52,7 +51,7 @@ export class Cascade {
     this.states.forEach((s, i) => { s.shown = null; s.pending = false; s.stale = false; this.levels[i].place.value.w = 0; });
   }
 
-  setPolys(polys: { footprint: MultiPolygon; rgba: Rgba }[]) {
+  setPolys(polys: Painted[]) {
     this.clear();
     const packed = pack(polys);
     const msg: PaintRequest = { type: 'polys', view: this.view, polys: packed };
@@ -61,7 +60,7 @@ export class Cascade {
   }
 
   /** Paints more footprints over those already there: what's shown stays until it's repainted. */
-  paintOver(polys: { footprint: MultiPolygon; rgba: Rgba }[]) {
+  paintOver(polys: Painted[]) {
     if (!this.hasPolys || !polys.length) return;
     const packed = pack(polys), b = bounds(polys.flatMap(p => p.footprint));
     const msg: PaintRequest = { type: 'over', view: this.view, polys: packed };

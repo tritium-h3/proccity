@@ -3,6 +3,7 @@
 
 import type { DeclaredOn } from '../../pipeline/declaredIn.js';
 import type * as THREE from 'three/webgpu';
+import type { Painted } from '../paint/index.js';
 import type { Cascade } from '../cascade/cascade.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
 import { renderArterials } from './arterials.js';
@@ -12,6 +13,7 @@ import { renderBuildings } from './buildings.js';
 import { renderLayout } from './layout.js';
 import { renderLots } from './lots.js';
 import { renderSite } from './site.js';
+import { renderStreets } from './streets.js';
 import { renderSubdistricts } from './subdistricts.js';
 import { renderTerrain } from './terrain.js';
 
@@ -44,7 +46,7 @@ export interface Rendered {
    *  false, and everything is drawn again */
   update?(changed: Changed[]): boolean;
   /** paints more footprints over the ground (tinted stages) */
-  paintOver?(polys: { footprint: MultiPolygon; rgba: [number, number, number, number] }[]): void;
+  paintOver?(polys: Painted[]): void;
   /** what's drawn changes with the camera (buildings in detail where they're seen) */
   live?: Live;
 }
@@ -66,5 +68,6 @@ export const RENDERERS: Record<string, StageRenderer> = {
   blocks: renderBlocks,
   lots: renderLots,
   layout: renderLayout,
-  buildings: renderBuildings,
+  buildings: (nodes, ctx) => renderBuildings(nodes, ctx),
+  streets: renderStreets,
 };

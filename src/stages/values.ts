@@ -12,6 +12,7 @@ export const LEVEL_ORDER = ['site', 'region', 'district', 'superblock', 'subdist
 const KIND_LEVEL: Record<string, string> = {
   site: 'site', flat: 'region', slope: 'region', hills: 'region',
   district: 'district', superblock: 'superblock', subdistrict: 'subdistrict', block: 'block', lot: 'lot', building: 'building',
+  arterial: 'street', collector: 'street', local: 'street',
 };
 export const levelOfKind = (kind: string): string | undefined => KIND_LEVEL[kind];
 
@@ -25,6 +26,10 @@ const rank = (level: string) => {
 export function settableOn(field: Entry, kind: string): boolean {
   const level = levelOfKind(kind);
   if (!level || level === 'site') return false;
+  // a street runs between the blocks: its own values go on it or on what it runs through, and it takes no others
+  const street = levelOf(field.key) === 'street';
+  if (level === 'street') return street;
+  if (street) return rank(level) <= rank('subdistrict');
   if (field.on && level === levelOf(field.key) && !field.on.includes(kind)) return false;
   return rank(level) <= rank(field.setAt ?? levelOf(field.key));
 }

@@ -136,7 +136,7 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
 
   it('a wall may hold a color of its own, and one that isn’t there is dropped', () => {
     const b = built(base), front = { ...on(b, { 'wall.color': 'terracotta' }, 'wall'), piece: 'story:1/wall:front' }, gone = { ...on(b, { 'wall.color': 'pink' }, 'gone', 2), piece: 'story:90/wall:front' };
-    const r = generate({ doc: { ...base, overrides: [front, gone] }, fromStage: STAGES.length - 1, stages: STAGES });
+    const r = generate({ doc: { ...base, overrides: [front, gone] }, fromStage: STAGES.findIndex(s => s.id === 'buildings'), stages: STAGES });
     expect(r.dropped.map(d => [d.override.id, d.reason])).toEqual([['gone', 'nowhere']]);
     expect(r.overrides.map(o => o.id)).toEqual(['wall']);
     const doc = { ...base, tree: r.tree, overrides: r.overrides }, declared = declaredIn(doc, STAGES), tree = derivationOf(doc, ancestry(doc.tree, b.id), declared)!;

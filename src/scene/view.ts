@@ -121,11 +121,15 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
     live,
     update(next, changed) {
       if (!shown) return false;
+      // An edit made on the site itself: only its data differs when a stage that writes just that ran again
+      // (the streets), which only its own view shows. Anything else redraws it all.
+      const site = changed.find(c => c.after === next.tree), current = next.stages[next.currentStage];
+      if (site && !(site.before.geometry === site.after.geometry && site.before.attrs === site.after.attrs && site.before.children.length === site.after.children.length && site.before.children.every((c, i) => c === site.after.children[i]))) return false;
       const { ctx, r } = shown, before = { tree: ctx.tree, declared: ctx.declared };
       ctx.tree = next.tree;
       ctx.declared = next.declared ?? ctx.declared;
       // Only the last stages make a few pieces again; a view of an earlier one shows nothing of theirs.
-      if (!next.stages[next.currentStage]?.local) return true;
+      if (site ? !current?.overlay : !current?.local && !current?.overlay) return true;
       if (!r.update?.(changed)) { Object.assign(ctx, before); return false; }
       pickables.splice(0, pickables.length, ...r.pickables);
       return true;

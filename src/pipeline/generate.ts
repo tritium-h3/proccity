@@ -64,6 +64,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
   for (let i = 0; i < from && i <= doc.generatedThrough && i < stages.length; i++) land(resolveOverrides(stages[i], madeBy(stages[i].id), doc.overrides, stages));
 
   for (let i = from; i <= doc.generatedThrough && i < stages.length; i++) {
+    if (within && stages[i].overlay) continue; // it reads nothing of theirs
     yield { stageIndex: i };
     const stage = stages[i];
     const state = doc.stages.find(s => s.id === stage.id);

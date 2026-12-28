@@ -76,9 +76,9 @@ export const blocks: Stage = {
   overridable: {
     collector: [NAME_FIELD], local: [NAME_FIELD],
   },
-  // A rename applies to the whole route, whichever strip it was made on.
+  // A rename, or a street's own value, applies to the whole route, whichever strip it was made on.
   overrideScope(node, keys) {
-    return keys.includes('name') && typeof node.attrs.route === 'string' ? `route:${node.attrs.route}` : node.id;
+    return keys.some(k => k === 'name' || k.startsWith('street.')) && typeof node.attrs.route === 'string' ? `route:${node.attrs.route}` : node.id;
   },
 
   // A block's zone, among its district's zones whose lots may face a road it borders: the user's holds
