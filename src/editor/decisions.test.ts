@@ -9,7 +9,7 @@ import { declaredIn } from '../pipeline/declaredIn.js';
 import { generate } from '../pipeline/generate.js';
 import { STAGES } from '../stages/index.js';
 import { levelsIn, partsIn, wayTo, type LevelPiece } from '../levels/parts.js';
-import { derivationOf, editIdOf, exceptions, newlyConflicting, partSheet, placed, rowOf, rowsByLevel, sheetOf, within, type Sheet } from './decisions.js';
+import { aboveInside, allAbove, derivationOf, editIdOf, exceptions, newlyConflicting, partSheet, placed, rowOf, rowsByLevel, sheetOf, within, type Sheet } from './decisions.js';
 
 const setback: Entry = { key: 'layout.setback', label: 'Setback', type: 'number', min: 0, max: 60, step: 0.5, unit: 'm' };
 const path = ['site', 'site/d', 'site/d/l'].map(id => ({ id, attrs: {} }) as RegionNode);
@@ -227,5 +227,26 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
     expect(newlyConflicting(doc, null, 'layout.setback', { min: 5, max: 9 }).map(o => o.id)).toEqual(['low']);
     expect(newlyConflicting(doc, suburb, 'layout.setback', { min: 2, max: 9 })).toEqual([]);
     expect(newlyConflicting({ ...doc, overrides: [near, on(suburb, { 'layout.setback': 8 })] }, suburb, 'layout.setback', 9)).toEqual([]);
+  });
+  it('lists everything set above a piece, where it was set, once and nearest first', () => {
+    const doc = run([], { 'layout.setback': { min: 0, max: 60 } }), declared = declaredIn(doc, STAGES);
+    const house = gather(doc.tree, 'building').find(b => b.data?.building && b.attrs.role === 'main')!, way = ancestry(doc.tree, house.id);
+    const s = sheetOf(doc, house, declared), own = [...s.here, ...s.inside], p = placed(own);
+    const above = allAbove(doc, way.slice(0, -1), declared, { listed: p.above, taken: own.map(r => r.entry.key), streets: false });
+    const [lot, block, district] = ['lot', 'block', 'district'].map(k => way.find(n => n.kind === k)!), of = (id: string | null) => above.find(g => g.from.id === id)?.rows ?? [];
+    const has = (id: string | null, key: string) => of(id).find(r => r.entry.key === key);
+    expect(has(district.id, 'district.type')).toMatchObject({ value: district.attrs['district.type'], there: true, from: { by: 'rule' } });
+    expect(has(block.id, 'block.zone')).toMatchObject({ value: block.attrs['block.zone'] });
+    expect(has(lot.id, 'layout.setback')).toMatchObject({ value: lot.data!.layout!['layout.setback'] });
+    // (the city's was a limit: the lot's answer is what holds)
+    expect(has(null, 'layout.setback')).toBeUndefined();
+    const keys = above.flatMap(g => g.rows.map(r => r.entry.key)), deep = above.map(g => (g.from.id === null ? 0 : g.from.id.split('/').length));
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(deep).toEqual([...deep].sort((a, b) => b - a));
+    expect(keys.some(k => k.startsWith('curbside.'))).toBe(false);
+    // and inside it, what the levels round a window decided
+    const parts = partsIn(derivationOf(doc, way, declared)!), wall = wayTo(parts, parts[0].children[0]?.path ?? parts[0].path), part = wall.at(-1)!;
+    const reads = partSheet(house.id, part, declared(house), s), inside = aboveInside(house.id, wall, s, placed(reads).above, reads.map(r => r.entry.key));
+    expect(inside.some(g => g.from.id === house.id && g.rows.some(r => r.entry.key === 'building.style'))).toBe(true);
   });
 });

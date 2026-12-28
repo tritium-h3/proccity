@@ -53,7 +53,7 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
   const allowed = listed.filter(v => free || !limit || within(limit.value, v)), possible = allowed.filter(v => fits(options, v)), not = allowed.filter(v => !fits(options, v));
 
   const control = () => {
-    if (held || many) return <button className={styles.varValue} onClick={onToggle}>{row.value === undefined ? '—' : rawValue(draft ?? row.value)}</button>;
+    if (held || many || row.there) return <button className={styles.varValue} onClick={onToggle}>{row.value === undefined ? '—' : rawValue(draft ?? row.value)}</button>;
     if (e.type === 'number') {
       return <NumberBox name={e.key} value={typeof draft === 'number' ? draft : typeof answer === 'number' ? answer : undefined} hint={isLimit(row.value) ? rawValue(row.value) : '—'} lo={lo} hi={hi} step={e.step} onSet={onDeclare} />;
     }
@@ -78,7 +78,7 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
     );
   };
   const detail = () => {
-    if (held) return null;
+    if (held || row.there) return null;
     if (e.type === 'number' && hi > lo) {
       const now = draft ?? mine, range: Limits = isRange(now) ? now : { min: lo, max: hi };
       return many
@@ -101,7 +101,7 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
     return null;
   };
   const link = (f: From) => <button className={styles.link} onClick={() => onSelect(f)}>{place(f)}</button>;
-  const canLimit = !answersOnly && !held && (e.type === 'number' || (e.type === 'choice' && !e.perPiece));
+  const canLimit = !answersOnly && !held && !row.there && (e.type === 'number' || (e.type === 'choice' && !e.perPiece));
   const unit = e.type === 'number' ? e.unit : undefined;
 
   return (
@@ -119,7 +119,7 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
           <div>{e.label}{e.help ? `: ${e.help}` : ''}</div>
           {detail()}
           <div className={styles.varFoot}>
-            <span>{mine !== undefined ? 'set by you' : row.source === 'drawn' ? 'drawn' : row.source === 'undeclared' ? (row.value === undefined ? 'left to the generator' : 'the default') : 'set above'}</span>
+            <span>{mine !== undefined ? 'set by you' : row.source === 'drawn' ? 'drawn' : row.source === 'undeclared' ? (row.value === undefined ? 'left to the generator' : 'the default') : row.there ? `${row.from?.by === 'user' ? 'set by you' : 'drawn'} there: change it there` : 'set above'}</span>
             {mine === undefined && row.source === 'drawn' && answer !== undefined && <button className={styles.link} title="Hold this value when the city is generated again" onClick={() => onDeclare(answer)}>keep it</button>}
             {canLimit && (
               <button className={styles.link} onClick={() => {
