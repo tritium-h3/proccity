@@ -71,6 +71,10 @@ city lazily, by area, is a door kept open: keep layout and building local to a l
 2026-12-28): this is a framework for generating things. But it's a preference, not a law. Where an exception makes
 sense, the architecture isn't reworked for one case.
 
+**Before fixing one case, ask what general question it's an instance of** (the owner, 2026-12-28), and answer that first; then
+decide how much to build. Recalculation is the example: asking "which stages can run for one lot?" took three mechanisms, where
+"what is each piece made from?" needs one (`docs/superpowers/specs/2026-12-28-contexts-design.md`).
+
 ## Architecture (`src/`)
 
 **`docs/architecture.md` is how it works, overall**: the definitions (piece, level, rule, decision,
