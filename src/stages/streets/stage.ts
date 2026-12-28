@@ -6,13 +6,15 @@ import type { JunctionAnswers, Point2, RegionNode, StreetSection } from '../../d
 import { heldBy } from '../../doc/tree.js';
 import { area } from '../../grammar/polygon.js';
 import { RoadIndex } from '../blocks/roads.js';
+import { pieceKey } from '../declared.js';
 import { kernelOf } from '../kernel.js';
 import type { Stage } from '../types.js';
-import type { Declaration, Given } from '../../levels/types.js';
+import type { Given } from '../../levels/types.js';
 import { routeOf, streetGiven, stripsOf } from './declared.js';
 import { STREET_DECISIONS, type Beside, type Category } from './section.js';
 import { JUNCTION_DECISIONS, meetingOf, settleJunction } from './junction.js';
 import { networkOf } from './network.js';
+import { junctionGiven, junctionPieces } from './pieces.js';
 import { settle } from './settle.js';
 import { mostly, stretchesOf, type Unit } from './stretches.js';
 
@@ -85,7 +87,7 @@ export const streets: Stage = {
       }
     }
 
-    // Junctions, from the streets as they now are. What's declared on a street holds at every junction along it.
+    // Junctions, from the streets as they now are. What's declared on a street holds at every junction along it, but where one has its own.
     const junctions: JunctionAnswers[] = [], along = new Map<string, Given>();
     const holdsOn = (road: string) => {
       let g = along.get(road);
@@ -95,11 +97,9 @@ export const streets: Stage = {
     const ownRoute = (n: RegionNode) => declaring.get(routeOf(n)) ?? [];
     // (only the strips a user set something on are looked through: a long street has hundreds)
     const declaring = new Map([...byRoute].map(([k, ns]) => [k, ns.filter(n => Object.entries(kernel.declaredOn(n)).some(([name, ds]) => name.startsWith('junction.') && Array.isArray(ds) && ds.some(d => d.depth === n.id.split('/').length)))]));
-    for (const j of networkOf(tree, sections).junctions) {
-      const given: Record<string, Declaration[]> = {};
-      for (const road of new Set(j.arms.map(a => a.road.id))) for (const [name, ds] of Object.entries(holdsOn(road))) if (Array.isArray(ds)) for (const d of ds) if (!(given[name] ??= []).some(x => x.id === d.id && x.value === d.value)) given[name].push(d);
-      for (const ds of Object.values(given)) ds.sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0) || (a.at ?? '').localeCompare(b.at ?? ''));
-      const { decisions, gaveWay } = settleJunction(j, given, seed), piece = { id: `${byRoad.get(j.arms[0].road.id)![0].id}`, kind: 'junction' };
+    for (const at of junctionPieces(networkOf(tree, sections)).values()) {
+      const j = at.junction, given = junctionGiven(at, holdsOn, kernel.declaredOn);
+      const { decisions, gaveWay } = settleJunction(j, given, seed), piece = { id: pieceKey(at.road.strips[0].id, at.path), kind: 'junction' };
       for (const [name, ds] of Object.entries(given)) {
         const lost = gaveWay.filter(x => x.name === name).map(x => x.declaration), holds = ds.filter(d => d.by === 'user' && !lost.includes(d)).at(-1);
         for (const d of lost) kernel.count(piece, name, d, false);

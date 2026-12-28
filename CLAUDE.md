@@ -460,14 +460,14 @@ update the document's list of departures.
   measures chunks (a chunk of towers in full is 184k triangles, 2.5 s: lighten them first).
 - **`stages/furniture/`: street furniture**, the last stage (its own rule, `curbside`, and stage: the owner). An overlay on
   the streets. The piece is a **block side** (`sides.ts`: one side of a street between junctions, or a median), not a region:
-  known by its road and a path (`block:3/side:left`, in `Override.piece`). Tree shape, lights and power lines are drawn on the
+  known by its road and a path (`block:3/side:left`, in `Override.piece`); a value may also be set on the whole street block (`block:3`). Tree shape, lights and power lines are drawn on the
   **district**, whether it's tree-lined and the lines' side on the **route**; `data.furniture` holds those and, for a block side, only what a user made
   different. `place.ts` works out where things stand when drawn, most important first, clear of driveways, crosswalks and
   bridges. The owner: **mostly boulevards are tree-lined**, suburbs too
   (`LINED`: by street category and district type, never by name). Bus shelters, benches and trash cans are drawn the same way
   (`ALONG`), sparingly (the owner: judicious with props); hydrants on the district, its sub-districts on wells apart
   (`data.furniture.subdistricts`). Signals and stop signs follow `junction.control` (`Placer.at`). `scene/furniture/`: `models.ts`, and
-  `detail.ts`, which makes 200 m chunks near the camera, one instanced mesh a model.
+  `detail.ts`, which makes 200 m chunks near the camera, one instanced mesh a model (a light is a post, stretched, and a head at its own size: never stretch what isn't upright).
 - **`stages/streets/`: streets**, before it (`2026-12-27-streetscape-design.md`; the owner's rules for sidewalks,
   junctions and crosswalks are there). Road widths are fixed and the parts fitted into them. Adds no regions: the
   site's `data.sections` lists **stretches**, each the roads it runs along (`back`: against the way they're drawn)
@@ -480,7 +480,9 @@ update the document's list of departures.
   whole route (`declared.ts`, `onRoute`). 0.12 s for seed 1, 0.4 MB saved.
   **Junctions**: `network.ts` derives which roads meet where from the geometry (three arms or more; two are a bend),
   `junction.ts` settles `junction.control`, `.crosswalks`, `.collector-crosswalks`, `.corner-radius` and works out the
-  shape (`shapeOf`). Only the answers are stored (`data.junctions`). The owner's rules: lights where collectors and
+  shape (`shapeOf`). Only the answers are stored (`data.junctions`).
+  `pieces.ts`: each junction is a piece of the larger street there (`junction:2`), and may hold values of its own, over the streets'. `naming/streetParts.ts` names
+  what's inside a street (blocks, sides, junctions) for the inspector. The owner's rules: lights where collectors and
   arterials meet each other, stop signs where locals meet, nothing where a local meets a larger road; crosswalks only
   between sidewalks, never local to local, over an arterial only at a light.
   **Raised near the camera** (`scene/streets/`): `curbs.ts` makes 80 m chunks within 150 m, one a frame; `raised.ts` (pure)

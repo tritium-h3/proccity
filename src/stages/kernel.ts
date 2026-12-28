@@ -75,7 +75,7 @@ export function cityKernel(o: { tree: RegionNode; overrides: Override[]; seed: n
       return g !== undefined ? g : choose(piece.kind, name, c, { rng: pieceStream(o.seed, piece.id, name) }).value;
     },
     report: () => [...fared.entries()].map(([k, f]) => {
-      const held = [...byPiece.get(k)!.values()], places = [...byPiece.get(k)!].filter(([, h]) => !h).slice(0, 3).map(([id]) => id);
+      const held = [...byPiece.get(k)!.values()], places = [...new Set([...byPiece.get(k)!].filter(([, h]) => !h).map(([id]) => id.split('#')[0]))].slice(0, 3); // (one inside a street, by its street)
       return { ...f, held: held.filter(Boolean).length, missed: held.filter(x => !x).length, ...(places.length ? { places } : {}) };
     }),
   };

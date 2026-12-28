@@ -6,8 +6,9 @@
 import type { Decisions } from '../../levels/types.js';
 import type { FurnitureAnswers, Point2, RegionNode } from '../../doc/types.js';
 import { containsPoint } from '../../grammar/polygon.js';
-import { blocksOf, type Link } from '../streets/links.js';
+import type { Link } from '../streets/links.js';
 import { pointAt, type Road } from '../streets/network.js';
+import { blockPath } from '../streets/pieces.js';
 import { BY_STREET, stripOf, type Side, type Strip } from './rules.js';
 
 export interface BlockSide {
@@ -17,7 +18,10 @@ export interface BlockSide {
   strip: Strip;
 }
 export const sideKey = (road: string, path: string) => `${road}|${path}`;
-export const pathOf = (block: number, side: Side) => (side === 'median' ? `block:${block}/median` : `block:${block}/side:${side}`);
+export const pathOf = (block: number, side: Side) => `${blockPath(block)}/${side === 'median' ? side : `side:${side}`}`;
+
+/** The block a side is of, by its path. */
+export const blockOf = (path: string) => path.slice(0, path.indexOf('/'));
 
 /** A point of a road's line and the way right of it. */
 export function frameAt(line: Point2[], t: number): { p: Point2; right: Point2; dir: Point2 } {
@@ -38,11 +42,6 @@ export function sidesOf(road: Road, links: Link[]): BlockSide[] {
     });
   });
 }
-export const sidesOn = (tree: RegionNode, road: string): BlockSide[] => {
-  const { net, links } = blocksOf(tree), r = net.roads.get(road);
-  return r ? sidesOf(r, links.get(road)!) : [];
-};
-
 /** The district a piece is in (ids are paths). */
 export const districtIdOf = (id: string): string => /^.*?\/district:[^/]+/.exec(id)?.[0] ?? '';
 /** and the sub-district; none for an arterial, which runs between them */

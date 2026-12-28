@@ -267,7 +267,7 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   (`2026-12-28-handed-down-design.md`, proposed).
 - **Facings are carried only from blocks to lots** (`blocks/sides.ts`): the rule that lays the streets says what each side of a block faces.
   Sub-districts and districts still look around for their roads and borders (`blocks/edges.ts`).
-- **A street isn't in the tree** (under way: `2026-12-28-streets-in-the-tree-design.md`; those along sub-districts' borders are pieces of the superblock that made the border). Its roads are, as strips cut by whatever they cross, so a street's answers are
+- **A street isn't in the tree** (under way: `2026-12-28-streets-in-the-tree-design.md`; those along sub-districts' borders are pieces of the superblock that made the border, and its blocks, sides and junctions are pieces of the street). Its roads are, as strips cut by whatever they cross, so a street's answers are
   kept on the site, by road, and what's declared on one strip is read on them all.
 
 **Buildings**

@@ -2,11 +2,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
 import { ancestry, walk } from '../../doc/tree.js';
 import type { CityDoc, Override, RegionNode } from '../../doc/types.js';
-import { newlyConflicting, onRoute, sheetOf, sideSheet } from '../../editor/decisions.js';
+import { insideStreet, newlyConflicting, onRoute, sheetOf } from '../../editor/decisions.js';
 import { pointIn } from '../../editor/reselect.js';
 import { containsPoint } from '../../grammar/polygon.js';
 import type { Declarations } from '../../levels/types.js';
-import { namedSides } from '../../naming/blockSides.js';
+import { streetParts } from '../../naming/streetParts.js';
 import { declaredIn } from '../../pipeline/declaredIn.js';
 import { generate } from '../../pipeline/generate.js';
 import { overlaid, treeFor } from '../../pipeline/within.js';
@@ -15,7 +15,7 @@ import { STAGES } from '../index.js';
 import { footOn, pointAt } from '../streets/network.js';
 import { furnitureOf, Placer, type Standing, type Wire } from './place.js';
 import { benchesFit } from './rules.js';
-import { answersOn, districtIdOf, frameAt, sideKey, subdistrictIdOf, type BlockSide } from './sides.js';
+import { answersOn, blockOf, districtIdOf, frameAt, sideKey, subdistrictIdOf, type BlockSide } from './sides.js';
 
 // (nothing here reads the buildings, which take the longest)
 const CITY = STAGES.filter(s => s.id !== 'buildings');
@@ -32,6 +32,7 @@ const sidesOf = (p: Placer) => [...p.around.net.roads.values()].flatMap(r => p.o
 const types = new Map<string, string>(), typeOf = (b: BlockSide) => types.get(districtIdOf(b.on.id));
 const typeOfDistrict = (n: RegionNode) => types.get(districtIdOf(n.id));
 const dot = (d: readonly number[], p: readonly number[], q: readonly number[]) => d[0] * (p[0] - q[0]) + d[1] * (p[1] - q[1]);
+const partAt = (d: CityDoc, x: BlockSide) => streetParts(d.tree, x.road.id)!.blocks.flatMap(b => b.sides).find(s => s.path === x.path)!;
 let placer: Placer, all: { b: BlockSide; things: Standing[]; wires: Wire[] }[];
 
 beforeAll(() => {
@@ -194,7 +195,7 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
     const p = placerOf(next.doc), trees = (q: Placer, x: BlockSide) => q.on(x).things.filter(s => s.kind === 'tree').length;
     for (const x of p.of(p.around.net.roads.get(b.road.id)!)) expect(trees(p, x)).toBe(x.path === b.path ? 0 : trees(placer, placer.of(b.road).find(y => y.path === x.path)!));
     // the inspector shows it there, and the district's on the side across
-    const declared = declaredIn(next.doc, STAGES), row = (x: BlockSide) => sideSheet(next.doc, b.on, x, declared).find(r => r.entry.key === 'curbside.trees')!;
+    const declared = declaredIn(next.doc, STAGES), row = (x: BlockSide) => insideStreet(next.doc, b.on, partAt(next.doc, x), declared).find(r => r.entry.key === 'curbside.trees')!;
     expect(row(b)).toMatchObject({ value: false, mine: false, source: 'here' });
     expect(row(placer.of(b.road).find(x => x !== b && x.side !== 'median')!)).toMatchObject({ value: true, source: 'above', from: { by: 'rule' } });
     expect(onRoute(next.doc, b.on, 'curbside.trees')).toBeUndefined();
@@ -226,10 +227,27 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
     expect(next.overrides).toEqual([]);
   });
   it('names block sides by the numbers along them', () => {
-    const named = [...placer.around.net.roads.values()].slice(0, 400).flatMap(r => namedSides(doc.tree, r.id));
-    expect(named.some(n => /^\d+ block.*, odd side$/.test(n.label))).toBe(true);
-    for (const n of named) expect(n.label).toMatch(/^(first block|block \d+|\d+ block)( \(\d+\))?, (odd side|even side|median|(north|south)?(east|west)? ?side)$/);
-    const road = named[0].side.road.id, mine = named.filter(n => n.side.road.id === road);
-    expect(new Set(mine.map(n => n.label)).size).toBe(mine.length);
+    const roads = [...placer.around.net.roads.values()].slice(0, 400).map(r => streetParts(doc.tree, r.id)!), blocks = roads.flatMap(r => r.blocks);
+    expect(blocks.some(b => /^\d+ block/.test(b.label) && b.sides.some(s => s.label === 'odd side'))).toBe(true);
+    for (const b of blocks) {
+      expect(b.label).toMatch(/^(first block|block \d+|\d+ block)( \(\d+\))?$/);
+      for (const s of b.sides) expect(s.label).toMatch(/^(odd side|even side|median|(north|south)?(east|west)? ?side)$/);
+    }
+    for (const r of roads) for (const labels of [r.blocks, r.junctions].map(ps => ps.map(p => p.label))) expect(new Set(labels).size).toBe(labels.length);
+  });
+  it('holds a value set on a street block on both its sides, and a side’s own over it', () => {
+    const { b } = all.find(x => x.b.road.category === 'L' && x.things.some(s => s.kind === 'light') && placer.of(x.b.road).length > 4)!, path = blockOf(b.path), was = answersOn(placer.answers, b)['curbside.light-style'];
+    const style = was === 'modern' ? 'old-fashioned' : 'modern', across = placer.of(b.road).find(x => x !== b && blockOf(x.path) === path)!;
+    const block = on(b.on, { 'curbside.light-style': style }, path), next = make({ ...doc, overrides: [block] }), f = next.doc.tree.data!.furniture!;
+    expect(next.dropped).toEqual([]);
+    for (const x of placer.of(b.road)) expect(answersOn(f, x)['curbside.light-style'] === style).toBe(blockOf(x.path) === path);
+    const both = make({ ...doc, overrides: [block, on(b.on, { 'curbside.light-style': was }, b.path, 'v')] });
+    expect(both.dropped).toEqual([]);
+    expect([b, across].map(x => answersOn(both.doc.tree.data!.furniture!, x)['curbside.light-style'])).toEqual([was, style]);
+    const rows = (d: CityDoc, side: boolean) => { const p = streetParts(d.tree, b.road.id)!.blocks.find(x => x.path === path)!; return insideStreet(d, b.on, side ? p.sides.find(s => s.path === b.path)! : p, declaredIn(d, STAGES)).find(r => r.entry.key === 'curbside.light-style')!; };
+    expect(rows(next.doc, false)).toMatchObject({ value: style, mine: style, source: 'here' });
+    expect(rows(next.doc, true)).toMatchObject({ value: style, source: 'above', from: { by: 'user', piece: path } });
+    expect(rows(both.doc, true)).toMatchObject({ value: was, mine: was, limit: { value: style } });
+    expect(rows(both.doc, false).value).not.toBe(was);
   });
 });
