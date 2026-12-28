@@ -10,6 +10,7 @@ and sidewalks, works out the junctions, and sets out trees, lights and street fu
 
 - **Road widths stay**: 25 m arterials, 18 m collectors, 12 m local roads. They already look right for the
   road plus sidewalk and gutter. The parts are fitted into the width, never the reverse.
+- **Three categories, one width each**, as now. More of either was considered and isn't wanted.
 - **A street may change along its length, but rarely**, least of all on major roads.
 - **The look is a generic architectural rendering**: simple geometric trees and street furniture, real curbs.
 - Regenerating cities is fine.
