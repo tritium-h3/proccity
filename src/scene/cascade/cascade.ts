@@ -36,7 +36,9 @@ export class Cascade {
       const texture = new THREE.DataTexture(new Uint8Array(PX * PX * 4), PX, PX, THREE.RGBAFormat);
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.magFilter = THREE.LinearFilter;
-      texture.minFilter = THREE.LinearFilter;
+      texture.minFilter = THREE.LinearMipmapLinearFilter; // seen at a slant, thin lines broke up without
+      texture.generateMipmaps = true;
+      texture.anisotropy = 8;
       texture.needsUpdate = true;
       return { texture, place: uniform(new THREE.Vector4(0, 0, 1, 0)) };
     });

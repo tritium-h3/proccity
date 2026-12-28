@@ -6,10 +6,10 @@
 export interface LevelPlace { minX: number; minZ: number; size: number }
 
 export const PX = 1024;
-export const INNER = 0.1; // m a pixel, innermost level
-export const MAX_LEVELS = 8;
+export const INNER = 0.025; // m a pixel, innermost level (at 0.1, lines stepped at eye level)
+export const MAX_LEVELS = 10; // each a texture: a shader may read 16, with the site's, the noise and the shadow
 /** samples per pixel side when painting (3×3): edges blend instead of stepping, which showed at
- *  eye level as 0.1 m stair-steps. About 90 ms for the innermost level at 10 km. */
+ *  eye level as stair-steps. */
 export const SS = 3;
 
 /** Level sizes, fine to coarse, stopping before one would cover the site (the site texture does). */

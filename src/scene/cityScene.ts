@@ -5,6 +5,7 @@
 // panning had left that pivot (floating over valleys, buried under hills).
 
 import * as THREE from 'three/webgpu';
+import { soften } from './softShadow.js';
 import { addLights, SKY, TONE_MAPPING } from './look.js';
 import { changedPieces } from '../doc/tree.js';
 import type { Point2, RegionNode } from '../doc/types.js';
@@ -104,6 +105,7 @@ export function createCityScene(container: HTMLElement): CityScene {
 
   const { sun } = addLights(scene);
   sun.shadow.mapSize.set(4096, 4096);
+  soften(sun.shadow);
   // The shadow map only changes when the city does (the sun and its shadow box are fixed to
   // the site), so it isn't redrawn every frame: re-rendering the ground into 4096² each frame
   // was a large share of the cost of orbiting. After a change it's redrawn for a second, since
@@ -133,7 +135,7 @@ export function createCityScene(container: HTMLElement): CityScene {
 
   /** The sun's shadow box follows the view (the owner: boxes' shadows were streaky): sized by how far
    *  the camera is from what it looks at, from 300 m across up to the whole site, centred on that
-   *  point. Both are snapped (sizes in powers of two, centres to an eighth of the box), and the shadow
+   *  point. Both are snapped (sizes in powers of √2, centres to an eighth of the box), and the shadow
    *  map is redrawn only when the box steps, never every frame. Off the box there are no shadows. */
   const SUN = new THREE.Vector3(-0.9, 0.9, 1.0).normalize();
   let shadowKey = '';
@@ -146,7 +148,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     }
     const most = site() * 0.6;
     let half = most;
-    if (at) { half = 150; while (half < dist * 1.2 && half < most) half *= 2; half = Math.min(half, most); }
+    if (at) { half = 150; while (half < dist * 1.2 && half < most) half *= Math.SQRT2; half = Math.min(half, most); }
     const step = half / 4, c = at && half < most ? [Math.round(at[0] / step) * step, at[1], Math.round(at[2] / step) * step] : [0, at?.[1] ?? 0, 0];
     const key = `${c[0]},${c[2]},${half}`;
     if (key === shadowKey) return;
@@ -161,10 +163,10 @@ export function createCityScene(container: HTMLElement): CityScene {
     cam.near = Math.max(1, r - depth); cam.far = r + depth;
     cam.updateProjectionMatrix();
     // Biases in meters, kept small: the depth bias is a share of the depth range (a fixed -0.0005 of
-    // ~2 km lifted shadows a meter off their objects), the normal bias about half a texel.
+    // ~2 km lifted shadows a meter off their objects), the normal bias about the shadow filter's reach.
     const texel = (half * 2) / sun.shadow.mapSize.x;
     sun.shadow.bias = -Math.max(0.05, texel * 0.5) / (cam.far - cam.near);
-    sun.shadow.normalBias = texel * 0.5;
+    sun.shadow.normalBias = texel * 1.5;
     sun.shadow.needsUpdate = true;
   }
 

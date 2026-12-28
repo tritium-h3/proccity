@@ -3,7 +3,7 @@
 // the slow part), and are bucketed by bounding box so a 100 m window touches only its own lots.
 
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
-import { rasterise } from '../rasterise.js';
+import { paintOver } from '../rasterise.js';
 
 export type Rgba = [number, number, number, number];
 export interface PackedPolys {
@@ -45,6 +45,7 @@ const CELL = 250; // m
 export class PolyIndex {
   private items: { footprint: MultiPolygon; rgba: Rgba; upTo: number; box: [number, number, number, number] }[] = [];
   private cells = new Map<string, number[]>();
+  private grid = new Uint8Array(0);
 
   constructor(p: PackedPolys) { this.add(p); }
 
@@ -83,7 +84,7 @@ export class PolyIndex {
    *  an empty sample has no colour to darken the edge with. */
   paint(minX: number, minZ: number, size: number, px: number, ss = 1): Uint8Array {
     const fine = this.paintRaw(minX, minZ, size, px * ss, size / px);
-    if (ss === 1) return fine;
+    if (ss === 1) return fine.slice();
     const out = new Uint8Array(px * px * 4), n = ss * ss, w = px * ss;
     for (let j = 0; j < px; j++) for (let i = 0; i < px; i++) {
       let a = 0, r = 0, g = 0, b = 0;
@@ -114,6 +115,9 @@ export class PolyIndex {
     // In the original order: later footprints paint over earlier ones.
     const chosen = [...ids].sort((a, b) => a - b).map(f => this.items[f])
       .filter(({ box, upTo }) => pixel <= upTo && box[2] >= minX && box[0] <= maxX && box[3] >= minZ && box[1] <= maxZ);
-    return rasterise(chosen, minX, minZ, size, px);
+    // One grid, kept: a new 36 MB for each level was most of the time.
+    if (this.grid.length !== px * px * 4) this.grid = new Uint8Array(px * px * 4); else this.grid.fill(0);
+    paintOver(this.grid, chosen, minX, minZ, size, px);
+    return this.grid;
   }
 }
