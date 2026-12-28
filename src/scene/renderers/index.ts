@@ -14,7 +14,7 @@ import { renderBuildings } from './buildings.js';
 import { renderLayout } from './layout.js';
 import { renderLots } from './lots.js';
 import { renderSite } from './site.js';
-import { renderStreets } from './streets.js';
+import { renderFurniture, renderStreets } from './streets.js';
 import { renderSubdistricts } from './subdistricts.js';
 import { renderTerrain } from './terrain.js';
 
@@ -73,4 +73,5 @@ export const RENDERERS: Record<string, StageRenderer> = {
   layout: renderLayout,
   buildings: (nodes, ctx) => renderBuildings(nodes, ctx),
   streets: renderStreets,
+  furniture: renderFurniture,
 };

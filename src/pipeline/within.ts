@@ -42,14 +42,21 @@ export function cutDown(tree: RegionNode, pieces: string[], from: Stage): { tree
   return { tree: { ...root, children: tree.children.map(cut) }, within };
 }
 
-/** What an overlay stage reads: the tree without anything made after the stage it reads through. */
+/** What an overlay stage reads: the tree without anything made after the stage it reads through, but for what
+ *  other overlays it reads through made. */
 export function treeFor(tree: RegionNode, overlay: Stage, stages: Stage[]): RegionNode {
-  return pruneStages(tree, new Set(stages.slice(stages.findIndex(s => s.id === overlay.overlay) + 1).map(s => s.id)));
+  const reads = new Set<string>();
+  let s: Stage | undefined = overlay;
+  while (s?.overlay) { const id: string = s.overlay; reads.add(id); s = stages.find(x => x.id === id); }
+  return pruneStages(tree, new Set(stages.slice(stages.findIndex(x => x === s) + 1).map(x => x.id).filter(id => !reads.has(id))));
 }
 
-/** A city with what an overlay stage made (the site's data of its own) put in: the rest stays the very same. */
-export function overlaid(tree: RegionNode, made: RegionNode, overlay: Stage): RegionNode {
-  const data = { ...tree.data }, dataStage = { ...tree.dataStage };
-  for (const key of Object.keys(made.data ?? {}) as (keyof RegionData)[]) if (made.dataStage?.[key] === overlay.id) { Object.assign(data, { [key]: made.data![key] }); dataStage[key] = overlay.id; }
+/** A city with what overlay stages made again (the site's data of their own) put in: the rest stays the very same. */
+export function overlaid(tree: RegionNode, made: RegionNode, again: Stage[]): RegionNode {
+  const data = { ...tree.data }, dataStage = { ...tree.dataStage }, ids = new Set(again.map(s => s.id));
+  for (const key of Object.keys(made.data ?? {}) as (keyof RegionData)[]) {
+    const by = made.dataStage?.[key];
+    if (by && ids.has(by)) { Object.assign(data, { [key]: made.data![key] }); dataStage[key] = by; }
+  }
   return { ...tree, data, dataStage };
 }

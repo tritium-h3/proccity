@@ -26,6 +26,7 @@ import { familyOf, smallestLot, ZONES, type Developed, type Zone } from './rules
 import { facesOf, zoneCandidates } from './zones.js';
 import { kernelOf } from '../kernel.js';
 import { none } from '../../levels/decide.js';
+import { isStreets } from '../values.js';
 
 /** Each density step's block depth, length and collector spacing, densest first, grouped per step
  *  (the panel folds each group away). Defaults: `STEP_BLOCKS`. */
@@ -78,7 +79,7 @@ export const blocks: Stage = {
   },
   // A rename, or a street's own value, applies to the whole route, whichever strip it was made on.
   overrideScope(node, keys) {
-    return keys.some(k => k === 'name' || /^(street|junction)\./.test(k)) && typeof node.attrs.route === 'string' ? `route:${node.attrs.route}` : node.id;
+    return keys.some(k => k === 'name' || isStreets(k)) && typeof node.attrs.route === 'string' ? `route:${node.attrs.route}` : node.id;
   },
 
   // A block's zone, among its district's zones whose lots may face a road it borders: the user's holds

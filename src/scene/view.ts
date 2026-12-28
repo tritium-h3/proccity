@@ -191,12 +191,17 @@ export function outline(tree: RegionNode, id: string, colour: number, opacity: n
   return group;
 }
 
-/** A piece inside a building: its shape in the building's own frame (`origin` in the city). */
-export interface PartShape { building: string; origin: Point2; shape: Shape }
+/** A piece inside a building: its shape in the building's own frame (`origin` in the city). Or a block side's ground. */
+export type PartShape = { building: string; origin: Point2; shape: Shape } | { ground: Point2[] }
 
 /** Its edges, on the building as drawn (its ground floor at the highest ground under it), over whatever
  *  is in front of it. */
 export function partOutline(tree: RegionNode, p: PartShape, colour: number, groundAt: (x: number, z: number) => number): THREE.Group | null {
+  if ('ground' in p) {
+    const pts = densify([...p.ground], 5).map(([x, z]) => new THREE.Vector3(x, groundAt(x, z) + 0.3, z)), l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([...pts, pts[0]]), new THREE.LineBasicMaterial({ color: colour, depthTest: false, transparent: true }));
+    l.renderOrder = 10;
+    return new THREE.Group().add(l);
+  }
   const b = findById(tree, p.building);
   if (!b) return null;
   const floor = Math.max(...b.geometry.footprint.flat(2).map(([x, z]) => groundAt(x, z))), group = new THREE.Group();

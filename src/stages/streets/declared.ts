@@ -23,7 +23,7 @@ export function streetGiven(strips: RegionNode[], route: RegionNode[], on: (n: R
   const above = new Map<string, Map<string, Declaration>>(), own = new Map<string, Declaration>();
   const each = (n: RegionNode, fn: (name: string, d: Declaration, mine: boolean) => void) => {
     const deep = n.id.split('/').length;
-    for (const [name, ds] of Object.entries(on(n))) if (levels.includes(levelOf(name)) && Array.isArray(ds)) for (const d of ds) fn(name, d, d.depth === deep);
+    for (const [name, ds] of Object.entries(on(n))) if (levels.includes(levelOf(name)) && Array.isArray(ds)) for (const d of ds) if (!d.piece) fn(name, d, d.depth === deep);
   };
   for (const n of strips) each(n, (name, d, mine) => {
     if (mine) return;

@@ -1,0 +1,51 @@
+// Block sides (docs/superpowers/specs/2026-12-27-streetscape-design.md, "Street furniture"): each side of a
+// street from one junction to the next, and a planted median. They aren't regions: they're worked out from
+// the streets, the same way when they're settled, drawn and shown, and known by their road and a path on it
+// (`block:3/side:left`, `block:3/median`), which a user's value set on one is stored with.
+
+import type { Decisions } from '../../levels/types.js';
+import type { FurnitureAnswers, Point2, RegionNode } from '../../doc/types.js';
+import { containsPoint } from '../../grammar/polygon.js';
+import { blocksOf, type Link } from '../streets/links.js';
+import { pointAt, type Road } from '../streets/network.js';
+import { stripOf, type Side, type Strip } from './rules.js';
+
+export interface BlockSide {
+  road: Road; link: Link; side: Side; path: string;
+  /** the road's piece it's on: the way down to it is its own */
+  on: RegionNode;
+  strip: Strip;
+}
+export const sideKey = (road: string, path: string) => `${road}|${path}`;
+export const pathOf = (block: number, side: Side) => (side === 'median' ? `block:${block}/median` : `block:${block}/side:${side}`);
+
+/** A point of a road's line and the way right of it. */
+export function frameAt(line: Point2[], t: number): { p: Point2; right: Point2; dir: Point2 } {
+  const p = pointAt(line, t), a = pointAt(line, Math.max(0, t - 0.5)), b = pointAt(line, t + 0.5), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const dir: Point2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  return { p, dir, right: [dir[1], -dir[0]] };
+}
+
+/** A road's block sides, in order along it. */
+export function sidesOf(road: Road, links: Link[]): BlockSide[] {
+  return links.flatMap((link, i) => {
+    const f = frameAt(road.ext, (link.from + link.to) / 2);
+    return (['left', 'right', 'median'] as const).flatMap((side): BlockSide[] => {
+      const strip = stripOf(road.x, side);
+      if (!strip) return [];
+      const by = side === 'median' ? 0 : (side === 'right' ? 1 : -1) * road.width / 4, q: Point2 = [f.p[0] + f.right[0] * by, f.p[1] + f.right[1] * by];
+      return [{ road, link, side, path: pathOf(i + 1, side), strip, on: road.strips.find(n => containsPoint(n.geometry.footprint, q)) ?? road.strips[0] }];
+    });
+  });
+}
+export const sidesOn = (tree: RegionNode, road: string): BlockSide[] => {
+  const { net, links } = blocksOf(tree), r = net.roads.get(road);
+  return r ? sidesOf(r, links.get(road)!) : [];
+};
+
+/** The district a piece is in (ids are paths). */
+export const districtIdOf = (id: string): string => /^.*?\/district:[^/]+/.exec(id)?.[0] ?? '';
+export const routeKey = (r: Road) => String(r.strips[0].attrs.route ?? r.id);
+
+/** What holds on a block side: its own answers, over its street's, over its district's. */
+export const answersOn = (f: FurnitureAnswers, b: BlockSide): Decisions => ({ ...f.districts[districtIdOf(b.on.id)], ...f.routes[routeKey(b.road)], ...f.sides[sideKey(b.road.id, b.path)] });

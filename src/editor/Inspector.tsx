@@ -4,7 +4,7 @@
 
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ancestry } from '../doc/tree.js';
-import type { CityDoc, RegionNode } from '../doc/types.js';
+import type { CityDoc, Point2, RegionNode } from '../doc/types.js';
 import { area } from '../grammar/polygon.js';
 import { isName, levelOf } from '../levels/decide.js';
 import { levelsIn, partsIn, pathLabel, wayTo, type LevelPiece, type Part } from '../levels/parts.js';
@@ -13,7 +13,11 @@ import { pieceNames, SEP } from '../naming/nameOf.js';
 import { declaredIn, type DeclaredOn } from '../pipeline/declaredIn.js';
 import type { PartShape } from '../scene/view.js';
 import { STAGES } from '../stages/index.js';
-import { derivationOf, editIdOf, exceptions, partSheet, placed, rowsByLevel, sheetOf, type From, type Placed, type Row, type Sheet } from './decisions.js';
+import { groundOfSide, namedSides, type NamedSide } from '../naming/blockSides.js';
+import { sideKey } from '../stages/furniture/sides.js';
+import { footOn } from '../stages/streets/network.js';
+import { STREET_KINDS } from '../stages/streets/declared.js';
+import { derivationOf, editIdOf, exceptions, partSheet, placed, rowsByLevel, sheetOf, sideSheet, type From, type Placed, type Row, type Sheet } from './decisions.js';
 import styles from './editor.module.css';
 import { SettingField } from './SettingField.js';
 import { renameFor, type CityEditor } from './useCityEditor.js';
@@ -50,6 +54,10 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
   const sheet = useMemo(() => sheetOf(doc, node, declared), [doc, node, declared]);
   // Inside a building the way down carries on: its floors, walls and windows, from its derivation.
   const [path, setPath] = useState<string | null>(null), [over, setOver] = useState<LevelPiece | null>(null);
+  // Inside a street, its block sides.
+  const street = STREET_KINDS.has(node.kind), { sections, junctions, furniture } = tree.data ?? {}, furnished = !!furniture;
+  const sides = useMemo(() => (street && furnished ? namedSides(tree, String(node.attrs.road ?? node.id)) : []), [street, node, sections, junctions, furnished]); // eslint-disable-line react-hooks/exhaustive-deps
+  const side = sides.find(s => s.path === path), [overSide, setOverSide] = useState<NamedSide | null>(null);
   // The variables with their details showing, kept here since setting one may move it to another list.
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (k: string) => setOpen(x => { const y = new Set(x); if (!y.delete(k)) y.add(k); return y; });
@@ -64,17 +72,19 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
   const inside = part && levels ? find(levels, part.path) : undefined;
   const outlined = over ?? part, origin = node.data?.building?.origin;
   useEffect(() => {
-    onPart(outlined && origin ? { building: node.id, origin, shape: outlined.node.shape } : null);
+    const along = overSide ?? side;
+    onPart(along ? { ground: groundOfSide(along.side) } : outlined && origin ? { building: node.id, origin, shape: outlined.node.shape } : null);
     return () => onPart(null);
-  }, [onPart, outlined, origin, node.id]);
-  const lists = listsOf(node, sheet, declared, part);
+  }, [onPart, outlined, origin, node.id, overSide, side]);
+  const lists = side ? placed(sideSheet(doc, node, side.side, declared)) : listsOf(node, sheet, declared, part);
+  const steps = part ? way : side ? [side] : [], at = part?.path ?? side?.path;
   const nameField = STAGES.find(s => s.id === node.stage)?.overridable?.[node.kind]?.find(f => f.key === 'name');
   const rename = renameFor(doc, node)?.settings.name as string | undefined;
   const generated = [node.attrs.districtName, node.attrs.regionName, node.attrs.roadName].find(v => typeof v === 'string') as string | undefined;
   const { low, high } = node.geometry.height;
   const facts = Object.entries(node.attrs).filter(([k]) => !isName(k));
 
-  const place = (f: From) => (f.piece ? pathLabel(f.piece) : f.id === null ? 'the whole city' : f.id === node.id ? 'the building' : names.of(f.id));
+  const place = (f: From) => (f.piece ? pathLabel(f.piece) : f.id === null ? 'the whole city' : f.id === node.id ? (street ? 'the street' : 'the building') : names.of(f.id));
   const go = (f: From) => {
     if (f.id === node.id) setPath(f.piece ?? null);
     else actions.selectNode(f.id ?? tree.id);
@@ -93,7 +103,7 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
       <h2 className={styles.heading}>Inspector</h2>
       <nav className={styles.crumbs}>
         {[...names.trail(node.id).map(t => ({ key: t.id, step: t.step, go: () => (t.id === node.id ? setPath(null) : actions.selectNode(t.id)) })),
-          ...(part ? way : []).map(p => ({ key: p.path, step: p.label, go: () => setPath(p.path) }))].map((t, i, all) => (
+          ...steps.map(p => ({ key: p.path, step: p.label, go: () => setPath(p.path) }))].map((t, i, all) => (
           <span key={t.key}>
             {i > 0 && <span className={styles.crumbSep}>›</span>}
             <button className={i === all.length - 1 ? styles.crumbCurrent : styles.crumb} onClick={t.go}>{t.step}</button>
@@ -101,10 +111,10 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
         ))}
       </nav>
       <div className={styles.title}>
-        <div className={styles.titleName}>{[names.of(node.id), ...(part ? way.map(p => p.label) : [])].join(SEP)}</div>
-        <div className={styles.titleSub}>{part ? `in this ${node.kind}` : KIND[node.kind] ?? node.kind}{rename && generated ? ` · generated as ${generated}` : ''}</div>
+        <div className={styles.titleName}>{[names.of(node.id), ...steps.map(p => p.label)].join(SEP)}</div>
+        <div className={styles.titleSub}>{side ? 'a block side' : part ? `in this ${node.kind}` : KIND[node.kind] ?? node.kind}{rename && generated ? ` · generated as ${generated}` : ''}</div>
       </div>
-      {!part && (
+      {!at && (
         <>
           {nameField && (
             <SettingField field={{ ...nameField, label: node.kind === 'lot' ? 'Lot name' : 'Rename' }} value={rename ?? ''} onChange={v => actions.setName(node.id, String(v))} />
@@ -125,18 +135,46 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
         </>
       )}
 
-      {lists.here.length > 0 && <><h3 className={styles.subheading}>Set here</h3>{lists.here.map(r => draw(r, part?.path))}</>}
+      {lists.here.length > 0 && <><h3 className={styles.subheading}>Set here</h3>{lists.here.map(r => draw(r, at))}</>}
       {levels && sheet.tree && !part && <><h3 className={styles.subheading}>Set in this building</h3><Levels key="all" roots={[levels]} set={set} draw={draw} onSelect={setPath} onHover={setOver} /></>}
       {lists.above.map(({ from, rows }) => (
         <div key={`${from.id}#${from.piece ?? ''}`}>
           <h3 className={styles.subheading}>Set on <button className={styles.link} onClick={() => go(from)}>{place(from)}</button></h3>
-          {rows.map(r => draw(r, part?.path, true))}
+          {rows.map(r => draw(r, at, true))}
         </div>
       ))}
-      {part && !lists.here.length && !lists.above.length && <p className={styles.muted}>Nothing to set here.</p>}
+      {at && !lists.here.length && !lists.above.length && <p className={styles.muted}>Nothing to set here.</p>}
       {inside && inside.children.length > 0 && <><h3 className={styles.subheading}>Inside it</h3><Levels key={inside.key} roots={inside.children} set={set} draw={draw} onSelect={setPath} onHover={setOver} /></>}
+      {!at && sides.length > 0 && <BlockSides sides={sides} near={actions.picked()} own={furniture!.sides} onSelect={setPath} onHover={setOverSide} />}
       {lists.rest.length > 0 && <Unset rows={lists.rest} heading={levels ? 'Not used by this building' : 'Not set here'} draw={draw} />}
     </aside>
+  );
+}
+
+/** A street's block sides, each opening to what stands along it: the one that was clicked first. */
+function BlockSides({ sides, near, own, onSelect, onHover }: { sides: NamedSide[]; near: Point2 | null; own: Record<string, unknown>; onSelect(path: string): void; onHover(s: NamedSide | null): void }) {
+  const blocks = [...new Set(sides.map(s => s.block))].map(b => ({ block: b, sides: sides.filter(s => s.block === b) }));
+  const t = near && footOn(sides[0].side.road.ext, near).t, here = t === null ? undefined : blocks.find(b => t >= b.sides[0].side.link.from - 10 && t <= b.sides[0].side.link.to + 10);
+  const item = (b: typeof blocks[number]) => (
+    <li key={b.block}>
+      <span className={styles.part}>
+        {b.block}:{b.sides.map(s => (
+          <button key={s.path} className={styles.crumb} onMouseEnter={() => onHover(s)} onClick={() => { onHover(null); onSelect(s.path); }}>{s.way}{sideKey(s.side.road.id, s.path) in own ? ' •' : ''}</button>
+        ))}
+      </span>
+    </li>
+  );
+  return (
+    <>
+      <h3 className={styles.subheading}>Block sides</h3>
+      <ul className={styles.parts} onMouseLeave={() => onHover(null)}>{(here ? [here] : blocks.slice(0, 1)).map(item)}</ul>
+      {blocks.length > 1 && (
+        <details className={styles.group}>
+          <summary>All {blocks.length} blocks</summary>
+          <ul className={styles.parts} onMouseLeave={() => onHover(null)}>{blocks.map(item)}</ul>
+        </details>
+      )}
+    </>
   );
 }
 

@@ -18,7 +18,7 @@ v1's height-grid design is superseded), and **districts**
 (`docs/superpowers/specs/2026-11-27-lots-design.md`) and **lot layout**
 (`docs/superpowers/specs/2026-12-06-structures-catalog-design.md`) and **buildings**
 (`docs/superpowers/specs/2026-12-12-buildings-stage-design.md`) and **streets**
-(`docs/superpowers/specs/2026-12-27-streetscape-design.md`, being built in five steps; steps 1, cross-sections, 2, junctions, and 3, curbs and bridges, done). **One grammar, site to window**
+(`docs/superpowers/specs/2026-12-27-streetscape-design.md`, being built in five steps; 1, cross-sections, 2, junctions, 3, curbs and bridges, and 4, **street furniture** part one, done; 5, signs, signals and furniture, is next). **One grammar, site to window**
 (`docs/superpowers/specs/2026-12-13-one-grammar-design.md`, steps 1–4 done) brought the stages under the
 levels' decisions model: one library of levels, stages as passes, refusals stopping at a stage. Its last
 step is `2026-12-27-decisions-inspector-design.md` (built: every value a decision, and the inspector). Each real stage is designed with the
@@ -446,7 +446,14 @@ update the document's list of departures.
   looks (55 px full, 5 px coarse), derived in a worker pool (`scene/buildings/worker.ts`); the map view is
   boxes only. `Rendered.live` carries what follows the camera to the frame loop. `scripts/chunk-report.ts`
   measures chunks (a chunk of towers in full is 184k triangles, 2.5 s: lighten them first).
-- **`stages/streets/`: streets**, the last stage (`2026-12-27-streetscape-design.md`; the owner's rules for sidewalks,
+- **`stages/furniture/`: street furniture**, the last stage (its own rule, `curbside`, and stage: the owner). An overlay on
+  the streets. The piece is a **block side** (`sides.ts`: one side of a street between junctions, or a median), not a region:
+  known by its road and a path (`block:3/side:left`, in `Override.piece`). Trees, lights and power lines are drawn on the
+  **district**, the lines' side on the **route**; `data.furniture` holds those and, for a block side, only what a user made
+  different. `place.ts` works out where things stand when drawn, most important first, clear of driveways, crosswalks and
+  bridges. The owner: **trees well apart** (40 m in suburbs, 16-20 m in town). `scene/furniture/`: `models.ts`, and
+  `detail.ts`, which makes 200 m chunks near the camera, one instanced mesh a model.
+- **`stages/streets/`: streets**, before it (`2026-12-27-streetscape-design.md`; the owner's rules for sidewalks,
   junctions and crosswalks are there). Road widths are fixed and the parts fitted into them. Adds no regions: the
   site's `data.sections` lists **stretches**, each the roads it runs along (`back`: against the way they're drawn)
   and its decisions (`street.lanes`, `.lane-width`, `.sidewalk`, `.median`, `.parking`, `.planting`,
@@ -466,7 +473,7 @@ update the document's list of departures.
   `drape.ts` cuts it along the drawn ground's triangles; it wears the ground's own material, which looks paint up by
   x and z. `deck.ts`: bridges, meeting both banks. `Rendered.raisedAt` and `decks[].topAt` are what a walker stands on.
   **An `overlay` stage** (`Stage.overlay`) reads the tree only through the stage it names and writes only to the
-  site's data: an edit to it remakes just it (`treeFor`, `overlaid` in `pipeline/within.ts`), and edits to lots and
+  site's data: an edit to it remakes just it and any overlay after it (`treeFor`, `overlaid` in `pipeline/within.ts`), and edits to lots and
   buildings skip it. Painted by `scene/streets/paint.ts` (pure): bands in passes over the whole city, so roadways win
   where streets meet; an edit paints over only what differs (`since`). Thin lines carry `upTo`, the coarsest pixel
   they're painted at.

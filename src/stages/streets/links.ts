@@ -1,0 +1,63 @@
+// A city's streets block by block: each road from one junction to the next, clear of the corners and the
+// crosswalks. For painting them and for what stands along them. Pure, and worked out once a network.
+
+import type { RegionNode, StreetSection } from '../../doc/types.js';
+import type { Decisions } from '../../levels/types.js';
+import { shapeOf, type Mouth, type Shape } from './junction.js';
+import { networkOf, type Junction, type Network, type Road } from './network.js';
+
+/** A road between two junctions, along its `ext`: past the corners (`from`–`to`), and where lines, parking and
+ *  planting run (`a`–`b`). */
+export interface Link {
+  from: number; to: number; a: number; b: number;
+  /** past the corners on its left, and its right */
+  sides: [[number, number], [number, number]];
+  /** what it runs from and to, where that's a junction */
+  ends: [Junction | undefined, Junction | undefined];
+}
+
+/** A bend's corner is rounded, and that's all. */
+const BEND: Decisions = { 'junction.control': 'none', 'junction.crosswalks': false, 'junction.corner-radius': 5 };
+
+export interface Blocks { net: Network; shapes: Map<string, Shape>; /** by road, in order along it */ links: Map<string, Link[]> }
+
+const made = new WeakMap<StreetSection[], { junctions: unknown; blocks: Blocks }>();
+
+export function blocksOf(tree: RegionNode): Blocks {
+  const sections = tree.data?.sections ?? [], junctions = tree.data?.junctions, had = made.get(sections);
+  if (had && had.junctions === junctions) return had.blocks;
+  const net = networkOf(tree, sections), answers = new Map((junctions ?? []).map(j => [j.id, j.decisions]));
+  const shapes = new Map<string, Shape>(), mouths = new Map<string, [Mouth, Junction][]>(), links = new Map<string, Link[]>();
+  for (const j of [...net.junctions, ...net.bends]) {
+    const d = j.arms.length > 2 ? answers.get(j.id) : BEND;
+    if (!d) continue;
+    const shape = shapeOf(j, d);
+    shapes.set(j.id, shape);
+    for (const m of shape.mouths) { const l = mouths.get(m.arm.road.id); if (l) l.push([m, j]); else mouths.set(m.arm.road.id, [[m, j]]); }
+  }
+  for (const r of net.roads.values()) links.set(r.id, linksOf(r, mouths.get(r.id) ?? []));
+  const blocks = { net, shapes, links };
+  made.set(sections, { junctions, blocks });
+  return blocks;
+}
+
+/** The stretches of a road between its junctions. */
+export function linksOf(r: Road, mouths: [Mouth, Junction][]): Link[] {
+  const at = (way: 1 | -1) => mouths.filter(([m]) => m.arm.way === way).sort(([a], [b]) => a.arm.t - b.arm.t), ups = at(1), downs = at(-1);
+  const out: Link[] = [];
+  const link = (from: [Mouth, Junction] | undefined, to: [Mouth, Junction] | undefined) => {
+    const a = from?.[0], b = to?.[0];
+    // an open end keeps its curb round it; one running on into another street goes all the way
+    const lo = a ? a.arm.t : r.meets[0] ? 0 : r.before, hi = b ? b.arm.t : r.length - (r.meets[1] ? 0 : r.after), half = (hi - lo) / 2;
+    if (half <= 0) return;
+    const both = (x: number, y: number) => (x + y > 2 * half ? [Math.min(x, half), Math.min(y, half)] : [x, y]);
+    const [ca, cb] = both(a?.corner ?? 0, b?.corner ?? 0), [la, lb] = both(a?.clear ?? 0, b?.clear ?? 0);
+    const side = (i: 0 | 1): [number, number] => { const [x, y] = both(a?.sides[i] ?? 0, b?.sides[i] ?? 0); return [lo + x, hi - y]; };
+    const junction = (x?: [Mouth, Junction]) => (x && x[1].arms.length > 2 ? x[1] : undefined);
+    out.push({ sides: [side(0), side(1)], from: lo + ca, to: hi - cb, a: lo + Math.max(la, ca), b: hi - Math.max(lb, cb), ends: [junction(from), junction(to)] });
+  };
+  if (downs.length && (!ups.length || downs[0][0].arm.t <= ups[0][0].arm.t)) link(undefined, downs[0]);
+  for (const u of ups) link(u, downs.find(([d]) => d.arm.t > u[0].arm.t));
+  if (!mouths.length) link(undefined, undefined);
+  return out;
+}

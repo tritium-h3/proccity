@@ -84,6 +84,7 @@ export interface RegionData {
   sections?: StreetSection[];
   junctions?: JunctionAnswers[];
   streetStats?: Record<string, number>;
+  furniture?: FurnitureAnswers;
   /** the buildings stage's numbers */
   buildingStats?: Record<string, number>;
 }
@@ -104,6 +105,15 @@ export interface StreetSection {
 /** What was settled where streets meet. Where that is and what meets there is worked out from the streets
  *  (`stages/streets/network.ts`), which gives the same id. */
 export interface JunctionAnswers { id: string; decisions: Decisions }
+
+/** What stands along the streets (`stages/furniture/`): what's drawn on each district and each street, by id,
+ *  and for a block side only what a user's value made different there. Where things stand is worked out. */
+export interface FurnitureAnswers {
+  districts: Record<string, Decisions>; routes: Record<string, Decisions>;
+  /** by road and path (`sideKey`) */
+  sides: Record<string, Decisions>;
+  gaveWay?: Record<string, GaveWay[]>;
+}
 
 export interface GaveWay { name: string; /** the edit it came from */ id: string; value: Declared }
 
@@ -133,7 +143,8 @@ export interface Override {
   kind: string;
   /** ground point where the user made it */
   anchor: Point2;
-  /** a piece inside the building it's on (`story:2/wall:front`, `levels/parts.ts`) */
+  /** a piece inside the building it's on (`story:2/wall:front`, `levels/parts.ts`), or a block side of the
+   *  street it's on (`block:3/side:left`, `stages/furniture/sides.ts`) */
   piece?: string;
   settings: Declarations;
   createdAt: string;

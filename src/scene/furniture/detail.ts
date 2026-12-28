@@ -1,0 +1,180 @@
+// What stands along the streets, drawn near the camera: worked out a chunk at a time, nearest first, and every
+// tree of one shape drawn at once from one model. Trees thin to their simplest beyond a few hundred meters and
+// end where they'd be specks; lights and wires end sooner. Nothing in the map view.
+
+import * as THREE from 'three/webgpu';
+import type { BlockSide } from '../../stages/furniture/sides.js';
+import type { Placer, Standing, Wire } from '../../stages/furniture/place.js';
+import { pointAt } from '../../stages/streets/network.js';
+import type { Live } from '../renderers/index.js';
+import type { GroundIndex } from '../streets/drape.js';
+import { HOOKS, MODELS, type ModelName } from './models.js';
+
+const CHUNK = 200; // m
+const FAR = 1600, LIGHTS = 700, FULL = 260, PITS = 200; // m from the camera to a chunk
+const BUDGET = 4; // ms a frame
+const STEP = 25; // m the camera moves before what's shown is gone over again
+const SAG = 0.02, HANGS = 6; // of a span; pieces of a hanging wire
+
+/** Instances of one model: a matrix and a color each. */
+interface Batch { matrices: number[]; colors: number[] }
+interface Chunk { made: boolean; stale: boolean; near: Map<ModelName, Batch>; far: Map<ModelName, Batch>; lights: Map<ModelName, Batch>; pits: Map<ModelName, Batch>; wires: number[] }
+
+export class FurnitureDetail implements Live {
+  readonly group = new THREE.Group();
+  onChange: (() => void) | null = null;
+  /** ms each chunk took, newest last */
+  readonly times: number[] = [];
+  private sides = new Map<string, BlockSide[]>();
+  private chunks = new Map<string, Chunk>();
+  private meshes = new Map<ModelName, THREE.InstancedMesh>();
+  private wires: THREE.LineSegments | null = null;
+  private material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
+  private wire = new THREE.LineBasicNodeMaterial({ color: 0x2e3133, transparent: true, opacity: 0.75 });
+  private at: THREE.Vector3 | null = null;
+  private waiting = 0;
+
+  constructor(private placer: Placer, private ground: () => GroundIndex) { this.gather(); }
+
+  private gather() {
+    this.sides.clear();
+    for (const road of this.placer.around.net.roads.values()) for (const b of this.placer.of(road)) {
+      const p = pointAt(road.ext, (b.link.from + b.link.to) / 2), k = `${Math.floor(p[0] / CHUNK)},${Math.floor(p[1] / CHUNK)}`, l = this.sides.get(k);
+      if (l) l.push(b); else this.sides.set(k, [b]);
+    }
+  }
+
+  /** The streets, driveways or answers changed: what's shown stays until it's made again. */
+  again(placer: Placer) {
+    this.placer = placer;
+    this.gather();
+    for (const [k, c] of this.chunks) if (this.sides.has(k)) c.stale = true; else this.chunks.delete(k);
+    this.at = null;
+  }
+
+  update(camera: THREE.PerspectiveCamera | null) {
+    this.group.visible = !!camera;
+    if (!camera) return;
+    const p = camera.position, floor = this.ground().at([p.x, p.z]) ?? 0, up = Math.max(0, p.y - floor);
+    const far = (i: number, j: number) => Math.hypot(Math.max(0, i * CHUNK - p.x, p.x - (i + 1) * CHUNK), up, Math.max(0, j * CHUNK - p.z, p.z - (j + 1) * CHUNK));
+    const moved = !this.at || this.at.distanceTo(p) > STEP;
+    if (!moved && !this.waiting) return;
+    const near: { k: string; d: number }[] = [];
+    if (up < FAR) for (let i = Math.floor((p.x - FAR) / CHUNK); i <= Math.floor((p.x + FAR) / CHUNK); i++) for (let j = Math.floor((p.z - FAR) / CHUNK); j <= Math.floor((p.z + FAR) / CHUNK); j++) {
+      const k = `${i},${j}`, d = far(i, j);
+      if (d < FAR && this.sides.has(k)) near.push({ k, d });
+    }
+    near.sort((a, b) => a.d - b.d);
+    const t0 = performance.now(), left = near.filter(({ k }) => { const c = this.chunks.get(k); return !c || c.stale; });
+    let made = 0;
+    for (const { k } of left) { this.make(k); made++; if (performance.now() - t0 > BUDGET) break; }
+    const had = this.waiting;
+    this.waiting = left.length - made;
+    // while many are being made, what's shown catches up every so often
+    if (moved || !this.waiting || Math.floor(had / 12) !== Math.floor(this.waiting / 12)) { this.at = p.clone(); this.show(near); this.onChange?.(); }
+  }
+
+  private make(k: string) {
+    const t0 = performance.now(), c: Chunk = { made: true, stale: false, near: new Map(), far: new Map(), lights: new Map(), pits: new Map(), wires: [] }, ground = this.ground();
+    const y = (s: Standing) => (ground.at(s.at) ?? 0) + s.lift, m = new THREE.Matrix4(), color = new THREE.Color();
+    const add = (to: Map<ModelName, Batch>, name: ModelName, s: Standing, base: number, across: number, tall: number, /** how the ground slopes along x and z */ lie: [number, number] = [0, 0]) => {
+      let b = to.get(name);
+      if (!b) to.set(name, b = { matrices: [], colors: [] });
+      // x, up, and z toward the roadway
+      const [fx, fz] = s.face;
+      m.set(fz * across, 0, fx * across, s.at[0], lie[0], tall, lie[1], base, -fx * across, 0, fz * across, s.at[1], 0, 0, 0, 1);
+      for (const v of m.elements) b.matrices.push(v);
+      b.colors.push(color.r, color.g, color.b);
+    };
+    for (const side of this.sides.get(k)!) {
+      const { things, wires } = this.placer.on(side);
+      for (const s of things) {
+        const base = y(s);
+        if (s.kind === 'tree') {
+          const v = 0.86 + 0.26 * s.tint, warm = ((s.tint * 7) % 1) * 0.14 - 0.07;
+          color.setRGB(v * (1 + warm), v, v * (1 - warm));
+          add(c.near, s.look as ModelName, s, base, s.wide, s.tall);
+          add(c.far, `${s.look}-far` as ModelName, s, base, s.wide, s.tall);
+          color.setRGB(1, 1, 1);
+          if (s.pit) {
+            const [fx, fz] = s.face, at = (x: number, z: number) => ground.at([s.at[0] + fz * x + fx * z, s.at[1] - fx * x + fz * z]) ?? base - s.lift;
+            add(c.pits, 'pit', s, base, 1, 1, [at(0.5, 0) - at(-0.5, 0), at(0, 0.5) - at(0, -0.5) + s.rise]);
+          }
+        } else {
+          color.setRGB(1, 1, 1);
+          add(c.lights, s.kind === 'pole' ? 'pole' : s.look as ModelName, s, base, 1, s.kind === 'pole' ? 1 : s.tall);
+          if (s.lamp) add(c.lights, 'pole-lamp', s, base, 1, 1);
+        }
+      }
+      for (const w of wires) this.hang(w, y, c.wires);
+    }
+    this.chunks.set(k, c);
+    this.times.push(performance.now() - t0);
+    if (this.times.length > 200) this.times.shift();
+  }
+
+  /** A span's wires, each hanging a little. */
+  private hang({ from, to }: Wire, y: (s: Standing) => number, out: number[]) {
+    const long = Math.hypot(to.at[0] - from.at[0], to.at[1] - from.at[1]), a0 = y(from), b0 = y(to);
+    const hook = (s: Standing, x: number): [number, number] => [s.at[0] + s.face[1] * x + s.face[0] * 0.13, s.at[1] - s.face[0] * x + s.face[1] * 0.13];
+    for (const [x, h] of HOOKS) {
+      const a = hook(from, x), b = hook(to, x), at = (i: number) => { const u = i / HANGS; return [a[0] + (b[0] - a[0]) * u, a0 + (b0 - a0) * u + h - 4 * SAG * long * u * (1 - u), a[1] + (b[1] - a[1]) * u]; };
+      for (let i = 0; i < HANGS; i++) out.push(...at(i), ...at(i + 1));
+    }
+  }
+
+  private show(near: { k: string; d: number }[]) {
+    const all = new Map<ModelName, Batch[]>(), wires: number[][] = [];
+    const take = (from: Map<ModelName, Batch>) => { for (const [name, b] of from) { const l = all.get(name); if (l) l.push(b); else all.set(name, [b]); } };
+    for (const { k, d } of near) {
+      const c = this.chunks.get(k);
+      if (!c) continue;
+      take(d < FULL ? c.near : c.far);
+      if (d < LIGHTS) { take(c.lights); if (c.wires.length) wires.push(c.wires); }
+      if (d < PITS) take(c.pits);
+    }
+    for (const name of Object.keys(MODELS) as ModelName[]) this.fill(name, all.get(name) ?? []);
+    if (this.wires) { this.group.remove(this.wires); this.wires.geometry.dispose(); this.wires = null; }
+    if (wires.length) {
+      const pos = new Float32Array(wires.reduce((t, w) => t + w.length, 0));
+      let i = 0;
+      for (const w of wires) { pos.set(w, i); i += w.length; }
+      this.wires = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)), this.wire);
+      this.wires.frustumCulled = false;
+      this.group.add(this.wires);
+    }
+  }
+
+  private fill(name: ModelName, batches: Batch[]) {
+    const count = batches.reduce((t, b) => t + b.matrices.length / 16, 0);
+    let mesh = this.meshes.get(name);
+    if (!count) { if (mesh) mesh.visible = false; return; }
+    if (!mesh || mesh.instanceMatrix.count < count) {
+      const room = Math.max(256, 2 ** Math.ceil(Math.log2(count * 1.2))), geometry = mesh?.geometry ?? MODELS[name]();
+      if (mesh) { this.group.remove(mesh); mesh.dispose(); }
+      mesh = new THREE.InstancedMesh(geometry, this.material, room);
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3);
+      mesh.frustumCulled = false; // its instances are all about the camera
+      mesh.castShadow = name !== 'pit';
+      mesh.receiveShadow = true;
+      this.meshes.set(name, mesh);
+      this.group.add(mesh);
+    }
+    let i = 0;
+    for (const b of batches) { mesh.instanceMatrix.array.set(b.matrices, i * 16); mesh.instanceColor!.array.set(b.colors, i * 3); i += b.matrices.length / 16; }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceColor!.needsUpdate = true;
+    mesh.count = count;
+    mesh.visible = true;
+  }
+
+  /** how many of each model are shown, for tests and measuring */
+  get shown(): Record<string, number> { return Object.fromEntries([...this.meshes].map(([k, m]) => [k, m.visible ? m.count : 0])); }
+
+  dispose() {
+    for (const m of this.meshes.values()) { m.geometry.dispose(); m.dispose(); }
+    this.wires?.geometry.dispose();
+    this.material.dispose();
+    this.wire.dispose();
+  }
+}

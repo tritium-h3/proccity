@@ -1,0 +1,146 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { createCityDoc } from '../../doc/create.js';
+import { walk } from '../../doc/tree.js';
+import type { CityDoc, Override, RegionNode } from '../../doc/types.js';
+import { newlyConflicting, onRoute, sheetOf, sideSheet } from '../../editor/decisions.js';
+import { pointIn } from '../../editor/reselect.js';
+import { containsPoint } from '../../grammar/polygon.js';
+import type { Declarations } from '../../levels/types.js';
+import { namedSides } from '../../naming/blockSides.js';
+import { declaredIn } from '../../pipeline/declaredIn.js';
+import { generate } from '../../pipeline/generate.js';
+import { overlaid, treeFor } from '../../pipeline/within.js';
+import { StreetPaint } from '../../scene/streets/paint.js';
+import { STAGES } from '../index.js';
+import { footOn, pointAt } from '../streets/network.js';
+import { furnitureOf, Placer, type Standing, type Wire } from './place.js';
+import { answersOn, districtIdOf, sideKey, type BlockSide } from './sides.js';
+
+// (nothing here reads the buildings, which take the longest)
+const CITY = STAGES.filter(s => s.id !== 'buildings');
+const LAST = CITY.length - 1, STREETS = LAST - 1, stage = CITY[LAST];
+let doc: CityDoc;
+const from = (d: CityDoc, at: number) => { // as the editor does: only what's read, and only what's made put back
+  const r = generate({ doc: { ...d, tree: treeFor(d.tree, CITY[at], CITY) }, fromStage: at, stages: CITY });
+  return { ...r, doc: { ...d, overrides: r.overrides, parameters: r.parameters, tree: overlaid(d.tree, r.tree, CITY.slice(at)) } };
+};
+const make = (d: CityDoc) => from(d, LAST);
+const on = (n: RegionNode, settings: Declarations, piece?: string, id = 'u'): Override => ({ id, stage: n.stage, kind: n.kind, anchor: pointIn(n), ...(piece ? { piece } : {}), settings, createdAt: '2026-12-27T00:00:00Z' });
+const placerOf = (d: CityDoc) => { const p = new StreetPaint(d.tree); return new Placer({ net: p.net, links: p.links, ways: p.driveways, bridges: p.bridges }, furnitureOf(d.tree)); };
+const sidesOf = (p: Placer) => [...p.around.net.roads.values()].flatMap(r => p.of(r));
+const types = new Map<string, string>(), typeOf = (b: BlockSide) => types.get(districtIdOf(b.on.id));
+let placer: Placer, all: { b: BlockSide; things: Standing[]; wires: Wire[] }[];
+
+beforeAll(() => {
+  const d: CityDoc = { ...createCityDoc({ name: 'd', seed: 1, now: 'n', id: 'o', size: 5000, stages: CITY }), generatedThrough: LAST };
+  doc = { ...d, tree: generate({ doc: d, fromStage: 0, stages: CITY }).tree };
+  walk(doc.tree, n => { if (n.kind === 'district') types.set(n.id, String(n.attrs['district.type'])); });
+  placer = placerOf(doc);
+  all = sidesOf(placer).map(b => ({ b, ...placer.on(b) }));
+}, 180_000);
+
+describe('the street furniture stage', { timeout: 60_000 }, () => {
+  it('comes right after the streets and reads only them and what they read', () => {
+    expect([CITY[STREETS].id, stage.id, stage.overlay]).toEqual(['streets', 'furniture', 'streets']);
+    const t = treeFor(doc.tree, stage, CITY);
+    expect(t.data!.sections).toBeDefined();
+    expect(t.data!.furniture).toBeUndefined();
+    let lots = 0; walk(t, n => { if (n.kind === 'lot') lots++; });
+    expect(lots).toBe(0);
+  });
+  it('stores what each district drew, and nothing a block side', () => {
+    const f = doc.tree.data!.furniture!;
+    let districts = 0; walk(doc.tree, n => { if (n.kind === 'district') { districts++; expect(f.districts[n.id]['curbside.trees']).toBe(!['rural', 'undeveloped'].includes(String(n.attrs['district.type']))); } });
+    expect(Object.keys(f.districts)).toHaveLength(districts);
+    expect(f.sides).toEqual({});
+    expect(JSON.stringify(f).length).toBeLessThan(40_000);
+  });
+  it('comes out the same made alone, and again with the streets', () => {
+    expect(make(doc).doc.tree.data!.furniture).toEqual(doc.tree.data!.furniture);
+    const r = from(doc, STREETS).doc;
+    expect(r.tree.data!.furniture).toEqual(doc.tree.data!.furniture);
+    expect(r.tree.data!.sections).toEqual(doc.tree.data!.sections);
+    expect(r.tree.children).toBe(doc.tree.children);
+  });
+  it('stands nothing in a roadway, driveway, crosswalk or bridge, nor two in one place', () => {
+    let count = 0;
+    for (const { b, things } of all) {
+      for (const s of things) {
+        const f = footOn(b.road.ext, s.at), q = pointAt(b.road.ext, f.t), x = Math.hypot(s.at[0] - q[0], s.at[1] - q[1]);
+        count++;
+        if (b.side !== 'median') { expect(x).toBeGreaterThan(b.side === 'right' ? b.road.x.right : -b.road.x.left); expect(x).toBeLessThan(b.road.width / 2 + 0.01); }
+        expect(s.t).toBeGreaterThan(b.link.a);
+        expect(s.t).toBeLessThan(b.link.b);
+        if (b.side !== 'median') for (const w of placer.around.ways.get(b.road.id) ?? []) if ((w.side === 1) === (b.side === 'right')) expect(s.t > w.from && s.t < w.to).toBe(false);
+        const deck = placer.around.bridges.get(b.road.id);
+        if (deck) expect(containsPoint(deck, s.at)).toBe(false);
+      }
+      things.forEach((s, i) => { for (const o of things.slice(i + 1)) expect(Math.hypot(s.at[0] - o.at[0], s.at[1] - o.at[1])).toBeGreaterThan(0.9); });
+    }
+    expect(count).toBeGreaterThan(3000);
+  });
+  it('lights every junction in rural land once, and strings its power lines along one side', () => {
+    const rural = all.filter(x => typeOf(x.b) === 'rural');
+    expect(rural.length).toBeGreaterThan(20);
+    expect(rural.some(x => x.wires.length)).toBe(true);
+    for (const { things } of rural) expect(things.some(s => s.kind === 'tree')).toBe(false);
+    const sides = new Map<string, Set<string>>();
+    for (const { b, things } of rural) if (things.some(s => s.kind === 'pole')) { const k = String(b.on.attrs.route ?? b.road.id); sides.set(k, (sides.get(k) ?? new Set()).add(b.side)); }
+    expect(sides.size).toBeGreaterThan(0);
+    for (const s of sides.values()) expect(s.size).toBe(1);
+    for (const { wires } of all) for (const w of wires) expect(Math.hypot(w.to.at[0] - w.from.at[0], w.to.at[1] - w.from.at[1])).toBeLessThan(75);
+    // a lamp or a light at each junction of rural streets alone
+    const lit = new Map<string, number>();
+    for (const { b, things } of rural) for (const s of things) if (s.kind === 'light' || s.lamp) for (const j of b.link.ends) if (j && Math.hypot(j.at[0] - s.at[0], j.at[1] - s.at[1]) < 45) lit.set(j.id, (lit.get(j.id) ?? 0) + 1);
+    const only = placer.around.net.junctions.filter(j => j.arms.every(a => a.road.strips.every(n => rural.some(x => districtIdOf(x.b.on.id) === districtIdOf(n.id)))));
+    expect(only.length).toBeGreaterThan(5);
+    expect(only.filter(j => lit.get(j.id)).length / only.length).toBeGreaterThan(0.9);
+  });
+  it('holds a value set on one block side there and nowhere else', () => {
+    const { b } = all.find(x => x.things.filter(s => s.kind === 'tree').length > 3 && placer.of(x.b.road).length > 4 && x.b.side !== 'median')!, key = sideKey(b.road.id, b.path);
+    const o = on(b.on, { 'curbside.trees': false }, b.path), next = make({ ...doc, overrides: [o] });
+    expect(next.dropped).toEqual([]);
+    expect(next.doc.tree.data!.furniture!.sides).toEqual({ [key]: { 'curbside.trees': false } });
+    expect(next.doc.tree.children).toBe(doc.tree.children);
+    const p = placerOf(next.doc), trees = (q: Placer, x: BlockSide) => q.on(x).things.filter(s => s.kind === 'tree').length;
+    for (const x of p.of(p.around.net.roads.get(b.road.id)!)) expect(trees(p, x)).toBe(x.path === b.path ? 0 : trees(placer, placer.of(b.road).find(y => y.path === x.path)!));
+    // the inspector shows it there, and the district's on the side across
+    const declared = declaredIn(next.doc, STAGES), row = (x: BlockSide) => sideSheet(next.doc, b.on, x, declared).find(r => r.entry.key === 'curbside.trees')!;
+    expect(row(b)).toMatchObject({ value: false, mine: false, source: 'here' });
+    expect(row(placer.of(b.road).find(x => x !== b && x.side !== 'median')!)).toMatchObject({ value: true, source: 'above', from: { by: 'rule' } });
+    expect(onRoute(next.doc, b.on, 'curbside.trees')).toBeUndefined();
+    expect(onRoute(next.doc, b.on, 'curbside.trees', b.path)?.id).toBe('u');
+    // and one on the whole street that goes against it is told of it
+    expect(newlyConflicting(next.doc, b.on, 'curbside.trees', true).map(o => o.id)).toEqual(['u']);
+  });
+  it('holds a value set on a street along it, over its district’s', () => {
+    const { b } = all.find(x => x.b.road.category === 'L' && x.things.some(s => s.kind === 'tree'))!, was = answersOn(placer.answers, b)['curbside.light-style'];
+    const style = was === 'modern' ? 'old-fashioned' : 'modern', next = make({ ...doc, overrides: [on(b.on, { 'curbside.light-style': style })] }), f = next.doc.tree.data!.furniture!;
+    expect(next.dropped).toEqual([]);
+    for (const x of placer.of(b.road)) expect(answersOn(f, x)['curbside.light-style']).toBe(style);
+    expect(f.districts).toEqual(doc.tree.data!.furniture!.districts);
+    expect(sheetOf(next.doc, b.on, declaredIn(next.doc, STAGES)).inside.find(r => r.entry.key === 'curbside.light-style')).toMatchObject({ value: style, source: 'here' });
+  });
+  it('holds a value set on a district on the streets through it, and tells where there’s no room', () => {
+    let d: RegionNode | undefined; walk(doc.tree, n => { if (!d && n.kind === 'district' && n.attrs['district.type'] === 'suburban') d = n; });
+    const next = make({ ...doc, overrides: [on(d!, { 'curbside.power-lines': true, 'curbside.tree-spacing': { min: 50, max: 54 } })] }), f = next.doc.tree.data!.furniture!;
+    expect(f.districts[d!.id]['curbside.power-lines']).toBe(true);
+    expect(Number(f.districts[d!.id]['curbside.tree-spacing'])).toBeGreaterThanOrEqual(50);
+    expect(sheetOf(next.doc, d!, declaredIn(next.doc, STAGES)).here.find(r => r.entry.key === 'curbside.power-lines')).toMatchObject({ value: true, source: 'here' });
+    expect(next.dropped.every(x => x.reason === 'not-held')).toBe(true);
+    const p = placerOf(next.doc);
+    expect(sidesOf(p).some(b => districtIdOf(b.on.id) === d!.id && p.on(b).wires.length)).toBe(true);
+  });
+  it('gives way where there’s no room, and says so', () => {
+    const { b } = all.find(x => x.b.strip.kind === 'sidewalk')!, next = make({ ...doc, overrides: [on(b.on, { 'curbside.power-lines': true }, b.path)] });
+    expect(next.dropped.map(d => d.reason)).toEqual(['nowhere']);
+    expect(next.overrides).toEqual([]);
+  });
+  it('names block sides by the numbers along them', () => {
+    const named = [...placer.around.net.roads.values()].slice(0, 400).flatMap(r => namedSides(doc.tree, r.id));
+    expect(named.some(n => /^\d+ block.*, odd side$/.test(n.label))).toBe(true);
+    for (const n of named) expect(n.label).toMatch(/^(first block|block \d+|\d+ block)( \(\d+\))?, (odd side|even side|median|(north|south)?(east|west)? ?side)$/);
+    const road = named[0].side.road.id, mine = named.filter(n => n.side.road.id === road);
+    expect(new Set(mine.map(n => n.label)).size).toBe(mine.length);
+  });
+});

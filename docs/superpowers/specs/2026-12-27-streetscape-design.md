@@ -78,16 +78,17 @@ crossing it changes there, at the nearest junction: they asked for it.
 
 ## What differs by district
 
-Defaults, each a weighting rather than a fixed answer. Trees and lights are the district's, so its streets look
+Defaults, each a weighting rather than a fixed answer. (Trees were first 10–14 m apart; the owner found that
+far too dense, most of all in the suburbs.) Trees and lights are the district's, so its streets look
 like they belong together.
 
 | | planting | trees | lights | furniture |
 |---|---|---|---|---|
-| Financial | tree pits | columns, 10 m apart | tall, modern | benches, trash cans, bus shelters |
-| Urban, Low urban | tree pits, some lawn strips | round or columns, 10 m | tall, modern | benches, trash cans, bus shelters |
-| Town business | tree pits | round, 12 m | tall, plain | trash cans, bus shelters |
-| Town core | tree pits; lawn strips on local roads | round, 10 m | low, old-fashioned | benches, trash cans |
-| Suburban | lawn strips | round or cones, 14 m | low, plain, farther apart | none but hydrants |
+| Financial | tree pits | columns, 16 m apart | tall, modern | benches, trash cans, bus shelters |
+| Urban, Low urban | tree pits, some lawn strips | round or columns, 16 m | tall, modern | benches, trash cans, bus shelters |
+| Town business | tree pits | round, 20 m | tall, plain | trash cans, bus shelters |
+| Town core | tree pits; lawn strips on local roads | round, 16 m | low, old-fashioned | benches, trash cans |
+| Suburban | lawn strips | round or cones, 40 m | low, plain, farther apart | none but hydrants |
 | Rural (R1) | grass verges | none planted | only at junctions | none |
 
 **Overhead power lines run along rural roads** (the owner's idea): wooden poles about 40 m apart on one side,
@@ -291,3 +292,18 @@ Cars and people, bike lanes and transit, roundabouts, alleys, cul-de-sacs, trees
   bank. They carry their street's lanes, median, curbs and sidewalks, with railings and piers. Parking and planting
   give their room to the roadway and the sidewalks.
 - A walker steps up onto sidewalks, down at curb cuts, and over bridges.
+
+## As built: step 4, street furniture, part one (2026-12-27)
+
+- `stages/furniture/` (the stage, its rules, the block sides and `place.ts`, where things stand) and
+  `scene/furniture/`. Trees, tree pits, lights, power poles and wires.
+- **Each side of a street follows the district it's in**, so a street along a border may differ from side to side.
+- **Trees**: the first spacing (10-14 m) was far too dense for the owner. Now about 16 m in town, 20 m in town
+  business districts and 40 m in the suburbs, the two sides taking turns rather than standing in pairs.
+- Settling and storing: every district's answers, the side of each street with power lines, and a block side only
+  where a user's value makes it different: 5-7 KB.
+- A block side is known by its road and a path on it (`block:3/side:left`), kept in the same field as a piece
+  inside a building. The inspector lists a street's block sides, outlines each, and names them by their lots'
+  numbers.
+- Where there's no room (under 1.9 m of sidewalk for trees, no grass for poles) a user's value gives way there.
+- Drawn on the page in 200 m chunks, 4 ms a frame at most, to 1.6 km for trees and 700 m for lights and wires.

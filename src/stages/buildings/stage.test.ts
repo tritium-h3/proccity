@@ -36,7 +36,7 @@ const valueOf = (b: RegionNode, name: string) => { const d = described(b); retur
 
 describe('buildings stage', () => {
   it('comes right after the layout', () => {
-    expect(STAGES.map(s => s.id).slice(-3)).toEqual(['layout', 'buildings', 'streets']);
+    expect(STAGES.map(s => s.id).slice(-4)).toEqual(['layout', 'buildings', 'streets', 'furniture']);
   });
 
   it('describes most buildings, adding no regions', { timeout: 180_000 }, () => {

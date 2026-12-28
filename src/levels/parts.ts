@@ -13,8 +13,8 @@ const VOID = 'void';
 /** Levels that only pass a building on: they add no step, and what's inside them hangs from what they're in. */
 const WRAPPERS = new Set(['building', 'house', 'stack', 'body']);
 const LABEL: Record<string, string> = { story: 'floor', 'window-bay': 'window', 'door-bay': 'door', 'plain-bay': 'blank wall' };
-/** Pieces along a side: told apart by the way they face. */
-const SIDED = new Set(['wall', 'steps']);
+/** Pieces along a side: told apart by the way they face (a street's too: `block:3/side:left`). */
+const SIDED = new Set(['wall', 'steps', 'side']);
 
 /** Which way a building's front faces, and its right as seen from in front. */
 export interface Front { n: P2; right: P2 }
