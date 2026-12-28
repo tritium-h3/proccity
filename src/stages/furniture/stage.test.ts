@@ -14,7 +14,8 @@ import { StreetPaint } from '../../scene/streets/paint.js';
 import { STAGES } from '../index.js';
 import { footOn, pointAt } from '../streets/network.js';
 import { furnitureOf, Placer, type Standing, type Wire } from './place.js';
-import { answersOn, districtIdOf, sideKey, type BlockSide } from './sides.js';
+import { benchesFit } from './rules.js';
+import { answersOn, districtIdOf, frameAt, sideKey, subdistrictIdOf, type BlockSide } from './sides.js';
 
 // (nothing here reads the buildings, which take the longest)
 const CITY = STAGES.filter(s => s.id !== 'buildings');
@@ -26,9 +27,10 @@ const from = (d: CityDoc, at: number) => { // as the editor does: only what's re
 };
 const make = (d: CityDoc) => from(d, LAST);
 const on = (n: RegionNode, settings: Declarations, piece?: string, id = 'u'): Override => ({ id, stage: n.stage, kind: n.kind, anchor: pointIn(n), ...(piece ? { piece } : {}), settings, createdAt: '2026-12-27T00:00:00Z' });
-const placerOf = (d: CityDoc) => { const p = new StreetPaint(d.tree); return new Placer({ net: p.net, links: p.links, ways: p.driveways, bridges: p.bridges }, furnitureOf(d.tree)); };
+const placerOf = (d: CityDoc) => new Placer(new StreetPaint(d.tree).around, furnitureOf(d.tree));
 const sidesOf = (p: Placer) => [...p.around.net.roads.values()].flatMap(r => p.of(r));
 const types = new Map<string, string>(), typeOf = (b: BlockSide) => types.get(districtIdOf(b.on.id));
+const dot = (d: readonly number[], p: readonly number[], q: readonly number[]) => d[0] * (p[0] - q[0]) + d[1] * (p[1] - q[1]);
 let placer: Placer, all: { b: BlockSide; things: Standing[]; wires: Wire[] }[];
 
 beforeAll(() => {
@@ -91,6 +93,54 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
       things.forEach((s, i) => { for (const o of things.slice(i + 1)) expect(Math.hypot(s.at[0] - o.at[0], s.at[1] - o.at[1])).toBeGreaterThan(0.9); });
     }
     expect(count).toBeGreaterThan(1500);
+  });
+  it('sets a signal for each way in at a junction with lights, and stop signs where local roads meet', () => {
+    const { net, shapes, lit } = placer.around, edge = (r: BlockSide['road'], p: readonly [number, number]) => { const f = footOn(r.ext, [p[0], p[1]]); return f.d - Math.min(r.x.right, -r.x.left); };
+    let signals = 0, ways = 0, signs = 0, stops = 0;
+    for (const j of net.junctions) {
+      const here = placer.at(j), into = shapes.get(j.id)!.mouths.filter(m => m.stop);
+      if (lit.has(j.id)) { signals += here.length; ways += into.length; } else { signs += here.length; stops += into.length; }
+      expect(here.length).toBeLessThanOrEqual(into.length);
+      for (const s of here) { expect(s.kind).toBe(lit.has(j.id) ? 'signal' : 'stop'); for (const a of j.arms) expect(edge(a.road, s.at)).toBeGreaterThan(0); }
+      // a sign faces the traffic coming in, on its right (looking along `out`, x east and z south)
+      if (!lit.has(j.id)) for (const s of here) {
+        const a = j.arms.reduce((p, x) => (footOn(x.road.ext, s.at).d + (dot(x.dir, s.at, j.at) > 0 ? 0 : 99) < footOn(p.road.ext, s.at).d + (dot(p.dir, s.at, j.at) > 0 ? 0 : 99) ? x : p));
+        const facing = [s.face[1], -s.face[0]] as const, out = frameAt(a.road.ext, s.t).dir;
+        expect((facing[0] * out[0] + facing[1] * out[1]) * a.way).toBeGreaterThan(0.99);
+      }
+    }
+    expect(signals / ways).toBeGreaterThan(0.98);
+    expect(signs / stops).toBeGreaterThan(0.98);
+    expect(ways).toBeGreaterThan(50);
+  });
+  it('gives hydrants to all but low-density suburbs and rural land, and props sparingly by district', () => {
+    const steps = new Map<string, number>();
+    walk(doc.tree, n => { if (n.kind === 'subdistrict') steps.set(n.id, Number(n.attrs['subdistrict.step'])); });
+    const kinds = new Map<string, Record<string, number>>();
+    let km = 0, props = 0;
+    for (const { b, things } of all) {
+      const type = typeOf(b)!, step = steps.get(subdistrictIdOf(b.on.id)), k = kinds.get(type) ?? {};
+      for (const s of things) k[s.kind] = (k[s.kind] ?? 0) + 1;
+      kinds.set(type, k);
+      if (type === 'suburban' && step !== undefined && step < 3) expect(things.some(s => s.kind === 'hydrant')).toBe(false);
+      if (b.side !== 'median' && type !== 'rural') { km += (b.link.to - b.link.from) / 2000; props += things.filter(s => s.kind === 'bench' || s.kind === 'can' || s.kind === 'shelter').length; }
+      if (things.some(s => s.kind === 'shelter')) expect(b.strip.deep).toBeGreaterThanOrEqual(2.9);
+    }
+    expect(props).toBeGreaterThan(20);
+    expect(props / km).toBeLessThan(4);
+    for (const [type, k] of kinds) {
+      if (type === 'rural' || type === 'suburban') expect([k.bench, k.can, k.shelter]).toEqual([undefined, undefined, undefined]);
+      if (type === 'rural') expect(k.hydrant).toBeUndefined();
+      else if (type !== 'suburban') expect(k.hydrant).toBeGreaterThan(0);
+      if (type === 'town-core') expect(k.shelter).toBeUndefined();
+      if (type === 'town-business') expect(k.bench).toBeUndefined();
+    }
+  });
+  it('sets a bench on one block side where a user asks for one', () => {
+    const { b } = all.find(x => x.b.road.category === 'L' && x.b.side !== 'median' && benchesFit(x.b.strip) && x.b.link.b - x.b.link.a > 60 && !x.things.some(s => s.kind === 'bench'))!;
+    const next = make({ ...doc, overrides: [on(b.on, { 'curbside.benches': true }, b.path)] }), p = placerOf(next.doc);
+    expect(next.dropped).toEqual([]);
+    for (const x of p.of(p.around.net.roads.get(b.road.id)!)) expect(p.on(x).things.filter(s => s.kind === 'bench').length).toBe(x.path === b.path ? 1 : placer.on(placer.of(b.road).find(y => y.path === x.path)!).things.filter(s => s.kind === 'bench').length);
   });
   it('lights every junction in rural land once, and strings its power lines along one side', () => {
     const rural = all.filter(x => typeOf(x.b) === 'rural');

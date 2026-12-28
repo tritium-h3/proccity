@@ -1,6 +1,7 @@
 // What stands along a street (docs/superpowers/specs/2026-12-27-streetscape-design.md, "Street furniture"):
 // what each of a block side's decisions could be, by its district and the room beside the roadway. What must
-// match is drawn above it: trees and lights on the district, the side power lines keep to on the route.
+// match is drawn above it: the looks of trees and lights on the district; which streets have trees, benches, trash
+// cans and buses, and the side power lines keep to, on the route.
 
 import type { Candidates, Entry } from '../../levels/types.js';
 import type { Section } from '../streets/section.js';
@@ -15,12 +16,16 @@ export const CURBSIDE_DECISIONS: Entry[] = [
   { key: 'curbside.light-spacing', label: 'Light spacing', type: 'number', min: 10, max: 100, step: 1, unit: 'm' },
   { key: 'curbside.power-lines', label: 'Power lines', type: 'boolean', help: 'Overhead, on poles; elsewhere they run underground' },
   choice('curbside.power-side', 'Power lines’ side', [['left', 'Left'], ['right', 'Right']], 'One side for the whole street'),
+  { key: 'curbside.hydrants', label: 'Hydrants', type: 'boolean', help: 'Low-density suburbs and rural land draw on wells' },
+  { key: 'curbside.bus-shelters', label: 'Bus shelters', type: 'boolean' },
+  { key: 'curbside.benches', label: 'Benches', type: 'boolean' },
+  { key: 'curbside.trash-cans', label: 'Trash cans', type: 'boolean' },
 ];
-/** drawn on the route: whether it's tree-lined, unless its district settles that */
-export const TREES = 'curbside.trees';
+export const TREES = 'curbside.trees', HYDRANTS = 'curbside.hydrants', SHELTERS = 'curbside.bus-shelters', BENCHES = 'curbside.benches', CANS = 'curbside.trash-cans';
+type Chances = Record<string, Record<'A' | 'C' | 'L', number>>;
 /** How likely a street is tree-lined, by its category and the type of district it mostly runs through (the owner:
  *  mostly the boulevards, in the suburbs too; by type and region, never by name). */
-const LINED: Record<string, Record<'A' | 'C' | 'L', number>> = {
+const LINED: Chances = {
   financial: { A: 1, C: 0.35, L: 0.05 },
   urban: { A: 1, C: 0.35, L: 0.05 },
   'low-urban': { A: 1, C: 0.3, L: 0.04 },
@@ -28,12 +33,23 @@ const LINED: Record<string, Record<'A' | 'C' | 'L', number>> = {
   'town-core': { A: 1, C: 0.25, L: 0.04 },
   suburban: { A: 1, C: 0.3, L: 0 },
 };
-export function linedCandidates(category: 'A' | 'C' | 'L', type: string): Candidates {
-  const chance = LINED[type]?.[category] ?? 0;
+/** What's drawn on the route, unless its district settles it: a street has it from end to end or not at all, and
+ *  how likely that is. Props are few (the owner: judicious): the big streets have them, and side streets don't. */
+const ALONG: Record<string, Chances> = {
+  [TREES]: LINED,
+  [SHELTERS]: { financial: { A: 1, C: 0.35, L: 0 }, urban: { A: 1, C: 0.35, L: 0 }, 'low-urban': { A: 1, C: 0.25, L: 0 }, 'town-business': { A: 1, C: 0.15, L: 0 } },
+  [BENCHES]: { financial: { A: 0.6, C: 0.25, L: 0 }, urban: { A: 0.6, C: 0.25, L: 0 }, 'low-urban': { A: 0.5, C: 0.15, L: 0 }, 'town-core': { A: 1, C: 0.5, L: 0.05 } },
+  [CANS]: { financial: { A: 1, C: 0.4, L: 0 }, urban: { A: 1, C: 0.4, L: 0 }, 'low-urban': { A: 1, C: 0.3, L: 0 }, 'town-business': { A: 1, C: 0.25, L: 0 }, 'town-core': { A: 1, C: 0.5, L: 0.05 } },
+};
+export const BY_STREET = Object.keys(ALONG);
+export function alongCandidates(name: string, category: 'A' | 'C' | 'L', type: string): Candidates {
+  const chance = ALONG[name][type]?.[category] ?? 0;
   return { values: [{ value: true, weight: chance }, { value: false, weight: 1 - chance }] };
 }
-/** Whether a district's type has street trees at all. */
-export const plants = (type: string) => !!(BY_TYPE[type] ?? BY_TYPE.undeveloped).trees;
+/** Whether streets in a district of this type have it at all. */
+export const takes = (name: string, type: string) => type in ALONG[name];
+/** Whether a sub-district is on water mains, by its density step (the owner: not low-density suburbs, nor rural land). */
+export const onMains = (step: number) => step >= 3;
 /** settled on the route; the rest on the district */
 export const POWER_SIDE = 'curbside.power-side';
 export const DISTRICTS = CURBSIDE_DECISIONS.map(e => e.key).filter(k => k !== POWER_SIDE);
@@ -56,11 +72,13 @@ const pick = (name: string, w: Record<string, number>): Candidates => {
 };
 const yes = (usual: boolean): Candidates => ({ values: [true, false].map(value => (value === usual ? { value } : { value, weight: 0, unusual: true })) });
 
+const pickYes = (chance: number): Candidates => ({ values: [{ value: true, weight: chance }, { value: false, weight: 1 - chance }] });
+
 /** By the district's type, wherever there's room. */
 export function curbsideCandidates(type: string, name: string): Candidates {
   const t = BY_TYPE[type] ?? BY_TYPE.undeveloped;
   switch (name) {
-    case 'curbside.trees': return yes(!!t.trees);
+    case TREES: return yes(takes(TREES, type));
     case 'curbside.tree-shape': return pick(name, t.shape);
     case 'curbside.tree-spacing': return { min: 5, max: 60, step: 0.5, usual: t.trees ?? [18, 22] };
     case 'curbside.lights': return pick(name, { [t.lights]: 1 });
@@ -68,6 +86,8 @@ export function curbsideCandidates(type: string, name: string): Candidates {
     case 'curbside.light-spacing': return { min: 10, max: 100, step: 1, usual: t.apart };
     case 'curbside.power-lines': return yes(type === 'rural');
     case POWER_SIDE: return pick(name, { left: 1, right: 1 });
+    case HYDRANTS: return type === 'suburban' ? pickYes(0.5) : yes(type in LINED);
+    case SHELTERS: case BENCHES: case CANS: return yes(takes(name, type));
     default: throw new Error(`no curbside decision ${name}`);
   }
 }
@@ -88,8 +108,15 @@ export function stripOf(x: Section, side: Side): Strip | null {
 export const treesFit = (s: Strip | null) => !!s && (s.kind === 'sidewalk' ? s.wide >= 1.9 : s.wide >= 0.8);
 export const polesFit = (s: Strip | null) => !!s && (s.kind === 'verge' || s.kind === 'planting') && s.wide >= 0.8;
 
+/** Whether they leave room to walk past; a hydrant takes hardly any. */
+export const hydrantsFit = (s: Strip | null) => !!s && s.kind !== 'median' && s.deep >= 0.8;
+export const cansFit = (s: Strip | null) => !!s && (s.kind === 'sidewalk' || s.kind === 'planting') && s.deep >= 1.9;
+export const benchesFit = (s: Strip | null) => cansFit(s) && s!.deep >= 2.3;
+export const sheltersFit = (s: Strip | null) => cansFit(s) && s!.deep >= 2.9;
+const FITS: Record<string, (s: Strip | null) => boolean> = { [TREES]: treesFit, 'curbside.power-lines': polesFit, [HYDRANTS]: hydrantsFit, [SHELTERS]: sheltersFit, [BENCHES]: benchesFit, [CANS]: cansFit };
+
 /** What a value could be on one block side: what the room allows. */
 export function onSide(type: string, name: string, s: Strip | null): Candidates {
-  const c = curbsideCandidates(type, name), fit = name === 'curbside.trees' ? treesFit(s) : name === 'curbside.power-lines' ? polesFit(s) : true;
+  const c = curbsideCandidates(type, name), fit = FITS[name]?.(s) ?? true;
   return fit || !('values' in c) ? c : { values: c.values.filter(v => v.value === false).map(({ value }) => ({ value })) };
 }

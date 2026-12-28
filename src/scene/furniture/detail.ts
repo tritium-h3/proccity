@@ -1,31 +1,33 @@
 // What stands along the streets, drawn near the camera: worked out a chunk at a time, nearest first, and every
 // tree of one shape drawn at once from one model. Trees thin to their simplest beyond a few hundred meters and
-// end where they'd be specks; lights and wires end sooner. Nothing in the map view.
+// end where they'd be specks; lights and wires end sooner, and the small things soonest. Nothing in the map view.
 
 import * as THREE from 'three/webgpu';
 import type { BlockSide } from '../../stages/furniture/sides.js';
 import type { Placer, Standing, Wire } from '../../stages/furniture/place.js';
 import { pointAt } from '../../stages/streets/network.js';
+import type { Junction } from '../../stages/streets/network.js';
 import type { Live } from '../renderers/index.js';
 import type { GroundIndex } from '../streets/drape.js';
 import { HOOKS, MODELS, type ModelName } from './models.js';
 
 const CHUNK = 200; // m
-const FAR = 1600, LIGHTS = 700, FULL = 260, PITS = 200; // m from the camera to a chunk
+const FAR = 1600, LIGHTS = 700, SMALL = 320, FULL = 260, PITS = 200; // m from the camera to a chunk
 const BUDGET = 4; // ms a frame
 const STEP = 25; // m the camera moves before what's shown is gone over again
 const SAG = 0.02, HANGS = 6; // of a span; pieces of a hanging wire
 
 /** Instances of one model: a matrix and a color each. */
 interface Batch { matrices: number[]; colors: number[] }
-interface Chunk { made: boolean; stale: boolean; near: Map<ModelName, Batch>; far: Map<ModelName, Batch>; lights: Map<ModelName, Batch>; pits: Map<ModelName, Batch>; wires: number[] }
+interface Chunk { made: boolean; stale: boolean; near: Map<ModelName, Batch>; far: Map<ModelName, Batch>; lights: Map<ModelName, Batch>; small: Map<ModelName, Batch>; pits: Map<ModelName, Batch>; wires: number[] }
 
 export class FurnitureDetail implements Live {
   readonly group = new THREE.Group();
   onChange: (() => void) | null = null;
   /** ms each chunk took, newest last */
   readonly times: number[] = [];
-  private sides = new Map<string, BlockSide[]>();
+  /** the block sides and junctions in each chunk */
+  private within = new Map<string, { sides: BlockSide[]; junctions: Junction[] }>();
   private chunks = new Map<string, Chunk>();
   private meshes = new Map<ModelName, THREE.InstancedMesh>();
   private wires: THREE.LineSegments | null = null;
@@ -37,18 +39,19 @@ export class FurnitureDetail implements Live {
   constructor(private placer: Placer, private ground: () => GroundIndex) { this.gather(); }
 
   private gather() {
-    this.sides.clear();
+    this.within.clear();
+    const at = (p: readonly [number, number]) => { const k = `${Math.floor(p[0] / CHUNK)},${Math.floor(p[1] / CHUNK)}`; let l = this.within.get(k); if (!l) this.within.set(k, l = { sides: [], junctions: [] }); return l; };
     for (const road of this.placer.around.net.roads.values()) for (const b of this.placer.of(road)) {
-      const p = pointAt(road.ext, (b.link.from + b.link.to) / 2), k = `${Math.floor(p[0] / CHUNK)},${Math.floor(p[1] / CHUNK)}`, l = this.sides.get(k);
-      if (l) l.push(b); else this.sides.set(k, [b]);
+      at(pointAt(road.ext, (b.link.from + b.link.to) / 2)).sides.push(b);
     }
+    for (const j of this.placer.around.net.junctions) at(j.at).junctions.push(j);
   }
 
   /** The streets, driveways or answers changed: what's shown stays until it's made again. */
   again(placer: Placer) {
     this.placer = placer;
     this.gather();
-    for (const [k, c] of this.chunks) if (this.sides.has(k)) c.stale = true; else this.chunks.delete(k);
+    for (const [k, c] of this.chunks) if (this.within.has(k)) c.stale = true; else this.chunks.delete(k);
     this.at = null;
   }
 
@@ -62,7 +65,7 @@ export class FurnitureDetail implements Live {
     const near: { k: string; d: number }[] = [];
     if (up < FAR) for (let i = Math.floor((p.x - FAR) / CHUNK); i <= Math.floor((p.x + FAR) / CHUNK); i++) for (let j = Math.floor((p.z - FAR) / CHUNK); j <= Math.floor((p.z + FAR) / CHUNK); j++) {
       const k = `${i},${j}`, d = far(i, j);
-      if (d < FAR && this.sides.has(k)) near.push({ k, d });
+      if (d < FAR && this.within.has(k)) near.push({ k, d });
     }
     near.sort((a, b) => a.d - b.d);
     const t0 = performance.now(), left = near.filter(({ k }) => { const c = this.chunks.get(k); return !c || c.stale; });
@@ -75,7 +78,7 @@ export class FurnitureDetail implements Live {
   }
 
   private make(k: string) {
-    const t0 = performance.now(), c: Chunk = { made: true, stale: false, near: new Map(), far: new Map(), lights: new Map(), pits: new Map(), wires: [] }, ground = this.ground();
+    const t0 = performance.now(), c: Chunk = { made: true, stale: false, near: new Map(), far: new Map(), lights: new Map(), small: new Map(), pits: new Map(), wires: [] }, ground = this.ground();
     const y = (s: Standing) => (ground.at(s.at) ?? 0) + s.lift, m = new THREE.Matrix4(), color = new THREE.Color();
     const add = (to: Map<ModelName, Batch>, name: ModelName, s: Standing, base: number, across: number, tall: number, /** how the ground slopes along x and z */ lie: [number, number] = [0, 0]) => {
       let b = to.get(name);
@@ -86,8 +89,13 @@ export class FurnitureDetail implements Live {
       for (const v of m.elements) b.matrices.push(v);
       b.colors.push(color.r, color.g, color.b);
     };
-    for (const side of this.sides.get(k)!) {
-      const { things, wires } = this.placer.on(side);
+    // how the ground under a thing slopes, over `by` m along the street and half a meter across it
+    const lie = (s: Standing, by: number): [number, number] => {
+      const [fx, fz] = s.face, mid = ground.at(s.at) ?? 0, at = (x: number, z: number) => ground.at([s.at[0] + fz * x + fx * z, s.at[1] - fx * x + fz * z]) ?? mid;
+      return [(at(by, 0) - at(-by, 0)) / (2 * by), at(0, 0.5) - at(0, -0.5) + s.rise];
+    };
+    const { sides, junctions } = this.within.get(k)!;
+    for (const { things, wires } of [...sides.map(b => this.placer.on(b)), ...junctions.map(j => ({ things: this.placer.at(j), wires: [] }))]) {
       for (const s of things) {
         const base = y(s);
         if (s.kind === 'tree') {
@@ -96,13 +104,12 @@ export class FurnitureDetail implements Live {
           add(c.near, s.look as ModelName, s, base, s.wide, s.tall);
           add(c.far, `${s.look}-far` as ModelName, s, base, s.wide, s.tall);
           color.setRGB(1, 1, 1);
-          if (s.pit) {
-            const [fx, fz] = s.face, at = (x: number, z: number) => ground.at([s.at[0] + fz * x + fx * z, s.at[1] - fx * x + fz * z]) ?? base - s.lift;
-            add(c.pits, 'pit', s, base, 1, 1, [at(0.5, 0) - at(-0.5, 0), at(0, 0.5) - at(0, -0.5) + s.rise]);
-          }
+          if (s.pit) add(c.pits, 'pit', s, base, 1, 1, lie(s, 0.5));
         } else {
           color.setRGB(1, 1, 1);
-          add(c.lights, s.kind === 'pole' ? 'pole' : s.look as ModelName, s, base, 1, s.kind === 'pole' ? 1 : s.tall);
+          if (s.kind === 'signal') add(c.lights, `signal-${s.look}` as ModelName, s, base, 1, 1);
+          else if (s.kind !== 'pole' && s.kind !== 'light') add(s.kind === 'shelter' ? c.lights : c.small, s.kind, s, base, 1, 1, s.kind === 'shelter' ? lie(s, 1.8) : s.kind === 'bench' ? lie(s, 0.7) : undefined);
+          else add(c.lights, s.kind === 'pole' ? 'pole' : s.look as ModelName, s, base, 1, s.kind === 'pole' ? 1 : s.tall);
           if (s.lamp) add(c.lights, 'pole-lamp', s, base, 1, 1);
         }
       }
@@ -131,6 +138,7 @@ export class FurnitureDetail implements Live {
       if (!c) continue;
       take(d < FULL ? c.near : c.far);
       if (d < LIGHTS) { take(c.lights); if (c.wires.length) wires.push(c.wires); }
+      if (d < SMALL) take(c.small);
       if (d < PITS) take(c.pits);
     }
     for (const name of Object.keys(MODELS) as ModelName[]) this.fill(name, all.get(name) ?? []);

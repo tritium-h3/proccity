@@ -137,8 +137,8 @@ reverse.
 
 | drawn on | decisions |
 |---|---|
-| the district | `curbside.tree-shape` (round, cone, column), `curbside.tree-spacing`, `curbside.lights` (along, junctions, none), `curbside.light-style` (modern, plain, old-fashioned), `curbside.light-spacing`, `curbside.power-lines` (yes, no) |
-| the route | `curbside.trees` (yes, no), unless its district says; `curbside.power-side` (left, right): the side power lines keep to |
+| the district | `curbside.tree-shape` (round, cone, column), `curbside.tree-spacing`, `curbside.lights` (along, junctions, none), `curbside.light-style` (modern, plain, old-fashioned), `curbside.light-spacing`, `curbside.power-lines` (yes, no), `curbside.hydrants` (yes, no; a sub-district on wells differs) |
+| the route | `curbside.trees`, `.bus-shelters`, `.benches` and `.trash-cans` (yes, no), unless its district says; `curbside.power-side` (left, right): the side power lines keep to |
 
 **The stage stores only decisions**: each district's, each route's, and for a block side only what a user's value
 made different there. Where each tree stands is worked out when it's drawn, as curb cuts are, so when a driveway
@@ -310,3 +310,23 @@ Cars and people, bike lanes and transit, roundabouts, alleys, cul-de-sacs, trees
   numbers.
 - Where there's no room (under 1.9 m of sidewalk for trees, no grass for poles) a user's value gives way there.
 - Drawn on the page in 200 m chunks, 4 ms a frame at most, to 1.6 km for trees and 700 m for lights and wires.
+
+## As built: step 5, street furniture, part two (2026-12-27)
+
+The owner asked for props to be used judiciously.
+
+- **Signals and stop signs** follow `junction.control`, so they add no decisions. A signal hangs over the lanes on the
+  far side of the junction, facing the traffic coming in: on a long arm for an arterial, a shorter one for a
+  collector, on a post for a local road. Across the head of a tee it stands on the far curb. A stop sign stands on
+  the right at each stop line. About 1% of ways in have no free spot, and go without.
+- **Hydrants**: one every 130 m, on one side of the street. Low-density suburbs (S2) and rural land have none: a district
+  is on mains or wells by most of its land, and a sub-district that differs is stored (`subdistricts`).
+- **Bus shelters, benches and trash cans** are drawn on the whole street, as trees are, by its category and its
+  district's type. Every arterial has them where the table allows (half to all, for benches), 15-50% of collectors, and next to
+  no local roads. A shelter every 450 m each way, just past a junction; a bench every 120 m, on alternate sides; a
+  trash can beside each of those, or every 180 m on a street without benches.
+- Where a user asks for one on a single block side, it gets at least one. A shelter needs 2.9 m beside the roadway, a
+  bench 2.3 m, a trash can 1.9 m; elsewhere a user's value gives way.
+- Signals and shelters are drawn to 700 m, the small things to 320 m.
+- Seed 1: 1,919 signals, 9,774 stop signs, 5,859 hydrants, 150 bus shelters, 469 benches and 693 trash cans, along some
+  800 km of streets. 14 KB saved; placing everything takes about half a second in all, spread over the chunks as they come near.
