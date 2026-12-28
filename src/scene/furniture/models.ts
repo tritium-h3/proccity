@@ -1,7 +1,7 @@
 // What stands along the streets, one small model each (docs/superpowers/specs/2026-12-27-streetscape-design.md,
 // "Drawing"): plain solids, their colors on their corners. A tree is 1 m high with a crown 1 m in radius, and
-// is stretched to its size; the rest are in meters, +z toward the roadway and +x facing the traffic beside it, 1 m of a light's height standing
-// for the whole. Pure data; `detail.ts` repeats them.
+// is stretched to its size; the rest are in meters, +z toward the roadway and +x facing the traffic beside it (a light's post is 1 m, and is
+// stretched). Pure data; `detail.ts` repeats them.
 
 import * as THREE from 'three/webgpu';
 
@@ -30,6 +30,11 @@ export function joined(parts: [THREE.BufferGeometry, number][]): THREE.BufferGeo
 const SINK = 0.06; // of its height: a tree's foot goes into the ground, which may fall away under it
 const post = (r0: number, r1: number, from: number, to: number, sides: number) => new THREE.CylinderGeometry(r1, r0, to - from, sides, 1, true).translate(0, (from + to) / 2, 0);
 const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+/** a tube reaching out toward the roadway, from one height and distance to another */
+const arm = (r0: number, r1: number, [y0, z0]: [number, number], [y1, z1]: [number, number]) => {
+  const long = Math.hypot(y1 - y0, z1 - z0);
+  return new THREE.CylinderGeometry(r1, r0, long, 6, 1).rotateX(Math.atan2(z1 - z0, y1 - y0)).translate(0, (y0 + y1) / 2, (z0 + z1) / 2);
+};
 /** a solid of revolution through points of radius and height */
 const turned = (points: [number, number][], sides: number) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), sides);
 
@@ -47,7 +52,7 @@ function tree(shape: string, near: boolean): THREE.BufferGeometry {
   return joined([trunk(0.42, 0.07), [new THREE.IcosahedronGeometry(1, near ? 1 : 0).scale(1, 0.34, 1).translate(0, 0.66, 0), leaf]]);
 }
 
-export type ModelName = 'round' | 'cone' | 'column' | 'round-far' | 'cone-far' | 'column-far' | 'modern' | 'plain' | 'old-fashioned' | 'pole' | 'pole-lamp' | 'pit' | 'signal-long' | 'signal-mast' | 'signal-post' | 'signal-facing' | 'stop' | 'hydrant' | 'shelter' | 'bench' | 'can';
+export type ModelName = 'round' | 'cone' | 'column' | 'round-far' | 'cone-far' | 'column-far' | 'modern' | 'plain' | 'old-fashioned' | 'modern-head' | 'plain-head' | 'old-fashioned-head' | 'pole' | 'pole-lamp' | 'pit' | 'signal-long' | 'signal-mast' | 'signal-post' | 'signal-facing' | 'stop' | 'hydrant' | 'shelter' | 'bench' | 'can';
 
 export const POLE_TOP = 10.5; // m
 /** where wires hang: right of the pole and up it, m */
@@ -56,10 +61,16 @@ export const HOOKS: [number, number][] = [[-1, 9.95], [0.35, 9.95], [1, 9.95], [
 export const MODELS: Record<ModelName, () => THREE.BufferGeometry> = {
   round: () => tree('round', true), cone: () => tree('cone', true), column: () => tree('column', true),
   'round-far': () => tree('round', false), 'cone-far': () => tree('cone', false), 'column-far': () => tree('column', false),
-  // lights are 1 m high here and stretched up to their height, so what's across keeps its size
-  modern: () => joined([[post(0.09, 0.06, -0.05, 1, 6), METAL], [box(0.07, 0.008, 2, 0, 0.995, 0.95), METAL], [box(0.3, 0.011, 0.75, 0, 0.992, 1.75), METAL], [box(0.22, 0.004, 0.6, 0, 0.985, 1.75), LAMP]]),
-  plain: () => joined([[post(0.09, 0.07, -0.05, 0.97, 6), METAL], [new THREE.CylinderGeometry(0.035, 0.035, 1.3, 4, 1, true).rotateX(Math.PI / 2 - 0.09).translate(0, 0.98, 0.62).scale(1, 1, 1), METAL], [box(0.26, 0.022, 0.55, 0, 0.99, 1.35), DARK], [box(0.2, 0.006, 0.42, 0, 0.976, 1.35), LAMP]]),
-  'old-fashioned': () => joined([[post(0.16, 0.11, -0.05, 0.12, 8), DARK], [post(0.065, 0.05, 0.12, 0.84, 6), DARK], [turned([[0, 0.84], [0.13, 0.855], [0.2, 0.95], [0.14, 0.965]], 6), LAMP], [turned([[0.24, 0.955], [0.06, 0.99], [0, 1.02]], 6), DARK]]),
+  // a light's post is stretched up to its height, and its head put on top at its own size
+  modern: () => joined([[post(0.1, 0.065, -0.05, 1, 8), METAL]]),
+  plain: () => joined([[post(0.095, 0.065, -0.05, 1, 6), METAL]]),
+  'old-fashioned': () => joined([[post(0.16, 0.11, -0.05, 0.14, 8), DARK], [post(0.065, 0.05, 0.14, 1, 6), DARK]]),
+  // a slim arm, its lamp set into the underside of a flat housing
+  'modern-head': () => joined([[box(0.13, 0.1, 0.14, 0, 0.02, 0), METAL], [arm(0.045, 0.035, [0.02, 0], [0.1, 1.45]), METAL], [box(0.32, 0.09, 0.85, 0, 0.1, 1.75), METAL], [box(0.18, 0.04, 0.55, 0, 0.165, 1.7), METAL], [box(0.24, 0.02, 0.62, 0, 0.05, 1.8), LAMP]]),
+  // an arm rising to a small head
+  'plain-head': () => joined([[box(0.13, 0.06, 0.13, 0, 0, 0), METAL], [arm(0.04, 0.035, [-0.35, 0.03], [0.05, 1.2]), METAL], [box(0.27, 0.13, 0.6, 0, 0.06, 1.4), DARK], [box(0.2, 0.03, 0.42, 0, -0.01, 1.42), LAMP]]),
+  // a lantern under a cap
+  'old-fashioned-head': () => joined([[turned([[0, -0.02], [0.1, 0], [0.13, 0.05], [0.2, 0.46], [0.15, 0.5]], 6), LAMP], [turned([[0.25, 0.48], [0.07, 0.66], [0.02, 0.8], [0, 0.81]], 6), DARK]]),
   pole: () => joined([[post(0.17, 0.11, -0.6, POLE_TOP, 7), WOOD], [box(2.3, 0.13, 0.1, 0, 9.8, 0.13), WOOD], ...HOOKS.slice(0, 3).map(([x]): [THREE.BufferGeometry, number] => [box(0.07, 0.13, 0.07, x, 9.9, 0.13), DARK])]),
   'pole-lamp': () => joined([[box(0.06, 0.06, 1.8, 0, 6.8, 0.95), METAL], [box(0.28, 0.16, 0.6, 0, 6.76, 1.9), DARK], [box(0.2, 0.03, 0.44, 0, 6.67, 1.9), LAMP]]),
   'signal-long': () => mast(6.8, [6.5, 3.4]), 'signal-mast': () => mast(4.4, [4.1]),

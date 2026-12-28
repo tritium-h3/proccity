@@ -50,7 +50,7 @@ const APART = 3; // m between a tree and a light or pole
  *  lone trash cans on alternate sides */
 const EVERY = { hydrant: 130, shelter: 450, bench: 120, can: 180 };
 const TALL: Record<string, Record<'A' | 'C' | 'L', number>> = {
-  modern: { A: 10, C: 8.5, L: 7 }, plain: { A: 9, C: 7.5, L: 5.5 }, 'old-fashioned': { A: 5, C: 4.5, L: 4.2 },
+  modern: { A: 10, C: 8.5, L: 7 }, plain: { A: 9, C: 7.5, L: 5.5 }, 'old-fashioned': { A: 4.2, C: 3.8, L: 3.5 }, // (to the foot of its lantern)
 };
 const POLE = 10.5; // m
 const CROWN: Record<string, { tall: number; wide: number }> = { round: { tall: 7, wide: 2.6 }, cone: { tall: 8.5, wide: 2 }, column: { tall: 9.5, wide: 1.25 } };

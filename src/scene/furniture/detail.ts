@@ -109,7 +109,8 @@ export class FurnitureDetail implements Live {
           color.setRGB(1, 1, 1);
           if (s.kind === 'signal') add(c.lights, `signal-${s.look}` as ModelName, s, base, 1, 1);
           else if (s.kind !== 'pole' && s.kind !== 'light') add(s.kind === 'shelter' ? c.lights : c.small, s.kind, s, base, 1, 1, s.kind === 'shelter' ? lie(s, 1.8) : s.kind === 'bench' ? lie(s, 0.7) : undefined);
-          else add(c.lights, s.kind === 'pole' ? 'pole' : s.look as ModelName, s, base, 1, s.kind === 'pole' ? 1 : s.tall);
+          else if (s.kind === 'pole') add(c.lights, 'pole', s, base, 1, 1);
+          else { add(c.lights, s.look as ModelName, s, base, 1, s.tall); add(c.lights, `${s.look}-head` as ModelName, s, base + s.tall, 1, 1); }
           if (s.lamp) add(c.lights, 'pole-lamp', s, base, 1, 1);
         }
       }
