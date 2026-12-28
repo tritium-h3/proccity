@@ -8,7 +8,7 @@
 import { ancestry, walk } from '../doc/tree.js';
 import type { Override, RegionNode } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
-import { choose, isLimit, pieceStream, showDeclared } from '../levels/decide.js';
+import { choose, declaredAs, isLimit, pieceStream, showDeclared } from '../levels/decide.js';
 import type { Candidates, Declaration, Declarations, Declared, Decision } from '../levels/types.js';
 import { declarer, EMPTY_LAYER, type Layer } from './declared.js';
 import type { CityKernel, Piece } from './types.js';
@@ -68,6 +68,7 @@ export function cityKernel(o: { tree: RegionNode; overrides: Override[]; seed: n
 
   return {
     given, count,
+    declared: (piece, name) => declaredAs(declaredOn(piece, name)),
     declaredOn: (node, row) => declared.on(pathOf(node), row),
     decide(piece, name, c) {
       const g = given(piece, name, c);

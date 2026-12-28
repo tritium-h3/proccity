@@ -12,7 +12,9 @@
 
 import type { Decisions } from '../../levels/types.js';
 import { rowStyles } from '../../levels/building.js';
-import { STYLES } from '../../levels/house.js';
+import { houseRoof, STYLES } from '../../levels/house.js';
+import { none } from '../../levels/decide.js';
+import { heightNeeds, withStories } from '../../levels/stories.js';
 import type { Candidates } from '../../levels/types.js';
 import type { CityKernel, Piece } from '../types.js';
 
@@ -61,7 +63,10 @@ export function blockRow(zone: string, block: Piece, kernel: CityKernel, shares:
   const held = (name: string, c: Candidates) => kernel.given(block, name, c) !== undefined;
   const setback = kernel.decide(block, 'layout.setback', halfMeters(t.setback, [0, 20]));
   const depth = kernel.decide(block, 'layout.building-depth', halfMeters(t.depth, [6, 60]));
-  const height = kernel.decide(block, 'layout.height', halfMeters(t.height, [4, 40]));
+  // High enough for the stories declared above, unless the height is declared too: then each lot says which gives way.
+  const usual = halfMeters(t.height, [4, 40]), sees = (name: string) => kernel.declared(block, name);
+  const needs = sees('layout.height') === undefined ? heightNeeds(zone, sees, zone === 'HR' ? { roof: houseRoof(t.depth[0], sees) } : undefined) : null;
+  const tall = withStories(usual, needs), height = kernel.decide(block, 'layout.height', none(tall) ? usual : tall);
   const alike = String(kernel.decide(block, 'building.row', weighted(ROWS)));
   const row: Decisions = {
     'layout.party-wall': 'both',

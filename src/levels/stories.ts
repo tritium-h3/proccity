@@ -1,0 +1,137 @@
+// Stories and height (docs/superpowers/specs/2026-12-28-reconciling-design.md): the parts of one sum, any of
+// which may be declared. A building's height is its stories, by use and height, its roof and what airspace
+// is left above it. The layout uses the sum to settle a height that holds the stories declared, and the
+// building to settle the stories in it.
+
+import { fits, isRange, type Linked } from './decide.js';
+import type { Candidates, Decision, Declared } from './types.js';
+
+export type Use = 'shop' | 'office' | 'home';
+export type Span = readonly [number, number];
+
+/** Story heights by use, m: [least, most, fallback]. */
+export const STORY: Record<Use, readonly [number, number, number]> = { shop: [4, 5, 4.5], office: [3.5, 4, 3.7], home: [2.8, 3.2, 3] };
+/** A flat roof's deck and its parapet's height, m; the roof is both. */
+export const DECK = 0.3, PARAPET: Span = [0.3, 1.2];
+/** the most stories of shops under other uses, unless more are asked for */
+const SHOPS_UNDER = 2;
+
+/** A zone's uses from the ground up: C shops (all stories), R apartments, O offices; CR and CO shops
+ *  on the ground floor then the other; COR shops, then offices, then apartments. */
+export function usesOf(zone: string): Use[] {
+  const u = zone.slice(1);
+  return [...(u.includes('C') ? ['shop' as const] : []), ...(u.includes('O') ? ['office' as const] : []), ...(u.includes('R') ? ['home' as const] : [])];
+}
+
+export const countName = (u: Use) => `stack.${u}-stories`;
+export const heightName = (u: Use) => `stack.${u}-height`;
+/** Everything a flat-roofed building's height depends on. */
+export const STACK_PARTS = (['shop', 'office', 'home'] as const).flatMap(u => [countName(u), heightName(u)]);
+/** What's linked to a height, whichever kind of building fills it. */
+export const HEIGHT_PARTS = [...STACK_PARTS, 'body.stories', 'body.story-height'];
+
+/** What a user's stories, or height, may override above them: a row's height, and its style, which allows only
+ *  some numbers of stories (its colors go with it). */
+const LOOK = ['building.style', 'wall.color', 'roof.color'];
+export const LINKED: Linked = {
+  ...Object.fromEntries(HEIGHT_PARTS.map(name => [name, ['layout.height', ...HEIGHT_PARTS.filter(x => x !== name), ...LOOK]])),
+  'layout.height': [...HEIGHT_PARTS, ...LOOK],
+};
+
+/** Whether a building's height or anything it adds up to is declared: then the rest follow it. */
+export const followsHeight = (declared: SeesDeclared): boolean => declared('layout.height') !== undefined || HEIGHT_PARTS.some(n => declared(n) !== undefined);
+
+/** What a rule sees declared, by name. */
+export type SeesDeclared = (name: string) => Declared | undefined;
+
+/** The part of a span a declared number or range leaves, or all of it if that's none (the decision itself
+ *  then refuses what's declared). */
+export function spanOf([lo, hi]: readonly number[], d: Declared | undefined): [number, number] {
+  const [a, b] = typeof d === 'number' ? [d, d] : isRange(d) ? [d.min, d.max] : [lo, hi];
+  return Math.max(a, lo) <= Math.min(b, hi) + 1e-9 ? [Math.max(a, lo), Math.min(b, hi)] : [lo, hi];
+}
+
+/** What the other parts of a sum leave for one of them, where the total may be anything in `total`. */
+export function leftOf(total: Span, others: Span[]): [number, number] {
+  return [total[0] - others.reduce((t, x) => t + x[1], 0), total[1] - others.reduce((t, x) => t + x[0], 0)];
+}
+
+const times = (n: Span, h: Span): [number, number] => [n[0] ? n[0] * h[0] : 0, n[1] ? n[1] * h[1] : 0];
+
+/** One use's part of the sum before it's settled: `usual`, how many stories it takes when nothing's said. */
+interface Part { use: Use; h: [number, number]; said: boolean; count: [number, number]; usual: [number, number] }
+
+export function partsFor(zone: string, declared: SeesDeclared): Part[] {
+  const uses = usesOf(zone);
+  return uses.map(use => {
+    const d = declared(countName(use)), said = d !== undefined, count = spanOf([0, Infinity], d);
+    const usual: [number, number] = use === 'shop' && uses.length > 1 ? [1, SHOPS_UNDER] : [1, Infinity];
+    return { use, h: spanOf(STORY[use], declared(heightName(use))), said, count, usual: said ? count : usual };
+  });
+}
+export const roofFor = (declared: SeesDeclared): [number, number] => spanOf(PARAPET, declared('roof.parapet')).map(p => DECK + p) as [number, number];
+
+/** How many stories a use may take in `room`, given what's settled below it and what's still to come above:
+ *  any that fit are possible; usual are those from which the stories can still reach the roof, in the
+ *  numbers its use takes. Where none do, the fullest. */
+export function countCandidates(p: Part, room: number, roof: Span, settled: { n: number; span: Span }, later: Part[]): Candidates {
+  const most = leftOf([room, room - roof[0]], [settled.span, ...later.map(x => times(x.count, x.h))])[1];
+  const ns = Array.from({ length: Math.max(0, Math.min(99, Math.floor(most / p.h[0] + 1e-6)) + 1) }, (_, n) => n)
+    .filter(n => n > 0 || settled.n > 0 || later.some(x => x.count[1] > 0));
+  // (what's declared narrows these when it's decided)
+  const allowed = ns.filter(n => n >= p.count[0] && n <= p.count[1]), some = allowed.filter(n => n > 0);
+  const roomy = some.filter(n => settled.span[0] + n * p.h[0] + later.reduce((t, x) => t + times(x.usual, x.h)[0], 0) + roof[0] <= room + 1e-6);
+  const reach = (n: number, usual: boolean) => settled.span[1] + n * p.h[1] + later.reduce((t, x) => t + times(usual ? x.usual : x.count, x.h)[1], 0) + roof[1] >= room - 1e-6;
+  const filling = roomy.filter(n => reach(n, true)), usual = filling.filter(n => n >= p.usual[0] && n <= p.usual[1]);
+  const draw = new Set(usual.length ? usual : filling.length ? filling.slice(0, 1) : (roomy.length ? roomy : some.length ? some : allowed).slice(-1));
+  // one story of shops under the rest is commoner than two
+  const weight = (n: number) => (p.use === 'shop' && later.length ? (n === 1 ? 4 : 1) : 1);
+  return { values: ns.map(value => (draw.has(value) ? { value, weight: weight(value) } : { value, unusual: true })) };
+}
+
+const onGrid = (lo: number, hi: number, step: number): [number, number] => [Math.ceil(lo / step - 1e-6) * step, Math.floor(hi / step + 1e-6) * step].map(x => Number(x.toFixed(6))) as [number, number];
+
+/** A story height for `n` stories: any that fits is possible, and usual are those that bring the building up to
+ *  its roof; as near as it can where none does. `others`: the rest of the walls. */
+export function heightCandidates(use: Use, h: Span, n: number, walls: Span, others: Span[]): Candidates {
+  const [lo, hi] = leftOf(walls, others).map(x => x / n), top = Math.min(STORY[use][1], hi);
+  const a = Math.min(Math.max(h[0], lo), h[1]), b = Math.max(Math.min(h[1], hi), Math.min(h[0], top));
+  // many stories need finer steps to meet the roof
+  let step = 0.1, usual = onGrid(a, b, step);
+  if (usual[0] > usual[1] || n * step > walls[1] - walls[0]) { step = 0.01; usual = onGrid(a, b, step); }
+  if (usual[0] > usual[1]) usual = [usual[1], usual[1]];
+  return { min: STORY[use][0], max: Math.max(STORY[use][0], Number(top.toFixed(6))), step, fallback: STORY[use][2], usual };
+}
+
+/** What a height must be for the stories declared in it: the least that holds them, and the span they fill
+ *  together with what isn't declared. Null: nothing about them is declared. `houses`: they're houses, with a
+ *  roof of about `roof` over them. */
+export function heightNeeds(zone: string, declared: SeesDeclared, houses?: { roof: number }): { least: number; fills: [number, number] } | null {
+  if (houses) {
+    const n = declared('body.stories'), h = declared('body.story-height');
+    if (n === undefined) return null;
+    const ns = spanOf([1, 3], n), hs = spanOf([2.6, 3.6], h), least = ns[0] * hs[0] + houses.roof;
+    return { least, fills: [least, ns[1] * hs[1] + houses.roof + 1] };
+  }
+  if (!STACK_PARTS.some(name => declared(name) !== undefined)) return null;
+  const parts = partsFor(zone, declared), roof = roofFor(declared), sum = (of: (p: Part) => Span, i: 0 | 1) => parts.reduce((t, p) => t + times(of(p), p.h)[i], 0) + roof[i];
+  return { least: sum(p => p.count, 0), fills: [sum(p => p.usual, 0), sum(p => p.usual, 1)] };
+}
+
+/** A height's candidates, with the stories declared in it: high enough for them, and usually one they fill, in
+ *  the usual range if it can be, else at the comfortable end of theirs. */
+export function withStories(c: Candidates, needs: ReturnType<typeof heightNeeds>): Candidates {
+  if (!needs || 'values' in c) return c;
+  const up = (x: number) => Math.ceil(x / c.step - 1e-6) * c.step, down = (x: number) => Math.floor(x / c.step + 1e-6) * c.step;
+  const min = Math.max(c.min, up(needs.least)), [lo, hi] = c.usual ?? [c.min, c.max];
+  const least = Math.max(min, up(needs.fills[0])), most = Math.min(c.max, Math.max(least, down(needs.fills[1])));
+  const usual: [number, number] = Math.max(lo, least) <= Math.min(hi, most) ? [Math.max(lo, least), Math.min(hi, most)] : hi < least ? [least, Math.min(most, Math.max(least, down(least * 1.15)))] : [most, most];
+  return { ...c, min, usual, follows: true };
+}
+
+/** Whether a declared value (or none) goes with what an answer to a linked decision allows: one row of a table. */
+export function goesWith(allowed: readonly Decision[] | { min: number; max: number }, d: Declared | undefined): boolean {
+  if (d === undefined) return true;
+  if (!('min' in allowed)) return allowed.some(v => (Array.isArray(d) ? d.includes(String(v)) : isRange(d) ? typeof v === 'number' && v >= d.min - 1e-9 && v <= d.max + 1e-9 : v === d));
+  return isRange(d) ? d.max >= allowed.min - 1e-9 && d.min <= allowed.max + 1e-9 : fits({ ...allowed, step: 1 }, d as Decision);
+}

@@ -57,7 +57,7 @@ With stories declared and no height, the height follows the stories, so there's 
 
 **Counts.** `stack.shop-stories`, `stack.office-stories` and the new `stack.home-stories`, for the uses the
 zone allows. In a zone with one use, its count becomes a decision too. Any of them may be declared 0, as long
-as one story is left: an MCO building with no offices is still zoned MCO. The defaults never draw 0. A use
+as one story is left: an HCO building with no offices is still zoned HCO. The defaults never draw 0. A use
 outside the zone isn't possible.
 
 **Houses** have the same sum, `body.stories` × `body.story-height` + roof + airspace, and the style table: three stories

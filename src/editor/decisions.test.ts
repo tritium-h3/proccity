@@ -4,12 +4,14 @@ import { ancestry, heldBy, walk } from '../doc/tree.js';
 import type { CityDoc, Override, RegionNode } from '../doc/types.js';
 import { centroid, containsPoint } from '../grammar/polygon.js';
 import { nearestStep } from '../levels/decide.js';
+import { nodes } from '../levels/derive.js';
+import { HEIGHT_PARTS } from '../levels/stories.js';
 import type { Declaration, Declarations, Entry } from '../levels/types.js';
 import { declaredIn } from '../pipeline/declaredIn.js';
 import { generate } from '../pipeline/generate.js';
 import { STAGES } from '../stages/index.js';
 import { levelsIn, partsIn, wayTo, type LevelPiece } from '../levels/parts.js';
-import { aboveInside, allAbove, derivationOf, editIdOf, exceptions, holderOf, newlyConflicting, partSheet, placed, possible, rowOf, rowsByLevel, setWhere, sheetOf, within, type Sheet } from './decisions.js';
+import { aboveInside, allAbove, derivationOf, editIdOf, exceptions, holderOf, newlyConflicting, partSheet, placed, possible, rowOf, rowsByLevel, setWhere, sheetOf, within, type Row, type Sheet } from './decisions.js';
 
 const setback: Entry = { key: 'layout.setback', label: 'Setback', type: 'number', min: 0, max: 60, step: 0.5, unit: 'm' };
 const path = ['site', 'site/d', 'site/d/l'].map(id => ({ id, attrs: {} }) as RegionNode);
@@ -161,7 +163,9 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
     const fitting = (doc: CityDoc, l: RegionNode, name: string) => {
       const rows = [at(doc, l.id), main(doc, l)].flatMap(n => sheet(doc, n.id).here), now = made(doc, l);
       return Object.entries(made(base, l)).filter(([k, v]) => {
-        const c = k !== name && now[k] !== undefined ? rows.find(r => r.entry.key === k)?.options : undefined;
+        // (a lot's options for its stories are what could be declared, whatever the height drawn)
+        const inside = HEIGHT_PARTS.includes(k) ? [...nodes(derivationOf(doc, ancestry(doc.tree, main(doc, l).id), declaredIn(doc, STAGES), false)!)].flatMap(n => n.decided).find(d => d.name === k)?.candidates : undefined;
+        const c = k !== name && now[k] !== undefined ? inside ?? rows.find(r => r.entry.key === k)?.options : undefined;
         return !!c && ('values' in c ? c.values.some(x => x.value === v) : Number(v) >= c.min && Number(v) <= c.max);
       });
     };
@@ -182,7 +186,9 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
         for (const { l, o } of edits) {
           if (!main(doc, l) || at(doc, l.id).data?.gaveWay || main(doc, l).data!.gaveWay) continue;
           tried.add(name);
-          const kept = fitting(doc, l, name), now = made(doc, l), moved = kept.filter(([k, v]) => now[k] !== v);
+          // (stories, height and roof add up, so one declared moves the others: its own tests are in levels/)
+          const sum = (k: string) => k === 'layout.height' || /^(stack|body|roof)\.(.*(stories|height|pitch|break|parapet))$/.test(k);
+          const kept = fitting(doc, l, name).filter(([k]) => !(sum(name) && sum(k))), now = made(doc, l), moved = kept.filter(([k, v]) => now[k] !== v);
           if (!moved.length) continue;
           // allowed only if they can't all be had together
           const split = (own: boolean) => Object.fromEntries(kept.filter(([k]) => (k in building(l)) === own));
@@ -205,7 +211,9 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
       return { out, above: placed([...s.here, ...s.inside]).above, made: s.here.map(r => r.entry.key) };
     };
     const plain = setOn([]);
-    expect(plain.out.get('body.stories')).toEqual(['body']);
+    // its stories add up to its height, so they're held with it, on the lot
+    expect(plain.out.has('body.stories')).toBe(false);
+    expect(row(sheet(base, b.id.slice(0, b.id.lastIndexOf('/'))), 'body.stories').value).toBeGreaterThan(0);
     expect(plain.out.get('house.overhang')).toEqual(['house']);
     expect(plain.out.get('roof.form')).toEqual(['roof']);
     for (const [key, places] of plain.out) expect(places, key).toHaveLength(1);
@@ -214,10 +222,22 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
     for (const key of plain.made) expect(plain.out.has(key) !== from.has(key), key).toBe(true);
     // declared on a wall, on the building, and above it
     const wall = { ...on(b, { 'wall.color': 'terracotta' }, 'wall'), piece: 'story:1/wall:front' };
-    const { out, above } = setOn([wall, on(b, { 'body.story-height': 3 }, 'own'), on(suburb, { 'roof.color': 'red' }, 'sub')]);
+    const { out, above } = setOn([wall, on(b, { 'house.overhang': 0.3 }, 'own'), on(suburb, { 'roof.color': 'red' }, 'sub')]);
     expect(out.get('wall.color')).toContain('story:1/wall:front');
-    expect(out.get('body.story-height')).toEqual(['body']);
+    expect(out.get('house.overhang')).toEqual(['house']);
     if (above.some(a => a.rows.some(r => r.entry.key === 'roof.color'))) expect(out.has('roof.color')).toBe(false);
+  });
+
+  it('offers the stories a lot’s height allows, and more past what’s declared above it', () => {
+    const lot = gather(base.tree, 'lot').find(l => l.children.some(c => c.data?.building && c.attrs.role === 'main'))!;
+    const counts = (r: Row) => (r.options && 'values' in r.options ? r.options.values.map(x => Number(x.value)) : []);
+    const free = row(sheet(base, lot.id), 'body.stories');
+    expect(counts(free)).toEqual([1, 2, 3]);
+    expect(free.wider).toBeUndefined();
+    const low = row(sheet(run([on(suburb, { 'layout.height': 6 }, 'sub')]), lot.id), 'body.stories');
+    expect(Math.max(...counts(low))).toBeLessThan(3);
+    expect(low.wider && 'values' in low.wider && low.wider.values.length).toBe(3);
+    expect(low.linked).toEqual([{ name: 'layout.height', value: 6, from: { id: suburb.id, by: 'user' } }]);
   });
 
   it('a new value clears the user’s own below it that it newly goes against, not what was already deliberate', () => {

@@ -59,17 +59,34 @@ describe('making part of the city again', { timeout: 120_000 }, () => {
   check('a color on a wall inside one', BUILDINGS, () => [on(withBuilding()[9], { 'wall.color': 'sage' }, 'u', 'story:0/wall:front')]);
   check('parking on a lot', LAYOUT, () => [on(gather(base.tree, 'lot').find(l => l.children.length > 2)!, { 'layout.parking': 'none' }, 'u')]);
   check('a setback on a row’s lot', LAYOUT, () => [on(inRow().children.find(l => l.kind === 'lot')!, { 'layout.setback': 6 }, 'u')]);
+  check('stories on a row’s lot', LAYOUT, () => [on(inRow().children.find(l => l.kind === 'lot')!, { 'stack.home-stories': 6, 'stack.office-stories': 6 }, 'u')]);
   check('no rows on a block', LAYOUT, () => [on(inRow(), { 'layout.party-wall': 'none' }, 'u')]);
   check('a style on a sub-district', LAYOUT, () => [on(gather(base.tree, 'subdistrict').find(s => s.children.length > 3)!, { 'building.style': 'craftsman' }, 'u')]);
-  check('one that fits nothing', BUILDINGS, () => [on(withBuilding('garage')[0], { 'stack.shop-stories': 3 }, 'u')]);
+  check('one that fits nothing', BUILDINGS, () => [on(withBuilding('garage')[0], { 'roof.parapet': 0.5 }, 'u')]);
   check('a second edit, beside others elsewhere', BUILDINGS, () => [on(withBuilding()[60], { 'wall.color': 'brick' }, 'uu')],
     () => {
       const styled = gather(base.tree, 'subdistrict').find(s => s.children.length > 3)!;
       return [on(withBuilding().find(b => !b.id.startsWith(`${styled.id}/`))!, { 'wall.color': 'brick' }, 'u'), on(styled, { 'building.style': 'craftsman' }, 'uuu')];
     });
 
+  it('builds the stories declared on a row’s lot over the row’s height, and touches no other lot', () => {
+    const lot = gather(base.tree, 'block').filter(b => /R$/.test(String(b.attrs['block.zone'])) && String(b.attrs['block.zone']).startsWith('HC') && b.data?.row?.['layout.party-wall'] === 'both')
+      .flatMap(b => b.children).find(l => l.children.some(c => c.data?.building))!;
+    const o = on(lot, { 'stack.home-stories': 6 }, 'u'), { part, tree } = both({ ...base, overrides: [o] }, [o], LAYOUT);
+    expect(part.overrides).toHaveLength(1);
+    expect(part.dropped).toEqual([]);
+    const after = gather(tree, 'lot').find(l => l.id === lot.id)!, was = Number(lot.children.find(c => c.kind === 'building')!.attrs.height);
+    const tall = Number(after.children.find(c => c.kind === 'building')!.attrs.height);
+    expect(was).toBeLessThan(14);
+    expect(tall).toBeGreaterThan(6 * 2.8 + 4);
+    expect(tall).toBeLessThan(6 * 3.2 + 10 + 1.5);
+    expect(after.children.find(c => c.kind === 'building')!.data?.building).toBeDefined();
+    const others = (t: RegionNode) => gather(t, 'building').filter(b => !b.id.startsWith(`${lot.id}/`));
+    expect(others(tree)).toEqual(others(base.tree));
+  });
+
   it('leaves no note of a value it removed', () => {
-    const o = on(withBuilding('garage')[0], { 'stack.shop-stories': 3 }, 'u');
+    const o = on(withBuilding('garage')[0], { 'roof.parapet': 0.5 }, 'u');
     const { part, whole, tree } = both({ ...base, overrides: [o] }, [o], BUILDINGS);
     for (const [r, t] of [[part, tree], [whole, whole.tree]] as const) if (!r.overrides.length)
       walk(t, n => expect(n.data?.gaveWay ?? []).toEqual([]));

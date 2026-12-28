@@ -3,6 +3,9 @@
 // come from deriving it again: its tree lists them.) Undefined where nothing narrows the catalog's.
 
 import type { RegionNode } from '../doc/types.js';
+import { isRange } from '../levels/decide.js';
+import { houseRoof, STYLES } from '../levels/house.js';
+import { countName, goesWith, partsFor, roofFor, type SeesDeclared } from '../levels/stories.js';
 import type { Candidates } from '../levels/types.js';
 import type { Category, Developed } from './blocks/rules.js';
 import { zoneCandidates } from './blocks/zones.js';
@@ -22,3 +25,19 @@ export function optionsAt(path: RegionNode[], name: string): Candidates | undefi
     default: return undefined;
   }
 }
+
+/** What a lot's stories could be: held on the lot, but settled in its buildings, within whatever height is declared. */
+export function storyOptions(name: string, zone: string, sees: SeesDeclared): Candidates | undefined {
+  const others: SeesDeclared = n => (n === name ? undefined : sees(n)), height = others('layout.height');
+  const most = height === undefined ? MOST_HEIGHT : isRange(height) ? height.max : Number(height);
+  if (name === 'body.stories') {
+    const style = others('building.style'), fit = Object.entries(STYLES).filter(([k, s]) => !s.flat && goesWith([k], style)).flatMap(([, s]) => s.stories);
+    return { values: [...new Set(fit)].sort().filter(n => n * 2.6 + houseRoof(8, x => (x === name ? n : others(x))) <= most).map(value => ({ value })) };
+  }
+  const parts = partsFor(zone, others), i = parts.findIndex(p => countName(p.use) === name);
+  if (i < 0) return undefined;
+  const rest = parts.filter((_, j) => j !== i), room = most - roofFor(others)[0] - rest.reduce((t, p) => t + p.count[0] * p.h[0], 0);
+  const least = rest.length ? 0 : 1, usual = parts[i].usual;
+  return { values: Array.from({ length: Math.max(0, Math.floor(room / parts[i].h[0] + 1e-6) + 1 - least) }, (_, k) => k + least).map(value => (value >= usual[0] && value <= usual[1] ? { value } : { value, unusual: true })) };
+}
+const MOST_HEIGHT = 150;

@@ -390,7 +390,7 @@ export function useCityEditor() {
         s.overrides = strip(s.overrides, new Set([...cleared, ...(moved ? [moved] : [])].map(o => o.id)));
         if (site) { if (value === undefined) delete s.parameters[name]; else s.parameters[name] = value; }
         else if (value === undefined) { if (existing) s.overrides = strip(s.overrides, new Set([existing.id])); }
-        else if (existing) { const o = s.overrides.find(x => x.id === existing.id)!; o.settings = { ...o.settings, [name]: value }; }
+        else if (existing) { const o = s.overrides.find(x => x.id === existing.id)!; o.settings = { ...o.settings, [name]: value }; o.createdAt = now(); }
         else s.overrides.push({ id: uuid(), stage: node.stage, kind: node.kind, anchor, ...(piece ? { piece } : {}), settings: { [name]: value }, createdAt: now() });
       }, coalesceKey);
       if (cleared.length) {

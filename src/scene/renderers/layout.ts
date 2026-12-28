@@ -77,7 +77,7 @@ export const renderLayout: StageRenderer = (nodes, ctx) => {
 
 /** A box's bands from the ground up, by use (a mixed-use building shows its ground floor's use below
  *  the rest), and its top's color. */
-export interface Bands { bands: { to: number | null; color: string | number }[]; top: string | number }
+export interface Bands { bands: { to: number | null; color: string | number }[]; top: string | number; /** how high it's built, where that's short of its height */ height?: number }
 export function bandsByUse(b: RegionNode, zone: string): Bands {
   const uses = zone.slice(1);
   if (b.attrs.role === 'garage') return { bands: [{ to: null, color: USE.garage }], top: USE.garage };
@@ -110,8 +110,7 @@ export function boxMesh(buildings: RegionNode[], bandsOf: (n: RegionNode) => Ban
     starts.push(pos.length / 9);
     ids.push(b.id);
     const pts = b.geometry.footprint.flat(2), hs = pts.map(([x, z]) => heightAt(x, z));
-    const floor = Math.max(...hs), base = Math.min(...hs) - 0.3, top = floor + Number(b.attrs.height ?? 6);
-    const look = bandsOf(b);
+    const look = bandsOf(b), floor = Math.max(...hs), base = Math.min(...hs) - 0.3, top = floor + Math.min(Number(b.attrs.height ?? 6), look.height ?? Infinity);
     let lo = base;
     for (const band of look.bands) {
       const hi = band.to === null ? top : Math.min(top, floor + band.to);
