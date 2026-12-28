@@ -1,0 +1,146 @@
+# Streetscape: roads divided into streets
+
+Status: **draft, for the owner's review.** Nothing is built.
+
+Today a road is one flat, near-black strip. This divides it across its width into lanes, parking, planting
+and sidewalks, works out the junctions, and sets out trees, lights and street furniture. Words are used as
+`docs/architecture.md` defines them.
+
+## The owner's calls (2026-12-27)
+
+- **Road widths stay**: 25 m arterials, 18 m collectors, 12 m local roads. They already look right for the
+  road plus sidewalk and gutter. The parts are fitted into the width, never the reverse.
+- **A street may change along its length, but rarely**, least of all on major roads.
+- **The look is a generic architectural rendering**: simple geometric trees and street furniture, real curbs.
+- Regenerating cities is fine.
+
+## What was measured (10 km, defaults)
+
+| | seed 1 | seed 2 |
+|---|---|---|
+| arterials, collectors, local roads (km) | 33, 213, 617 | 36, 118, 392 |
+| routes (streets with one name) | 3, 191, 1,241 | 5, 115, 696 |
+| junctions, about | 5,000 | 2,600 |
+| lots' drives | 4,901 | 2,780 |
+
+With a tree every 12 m on both sides, seed 1 would have up to about 140,000 trees. So **streets are stored as
+descriptions and derived near the camera, like buildings**: the save holds a few values per street, not
+the trees.
+
+## The cross-section
+
+From the middle out, each half of a street is: median, lanes, parking, gutter, curb, planting strip,
+sidewalk. Any of them but the lanes may be missing. What's left of the width goes to the outermost part, so the parts
+always fill the road's land exactly, at any road width.
+
+Typical results. These are starting points for the defaults, not a list of forms:
+
+| | among shops, offices, apartments | among houses | in the country |
+|---|---|---|---|
+| Arterial, 25 m | 4 lanes of 3.2, parking both sides 2.2, sidewalks 3.9 | 4 lanes of 3.3, planted median 3, planting 2.4, sidewalks 2 | 2 lanes of 3.5, shoulders 1.5, grass verges 7.5 |
+| Collector, 18 m | 2 lanes of 3.2, parking both sides 2.2, sidewalks 3.6 | 2 lanes of 3.2, parking both sides 2.2, planting 1.8, sidewalks 1.8 | 2 lanes of 3.2, shoulders 1.2, grass verges 4.6 |
+| Local, 12 m | 2 lanes of 2.8, parking one side 2.1, sidewalks 2.15 | 6 m roadway, planting 1.5, sidewalks 1.5 | 2 lanes of 2.8, grass verges 3.2 |
+
+The gutter is a 0.3 m band inside the lane or parking beside the curb. Country roads have no curb.
+
+## How rarely a street changes
+
+- **A local road never changes** along its route.
+- **A collector or an arterial may change only at a junction with another collector or arterial**, and only
+  where what's beside it stays different for long enough: 400 m for a collector, 1 km for an arterial.
+  Shorter differences are ignored.
+- **The lanes are the whole route's**, so they never change. Only what's beside them may: parking, planting,
+  sidewalks, median, trees.
+
+"What's beside it" is worked out from the zones of the blocks on both sides, by length: built up, houses or
+open. It's context, not a decision.
+
+A piece of a route between changes is a **stretch**. If a user declares something on a district, a street
+crossing it changes there, at the nearest junction: they asked for it.
+
+## Decisions
+
+Named for two new levels, `street` and `junction`. All can be declared on a street, or anywhere above it
+(a sub-district, a district, the parameters).
+
+| settled on | decisions |
+|---|---|
+| the route | `street.lanes`, `street.lane-width` |
+| the stretch | `street.median` (none, planted), `street.parking` (none, one side, both), `street.sidewalk` (none, one side, both), `street.sidewalk-width`, `street.planting` (none, strip, tree pits), `street.trees` (yes, no), `street.tree-shape` (round, cone, column), `street.tree-spacing`, `street.light-spacing`, `street.light-style`, `street.furniture` (yes, no) |
+| the junction | `junction.control` (none, stop signs, signals), `junction.crosswalks` (yes, no), `junction.corner-radius` |
+
+A cross-section that doesn't fit its width refuses, and the street tries again with other draws: parking on
+one side, then none, then no planting strip. The lanes are kept.
+
+## Where it runs
+
+A new stage, **`streets`, between blocks and lots**: it needs the blocks' zones, and nothing after it needs to
+change. It adds no regions. Each stage has its own random stream, so the lots, layouts and buildings of a
+seed come out the same as now. Editing a lot doesn't touch the streets.
+
+What a street needs to know about its neighbors can be looked up by position: zones when the stage runs,
+driveways when a street is drawn. So **facings don't have to be carried through cuts first**, as we'd
+expected. That departure stays on the list in `docs/architecture.md`.
+
+## Junctions
+
+Roads meet at any angle, so there are no junction templates. For each group of streets that meet:
+
+1. take each street's roadway (curb to curb), carried on to the middle of the street it meets;
+2. join them into one outline, and round its inside corners by the corner radius;
+3. that outline is the curb line. The rest of the road's land is sidewalk, planting or verge.
+
+This works for tees, crossings, slants and the few five-way meetings alike. Planting strips and parking stop
+short of the corner. Crosswalks and stop lines go square across each arm, clear of the rounded corner.
+
+By default, signals go where arterials or collectors cross in built-up places, stop signs at most other
+junctions, and nothing in the country. A lot's drive or parking that reaches the street **lowers the curb**
+and leaves a gap in the planting; the sidewalk runs on across it.
+
+A street that ends at open land ends square, with its curb closed round the end.
+
+## Drawing
+
+| distance | what's drawn |
+|---|---|
+| map, and far off | the roadway, sidewalks and planting painted in their colors |
+| middle | the same, with lane markings, plus trees at their simplest |
+| near | raised sidewalks and curbs (15 cm), full trees, lights, furniture |
+
+- **Surfaces and markings are painted**, through the cascade that keeps the ground sharp near the camera
+  (10 cm a pixel at best). If lane lines look soft at eye level, they become geometry near the camera.
+- **Sidewalks and curbs are geometry near the camera**, cut along the triangles of the ground as drawn.
+  Strips sampled at intervals floated over the ground or sank into it when arterials were drawn that way.
+- **Trees, lights and furniture are instanced**: one small model each, repeated. A tree is a trunk and one or
+  two plain solids, under 100 triangles, with slight changes of size and tint.
+- They're derived in the buildings' 200 m chunks, by the same workers.
+- **Bridges** keep their street's lanes and sidewalks and gain a railing, but no parking or trees.
+- A walker steps up onto the sidewalk.
+
+Furniture is a short list: benches, trash cans, hydrants, bus shelters (built-up arterials and collectors), stop
+signs, signals. Nothing stands in a driveway, a crosswalk or the clear corner of a junction.
+
+## Checks
+
+- The parts of every cross-section fill the road's width exactly, at every width the sliders allow.
+- Curb lines stay within the road's land, and every curb line closes.
+- No local road changes along its route, and no stretch is shorter than its limit unless a user declared it.
+- No tree or light stands in a roadway, driveway or crosswalk.
+- The reference cities (seeds 1 and 2) keep their geometry, layouts and buildings.
+- Measured: time for the stage, size of the save, triangles and build time per chunk.
+
+## Order of work
+
+Each step is something to look at.
+
+1. **Cross-sections**: the stage, its decisions in the inspector, painted lanes, parking, planting and
+   sidewalks.
+2. **Junctions**: rounded corners, crosswalks, stop lines, driveways.
+3. **Curbs**: raised sidewalks near the camera, bridges, walking on them.
+4. **Trees and lights.**
+5. **Signs, signals and furniture.**
+
+## Left out
+
+Cars and people, bike lanes and transit, roundabouts, alleys, cul-de-sacs, trees in yards and on open land
+(they can reuse the street trees), and grading: a road still tilts with the ground it crosses.
