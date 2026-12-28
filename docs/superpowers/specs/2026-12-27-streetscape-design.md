@@ -15,7 +15,9 @@ and sidewalks, works out the junctions, and sets out trees, lights and street fu
 - **The look is a generic architectural rendering**: simple geometric trees and street furniture, real curbs.
 - **What controls a junction goes by the roads that meet**: traffic lights where collectors or arterials meet
   each other, no lights where a local road meets one, stop signs where local roads meet.
-- **Crosswalks, with curb cuts, at every junction that has sidewalks**, except where only local roads meet.
+- **Crosswalks, with curb cuts, only where there's a sidewalk on each side**, and none where only local roads
+  meet. **An arterial is crossed only at a light**, and always there. A collector may be crossed without one
+  (the owner may change this later).
 - **Sidewalks everywhere except the lowest-density rural land.**
 - Regenerating cities is fine.
 
@@ -76,7 +78,7 @@ Named for two new levels, `street` and `junction`. All can be declared on a stre
 |---|---|
 | the route | `street.lanes`, `street.lane-width` |
 | the stretch | `street.median` (none, planted), `street.parking` (none, one side, both), `street.sidewalk` (none, one side, both), `street.sidewalk-width`, `street.planting` (none, strip, tree pits), `street.trees` (yes, no), `street.tree-shape` (round, cone, column), `street.tree-spacing`, `street.light-spacing`, `street.light-style`, `street.furniture` (yes, no) |
-| the junction | `junction.control` (none, stop signs, signals), `junction.crosswalks` (yes, no), `junction.corner-radius` |
+| the junction | `junction.control` (none, stop signs, signals), `junction.crosswalks` (yes, no), `junction.collector-crosswalks` (yes, no: across a collector without a light), `junction.corner-radius` |
 
 A cross-section that doesn't fit its width refuses, and the street tries again with other draws: parking on
 one side, then none, then no planting strip. The lanes and the sidewalks are kept.
@@ -107,12 +109,15 @@ short of the corner. Crosswalks and stop lines go square across each arm, clear 
 | | control | crosswalks |
 |---|---|---|
 | collector or arterial with collector or arterial | traffic lights on every arm | across every arm |
-| local with collector or arterial | no lights; a stop sign on the local road only, and the larger road doesn't stop | across every arm |
+| local with collector or arterial | no lights; a stop sign on the local road only, and the larger road doesn't stop | across the local road, and across a collector; never across an arterial |
 | local with local | stop signs on every arm | none |
 
 - Only the categories matter, not the density. Where a local road also joins a junction of larger roads, the
   lights win.
-- A crosswalk needs a sidewalk at both ends, so rural junctions without sidewalks have none.
+- A crosswalk needs a sidewalk at both ends, whatever the table says. So rural junctions without sidewalks have
+  none, lights or not.
+- Crossing a collector without a light is a default of its own (`junction.collector-crosswalks`), so it can be
+  turned off everywhere, or in one district, without touching the rest.
 - **Each end of a crosswalk has a curb cut**: the curb slopes down to the roadway across the crosswalk's width.
   At a rounded corner, each of the two crosswalks has its own.
 - Only a real meeting counts. A street that turns a corner, or carries on under the same name with nothing
@@ -152,7 +157,8 @@ signs, signals. Nothing stands in a driveway, a crosswalk or the clear corner of
 - The parts of every cross-section fill the road's width exactly, at every width the sliders allow.
 - Curb lines stay within the road's land, and every curb line closes.
 - No local road changes along its route, and no stretch is shorter than its limit unless a user declared it.
-- Every junction's control and crosswalks follow the table, and every crosswalk has a curb cut at both ends.
+- Every junction's control and crosswalks follow the table, and every crosswalk has a
+  sidewalk and a curb cut at both ends. None crosses an arterial without a light.
 - Every street has sidewalks on both sides unless it's in the lowest-density rural land or a user declared
   otherwise.
 - No tree or light stands in a roadway, driveway or crosswalk.
