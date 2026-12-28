@@ -30,7 +30,7 @@ const RAMP = 1.2, TACTILE = 0.6; // m
 const DRIVEWAY = 7; // m: a wider way in (parking along the street) is cut this wide
 /** a street ending at open land: the sidewalk goes round its end */
 const ROUND_END = 1.2; // m
-const OVER = 0.03; // m
+const OVER = 0.03, LAP = 0.05; // m
 /** thin things aren't painted on pixels coarser than this (m) */
 const FINE = 0.45;
 
@@ -67,7 +67,9 @@ export function cornerPiece(c: Corner, by = 0): MultiPolygon {
   while (turn < -Math.PI) turn += 2 * Math.PI;
   const n = Math.max(3, Math.ceil(Math.abs(turn) / 0.2)), radius = Math.max(0.05, c.radius - by);
   const arc = Array.from({ length: n + 1 }, (_, i): Point2 => [c.center[0] + Math.cos(a0 + (turn * i) / n) * radius, c.center[1] + Math.sin(a0 + (turn * i) / n) * radius]);
-  return [[[c.tip, c.ends[0], ...arc, c.ends[1]]]];
+  // a little over the roadways beside it: rounding left a hair of curb between them, running on past the curve
+  const over = (p: Point2): Point2 => { const l = Math.hypot(p[0] - c.center[0], p[1] - c.center[1]) || 1; return [p[0] + ((p[0] - c.center[0]) / l) * LAP, p[1] + ((p[1] - c.center[1]) / l) * LAP]; };
+  return [[[over(c.tip), over(c.ends[0]), ...arc, over(c.ends[1])]]];
 }
 
 export class StreetPaint {

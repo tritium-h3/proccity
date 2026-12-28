@@ -56,6 +56,10 @@ describe('raised sidewalks', () => {
     expect(raisedAt(r, [5, -4.001])).toBeCloseTo(HIGH, 2);
     expect(raisedAt(r, [2.25, -4.001])).toBeCloseTo(HIGH / 2, 1);
   });
+  it('leave no sliver standing where the roadway’s pieces don’t quite touch', () => {
+    const r = raise(plan({ roadway: [...rect(-60, -4, 60, 0), ...rect(-60, 0.002, 60, 4)] }), box, index);
+    for (let i = 0; i < r.face.pos.length; i += 3) expect(Math.abs(r.face.pos[i + 2])).toBeCloseTo(4, 2);
+  });
   it('meet their neighbors’ across a chunk’s edge', () => {
     const a = raise(plan(), { ...box, maxX: 7 }, index), b = raise(plan(), { ...box, minX: 7 }, index);
     for (const z of [4.1, 4.9, 5.7, -5.2]) expect(raisedAt(a, [6.999, z])).toBeCloseTo(raisedAt(b, [7.001, z]), 3);

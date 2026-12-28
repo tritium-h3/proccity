@@ -34,8 +34,10 @@ const touch = (a: Box, b: Box) => a.minX < b.maxX && a.maxX > b.minX && a.minZ <
 export function raise(plan: CurbPlan, box: { minX: number; minZ: number; maxX: number; maxZ: number }, ground: GroundIndex): Raised {
   const out: Raised = { top: { pos: [], normals: [], weights: [] }, face: { pos: [], normals: [] }, flat: [] };
   const wide = rect(box.minX - PAST, box.minZ - PAST, box.maxX + PAST, box.maxZ + PAST), own = rect(box.minX, box.minZ, box.maxX, box.maxZ);
-  // (closed up: rounding leaves millimeters between strips, which would read as the land's edge)
-  const land = offsetPolygons(offsetPolygons(union(intersect(plan.land, wide), []), 0.03), -0.03), roadway = union(intersect(plan.roadway, wide), []);
+  // Closed up: rounding leaves millimeters between strips, which would read as the land's edge, and between
+  // the roadway's pieces, which would stand up as slivers of curb.
+  const closed = (mp: MultiPolygon) => offsetPolygons(offsetPolygons(union(intersect(mp, wide), []), 0.03), -0.03);
+  const land = closed(plan.land), roadway = closed(plan.roadway);
   const edges = (mp: MultiPolygon): Seg[] => mp.flat().flatMap(r => r.map((p, i): Seg => [p, r[(i + 1) % r.length]])).filter(([a, b]) => ![0, 1].some(k => [k ? box.minZ - PAST : box.minX - PAST, k ? box.maxZ + PAST : box.maxX + PAST].some(v => Math.abs(a[k] - v) < 0.05 && Math.abs(b[k] - v) < 0.05)));
   // each cut with its own few meters of line, and where it reaches
   const cuts = plan.cuts.flatMap(c => {
