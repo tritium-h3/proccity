@@ -7,7 +7,7 @@ import { ancestry } from '../doc/tree.js';
 import type { CityDoc, Point2, RegionNode } from '../doc/types.js';
 import { area } from '../grammar/polygon.js';
 import { isName, levelOf } from '../levels/decide.js';
-import { levelsIn, partsIn, pathLabel, wayTo, type LevelPiece, type Part } from '../levels/parts.js';
+import { levelsIn, partsIn, pathLabel, wayTo, type LevelPiece } from '../levels/parts.js';
 import type { Declared } from '../levels/types.js';
 import { pieceNames, SEP } from '../naming/nameOf.js';
 import { declaredIn, type DeclaredOn } from '../pipeline/declaredIn.js';
@@ -17,7 +17,7 @@ import { groundOfSide, namedSides, type NamedSide } from '../naming/blockSides.j
 import { sideKey } from '../stages/furniture/sides.js';
 import { footOn } from '../stages/streets/network.js';
 import { STREET_KINDS } from '../stages/streets/declared.js';
-import { derivationOf, editIdOf, exceptions, partSheet, placed, rowsByLevel, sheetOf, sideSheet, type From, type Placed, type Row, type Sheet } from './decisions.js';
+import { aboveInside, allAbove, derivationOf, editIdOf, exceptions, partSheet, placed, rowsByLevel, sheetOf, sideSheet, type From, type Row } from './decisions.js';
 import styles from './editor.module.css';
 import { SettingField } from './SettingField.js';
 import { renameFor, type CityEditor } from './useCityEditor.js';
@@ -76,7 +76,15 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
     onPart(along ? { ground: groundOfSide(along.side) } : outlined && origin ? { building: node.id, origin, shape: outlined.node.shape } : null);
     return () => onPart(null);
   }, [onPart, outlined, origin, node.id, overSide, side]);
-  const lists = side ? placed(sideSheet(doc, node, side.side, declared)) : listsOf(node, sheet, declared, part);
+  const lists = useMemo(() => {
+    const own = side ? sideSheet(doc, node, side.side, declared) : part ? partSheet(node.id, part, declared(node), sheet) : [...sheet.here, ...sheet.inside];
+    const p = placed(own), taken = own.map(r => r.entry.key), path = ancestry(tree, side ? side.side.on.id : node.id).slice(0, -1);
+    const listed = part ? aboveInside(node.id, way, sheet, p.above, taken) : p.above;
+    // round a block side is its street, and round a part its building, whose own values are among the levels'
+    const above = allAbove(doc, side ? [...path, node] : path, declared, { listed, taken, streets: street });
+    // a building's own are on its levels instead
+    return { ...p, above, here: sheet.tree && !part ? [] : p.here };
+  }, [doc, tree, node, sheet, declared, side?.path, sides, part, street]); // eslint-disable-line react-hooks/exhaustive-deps
   const steps = part ? way : side ? [side] : [], at = part?.path ?? side?.path;
   const nameField = STAGES.find(s => s.id === node.stage)?.overridable?.[node.kind]?.find(f => f.key === 'name');
   const rename = renameFor(doc, node)?.settings.name as string | undefined;
@@ -136,13 +144,14 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
       )}
 
       {lists.here.length > 0 && <><h3 className={styles.subheading}>Set here</h3>{lists.here.map(r => draw(r, at))}</>}
-      {levels && sheet.tree && !part && <><h3 className={styles.subheading}>Set in this building</h3><Levels key="all" roots={[levels]} set={set} draw={draw} onSelect={setPath} onHover={setOver} /></>}
+      {lists.above.length > 0 && <h3 className={styles.subheading}>Set above</h3>}
       {lists.above.map(({ from, rows }) => (
-        <div key={`${from.id}#${from.piece ?? ''}`}>
-          <h3 className={styles.subheading}>Set on <button className={styles.link} onClick={() => go(from)}>{place(from)}</button></h3>
+        <details key={`${from.id}#${from.piece ?? ''}`} className={styles.group} open>
+          <summary>on <button className={styles.link} onClick={x => { x.preventDefault(); go(from); }}>{place(from)}</button></summary>
           {rows.map(r => draw(r, at, true))}
-        </div>
+        </details>
       ))}
+      {levels && sheet.tree && !part && <><h3 className={styles.subheading}>Set in this building</h3><Levels key="all" roots={[levels]} set={set} draw={draw} onSelect={setPath} onHover={setOver} /></>}
       {at && !lists.here.length && !lists.above.length && <p className={styles.muted}>Nothing to set here.</p>}
       {inside && inside.children.length > 0 && <><h3 className={styles.subheading}>Inside it</h3><Levels key={inside.key} roots={inside.children} set={set} draw={draw} onSelect={setPath} onHover={setOver} /></>}
       {!at && sides.length > 0 && <BlockSides sides={sides} near={actions.picked()} own={furniture!.sides} onSelect={setPath} onHover={setOverSide} />}
@@ -176,13 +185,6 @@ function BlockSides({ sides, near, own, onSelect, onHover }: { sides: NamedSide[
       )}
     </>
   );
-}
-
-/** The variables to show by where they're set: a building's own are on its levels instead. */
-function listsOf(node: RegionNode, sheet: Sheet, declared: DeclaredOn, part?: Part): Placed {
-  if (part) return placed(partSheet(node.id, part, declared(node), sheet));
-  const p = placed([...sheet.here, ...sheet.inside]);
-  return sheet.tree ? { ...p, here: [] } : p;
 }
 
 function find(p: LevelPiece, path: string): LevelPiece | undefined {

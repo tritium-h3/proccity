@@ -22,7 +22,7 @@ import { BY_STREET, curbsideCandidates, DISTRICTS, onSide, POWER_SIDE } from '..
 import { answersOn, districtIdOf, sideKey, type BlockSide } from '../stages/furniture/sides.js';
 import { routeOf, STREET_KINDS, streetGiven, stripsOf } from '../stages/streets/declared.js';
 import { streetCandidates } from '../stages/streets/section.js';
-import { LEVEL_ORDER, levelOfKind, settable, settableOn, settingNamed, STREET_LEVELS } from '../stages/values.js';
+import { isStreets, LEVEL_ORDER, levelOfKind, settable, settableOn, settingNamed, STREET_LEVELS } from '../stages/values.js';
 
 /** Where a declaration was made: a piece (by id), or null for the whole city. */
 export interface From { id: string | null; by: 'user' | 'rule'; /** a piece inside that building */ piece?: string }
@@ -43,6 +43,8 @@ export interface Row {
   gaveWay?: { value: Declared; from: From };
   /** what it could be on this very piece */
   options?: Candidates;
+  /** it's settled above, and this piece can't hold one of its own: changed there, not here */
+  there?: true;
 }
 
 /** Whether what's declared below keeps within what's declared above. */
@@ -195,6 +197,48 @@ export function sideSheet(doc: CityDoc, node: RegionNode, b: BlockSide, declared
     const row = rowOf(field, [...path.slice(0, -1), node, node], chain, answers[name] === undefined ? undefined : { value: answers[name], candidates: onSide(type, name, b.strip) }, (f.gaveWay?.[key] ?? []).filter(x => x.name === name));
     return row;
   });
+}
+
+export interface SetAbove { from: From; rows: Row[] }
+
+/** Everything set above a piece, by where, nearest first: `listed`, what it may set otherwise itself, then whatever
+ *  else each piece on the way down to it holds. `taken`: names shown on the piece itself. `streets`: with what's
+ *  only for streets, which says nothing about a lot. */
+export function allAbove(doc: CityDoc, above: RegionNode[], declared: DeclaredOn, { listed, taken, streets }: { listed: SetAbove[]; taken: Iterable<string>; streets: boolean }): SetAbove[] {
+  const out = listed.map(g => ({ ...g, rows: [...g.rows] })), seen = new Set([...taken, ...listed.flatMap(g => g.rows.map(r => r.entry.key))]);
+  for (const n of [...above].reverse()) {
+    const id = n.kind === 'site' ? null : n.id, sheet = sheetOf(doc, n, declared);
+    for (const r of [...sheet.here, ...sheet.inside]) {
+      const key = r.entry.key;
+      if (r.value === undefined || !(r.mine !== undefined || r.source === 'drawn' || r.source === 'here') || seen.has(key) || (!streets && isStreets(key))) continue;
+      seen.add(key);
+      put(out, { id, by: r.mine !== undefined ? 'user' : 'rule' }, { entry: r.entry, value: r.value });
+    }
+  }
+  const depth = (f: From) => (f.id === null ? 0 : f.id.split('/').length) + (f.piece ? 0.5 + f.piece.split('/').length / 100 : 0);
+  return out.sort((a, b) => depth(b.from) - depth(a.from));
+}
+function put(out: SetAbove[], from: From, { entry, value }: Pick<Row, 'entry' | 'value'>) {
+  const row: Row = { entry, value, source: 'above', from, there: true }, at = out.find(g => g.from.id === from.id && g.from.piece === from.piece);
+  if (at) at.rows.push(row); else out.push({ from, rows: [row] });
+}
+
+/** What the levels round a piece inside a building made, but for what it reads itself (`partSheet`). */
+export function aboveInside(building: string, way: Pick<Part, 'path' | 'node'>[], sheet: Sheet, listed: SetAbove[], taken: Iterable<string>): SetAbove[] {
+  const out = listed.map(g => ({ ...g, rows: [...g.rows] })), seen = new Set([...taken, ...listed.flatMap(g => g.rows.map(r => r.entry.key))]);
+  const rows = new Map([...sheet.here, ...sheet.inside].map(r => [r.entry.key, r]));
+  for (let n = way.at(-1)?.node.parent; n; n = n.parent) {
+    // a level that isn't a part of its own holds its values on the part it's in, or the building
+    let p: DerivationNode | null = n, piece: string | undefined;
+    while (p && !piece) { const at: DerivationNode = p; piece = way.find(w => w.node === at)?.path || undefined; p = at.parent; }
+    for (const d of n.decided) {
+      const r = rows.get(d.name);
+      if (!r || seen.has(d.name)) continue;
+      seen.add(d.name);
+      put(out, r.source === 'above' && r.from ? r.from : { id: building, by: r.mine !== undefined ? 'user' : 'rule', ...(piece ? { piece } : {}) }, { entry: r.entry, value: d.value });
+    }
+  }
+  return out;
 }
 
 export interface Placed { /** set on this very piece, drawn or declared */ here: Row[]; /** set above it, by where */ above: { from: From; rows: Row[] }[]; /** not set: a default holds, or it's drawn further down */ rest: Row[] }

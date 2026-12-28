@@ -185,8 +185,11 @@ layout above ("Decided here", "Set for everything inside"); what may be set, and
 - **A variable is listed once, where its value is set.** A building shows its levels as the grammar has them,
   `house` and `body` included, each with the variables it made: `body.stories` on the body, `roof.pitch` on the
   roof. One set on a floor or a wall is on that floor or wall.
-- **Set here**, then **Set on** each place above that holds a value for this piece (a link to it; the pencil
-  sets another here), then what's inside, then **Not set here**: the rest, folded by level, with the filter.
+- **Set here**, then **Set above**: every value each place above holds, nearest first, under a link to that place
+  (the owner, 2026-12-28: "see where they were set (and what they are)"). At first only those this piece could hold
+  too were listed, which hid the district's type, the zone and the lot's layout from a building. The pencil sets
+  another here; one without it can only be changed where it's set. A lot or building leaves out what's only for
+  streets. Then what's inside, then **Not set here**: the rest, folded by level, with the filter.
 - A level that isn't a part of its own (`house`, `body`) holds its values on the building.
 - A drag that would move a variable to another list is told when it ends; its details stay open there.
 
