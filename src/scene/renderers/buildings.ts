@@ -21,8 +21,8 @@ function decidedBands(d: Described | null): Bands | null {
   return { bands: [...(look.shop ? [{ to: look.shop, color: look.glass }] : []), { to: null, color: look.wall }], top: look.roof };
 }
 
-export const renderBuildings = (nodes: RegionNode[], ctx: RenderContext, over: Painted[] = []): Rendered => {
-  const { out, buildings, heightAt, zone } = paintLayout(nodes, ctx, over);
+export const renderBuildings = (nodes: RegionNode[], ctx: RenderContext, over: Painted[] = [], streets = false): Rendered => {
+  const { out, buildings, heightAt, zone } = paintLayout(nodes, ctx, over, streets);
   const parent = new Map<string, RegionNode>();
   walk(ctx.tree, n => { if (n.kind === 'lot') for (const c of n.children) parent.set(c.id, n); });
   const described = (b: RegionNode) => describe(b, parent.get(b.id)!, ctx.declared);

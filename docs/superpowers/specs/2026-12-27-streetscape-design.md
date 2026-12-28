@@ -245,3 +245,19 @@ Cars and people, bike lanes and transit, roundabouts, alleys, cul-de-sacs, trees
   halved that, so there the shapes are now drawn afresh for each view (`scene/cascade/sharp.ts`). The shadow filter
   reached one texel: now a smooth 5×5 (`scene/softShadow.ts`). Rounding left millimeters between lots and
   sidewalks: the street is painted 3 cm over.
+
+## As built: step 3, curbs and bridges (2026-12-27)
+
+- **The ground beside a roadway stands 15 cm high at the curb and slopes to the ground at the lots' edge**
+  (`scene/streets/raised.ts`). Raised level all the way, it would have left a step along every yard and buried the
+  foot of every door. Nothing on a lot moves. Medians are level.
+- It drops to the roadway at crosswalks and driveways, with sloped sides half a meter wide.
+- It's made within 150 m of the camera in 80 m chunks (`curbs.ts`), one a frame, on the page rather than in the
+  buildings' workers: about 7 ms and 300 triangles each. It's cut along the ground's triangles (`drape.ts`) and
+  wears the ground's material, so its paint is the ground's.
+- The ground's small relief (up to 0.75 m) used to be added by the shader, where nothing else knew of it. It's in
+  the drawn positions now, so buildings and curbs stand on the ground as drawn.
+- **Bridges** (`deck.ts`) meet the bank at both ends and arch up to 2 m; before, a deck lay a meter above the higher
+  bank. They carry their street's lanes, median, curbs and sidewalks, with railings and piers. Parking and planting
+  give their room to the roadway and the sidewalks.
+- A walker steps up onto sidewalks, down at curb cuts, and over bridges.

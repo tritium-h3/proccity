@@ -6,6 +6,7 @@
 
 import { walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
+import { bounds } from '../../grammar/polygon.js';
 import { difference, offsetPolyline } from '../../grammar/clipper.js';
 import type { Decisions } from '../../levels/types.js';
 import { offsetPath } from '../../stages/blocks/geometry.js';
@@ -13,6 +14,7 @@ import { shapeOf, type Corner, type Mouth, type Shape } from '../../stages/stree
 import { between, footOn, networkOf, type Junction, type Network, type Road } from '../../stages/streets/network.js';
 import type { PartKind } from '../../stages/streets/section.js';
 import type { Painted, Rgba } from '../paint/index.js';
+import type { CurbPlan } from './raised.js';
 
 const rgba = (hex: string): Rgba => { const v = parseInt(hex.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255, 255]; };
 const PALETTE = {
@@ -237,11 +239,10 @@ export class StreetPaint {
       add(CORNER, ringOf(c, GUTTER), COLOR.gutter, FINE);
     }
     for (const m of shape.mouths) {
-      const r = m.arm.road, link = this.links.get(r.id)!.find(l => (m.arm.way === 1 ? Math.abs(l.from - m.arm.t - m.corner) : Math.abs(m.arm.t - m.corner - l.to)) < 0.01);
+      const r = m.arm.road, link = this.linkOf(m);
       if (!link) continue; // too short a way to the next junction
       const on = ([a, b]: [number, number]) => (m.arm.way === 1 ? between(r.ext, m.arm.t + a, m.arm.t + b) : between(r.ext, m.arm.t - b, m.arm.t - a));
-      const fits = (x: [number, number]) => x[1] <= (m.arm.way === 1 ? link.a - m.arm.t : m.arm.t - link.b) + 0.01;
-      if (m.walk && fits(m.walk)) {
+      if (m.walk && fits(m, link, m.walk)) {
         const line = on(m.walk), bars: MultiPolygon = [], { left, right } = r.x, n = Math.floor((right - left - 2 * GUTTER + BAR) / (2 * BAR)), first = (left + right) / 2 - (n * 2 - 1) * BAR / 2;
         for (let i = 0; i < n; i++) bars.push(...band(line, first + i * 2 * BAR, first + i * 2 * BAR + BAR));
         add(CROSSING, bars, COLOR.white, FINE);
@@ -250,13 +251,49 @@ export class StreetPaint {
           add(CUT, this.beside(r, side, line, TACTILE + CURB, CURB), COLOR.tactile, FINE);
         }
       }
-      if (m.stop && fits(m.stop)) {
+      if (m.stop && fits(m, link, m.stop)) {
         // across the lanes coming in, which keep right
         const lanes = r.x.parts.filter(p => p.kind === 'lane'), half = lanes.length / 2;
         const [a, b] = m.arm.way === 1 ? [lanes[half].from, lanes.at(-1)!.to] : [lanes[0].from, lanes[half - 1].to];
         add(CROSSING, band(on(m.stop), a + GUTTER / 2, b - GUTTER / 2), COLOR.white, FINE);
       }
     }
+  }
+
+  private boxes: Map<string, ReturnType<typeof bounds>> | null = null;
+  /** What's raised in a place, and where it's cut (`raised.ts`). Streets without curbs lie flat. */
+  curbsIn(at: ReturnType<typeof bounds>): CurbPlan {
+    this.boxes ??= new Map([...this.net.roads.values()].map(r => [r.id, bounds(r.strips.flatMap(s => s.geometry.footprint))]));
+    const out: CurbPlan = { land: [], roadway: [], cuts: [], medians: [] }, items: Item[] = [], met = new Set<Junction>(), M = 15;
+    for (const r of this.net.roads.values()) {
+      const b = this.boxes.get(r.id)!;
+      if (b.minX > at.maxX + M || b.maxX < at.minX - M || b.minZ > at.maxZ + M || b.maxZ < at.minZ - M) continue;
+      for (const j of this.net.on.get(r.id) ?? []) met.add(j);
+      this.road(r, items);
+      if (!r.x.curbed) { out.roadway.push(...r.strips.flatMap(s => s.geometry.footprint)); continue; }
+      const land = r.strips.flatMap(s => s.geometry.footprint), over = this.bridges.get(r.id);
+      out.land.push(...(over ? difference(land, over) : land)); // (a bridge raises its own)
+      const cut = (side: 1 | -1, from: number, to: number, deep: number) => out.cuts.push({ line: r.ext, side, from, to, deep, ground: (a, b2) => (b2 - a > 1e-3 ? this.beside(r, side, between(r.ext, a, b2), deep) : []) });
+      for (const w of this.waysOn.get(r.id) ?? []) cut(w.side, w.from, w.to, Math.max(0.9, plantingOf(r, w.side)));
+      for (const j of this.net.on.get(r.id) ?? []) for (const m of this.shapes.get(j.id)?.mouths ?? []) {
+        if (m.arm.road !== r) continue;
+        const link = this.linkOf(m);
+        if (!link || !m.walk || !fits(m, link, m.walk)) continue;
+        const [a, b2] = m.arm.way === 1 ? [m.arm.t + m.walk[0], m.arm.t + m.walk[1]] : [m.arm.t - m.walk[1], m.arm.t - m.walk[0]];
+        for (const side of [1, -1] as const) cut(side, a, b2, RAMP);
+      }
+      const median = r.x.parts.find(p => p.kind === 'median');
+      if (median) for (const l of this.links.get(r.id)!) if (l.b - l.a > 0.5) out.medians.push(...band(between(r.ext, l.a, l.b), median.from - CURB, median.to + CURB));
+    }
+    for (const j of met) this.junction(j, items);
+    for (const i of items) if ((i.pass === ASPHALT || i.pass === CORNER) && i.rgba === COLOR.asphalt) out.roadway.push(...i.footprint);
+    return out;
+  }
+  /** What bridges show, to tell whether they've changed. */
+  get spans(): string { return JSON.stringify([...this.bridges.keys()].map(id => this.net.roads.get(id)?.s.decisions)); }
+  /** The stretch of its road a mouth opens on; none where it's too short a way to the next junction. */
+  private linkOf(m: Mouth): Link | undefined {
+    return this.links.get(m.arm.road.id)!.find(l => (m.arm.way === 1 ? Math.abs(l.from - m.arm.t - m.corner) : Math.abs(m.arm.t - m.corner - l.to)) < 0.01);
   }
 
   get size() { return this.net.roads.size; }
@@ -270,6 +307,7 @@ const inOrder = (items: Item[]): Painted[] => {
   for (const { pass, ...p } of items) by[pass].push(p);
   return by.flat();
 };
+const fits = (m: Mouth, link: Link, x: [number, number]) => x[1] <= (m.arm.way === 1 ? link.a - m.arm.t : m.arm.t - link.b) + 0.01;
 const plantingOf = (r: Road, side: 1 | -1) => { const p = r.x.parts.find(x => x.kind === 'planting' && (side === 1 ? x.from >= r.x.right - 1e-6 : x.to <= r.x.left + 1e-6)); return p ? p.to - p.from : 0; };
 
 /** A ring along a corner's curve, inside the curb. */
