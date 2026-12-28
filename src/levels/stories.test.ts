@@ -3,7 +3,8 @@ import { blockStream } from '../stages/layout/rows.js';
 import { derive, nodes, Refusal } from './derive.js';
 import { sampleFootprint } from './footprint.js';
 import { DECK, heightNeeds, STORY, usesOf, withStories, type Use } from './stories.js';
-import type { Context, Declaration, Declared, Given } from './types.js';
+import { appearance } from './building.js';
+import type { Decisions, Context, Declaration, Declared, Given } from './types.js';
 
 const fp = sampleFootprint(20, 16);
 const context: Context = { sides: fp.map((_, i) => ({ facing: i ? 'neighbor' as const : 'street-L' as const, distance: 5 })), entrances: [] };
@@ -69,6 +70,20 @@ describe('a flat-roofed building’s height', () => {
     const t = tower('MR', 16, { 'stack.home-height': 3, 'roof.parapet': 0.5 });
     expect(t.stories.every(s => Math.abs(s.h - 3) < 1e-6)).toBe(true);
     expect(t.parapet).toBe(0.5);
+  });
+});
+
+describe('a building from afar', () => {
+  const given: Given = { 'block.zone': 'UCOR', 'building.role': 'main', 'building.style': 'glass' };
+  const { decisions, tree } = derive('building', { footprint: fp, context, height: 60, plinth: 0, given, rng: blockStream(3, 'x') }), all = { ...given, ...decisions } as Decisions;
+  it('is as high as it’s built', () => {
+    const roof = [...nodes(tree)].find(n => n.rule === 'roof')!;
+    expect(appearance(all).top).toBeCloseTo(roof.shape.low + DECK + Number(decisions['roof.parapet']), 4);
+    expect(appearance({ ...all, 'stack.office-stories': 0 }).top).toBeGreaterThan(0);
+  });
+  it('is as high as planned where a story count isn’t stored', () => {
+    const { 'stack.home-stories': _, ...before } = all;
+    expect(appearance(before).top).toBeUndefined();
   });
 });
 
