@@ -13,6 +13,10 @@ and sidewalks, works out the junctions, and sets out trees, lights and street fu
 - **Three categories, one width each**, as now. More of either was considered and isn't wanted.
 - **A street may change along its length, but rarely**, least of all on major roads.
 - **The look is a generic architectural rendering**: simple geometric trees and street furniture, real curbs.
+- **What controls a junction goes by the roads that meet**: traffic lights where collectors or arterials meet
+  each other, no lights where a local road meets one, stop signs where local roads meet.
+- **Crosswalks, with curb cuts, at every junction that has sidewalks**, except where only local roads meet.
+- **Sidewalks everywhere except the lowest-density rural land.**
 - Regenerating cities is fine.
 
 ## What was measured (10 km, defaults)
@@ -36,13 +40,17 @@ always fill the road's land exactly, at any road width.
 
 Typical results. These are starting points for the defaults, not a list of forms:
 
-| | among shops, offices, apartments | among houses | in the country |
+| | among shops, offices, apartments | among houses | in the lowest-density rural land |
 |---|---|---|---|
 | Arterial, 25 m | 4 lanes of 3.2, parking both sides 2.2, sidewalks 3.9 | 4 lanes of 3.3, planted median 3, planting 2.4, sidewalks 2 | 2 lanes of 3.5, shoulders 1.5, grass verges 7.5 |
 | Collector, 18 m | 2 lanes of 3.2, parking both sides 2.2, sidewalks 3.6 | 2 lanes of 3.2, parking both sides 2.2, planting 1.8, sidewalks 1.8 | 2 lanes of 3.2, shoulders 1.2, grass verges 4.6 |
 | Local, 12 m | 2 lanes of 2.8, parking one side 2.1, sidewalks 2.15 | 6 m roadway, planting 1.5, sidewalks 1.5 | 2 lanes of 2.8, grass verges 3.2 |
 
-The gutter is a 0.3 m band inside the lane or parking beside the curb. Country roads have no curb.
+The gutter is a 0.3 m band inside the lane or parking beside the curb.
+
+**Sidewalks run along both sides of every street**, with a curb, unless the land on both sides is rural at the
+lowest density step, or open land beside it. Those roads have shoulders or grass verges and no curb. An
+arterial crossing undeveloped land elsewhere keeps its sidewalks.
 
 ## How rarely a street changes
 
@@ -71,7 +79,7 @@ Named for two new levels, `street` and `junction`. All can be declared on a stre
 | the junction | `junction.control` (none, stop signs, signals), `junction.crosswalks` (yes, no), `junction.corner-radius` |
 
 A cross-section that doesn't fit its width refuses, and the street tries again with other draws: parking on
-one side, then none, then no planting strip. The lanes are kept.
+one side, then none, then no planting strip. The lanes and the sidewalks are kept.
 
 ## Where it runs
 
@@ -94,9 +102,27 @@ Roads meet at any angle, so there are no junction templates. For each group of s
 This works for tees, crossings, slants and the few five-way meetings alike. Planting strips and parking stop
 short of the corner. Crosswalks and stop lines go square across each arm, clear of the rounded corner.
 
-By default, signals go where arterials or collectors cross in built-up places, stop signs at most other
-junctions, and nothing in the country. A lot's drive or parking that reaches the street **lowers the curb**
-and leaves a gap in the planting; the sidewalk runs on across it.
+**What each junction gets**, by the roads that meet:
+
+| | control | crosswalks |
+|---|---|---|
+| collector or arterial with collector or arterial | traffic lights on every arm | across every arm |
+| local with collector or arterial | no lights; a stop sign on the local road only, and the larger road doesn't stop | across every arm |
+| local with local | stop signs on every arm | none |
+
+- Only the categories matter, not the density. Where a local road also joins a junction of larger roads, the
+  lights win.
+- A crosswalk needs a sidewalk at both ends, so rural junctions without sidewalks have none.
+- **Each end of a crosswalk has a curb cut**: the curb slopes down to the roadway across the crosswalk's width.
+  At a rounded corner, each of the two crosswalks has its own.
+- Only a real meeting counts. A street that turns a corner, or carries on under the same name with nothing
+  joining it, has no junction there.
+- Crossings a few meters apart, such as two local roads meeting a collector slightly out of line, are one
+  junction where their rounded corners would overlap.
+
+**Driveways cut the curb too.** A lot's drive or parking that reaches the street lowers the curb and leaves a
+gap in the planting; the sidewalk runs on across it. A crosswalk's curb cut and a driveway's never overlap: the
+crosswalk keeps its place and the driveway's cut is trimmed.
 
 A street that ends at open land ends square, with its curb closed round the end.
 
@@ -126,6 +152,9 @@ signs, signals. Nothing stands in a driveway, a crosswalk or the clear corner of
 - The parts of every cross-section fill the road's width exactly, at every width the sliders allow.
 - Curb lines stay within the road's land, and every curb line closes.
 - No local road changes along its route, and no stretch is shorter than its limit unless a user declared it.
+- Every junction's control and crosswalks follow the table, and every crosswalk has a curb cut at both ends.
+- Every street has sidewalks on both sides unless it's in the lowest-density rural land or a user declared
+  otherwise.
 - No tree or light stands in a roadway, driveway or crosswalk.
 - The reference cities (seeds 1 and 2) keep their geometry, layouts and buildings.
 - Measured: time for the stage, size of the save, triangles and build time per chunk.
@@ -136,7 +165,7 @@ Each step is something to look at.
 
 1. **Cross-sections**: the stage, its decisions in the inspector, painted lanes, parking, planting and
    sidewalks.
-2. **Junctions**: rounded corners, crosswalks, stop lines, driveways.
+2. **Junctions**: rounded corners, crosswalks, stop lines, curb cuts and driveways.
 3. **Curbs**: raised sidewalks near the camera, bridges, walking on them.
 4. **Trees and lights.**
 5. **Signs, signals and furniture.**
