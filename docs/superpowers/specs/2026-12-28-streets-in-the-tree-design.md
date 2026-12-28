@@ -56,6 +56,21 @@ say otherwise for a part.
 
 Lanes and the median may still change along a long arterial or collector, only at a junction with another, as now. That's part of the plan.
 
+## Not showing the seams
+
+The owner's concern (2026-12-28): the city mustn't reveal how it was divided, with every local street changing where it crosses a certain other street.
+A border could show in three ways, and each has its rule:
+
+- **Every street changes there.** So whatever is *drawn* for a street that crosses a border is drawn once, by the plan, for all of it: its sidewalks, trees and lights as
+  well as its lanes. A part differs only where something is declared for it: by a user, or by a type's rule (no sidewalks in far rural land). Being cut separately is never
+  a reason to differ. Where two districts draw differently (a tree's shape), a street through both takes the one most of it runs through.
+- **Every street stops there.** So crossings must carry on at least as often as today, below.
+- **The grid shifts there.** Blocks change size with density, and should. But streets on both sides line up at crossings, and a side with room to
+  choose follows the direction of the streets it's handed.
+
+**It's measured**: how often streets change, stop or turn where they meet a border street, against the same where they meet an ordinary collector inside a sub-district. If borders
+stand out, they show. That's part of what's compared before crossings replace today's streets.
+
 ## Laying them
 
 Today one queue cuts every sub-district at once, and a cut that meets a road carries on into the piece beyond. Instead:
