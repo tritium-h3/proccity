@@ -90,7 +90,13 @@ like they belong together.
 | Suburban | lawn strips | round or cones, 14 m | low, plain, farther apart | none but hydrants |
 | Rural (R1) | grass verges | none planted | only at junctions | none |
 
-**Hydrants stand where there's city water**: every type but Rural, and in Suburban at high and mid density (S4, S3).
+****Overhead power lines run along rural roads** (the owner's idea): wooden poles about 40 m apart on one side,
+in the grass verge (3.2 m or more, where a pole needs under half a meter), with sagging wires between them. The
+line keeps to its side for the whole route, closes up its poles on bends so the wires stay over the verge, and
+carries the light at a junction. `street.power-lines` (yes, no) is settled on the route; elsewhere the lines are
+taken to be underground, though a user may declare them wherever there's a verge or a planting strip.
+
+Hydrants stand where there's city water**: every type but Rural, and in Suburban at high and mid density (S4, S3).
 Low density suburbs (S2) are on wells. So hydrants go by the sub-district's step, not the district.
 
 ## Decisions
@@ -101,7 +107,7 @@ Named for two new levels, `street` and `junction`. All can be declared on a stre
 | settled on | decisions |
 |---|---|
 | the district | `street.tree-shape` (round, cone, column), `street.light-style` (modern, plain, old-fashioned) |
-| the route | `street.lanes`, `street.lane-width` |
+| the route | `street.lanes`, `street.lane-width`, `street.power-lines` (yes, no) |
 | the stretch | `street.median` (none, planted), `street.parking` (none, one side, both), `street.sidewalk` (none, one side, both), `street.sidewalk-width`, `street.planting` (none, strip, tree pits), `street.trees` (yes, no), `street.tree-spacing`, `street.light-spacing`, `street.furniture` (yes, no) |
 | the junction | `junction.control` (none, stop signs, signals), `junction.crosswalks` (yes, no), `junction.collector-crosswalks` (yes, no: across a collector without a light), `junction.corner-radius` |
 
@@ -110,8 +116,10 @@ one side, then none, then no planting strip. The lanes and the sidewalks are kep
 
 ## Where it runs
 
-A new stage, **`streets`, between blocks and lots**: it needs every street and its
-districts, and nothing after it needs to change. It adds no regions. Each stage has its own random stream, so the lots, layouts and buildings of a
+A new stage, **`streets`, the last one**. It needs only every street and its districts, so it could run as soon
+as the blocks are made, but nothing needs it either. Last, and marked as reading nothing later than the blocks
+(`overlay`), an edit to a street makes only the streets again, and an edit to a lot or a building never touches
+them. It adds no regions. Each stage has its own random stream, so the lots, layouts and buildings of a
 seed come out the same as now. Editing a lot doesn't touch the streets.
 
 What a street needs to know about its neighbors can be looked up by position: districts when the stage runs,
@@ -198,7 +206,7 @@ Each step is something to look at.
    sidewalks.
 2. **Junctions**: rounded corners, crosswalks, stop lines, curb cuts and driveways.
 3. **Curbs**: raised sidewalks near the camera, bridges, walking on them.
-4. **Trees and lights.**
+4. **Trees, lights and rural power lines.**
 5. **Signs, signals and furniture.**
 
 ## Left out
