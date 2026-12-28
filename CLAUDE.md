@@ -17,7 +17,8 @@ v1's height-grid design is superseded), and **districts**
 (`docs/superpowers/specs/2026-11-25-blocks-design.md`), **lots**
 (`docs/superpowers/specs/2026-11-27-lots-design.md`) and **lot layout**
 (`docs/superpowers/specs/2026-12-06-structures-catalog-design.md`) and **buildings**
-(`docs/superpowers/specs/2026-12-12-buildings-stage-design.md`). **One grammar, site to window**
+(`docs/superpowers/specs/2026-12-12-buildings-stage-design.md`) and **streets**
+(`docs/superpowers/specs/2026-12-27-streetscape-design.md`, being built in five steps; step 1, cross-sections, done). **One grammar, site to window**
 (`docs/superpowers/specs/2026-12-13-one-grammar-design.md`, steps 1–4 done) brought the stages under the
 levels' decisions model: one library of levels, stages as passes, refusals stopping at a stage. Its last
 step is `2026-12-27-decisions-inspector-design.md` (built: every value a decision, and the inspector). Each real stage is designed with the
@@ -445,6 +446,21 @@ update the document's list of departures.
   looks (55 px full, 5 px coarse), derived in a worker pool (`scene/buildings/worker.ts`); the map view is
   boxes only. `Rendered.live` carries what follows the camera to the frame loop. `scripts/chunk-report.ts`
   measures chunks (a chunk of towers in full is 184k triangles, 2.5 s: lighten them first).
+- **`stages/streets/`: streets**, the last stage (`2026-12-27-streetscape-design.md`; the owner's rules for sidewalks,
+  junctions and crosswalks are there). Road widths are fixed and the parts fitted into them. Adds no regions: the
+  site's `data.sections` lists **stretches**, each the roads it runs along (`back`: against the way they're drawn)
+  and its decisions (`street.lanes`, `.lane-width`, `.sidewalk`, `.median`, `.parking`, `.planting`,
+  `.sidewalk-width`); parts are worked out by `section()` (`section.ts`, with the candidates by category and
+  district). `stretches.ts`: a local road never changes, a collector or arterial only at a junction with another
+  and for 400 m / 1 km (seed 1: 13 changes on 1,296 streets). A route may go from a collector to a local road: each
+  category has its own width and sections. `settle.ts`: what doesn't fit drops parking, lawn strips, the median,
+  then lane width; **never sidewalks**, which only far rural (R1) roads lack. A value set on any strip holds for the
+  whole route (`declared.ts`, `onRoute`). 0.12 s for seed 1, 0.4 MB saved.
+  **An `overlay` stage** (`Stage.overlay`) reads the tree only through the stage it names and writes only to the
+  site's data: an edit to it remakes just it (`treeFor`, `overlaid` in `pipeline/within.ts`), and edits to lots and
+  buildings skip it. Painted by `scene/streets/paint.ts` (pure): bands in passes over the whole city, so roadways win
+  where streets meet; an edit paints over only what differs (`since`). Thin lines carry `upTo`, the coarsest pixel
+  they're painted at.
 - **`naming/`: names** (`docs/superpowers/specs/2026-11-29-naming-design.md`). Each stage names
   its own output from a **separate random stream** (`StageInput.naming`, `namingRng`), so naming
   never moves geometry (a seed-1 city hashes the same with and without it).

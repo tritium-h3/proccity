@@ -177,6 +177,7 @@ given here.
 | lots | blocks | lots, open ground | regions |
 | layout | lots | buildings' footprints, yards, drives, parking, … | regions, and each lot's answers (`data.layout`) |
 | buildings | buildings | stories, walls, roofs, bays | each building's description (`data.building`), derived when drawn |
+| streets | roads, across their width | lanes, parking, planting, sidewalks | the site's list of stretches (`data.sections`), derived when drawn |
 
 **Two kinds of piece.** In the city a piece is a `RegionNode`: a multipolygon with a height range, kept in
 the saved tree. In a lot or a building it's a `Shape`: a convex polygon with a height range and what each
@@ -220,7 +221,10 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   repairs, the arterials' `localLoops`, `askew` and `extended`. Retries high in the city would redo whole
   subtrees, so they should stay near the bottom.
 - **Facings aren't carried through cuts.** Clipper doesn't track which edge a new edge came from, so
-  blocks and lots work out what they face afterwards (`blocks/edges.ts`, `lots/faces.ts`).
+  blocks and lots work out what they face afterwards (`blocks/edges.ts`, `lots/faces.ts`). Streets don't need it:
+  what they run through is found by position.
+- **A street isn't in the tree.** Its roads are, as strips cut by whatever they cross, so a street's answers are
+  kept on the site, by road, and what's declared on one strip is read on them all.
 
 **Buildings**
 - **A building's shape is stored** (`data.building.shape`, 9.9 MB), though its lot's answers rebuild it.

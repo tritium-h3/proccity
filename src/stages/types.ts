@@ -73,6 +73,9 @@ export interface Stage {
   /** Each piece of this kind is made only from the ground, what's declared on the way down to it and what's
    *  in it, on streams of its own: so one can be made again alone, given only its own leaves. */
   local?: 'block' | 'lot';
+  /** The stage (by id) it reads the tree through, for one that writes only to the site's data: it's made again
+   *  alone, from a tree without anything later, and an edit to what later stages use never reaches it. */
+  overlay?: string;
   run(input: StageInput): StageOutput;
   /** Regions with the same scope are one target for overrides (the newest wins across them),
    *  e.g. the pieces of one split terrain flat share a level. Defaults to the node id. */

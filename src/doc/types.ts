@@ -80,8 +80,24 @@ export interface RegionData {
    *  its derivation made. What it's given from above is found by the walk down to it (`describe.ts`). Its model is derived from them when
    *  drawn; the ground gives the plinth. */
   building?: { origin: Point2; shape: Shape; decisions: Decisions };
+  /** every street's cross-sections, on the site (the streets stage's) */
+  sections?: StreetSection[];
+  streetStats?: Record<string, number>;
   /** the buildings stage's numbers */
   buildingStats?: Record<string, number>;
+}
+
+/** A stretch of street with one cross-section (2026-12-27-streetscape-design.md): a description, whose
+ *  parts are worked out when drawn (`stages/streets/section.ts`). */
+export interface StreetSection {
+  /** the roads (arterials and streets, by id) it runs along, in order; `back`: drawn from end to start */
+  roads: { id: string; back?: true }[];
+  category: 'A' | 'C' | 'L';
+  width: number;
+  /** what it's beside: the district type it mostly runs through, the one its route does, and whether it needs sidewalks */
+  type: string; routeType: string; sidewalks: boolean;
+  decisions: Decisions;
+  gaveWay?: GaveWay[];
 }
 
 export interface GaveWay { name: string; /** the edit it came from */ id: string; value: Declared }

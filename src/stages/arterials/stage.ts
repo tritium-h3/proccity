@@ -102,9 +102,9 @@ export const arterials: Stage = {
   ],
 
   overridable: { arterial: [NAME_FIELD] },
-  // A rename applies to the whole route, whichever strip it was made on.
+  // A rename, or a street's own value, applies to the whole route, whichever strip it was made on.
   overrideScope(node, keys) {
-    return keys.includes('name') && typeof node.attrs.route === 'string' ? `route:${node.attrs.route}` : node.id;
+    return keys.some(k => k === 'name' || k.startsWith('street.')) && typeof node.attrs.route === 'string' ? `route:${node.attrs.route}` : node.id;
   },
 
   run({ tree, leaves, settings, rng, attr, naming }) {

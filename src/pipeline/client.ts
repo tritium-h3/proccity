@@ -5,10 +5,11 @@ import { createSite } from '../doc/create.js';
 import { graft, pruneStages } from '../doc/tree.js';
 import type { CityDoc, RegionNode } from '../doc/types.js';
 import { STAGES } from '../stages/index.js';
+import type { Stage } from '../stages/types.js';
 import type { GenerateResult } from './generate.js';
 import { createLatestGate } from './gate.js';
 import type { WorkerReply, WorkerRequest } from './protocol.js';
-import { cutDown } from './within.js';
+import { cutDown, overlaid, treeFor } from './within.js';
 
 export type GenerateOutcome =
   | { status: 'done'; result: GenerateResult }
@@ -24,7 +25,7 @@ export interface GeneratorClient {
 
 export function createGeneratorClient(): GeneratorClient {
   const gate = createLatestGate();
-  const pending = new Map<number, { tree: RegionNode; since: number; part: boolean; resolve: (o: GenerateOutcome) => void; onProgress?: (i: number) => void }>();
+  const pending = new Map<number, { tree: RegionNode; since: number; part: boolean; overlay?: Stage; resolve: (o: GenerateOutcome) => void; onProgress?: (i: number) => void }>();
 
   const settle = (ticket: number, outcome: GenerateOutcome) => {
     pending.get(ticket)?.resolve(outcome);
@@ -48,7 +49,7 @@ export function createGeneratorClient(): GeneratorClient {
       case 'progress': pending.get(msg.ticket)?.onProgress?.(msg.stageIndex); break;
       case 'done': {
         const { tree, ...rest } = msg.result, on = pending.get(msg.ticket);
-        if (on) settle(msg.ticket, { status: 'done', result: { ...rest, tree: tree ?? graft(on.tree, rest.redone ?? []) } });
+        if (on) settle(msg.ticket, { status: 'done', result: { ...rest, tree: !tree ? graft(on.tree, rest.redone ?? []) : on.overlay ? overlaid(on.tree, tree, on.overlay) : tree } });
         break;
       }
       case 'error': settle(msg.ticket, { status: 'error', message: msg.message }); break;
@@ -66,10 +67,11 @@ export function createGeneratorClient(): GeneratorClient {
       if ([...pending.values()].some(p => !p.part || performance.now() - p.since > 500)) { worker.terminate(); start(); }
       for (const older of [...pending.keys()]) settle(older, { status: 'superseded' });
       return new Promise(resolve => {
-        pending.set(ticket, { tree: doc.tree, since: performance.now(), part: !!pieces, resolve, onProgress });
+        const overlay = !pieces && STAGES[fromStage]?.overlay ? STAGES[fromStage] : undefined;
+        pending.set(ticket, { tree: doc.tree, since: performance.now(), part: !!pieces, overlay, resolve, onProgress });
         // Only what the run starts from crosses to the worker: copying a whole city holds up the page.
         const cut: { tree: RegionNode; within?: string[] } = pieces ? cutDown(doc.tree, pieces, STAGES[fromStage])
-          : { tree: fromStage <= 0 ? createSite(doc.site.size) : pruneStages(doc.tree, new Set(STAGES.slice(fromStage).map(s => s.id))) };
+          : overlay ? { tree: treeFor(doc.tree, overlay, STAGES) } : { tree: fromStage <= 0 ? createSite(doc.site.size) : pruneStages(doc.tree, new Set(STAGES.slice(fromStage).map(s => s.id))) };
         worker.postMessage({ type: 'generate', ticket, fromStage, within: cut.within, doc: { ...doc, tree: cut.tree } } satisfies WorkerRequest);
       });
     },

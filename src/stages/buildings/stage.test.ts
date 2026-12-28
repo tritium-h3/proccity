@@ -35,8 +35,8 @@ const described = (b: RegionNode) => {
 const valueOf = (b: RegionNode, name: string) => { const d = described(b); return d && (d.decisions[name] ?? answersOf(d.given)[name]); };
 
 describe('buildings stage', () => {
-  it('comes last, after the layout', () => {
-    expect(STAGES.map(s => s.id).slice(-2)).toEqual(['layout', 'buildings']);
+  it('comes right after the layout', () => {
+    expect(STAGES.map(s => s.id).slice(-3)).toEqual(['layout', 'buildings', 'streets']);
   });
 
   it('describes most buildings, adding no regions', { timeout: 180_000 }, () => {

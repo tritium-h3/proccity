@@ -11,6 +11,7 @@ import { walk } from '../../doc/tree.js';
 import type { RegionNode, Ring } from '../../doc/types.js';
 import { bounds } from '../../grammar/polygon.js';
 import type { Zone } from '../../stages/blocks/rules.js';
+import type { Painted } from '../paint/index.js';
 import { heightSampler } from '../heightSampler.js';
 import { addBridges } from './arterials.js';
 import { ZONE_COLOUR } from './blocks.js';
@@ -28,7 +29,7 @@ const ALPHA = 0.95;
 
 type V3 = [number, number, number];
 
-type Poly = { footprint: RegionNode['geometry']['footprint']; rgba: Rgba };
+type Poly = Painted & { footprint: RegionNode['geometry']['footprint']; rgba: Rgba };
 const laid = (n: RegionNode): Poly => ({ footprint: n.geometry.footprint, rgba: rgbaOf(PIECE[n.kind], ALPHA) });
 /** A lot the layout couldn't use keeps its zone's color. */
 const unlaid = (lot: RegionNode, zone: string): Poly => ({ footprint: lot.geometry.footprint, rgba: rgbaOf(ZONE_COLOUR[zone as Zone] ?? UNZONED, ALPHA) });
@@ -37,7 +38,7 @@ export const paintedOn = (lot: RegionNode, zone: string): Poly[] => (lot.childre
 
 /** The lots view with the layout's pieces painted, and what drawing buildings on it needs: the
  *  buildings, each one's zone, and the ground's height as drawn. */
-export function paintLayout(nodes: RegionNode[], ctx: RenderContext) {
+export function paintLayout(nodes: RegionNode[], ctx: RenderContext, /** painted over it all */ over: Painted[] = []) {
   const polys: Poly[] = [];
   const zoneOf = new Map<string, string>();
   walk(ctx.tree, n => {
@@ -58,6 +59,7 @@ export function paintLayout(nodes: RegionNode[], ctx: RenderContext) {
     if (PIECE[n.kind]) polys.push(laid(n));
     if (n.kind === 'building') buildings.push(n);
   }
+  polys.push(...over);
   const out = addBridges(tintedTerrain(ctx, polys, nodes, 4096), ctx);
 
   const sb = bounds(ctx.tree.geometry.footprint), size = Math.max(sb.maxX - sb.minX, sb.maxZ - sb.minZ);

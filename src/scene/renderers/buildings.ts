@@ -11,7 +11,8 @@ import { describe, type Described } from '../../stages/buildings/describe.js';
 import { appearance } from '../../levels/building.js';
 import { BuildingDetail } from '../buildings/detail.js';
 import type { BuildItem } from '../buildings/build.js';
-import type { Changed, StageRenderer } from './index.js';
+import type { Painted } from '../paint/index.js';
+import type { Changed, RenderContext, Rendered } from './index.js';
 import { boxMesh, paintedOn, paintLayout, bandsByUse, type Bands } from './layout.js';
 
 function decidedBands(d: Described | null): Bands | null {
@@ -20,8 +21,8 @@ function decidedBands(d: Described | null): Bands | null {
   return { bands: [...(look.shop ? [{ to: look.shop, color: look.glass }] : []), { to: null, color: look.wall }], top: look.roof };
 }
 
-export const renderBuildings: StageRenderer = (nodes, ctx) => {
-  const { out, buildings, heightAt, zone } = paintLayout(nodes, ctx);
+export const renderBuildings = (nodes: RegionNode[], ctx: RenderContext, over: Painted[] = []): Rendered => {
+  const { out, buildings, heightAt, zone } = paintLayout(nodes, ctx, over);
   const parent = new Map<string, RegionNode>();
   walk(ctx.tree, n => { if (n.kind === 'lot') for (const c of n.children) parent.set(c.id, n); });
   const described = (b: RegionNode) => describe(b, parent.get(b.id)!, ctx.declared);

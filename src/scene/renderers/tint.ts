@@ -4,9 +4,10 @@
 
 import * as THREE from 'three/webgpu';
 import { pathAt, walk } from '../../doc/tree.js';
-import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
+import type { Point2, RegionNode } from '../../doc/types.js';
 import { bounds } from '../../grammar/polygon.js';
 import type { DistrictType } from '../../stages/districts/rules.js';
+import type { Painted } from '../paint/index.js';
 import { paintOver, rasterise } from '../rasterise.js';
 import type { RenderContext, Rendered } from './index.js';
 import { buildTerrain } from './terrain.js';
@@ -25,12 +26,13 @@ export const rgbaOf = (hex: string, alpha: number): Rgba => {
 };
 
 /** The terrain, tinted by `polys` (later ones paint over earlier), picking `pick` nodes first. */
-export function tintedTerrain(ctx: RenderContext, polys: { footprint: MultiPolygon; rgba: Rgba }[], pick: RegionNode[], px = 1024): Rendered {
+export function tintedTerrain(ctx: RenderContext, polys: Painted[], pick: RegionNode[], px = 1024): Rendered {
   const terrainNodes: RegionNode[] = [];
   walk(ctx.tree, n => { if (n.stage === 'terrain') terrainNodes.push(n); });
   const b = bounds(ctx.tree.geometry.footprint);
   const size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
-  const pixels = rasterise(polys, b.minX, b.minZ, size, px);
+  const seen = (ps: Painted[]) => ps.filter(p => size / px <= (p.upTo ?? Infinity));
+  const pixels = rasterise(seen(polys), b.minX, b.minZ, size, px);
   const tex = new THREE.DataTexture(pixels, px, px, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.LinearFilter;
@@ -50,7 +52,7 @@ export function tintedTerrain(ctx: RenderContext, polys: { footprint: MultiPolyg
   return {
     object: base.object, pickables, ground: base.ground,
     paintOver(more) {
-      paintOver(pixels, more, b.minX, b.minZ, size, px);
+      paintOver(pixels, seen(more), b.minX, b.minZ, size, px);
       tex.needsUpdate = true;
       ctx.cascade?.paintOver(more);
     },

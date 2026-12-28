@@ -90,13 +90,13 @@ like they belong together.
 | Suburban | lawn strips | round or cones, 14 m | low, plain, farther apart | none but hydrants |
 | Rural (R1) | grass verges | none planted | only at junctions | none |
 
-****Overhead power lines run along rural roads** (the owner's idea): wooden poles about 40 m apart on one side,
+**Overhead power lines run along rural roads** (the owner's idea): wooden poles about 40 m apart on one side,
 in the grass verge (3.2 m or more, where a pole needs under half a meter), with sagging wires between them. The
 line keeps to its side for the whole route, closes up its poles on bends so the wires stay over the verge, and
 carries the light at a junction. `street.power-lines` (yes, no) is settled on the route; elsewhere the lines are
 taken to be underground, though a user may declare them wherever there's a verge or a planting strip.
 
-Hydrants stand where there's city water**: every type but Rural, and in Suburban at high and mid density (S4, S3).
+**Hydrants stand where there's city water**: every type but Rural, and in Suburban at high and mid density (S4, S3).
 Low density suburbs (S2) are on wells. So hydrants go by the sub-district's step, not the district.
 
 ## Decisions
@@ -213,3 +213,15 @@ Each step is something to look at.
 
 Cars and people, bike lanes and transit, roundabouts, alleys, cul-de-sacs, trees in yards and on open land
 (they can reuse the street trees), and grading: a road still tilts with the ground it crosses.
+
+## As built: step 1, cross-sections (2026-12-27)
+
+- `stages/streets/` and `scene/streets/paint.ts`, as designed. Trees, tree pits, lights, furniture and power lines
+  aren't decisions yet: each comes with the step that draws it, so the inspector lists nothing that does nothing.
+- `street.sidewalk-width` is settled only beside a lawn strip. Without one, the sidewalk takes all that's left.
+- **A route can go from a collector to a local road** under one name. Each category then has its own cross-section,
+  since the widths differ; a value set on the street holds on both.
+- Parking on both sides of a 12 m local road leaves less than 1.5 m for each sidewalk, so a user's gives way there.
+- Seed 1: 1,296 streets, 13 changes along the way, 0.12 s, 0.4 MB. Working out what to paint takes 0.3 s. An edit
+  to a street shows in about half a second. Seeds 1 and 2 keep their geometry, layouts and buildings.
+- Lines and curbs still run straight through junctions, and corners are square: step 2.
