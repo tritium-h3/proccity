@@ -13,8 +13,8 @@ import { streetGiven, stripsOf } from '../streets/declared.js';
 import { mostly } from '../streets/stretches.js';
 import { blocksOf } from '../streets/links.js';
 import type { Stage } from '../types.js';
-import { CURBSIDE_DECISIONS, curbsideCandidates, DISTRICTS, linedCandidates, onSide, plants, POWER_SIDE, TREES } from './rules.js';
-import { districtIdOf, sideKey, sidesOf } from './sides.js';
+import { CURBSIDE_DECISIONS, alongCandidates, BY_STREET, curbsideCandidates, DISTRICTS, HYDRANTS, onMains, onSide, POWER_SIDE, takes } from './rules.js';
+import { above as aboveSides, districtIdOf, sideKey, sidesOf } from './sides.js';
 
 const LINES = 'curbside.power-lines';
 const byUsers = (ds: Given[string] | undefined): Declaration[] => (Array.isArray(ds) ? ds.filter(d => d.by === 'user') : []);
@@ -28,16 +28,25 @@ export const furniture: Stage = {
 
   run(input) {
     const { tree } = input, kernel = kernelOf(input), seed = input.seed ?? 0;
-    const districts: Record<string, Decisions> = {}, routes: Record<string, Decisions> = {}, sides: Record<string, Decisions> = {}, gaveWay: Record<string, GaveWay[]> = {};
+    const districts: Record<string, Decisions> = {}, subdistricts: Record<string, Decisions> = {}, routes: Record<string, Decisions> = {}, sides: Record<string, Decisions> = {}, gaveWay: Record<string, GaveWay[]> = {};
     const types = new Map<string, string>();
     walk(tree, n => {
       if (n.kind !== 'district') return;
       const type = String(n.attrs['district.type']), given = kernel.declaredOn(n);
       types.set(n.id, type);
       districts[n.id] = Object.fromEntries(DISTRICTS.flatMap(name => {
-        // which of its streets are tree-lined is theirs, unless a user says or it has none
-        if (name === TREES && plants(type) && !byUsers(given[name]).length) return [];
-        const c = choose('district', name, curbsideCandidates(type, name), { declared: byUsers(given[name]), rng: pieceStream(seed, n.id, name), yielding: true });
+        const users = byUsers(given[name]);
+        // which of its streets have trees or benches is theirs, unless a user says or it has none
+        if (BY_STREET.includes(name) && takes(name, type) && !users.length) return [];
+        // most of it on water mains or not, and which parts aren't as the rest
+        if (name === HYDRANTS && type === 'suburban' && !users.length) {
+          const parts: { id: string; mains: boolean; size: number }[] = [];
+          walk(n, s => { const step = Number(s.attrs['subdistrict.step']); if (s.kind === 'subdistrict' && step > 0) parts.push({ id: s.id, mains: onMains(step), size: area(s.geometry.footprint) }); });
+          const most = parts.reduce((t, p) => t + (p.mains ? p.size : -p.size), 0) >= 0;
+          for (const p of parts) if (p.mains !== most) subdistricts[p.id] = { [name]: p.mains };
+          return [[name, most]];
+        }
+        const c = choose('district', name, curbsideCandidates(type, name), { declared: users, rng: pieceStream(seed, n.id, name), yielding: true });
         if (c.user) kernel.count({ id: n.id, kind: 'district' }, name, c.user, true);
         return [[name, c.value]];
       }));
@@ -52,9 +61,11 @@ export const furniture: Stage = {
       if (power) lined.add(route);
       const category = strips.some(n => n.kind === 'arterial') ? 'A' : strips.some(n => n.kind === 'collector') ? 'C' : 'L';
       const through = new Map<string, number>();
-      for (const n of strips) { const t = types.get(districtIdOf(n.id)); if (t && plants(t)) through.set(t, (through.get(t) ?? 0) + area(n.geometry.footprint)); }
-      const trees = through.size > 0 && choose('street', TREES, linedCandidates(category, mostly(through)), { rng: pieceStream(seed, route, TREES) }).value;
-      if (trees) routes[route] = { [TREES]: true };
+      for (const n of strips) { const t = types.get(districtIdOf(n.id)); if (t) through.set(t, (through.get(t) ?? 0) + area(n.geometry.footprint)); }
+      for (const name of BY_STREET) {
+        const among = new Map([...through].filter(([t]) => takes(name, t)));
+        if (among.size && choose('street', name, alongCandidates(name, category, mostly(among)), { rng: pieceStream(seed, route, name) }).value === true) routes[route] = { ...routes[route], [name]: true };
+      }
       if (!named) continue;
       const { net, links } = blocksOf(tree);
       // (only those set on this very street hold along it)
@@ -64,7 +75,7 @@ export const furniture: Stage = {
         if (!road) continue;
         const here = byRoad.get(id)!;
         for (const b of sidesOf(road, links.get(id)!)) {
-          const key = sideKey(id, b.path), district = districtIdOf(b.on.id), base: Decisions = { [TREES]: trees, ...districts[district] }, type = types.get(district) ?? 'undeveloped';
+          const key = sideKey(id, b.path), district = districtIdOf(b.on.id), base = aboveSides({ districts, subdistricts, routes }, route, b.on.id), type = types.get(district) ?? 'undeveloped';
           const above = streetGiven([b.on], own, on, 99, ['curbside']), mine: Decisions = {};
           for (const name of DISTRICTS) {
             const inside = here.flatMap(n => byUsers(on(n)[name]).filter(d => d.piece === b.path)), users = [...byUsers(above[name]), ...inside];
@@ -91,6 +102,6 @@ export const furniture: Stage = {
       if (c.user) kernel.count({ id: strips[0].id, kind: strips[0].kind }, POWER_SIDE, c.user, true);
       routes[route] = { ...routes[route], [POWER_SIDE]: c.value as Decision };
     }
-    return { children: new Map(), data: new Map([[tree.id, { furniture: { districts, routes, sides, ...(Object.keys(gaveWay).length ? { gaveWay } : {}) } }]]) };
+    return { children: new Map(), data: new Map([[tree.id, { furniture: { districts, ...(Object.keys(subdistricts).length ? { subdistricts } : {}), routes, sides, ...(Object.keys(gaveWay).length ? { gaveWay } : {}) } }]]) };
   },
 };

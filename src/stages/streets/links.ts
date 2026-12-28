@@ -61,3 +61,9 @@ export function linksOf(r: Road, mouths: [Mouth, Junction][]): Link[] {
   if (!mouths.length) link(undefined, undefined);
   return out;
 }
+
+/** The stretch of its road a mouth opens on; none where it's too short a way to the next junction. */
+export const linkOf = (links: Map<string, Link[]>, m: Mouth): Link | undefined =>
+  links.get(m.arm.road.id)!.find(l => (m.arm.way === 1 ? Math.abs(l.from - m.arm.t - m.corner) : Math.abs(m.arm.t - m.corner - l.to)) < 0.01);
+/** Whether there's room on it for a crosswalk or a stop line. */
+export const fits = (m: Mouth, link: Link, x: [number, number]) => x[1] <= (m.arm.way === 1 ? link.a - m.arm.t : m.arm.t - link.b) + 0.01;

@@ -110,6 +110,8 @@ export interface JunctionAnswers { id: string; decisions: Decisions }
  *  and for a block side only what a user's value made different there. Where things stand is worked out. */
 export interface FurnitureAnswers {
   districts: Record<string, Decisions>; routes: Record<string, Decisions>;
+  /** only what differs from the district's: those on wells */
+  subdistricts?: Record<string, Decisions>;
   /** by road and path (`sideKey`) */
   sides: Record<string, Decisions>;
   gaveWay?: Record<string, GaveWay[]>;

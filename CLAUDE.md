@@ -18,7 +18,7 @@ v1's height-grid design is superseded), and **districts**
 (`docs/superpowers/specs/2026-11-27-lots-design.md`) and **lot layout**
 (`docs/superpowers/specs/2026-12-06-structures-catalog-design.md`) and **buildings**
 (`docs/superpowers/specs/2026-12-12-buildings-stage-design.md`) and **streets**
-(`docs/superpowers/specs/2026-12-27-streetscape-design.md`, being built in five steps; 1, cross-sections, 2, junctions, 3, curbs and bridges, and 4, **street furniture** part one, done; 5, signs, signals and furniture, is next). **One grammar, site to window**
+(`docs/superpowers/specs/2026-12-27-streetscape-design.md`, built in five steps: cross-sections, junctions, curbs and bridges, and **street furniture** in two parts). **One grammar, site to window**
 (`docs/superpowers/specs/2026-12-13-one-grammar-design.md`, steps 1–4 done) brought the stages under the
 levels' decisions model: one library of levels, stages as passes, refusals stopping at a stage. Its last
 step is `2026-12-27-decisions-inspector-design.md` (built: every value a decision, and the inspector). Each real stage is designed with the
@@ -452,7 +452,9 @@ update the document's list of departures.
   **district**, whether it's tree-lined and the lines' side on the **route**; `data.furniture` holds those and, for a block side, only what a user made
   different. `place.ts` works out where things stand when drawn, most important first, clear of driveways, crosswalks and
   bridges. The owner: **mostly boulevards are tree-lined**, suburbs too
-  (`LINED`: by street category and district type, never by name). `scene/furniture/`: `models.ts`, and
+  (`LINED`: by street category and district type, never by name). Bus shelters, benches and trash cans are drawn the same way
+  (`ALONG`), sparingly (the owner: judicious with props); hydrants on the district, its sub-districts on wells apart
+  (`data.furniture.subdistricts`). Signals and stop signs follow `junction.control` (`Placer.at`). `scene/furniture/`: `models.ts`, and
   `detail.ts`, which makes 200 m chunks near the camera, one instanced mesh a model.
 - **`stages/streets/`: streets**, before it (`2026-12-27-streetscape-design.md`; the owner's rules for sidewalks,
   junctions and crosswalks are there). Road widths are fixed and the parts fitted into them. Adds no regions: the

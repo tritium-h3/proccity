@@ -8,7 +8,7 @@ import type { FurnitureAnswers, Point2, RegionNode } from '../../doc/types.js';
 import { containsPoint } from '../../grammar/polygon.js';
 import { blocksOf, type Link } from '../streets/links.js';
 import { pointAt, type Road } from '../streets/network.js';
-import { stripOf, type Side, type Strip } from './rules.js';
+import { BY_STREET, stripOf, type Side, type Strip } from './rules.js';
 
 export interface BlockSide {
   road: Road; link: Link; side: Side; path: string;
@@ -45,8 +45,14 @@ export const sidesOn = (tree: RegionNode, road: string): BlockSide[] => {
 
 /** The district a piece is in (ids are paths). */
 export const districtIdOf = (id: string): string => /^.*?\/district:[^/]+/.exec(id)?.[0] ?? '';
+/** and the sub-district; none for an arterial, which runs between them */
+export const subdistrictIdOf = (id: string): string => /^.*?\/subdistrict:[^/]+/.exec(id)?.[0] ?? '';
 export const routeKey = (r: Road) => String(r.strips[0].attrs.route ?? r.id);
 
-/** What holds on a block side: its own answers, over its district's, over its street's (whose trees are only
- *  what's usual: a district with none, or a user's answer for one, comes first). */
-export const answersOn = (f: FurnitureAnswers, b: BlockSide): Decisions => ({ 'curbside.trees': false, ...f.routes[routeKey(b.road)], ...f.districts[districtIdOf(b.on.id)], ...f.sides[sideKey(b.road.id, b.path)] });
+const NONE: Decisions = Object.fromEntries(BY_STREET.map(name => [name, false]));
+/** What holds on a piece of a street before its block sides' own. */
+export const above = (f: Pick<FurnitureAnswers, 'districts' | 'subdistricts' | 'routes'>, route: string, on: string): Decisions => ({ ...NONE, ...f.routes[route], ...f.districts[districtIdOf(on)], ...f.subdistricts?.[subdistrictIdOf(on)] });
+
+/** What holds on a block side: its own answers, over its sub-district's, its district's and its street's (which
+ *  are only what's usual: a district with none, or a user's answer for one, comes first). */
+export const answersOn = (f: FurnitureAnswers, b: BlockSide): Decisions => ({ ...above(f, routeKey(b.road), b.on.id), ...f.sides[sideKey(b.road.id, b.path)] });

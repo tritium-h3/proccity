@@ -1,5 +1,5 @@
 // Streets: the buildings' view with each street's cross-section painted on its road, and its sidewalks
-// raised near the camera. Street furniture is the same view with trees, lights and power lines.
+// raised near the camera. Street furniture is the same view with what stands along them.
 
 import type { RegionNode } from '../../doc/types.js';
 import { furnitureOf, Placer } from '../../stages/furniture/place.js';
@@ -16,7 +16,7 @@ const render = (nodes: RegionNode[], ctx: RenderContext, furnished: boolean): Re
   if (!drawn) return out;
   let index: GroundIndex | undefined;
   const ground = () => (index ??= new GroundIndex(drawn));
-  const placer = () => new Placer({ net: shown.net, links: shown.links, ways: shown.driveways, bridges: shown.bridges }, furnitureOf(ctx.tree));
+  const placer = () => new Placer(shown.around, furnitureOf(ctx.tree));
   const curbs = new CurbDetail(() => shown, ground, drawn.material), things = furnished ? new FurnitureDetail(placer(), ground) : null;
   const all: Live[] = [out.live!, curbs, ...(things ? [things] : [])];
   out.object.add(curbs.group);

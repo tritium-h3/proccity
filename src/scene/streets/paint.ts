@@ -10,8 +10,9 @@ import { bounds } from '../../grammar/polygon.js';
 import { difference, offsetPolyline } from '../../grammar/clipper.js';
 import type { Decisions } from '../../levels/types.js';
 import { offsetPath } from '../../stages/blocks/geometry.js';
-import type { Corner, Mouth, Shape } from '../../stages/streets/junction.js';
-import { blocksOf, type Link } from '../../stages/streets/links.js';
+import type { Corner, Shape } from '../../stages/streets/junction.js';
+import type { Around } from '../../stages/furniture/place.js';
+import { blocksOf, fits, linkOf, type Link } from '../../stages/streets/links.js';
 import { between, footOn, type Junction, type Network, type Road } from '../../stages/streets/network.js';
 import type { PartKind } from '../../stages/streets/section.js';
 import type { Painted, Rgba } from '../paint/index.js';
@@ -84,6 +85,12 @@ export class StreetPaint {
       if (n.kind === 'bridge') { const k = String(n.attrs.road); this.bridges.set(k, [...(this.bridges.get(k) ?? []), ...n.geometry.footprint]); }
       if (n.kind === 'lot') this.enter(n);
     });
+  }
+
+  /** What street furniture stands among. */
+  get around(): Around {
+    const lit = new Set([...this.answers].filter(([, d]) => d['junction.control'] === 'signals').map(([id]) => id));
+    return { net: this.net, links: this.links, shapes: this.shapes, lit, ways: this.driveways, bridges: this.bridges };
   }
 
   /** Finds a lot's ways in: where its drive or parking runs along a street's edge. */
@@ -227,7 +234,7 @@ export class StreetPaint {
       add(CORNER, ringOf(c, GUTTER), COLOR.gutter, FINE);
     }
     for (const m of shape.mouths) {
-      const r = m.arm.road, link = this.linkOf(m);
+      const r = m.arm.road, link = linkOf(this.links, m);
       if (!link) continue; // too short a way to the next junction
       const on = ([a, b]: [number, number]) => (m.arm.way === 1 ? between(r.ext, m.arm.t + a, m.arm.t + b) : between(r.ext, m.arm.t - b, m.arm.t - a));
       if (m.walk && fits(m, link, m.walk)) {
@@ -265,7 +272,7 @@ export class StreetPaint {
       for (const w of this.waysOn.get(r.id) ?? []) cut(w.side, w.from, w.to, Math.max(0.9, plantingOf(r, w.side)));
       for (const j of this.net.on.get(r.id) ?? []) for (const m of this.shapes.get(j.id)?.mouths ?? []) {
         if (m.arm.road !== r) continue;
-        const link = this.linkOf(m);
+        const link = linkOf(this.links, m);
         if (!link || !m.walk || !fits(m, link, m.walk)) continue;
         const [a, b2] = m.arm.way === 1 ? [m.arm.t + m.walk[0], m.arm.t + m.walk[1]] : [m.arm.t - m.walk[1], m.arm.t - m.walk[0]];
         for (const side of [1, -1] as const) cut(side, a, b2, RAMP);
@@ -279,10 +286,6 @@ export class StreetPaint {
   }
   /** What bridges show, to tell whether they've changed. */
   get spans(): string { return JSON.stringify([...this.bridges.keys()].map(id => this.net.roads.get(id)?.s.decisions)); }
-  /** The stretch of its road a mouth opens on; none where it's too short a way to the next junction. */
-  private linkOf(m: Mouth): Link | undefined {
-    return this.links.get(m.arm.road.id)!.find(l => (m.arm.way === 1 ? Math.abs(l.from - m.arm.t - m.corner) : Math.abs(m.arm.t - m.corner - l.to)) < 0.01);
-  }
 
   get size() { return this.net.roads.size; }
   /** the junctions, their answers and shapes: for tests */
@@ -295,7 +298,6 @@ const inOrder = (items: Item[]): Painted[] => {
   for (const { pass, ...p } of items) by[pass].push(p);
   return by.flat();
 };
-const fits = (m: Mouth, link: Link, x: [number, number]) => x[1] <= (m.arm.way === 1 ? link.a - m.arm.t : m.arm.t - link.b) + 0.01;
 const plantingOf = (r: Road, side: 1 | -1) => { const p = r.x.parts.find(x => x.kind === 'planting' && (side === 1 ? x.from >= r.x.right - 1e-6 : x.to <= r.x.left + 1e-6)); return p ? p.to - p.from : 0; };
 
 /** A ring along a corner's curve, inside the curb. */
