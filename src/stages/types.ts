@@ -44,8 +44,6 @@ export interface Around {
   origin: Point2;
   /** the country roads, by route */
   rural: string[];
-  /** the addresses taken by lots that aren't being made */
-  addresses: string[];
 }
 
 /** A piece a stage is making, for the kernel: its id (its stream), kind and footprint (where the
@@ -91,9 +89,9 @@ export interface Stage {
   /** For a stage that isn't local as a whole: decisions it can settle again on a piece it has already made, which
    *  change nothing but the piece's own attributes. `run` returns them all, and the stage's own `run` uses it too. */
   settles?: { kind: 'block'; names: string[]; run(piece: RegionNode, input: Pick<StageInput, 'attr' | 'kernel' | 'tree' | 'overridesForStage' | 'seed'>, parent: RegionNode): Settings };
-  /** the site's data a local stage reads, and what else it needs of the city (`tree` whole, less the pieces `made` again) */
+  /** the site's data a local stage reads, and what else it needs of the city (`tree` whole) */
   reads?: (keyof RegionData)[];
-  around?(tree: RegionNode, made: string[]): Around;
+  around?(tree: RegionNode): Around;
   /** The stage (by id) it reads the tree through, for one that writes only to the site's data: it's made again
    *  alone, from a tree without anything later, and an edit to what later stages use never reaches it. */
   overlay?: string;

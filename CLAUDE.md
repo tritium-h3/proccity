@@ -487,7 +487,7 @@ update the document's list of departures.
   where streets meet; an edit paints over only what differs (`since`). Thin lines carry `upTo`, the coarsest pixel
   they're painted at.
 - **`naming/`: names** (`docs/superpowers/specs/2026-11-29-naming-design.md`). Each stage names
-  its own output from a **separate random stream** (`StageInput.naming`, `namingRng`), so naming
+  its own output from a **separate random stream** (`StageInput.naming`, `namingRng`; each name on its own, `namer.on(key)`), so naming
   never moves geometry (a seed-1 city hashes the same with and without it).
   - `words.ts`: word lists. North American, and **surnames span North America's diversity** (the
     owner: not an Anglo list). `namer.ts`: a city's 12 **stems** (`doc.site.stems`, editable chips at
@@ -706,9 +706,15 @@ update the document's list of departures.
   (`within.test.ts`: the same as making it all again; the site's stats stay the last whole run's). Everything else
   stays the very same object, which `changedPieces` relies on: **never change a tree in place on the page**. The lots
   stage is `local` too: what its addresses need of the whole city (`Stage.around`) is worked out on the page and sent along, and
-  lots elsewhere keep their numbers. `Stage.settles` is for a stage that isn't local but can settle some decisions again on a piece
+  addresses are numbered again for the whole city (0.2 s), so they're what a whole run gives. `Stage.settles` is for a stage that isn't local but can settle some decisions again on a piece
   it has made (`block.zone`: the streets stay): 0.2 s instead of 19 s. A value an earlier stage uses otherwise, or a parameter,
-  still makes the whole city again. Sliders generate once they rest.
+  runs the stages down to blocks over the whole city (about 3 s at 10 km), then remakes only the blocks that came out
+  different (`keep.ts`): each block carries a digest of all its lots, layouts and buildings are made from (`data.made`); the page sends
+  its digests (`had`), the worker leaves out the blocks that match (`kept`), and the page puts its own back (`restored`).
+  **The owner's rule (2026-12-28): changes are minimized, but correct**, exactly what making it all again gives
+  (`keep.test.ts`). So **anything a stage gives a block's insides must be in the digest** (`madeFrom`), and what a piece
+  draws comes from its own stream, never from how many were made before it. Streets carry on across sub-districts, so one
+  edit there can change half the blocks. Sliders generate once they rest.
   **A user's value moves only what it makes impossible** (the owner, 2026-12-27): a lot or building users declared
   something on is first derived without it (`withoutUsers`, on its usual stream), then with it, keeping what it drew
   (`BuildInput.keep`): a value that still fits stays, a number moves to its nearest step, a choice is drawn again from

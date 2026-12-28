@@ -9,16 +9,15 @@ import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js'
 import { NAME_FIELD } from '../../naming/fields.js';
 import { addressing, around } from './address.js';
 import { makeSlab } from '../../grammar/slab.js';
-import { RoadIndex, type RoadLine } from '../blocks/roads.js';
-import { FACES, type Category, type Developed, type Zone } from '../blocks/rules.js';
+import { RoadIndex } from '../blocks/roads.js';
+import { FACES, type Developed, type Zone } from '../blocks/rules.js';
 import type { Stage } from '../types.js';
 import { decisionEntry } from '../../levels/library.js';
 import { kernelOf } from '../kernel.js';
 import { cutBlock } from './cut.js';
 import { edgesOf, frontOf } from './faces.js';
+import { ORDER, rankedRoads } from './rank.js';
 import { lotTarget, openReach } from './rules.js';
-
-const ORDER: Category[] = ['A', 'C', 'L'];
 
 /** This stage's settings under the names they go by (`level.value`: the level that uses each). */
 export const LOTS_NAMES = {
@@ -30,7 +29,7 @@ export const LOTS_NAMES = {
 export const lots: Stage = {
   id: 'lots',
   title: 'Lots',
-  // cut and settled a block at a time, but for its addresses, which look past it
+  // cut and settled a block at a time, but for its addresses, which look past it (they're all numbered again after)
   local: 'block',
   reads: ['roads', 'streets'],
   around,
@@ -54,21 +53,10 @@ export const lots: Stage = {
     const vacancy = (s: Own, t: Developed | undefined) => (t === 'rural' ? s.ruralVacancy : t === 'suburban' ? s.suburbanVacancy : 0);
     const children = new Map<string, RegionNode[]>();
 
-    const city = input.around ?? around(tree, []), { arterialHalf } = city;
-    const roads = new RoadIndex();
-    for (const r of tree.data?.roads ?? []) roads.add({ points: r.points, category: 'A', half: arterialHalf, id: r.route ?? r.id });
-    for (const st of tree.data?.streets ?? []) roads.add({ points: st.points, category: st.category, half: st.width / 2, id: st.route ?? st.id });
+    const city = input.around ?? around(tree), { arterialHalf } = city;
+    const roads = new RoadIndex(), { lines, rankOf } = rankedRoads(tree.data, arterialHalf);
+    for (const r of lines) roads.add(r);
     const addressOf = addressing(tree.data, city);
-    // A total order on roads (the owner: lots favour fronting the same road, larger always beating
-    // lesser): category, then the longer route, then the route id. A road is a route at the category
-    // of the segment a lot touches.
-    const routeLength = new Map<string, number>();
-    const lengthOf = (pts: Point2[]) => pts.reduce((m, p, i) => (i ? m + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : m), 0);
-    for (const r of tree.data?.roads ?? []) routeLength.set(`A|${r.route ?? r.id}`, (routeLength.get(`A|${r.route ?? r.id}`) ?? 0) + lengthOf(r.points));
-    for (const st of tree.data?.streets ?? []) { const k = `${st.category}|${st.route ?? st.id}`; routeLength.set(k, (routeLength.get(k) ?? 0) + lengthOf(st.points)); }
-    const order = [...routeLength.entries()].sort(([a, la], [b, lb]) => ORDER.indexOf(a[0] as Category) - ORDER.indexOf(b[0] as Category) || lb - la || (a < b ? -1 : 1));
-    const rankByKey = new Map(order.map(([k], i) => [k, order.length - i]));
-    const rankOf = (r: RoadLine) => rankByKey.get(`${r.category}|${r.id}`) ?? 0;
 
     const stats: Record<string, number> = { blocks: 0, lots: 0, openGround: 0, openHa: 0, refused: 0 };
     for (const block of leaves.filter(n => n.kind === 'block' && typeof n.attrs['block.zone'] === 'string').sort((a, b) => a.id.localeCompare(b.id))) {

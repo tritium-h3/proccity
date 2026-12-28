@@ -105,10 +105,14 @@ export function graft(root: RegionNode, pieces: RegionNode[]): RegionNode {
   return { ...root, children };
 }
 
+/** (what a block was made from says nothing about how it is) */
+const sameData = (a: RegionData | undefined, b: RegionData | undefined) => a === b
+  || (Object.keys({ ...a, ...b }) as (keyof RegionData)[]).every(k => k === 'made' || a?.[k] === b?.[k]);
+
 /** The pieces that differ between a tree and one grafted from it: the highest whose own contents changed. */
 export function changedPieces(a: RegionNode, b: RegionNode): { before: RegionNode; after: RegionNode }[] {
   if (a === b) return [];
-  const same = a.id === b.id && a.geometry === b.geometry && a.attrs === b.attrs && a.data === b.data && a.children.length === b.children.length && a.children.every((c, i) => c.id === b.children[i].id);
+  const same = a.id === b.id && a.geometry === b.geometry && a.attrs === b.attrs && sameData(a.data, b.data) && a.children.length === b.children.length && a.children.every((c, i) => c.id === b.children[i].id);
   return same ? a.children.flatMap((c, i) => changedPieces(c, b.children[i])) : [{ before: a, after: b }];
 }
 
