@@ -58,7 +58,8 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
   const group = new THREE.Group();
   const pickables: PickableMesh[] = [];
   let drawn: { pos: ArrayLike<number>; tris: ArrayLike<number> } | undefined;
-  let decks: { footprint: MultiPolygon; top: number }[] = [];
+  let decks: NonNullable<Rendered['decks']> = [];
+  let raisedAt: Rendered['raisedAt'];
   let live: Live | undefined;
   const declared = v.declared ?? declaredIn({ tree: v.tree, parameters: {}, overrides: [] }, v.stages);
   let shown: { ctx: RenderContext; r: Rendered } | undefined;
@@ -72,6 +73,7 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
     pickables.push(...r.pickables);
     drawn = r.ground ?? drawn;
     decks = r.decks ?? decks;
+    raisedAt = r.raisedAt ?? raisedAt;
     live = r.live ?? live;
   };
 
@@ -92,7 +94,7 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
   const half = Math.max(0, ...b.map(p => Math.abs(p[0])));
   let sampler: ((x: number, z: number) => number) | undefined;
   const groundAt = drawn ? (x: number, z: number) => (sampler ??= heightSampler(drawn!.pos, drawn!.tris, { minX: -half, minZ: -half, size: 2 * half }, (2 * half) / 1500))(x, z) : undefined;
-  const surfaceAt = groundAt && ((x: number, z: number) => decks.find(d => containsPoint(d.footprint, [x, z]))?.top ?? groundAt(x, z));
+  const surfaceAt = groundAt && ((x: number, z: number) => decks.find(d => containsPoint(d.footprint, [x, z]))?.topAt(x, z) ?? groundAt(x, z) + (raisedAt?.(x, z) ?? 0));
   // Water regions by point, rasterised once (an index per pixel; 20 m pixels at 10 km are plenty
   // for keeping a camera out of the water): the camera's floor was the riverbed.
   let waterAt: ((x: number, z: number) => number) | undefined;

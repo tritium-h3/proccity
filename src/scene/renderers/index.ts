@@ -3,6 +3,7 @@
 
 import type { DeclaredOn } from '../../pipeline/declaredIn.js';
 import type * as THREE from 'three/webgpu';
+import type { DrawnGround } from '../streets/drape.js';
 import type { Painted } from '../paint/index.js';
 import type { Cascade } from '../cascade/cascade.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
@@ -39,9 +40,11 @@ export interface PickableMesh {
 export interface Rendered {
   object: THREE.Object3D; pickables: PickableMesh[];
   /** the terrain as drawn (x, y, z positions and triangle indices), for draping things on it */
-  ground?: { pos: ArrayLike<number>; tris: ArrayLike<number> };
-  /** bridge decks: footprint and the deck's drawn height */
-  decks?: { footprint: MultiPolygon; top: number }[];
+  ground?: DrawnGround & { material: THREE.Material };
+  /** bridge decks: footprint and where you'd stand on one */
+  decks?: { footprint: MultiPolygon; topAt(x: number, z: number): number | null }[];
+  /** how far what's drawn on the ground stands over it (sidewalks), for walking on */
+  raisedAt?(x: number, z: number): number;
   /** draws some pieces again after an edit to them alone (`ctx` holds the new tree by then), if it can:
    *  false, and everything is drawn again */
   update?(changed: Changed[]): boolean;

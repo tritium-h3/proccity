@@ -18,7 +18,7 @@ v1's height-grid design is superseded), and **districts**
 (`docs/superpowers/specs/2026-11-27-lots-design.md`) and **lot layout**
 (`docs/superpowers/specs/2026-12-06-structures-catalog-design.md`) and **buildings**
 (`docs/superpowers/specs/2026-12-12-buildings-stage-design.md`) and **streets**
-(`docs/superpowers/specs/2026-12-27-streetscape-design.md`, being built in five steps; steps 1, cross-sections, and 2, junctions, done). **One grammar, site to window**
+(`docs/superpowers/specs/2026-12-27-streetscape-design.md`, being built in five steps; steps 1, cross-sections, 2, junctions, and 3, curbs and bridges, done). **One grammar, site to window**
 (`docs/superpowers/specs/2026-12-13-one-grammar-design.md`, steps 1–4 done) brought the stages under the
 levels' decisions model: one library of levels, stages as passes, refusals stopping at a stage. Its last
 step is `2026-12-27-decisions-inspector-design.md` (built: every value a decision, and the inspector). Each real stage is designed with the
@@ -461,6 +461,10 @@ update the document's list of departures.
   shape (`shapeOf`). Only the answers are stored (`data.junctions`). The owner's rules: lights where collectors and
   arterials meet each other, stop signs where locals meet, nothing where a local meets a larger road; crosswalks only
   between sidewalks, never local to local, over an arterial only at a light.
+  **Raised near the camera** (`scene/streets/`): `curbs.ts` makes 80 m chunks within 150 m, one a frame; `raised.ts` (pure)
+  the surface, 15 cm at the curb sloping to 0 at the lots' edge so nothing on a lot moves, lowered at curb cuts;
+  `drape.ts` cuts it along the drawn ground's triangles; it wears the ground's own material, which looks paint up by
+  x and z. `deck.ts`: bridges, meeting both banks. `Rendered.raisedAt` and `decks[].topAt` are what a walker stands on.
   **An `overlay` stage** (`Stage.overlay`) reads the tree only through the stage it names and writes only to the
   site's data: an edit to it remakes just it (`treeFor`, `overlaid` in `pipeline/within.ts`), and edits to lots and
   buildings skip it. Painted by `scene/streets/paint.ts` (pure): bands in passes over the whole city, so roadways win
@@ -770,7 +774,7 @@ update the document's list of departures.
   - colour variation, and a ragged wet-sand band at sea level.
 
   The bump stays procedural (one noise per pixel): a bump read from the tile showed a regular
-  cross-hatch. Noise displacement is ≤ 0.75 m. (At 2 km, with the curve, that's the 2 m cosmetic budget;
+  cross-hatch. Noise displacement is ≤ 0.75 m, added to the drawn positions (not in the shader), so what stands on the ground stands on it as drawn. (At 2 km, with the curve, that's the 2 m cosmetic budget;
   the curve's share grows with the site, above.) There's also animated water. It picks by ground point (`nodeIdAt`)
   rather than by face. The sun's shadow box follows the view (`updateShadowBox`): 300 m across up to the whole site by the
   camera's distance to what it looks at, snapped (powers of √2, centres to an eighth), redrawn only when it

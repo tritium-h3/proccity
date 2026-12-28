@@ -8,9 +8,10 @@
 // instead of about a dozen procedural noise evaluations, the main cost of orbiting.
 // None of it touches the saved geometry.
 
+import { createNoise2D } from 'simplex-noise';
 import * as THREE from 'three/webgpu';
 import {
-  attribute, bumpMap, float, max, min, mix, mx_noise_float, positionLocal, positionWorld, pow, sRGBTransferEOTF, texture, time, vec2, vec3, vec4,
+  attribute, bumpMap, float, max, min, mix, mx_noise_float, positionWorld, pow, sRGBTransferEOTF, texture, time, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Point2, RegionNode } from '../../doc/types.js';
 import { containsPoint } from '../../grammar/polygon.js';
@@ -50,6 +51,10 @@ export function waterSurfaceAt(node: RegionNode): ((p: Point2) => number) | null
 // One seamless noise tile, shared by every ground material: 256² RGBA, TILE_CYCLES noise
 // features across it, four independent channels.
 const TILE_SIZE = 256, TILE_CYCLES = 8;
+/** Smooth noise, about -0.5 to 0.5. */
+const simplex = createNoise2D(() => 0.37);
+const relief = (x: number, z: number) => simplex(x, z) * 0.5;
+
 let tile: THREE.DataTexture | null = null;
 function noiseTexture(): THREE.DataTexture {
   if (tile) return tile;
@@ -112,14 +117,10 @@ function groundMaterial(tint: GroundTint | undefined, scale: number, exaggeratio
   }
   m.colorNode = colour;
 
-  // Micro-relief: bump from fine noise, and a little real displacement (≤ ±NOISE_MAX).
+  // Micro-relief: bump from fine noise.
   // The bump stays procedural (one octave, so one noise per pixel): a bump read from the tile
   // showed a regular cross-hatch grain, since bilinear texture slopes come out faceted.
   m.normalNode = bumpMap(mx_noise_float(vec3(xz.x.mul(0.25 / scale).add(3), float(3), xz.y.mul(0.25 / scale))), float(0.5));
-  // No displacement where land meets water (the bed weight is above 0 exactly on vertices
-  // shared with a water region): ±1.5 m exceeded the 0.5 m bank freeboard and sank banks.
-  const dry = float(1).sub(w.w.mul(20).clamp(0, 1));
-  m.positionNode = positionLocal.add(vec3(0, mx_noise_float(vec3(positionLocal.x.mul(0.03), 0, positionLocal.z.mul(0.03))).mul(NOISE_MAX).mul(dry), 0));
   return m;
 }
 
@@ -182,12 +183,16 @@ export function buildTerrain(nodes: RegionNode[], opts: { tint?: GroundTint; exa
   const n0 = smoothNormals(pos, tris, faceNormals(pos, tris), 2);
   const sub = phongSubdivide(pos, weights, tris, n0, { maxDy: CURVE_MAX * Math.sqrt(scale), minDy: CURVE_MIN * Math.sqrt(scale) });
   const n1 = smoothNormals(sub.pos, sub.tris, faceNormals(sub.pos, sub.tris), 2);
+  // A little real relief, in the positions themselves so that whatever stands on the ground stands on it as
+  // drawn (from the shader, nothing else knew of it). None where land meets water (the bed weight is above 0
+  // exactly on vertices shared with a water region): ±1.5 m exceeded the 0.5 m bank freeboard and sank banks.
+  for (let i = 0; i < sub.pos.length / 3; i++) sub.pos[3 * i + 1] += relief(sub.pos[3 * i] * 0.03, sub.pos[3 * i + 2] * 0.03) * NOISE_MAX * (1 - Math.min(1, sub.weights[4 * i + 3] * 20));
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(sub.pos, 3));
   geo.setAttribute('weights', new THREE.Float32BufferAttribute(sub.weights, 4));
   geo.setAttribute('normal', new THREE.BufferAttribute(n1, 3));
   geo.setIndex(sub.tris);
-  const ground = new THREE.Mesh(geo, groundMaterial(opts.tint, scale, vk));
+  const material = groundMaterial(opts.tint, scale, vk), ground = new THREE.Mesh(geo, material);
   ground.castShadow = true;
   ground.receiveShadow = true;
   group.add(ground);
@@ -225,5 +230,5 @@ export function buildTerrain(nodes: RegionNode[], opts: { tint?: GroundTint; exa
   const pickables: PickableMesh[] = [...waterMeshes, ground].map(mesh => ({ mesh, nodeIdAt }));
 
   if (import.meta.env?.DEV) console.info(`[proccity] terrain mesh: ${sub.tris.length / 3} triangles (${tris.length / 3} stored), built in ${(performance.now() - t0).toFixed(1)} ms`);
-  return { object: group, pickables, ground: { pos: sub.pos, tris: sub.tris } };
+  return { object: group, pickables, ground: { pos: sub.pos, tris: sub.tris, normals: n1, weights: sub.weights, material } };
 }

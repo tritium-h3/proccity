@@ -38,7 +38,7 @@ export const paintedOn = (lot: RegionNode, zone: string): Poly[] => (lot.childre
 
 /** The lots view with the layout's pieces painted, and what drawing buildings on it needs: the
  *  buildings, each one's zone, and the ground's height as drawn. */
-export function paintLayout(nodes: RegionNode[], ctx: RenderContext, /** painted over it all */ over: Painted[] = []) {
+export function paintLayout(nodes: RegionNode[], ctx: RenderContext, /** painted over it all */ over: Painted[] = [], streets = false) {
   const polys: Poly[] = [];
   const zoneOf = new Map<string, string>();
   walk(ctx.tree, n => {
@@ -60,7 +60,7 @@ export function paintLayout(nodes: RegionNode[], ctx: RenderContext, /** painted
     if (n.kind === 'building') buildings.push(n);
   }
   for (const p of over) polys.push(p); // (too many to spread: a city's streets are over 100,000)
-  const out = addBridges(tintedTerrain(ctx, polys, nodes, 4096), ctx);
+  const out = addBridges(tintedTerrain(ctx, polys, nodes, 4096), ctx, streets);
 
   const sb = bounds(ctx.tree.geometry.footprint), size = Math.max(sb.maxX - sb.minX, sb.maxZ - sb.minZ);
   const heightAt = out.ground ? heightSampler(out.ground.pos, out.ground.tris, { minX: sb.minX, minZ: sb.minZ, size }, size / 1500)
