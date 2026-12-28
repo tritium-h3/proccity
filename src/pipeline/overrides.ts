@@ -59,8 +59,7 @@ export function resolveOverrides(stage: Stage, created: RegionNode[], overrides:
       continue;
     }
     nodeKind.set(node.id, node.kind);
-    // (a road in several strips has its block sides once)
-    const scope = o.piece ? pieceKey(String(node.attrs.road ?? node.id), o.piece) : stage.overrideScope?.(node, Object.keys(o.settings)) ?? node.id;
+    const scope = o.piece ? pieceKey(node.id, o.piece) : stage.overrideScope?.(node, Object.keys(o.settings)) ?? node.id;
     landed.set(scope, [...(landed.get(scope) ?? []), { o, nodeId: node.id }]);
   }
 

@@ -8,9 +8,8 @@ import type { GaveWay, RegionNode } from '../../doc/types.js';
 import { area } from '../../grammar/polygon.js';
 import { choose, isSeveral, pieceStream } from '../../levels/decide.js';
 import type { Declaration, Decision, Decisions, Given } from '../../levels/types.js';
-import { pieceKey } from '../declared.js';
 import { kernelOf } from '../kernel.js';
-import { streetGiven, stripsOf } from '../streets/declared.js';
+import { piecesOn, roadsOf, streetGiven, stripsOf } from '../streets/declared.js';
 import { mostly } from '../streets/stretches.js';
 import { blocksOf } from '../streets/links.js';
 import type { Stage } from '../types.js';
@@ -79,17 +78,16 @@ export const furniture: Stage = {
       }
       if (!named) continue;
       const { net, links } = blocksOf(tree);
-      // (only those set on this very street hold along it)
-      const own = strips.filter(n => Object.values(on(n)).some(ds => byUsers(ds).some(d => d.depth === n.id.split('/').length)));
-      for (const id of new Set(strips.map(n => String(n.attrs.road ?? n.id)))) {
+      for (const id of new Set(strips.flatMap(roadsOf))) {
         const road = net.roads.get(id);
         if (!road) continue;
-        const here = byRoad.get(id)!;
+        const here = piecesOn(byRoad, id), its = Object.entries(on(road.home));
+        if (!here.some(touched)) continue;
         for (const b of sidesOf(road, links.get(id)!)) {
-          const key = sideKey(id, b.path), district = districtIdOf(b.on.id), base = aboveSides({ districts, subdistricts, routes }, route, b.on.id), type = types.get(district) ?? 'undeveloped';
-          const above = streetGiven([b.on], own, on, 99, ['curbside']), mine: Decisions = {};
+          const key = sideKey(road, b.path), district = districtIdOf(b.on.id), base = aboveSides({ districts, subdistricts, routes }, route, b.on.id), type = types.get(district) ?? 'undeveloped';
+          const above = streetGiven([b.on], here, strips, on, 99, ['curbside']), mine: Decisions = {};
           for (const name of DISTRICTS) {
-            const inside = here.flatMap(n => byUsers(on(n)[name]).filter(d => d.piece === blockOf(b.path) || d.piece === b.path)).sort((p, q) => p.piece!.length - q.piece!.length), users = [...byUsers(above[name]), ...inside];
+            const inside = its.flatMap(([k, ds]) => (k === name ? byUsers(ds).filter(d => d.piece === blockOf(b.path) || d.piece === b.path) : [])).sort((p, q) => p.piece!.length - q.piece!.length), users = [...byUsers(above[name]), ...inside];
             if (!users.length) continue;
             // what's declared no lower than the district is in its answer already
             // (its own hold here as a street's do on the street)
@@ -98,7 +96,7 @@ export const furniture: Stage = {
             const free = low.length > 0 && low.length < users.length && isSeveral(low.at(-1)!.value);
             const c = choose('curbside', name, options, { declared: low, stored: free ? usually(name, route, b.on.id) : base[name], rng: pieceStream(seed, key, name), yielding: true });
             const last = users.at(-1)!, v = last.value, held = !c.gaveWay && (isSeveral(v) || c.value === v);
-            kernel.count({ id: pieceKey(b.on.id, b.path), kind: 'block side' }, name, last, held, held ? undefined : 'there’s no room beside the roadway');
+            kernel.count({ id: key, kind: 'block side' }, name, last, held, held ? undefined : 'there’s no room beside the roadway');
             if (!held && last.id) (gaveWay[key] ??= []).push({ name, id: last.id, value: v });
             if (c.value !== base[name]) mine[name] = c.value;
             // set on one block side, they run along it whichever side the street's are on
@@ -110,7 +108,7 @@ export const furniture: Stage = {
       }
     }
     for (const route of lined) {
-      const strips = byRoute.get(route)!, given = strips.some(touched) ? byUsers(streetGiven(strips, strips, on, 99, ['curbside'])[POWER_SIDE]) : [];
+      const strips = byRoute.get(route)!, given = strips.some(touched) ? byUsers(streetGiven(strips, [], strips, on, 99, ['curbside'])[POWER_SIDE]) : [];
       const c = choose('street', POWER_SIDE, curbsideCandidates('', POWER_SIDE), { declared: given, rng: pieceStream(seed, route, POWER_SIDE), yielding: true });
       if (c.user) kernel.count({ id: strips[0].id, kind: strips[0].kind }, POWER_SIDE, c.user, true);
       routes[route] = { ...routes[route], [POWER_SIDE]: c.value as Decision };

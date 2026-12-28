@@ -27,7 +27,7 @@ import { facesOn, sidesOf } from './sides.js';
 import { zoneCandidates } from './zones.js';
 import { kernelOf } from '../kernel.js';
 import { none } from '../../levels/decide.js';
-import { streetScope } from '../streets/declared.js';
+import { joinStreets, streetScope } from '../streets/declared.js';
 import { areaAt, areaOf, beyond, COLLECTOR_WIDTH, type Area } from '../subdistricts/borders.js';
 import { STREET_JOG, STREET_TURN } from '../subdistricts/stage.js';
 
@@ -84,7 +84,6 @@ export const blocks: Stage = {
   overridable: {
     collector: [NAME_FIELD], local: [NAME_FIELD],
   },
-  // A rename, or a street's own value, applies to the whole route, whichever strip it was made on.
   overrideScope(node, keys) {
     return streetScope(node, keys);
   },
@@ -123,9 +122,9 @@ export const blocks: Stage = {
     //    Undeveloped land with no street beside it.
     const along = new Map<string, StreetData>(), names0 = new Set<string>();
     walk(tree, n => {
-      if (n.kind !== 'collector' || !n.data?.line) return;
-      const id = String(n.attrs.road), route = String(n.attrs.route), name = String(n.attrs.roadName);
-      if (!along.has(id)) along.set(id, { id, points: n.data.line, category: 'C', width: Number(n.attrs.width), route, name });
+      if (n.kind !== 'collector') return;
+      const route = String(n.attrs.route), name = String(n.attrs.roadName);
+      for (const { road: id, points } of n.data?.along ?? []) if (points && !along.has(id)) along.set(id, { id, points, category: 'C', width: Number(n.attrs.width), route, name });
       names0.add(name);
     });
     for (const st of along.values()) { streets.push({ ...st }); roads.add({ points: st.points, category: 'C', half: st.width / 2 }); }
@@ -232,8 +231,10 @@ export const blocks: Stage = {
     for (const kids of children.values()) for (const k of kids) {
       if ((k.kind !== 'collector' && k.kind !== 'local') || typeof k.attrs.road !== 'string') continue;
       const name = nameOf.get(k.attrs.road);
-      if (name) { k.attrs.roadName = name; k.attrs.route = routeOf.get(k.attrs.road)!; }
+      k.attrs.route = routeOf.get(k.attrs.road)!;
+      if (name) k.attrs.roadName = name;
     }
+    for (const [parent, kids] of children) children.set(parent, joinStreets(parent, kids));
     // What each block faces, now every street is laid and its route known; then its zone, from that.
     const laid = new RoadIndex(), { lines, rankOf } = rankedRoads({ roads: tree.data?.roads, streets }, arterialHalf);
     for (const r of lines) laid.add(r);

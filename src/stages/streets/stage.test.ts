@@ -11,7 +11,7 @@ import { generate } from '../../pipeline/generate.js';
 import { overlaid, reach, treeFor } from '../../pipeline/within.js';
 import { StreetPaint } from '../../scene/streets/paint.js';
 import { STAGES } from '../index.js';
-import { stripsOf } from './declared.js';
+import { roadsOf, stripsOf } from './declared.js';
 import { blocksOf } from './links.js';
 import { section } from './section.js';
 
@@ -24,7 +24,7 @@ const make = (d: CityDoc) => { // as the editor does: from a tree without the la
 };
 const on = (n: RegionNode, settings: Declarations, piece?: string, id = 'u'): Override => ({ id, ...(piece ? { piece } : {}), stage: n.stage, kind: n.kind, anchor: pointIn(n), settings, createdAt: '2026-12-27T00:00:00Z' });
 const sections = (d: CityDoc) => d.tree.data!.sections!;
-const holding = (d: CityDoc, n: RegionNode) => sections(d).find(s => s.roads.some(r => r.id === n.attrs.road))!;
+const holding = (d: CityDoc, n: RegionNode) => sections(d).find(s => s.roads.some(r => r.id === roadsOf(n)[0]))!;
 const strips = (kind: string) => { const out: RegionNode[] = []; walk(doc.tree, n => { if (n.kind === kind) out.push(n); }); return out; };
 
 beforeAll(() => {
@@ -45,7 +45,7 @@ describe('the streets stage', () => {
     for (const s of sections(doc)) {
       expect(section(s.category, s.width, s.decisions).parts.at(-1)!.to).toBeCloseTo(s.width / 2);
       // a street may go from a collector to a local road: each at its own width
-      for (const r of s.roads) for (const n of byRoad.get(r.id)!) expect(n.attrs.width).toBe(s.width);
+      for (const r of s.roads) for (const n of byRoad.get(r.id)!) expect(n.on.attrs.width).toBe(s.width);
     }
   });
   it('leaves sidewalks out only in far rural land', () => {
@@ -53,34 +53,58 @@ describe('the streets stage', () => {
     expect(sections(doc).some(s => s.decisions['street.sidewalk'] === 'both')).toBe(true);
   });
   it('keeps one lane count along a street', () => {
-    const route = new Map([...stripsOf(doc.tree).byRoute].flatMap(([k, ns]) => ns.map(n => [n.attrs.road as string, k])));
+    const route = new Map([...stripsOf(doc.tree).byRoute].flatMap(([k, ns]) => ns.flatMap(n => roadsOf(n).map(r => [r, k] as const))));
     const lanes = new Map<string, unknown>();
     for (const s of sections(doc)) { const k = `${route.get(s.roads[0].id)}|${s.category}`; if (lanes.has(k)) expect(s.decisions['street.lanes']).toBe(lanes.get(k)); lanes.set(k, s.decisions['street.lanes']); }
   });
-  it('holds a value set on a street along the whole of it, and nowhere else', () => {
-    const { byRoute } = stripsOf(doc.tree);
-    const ns = [...byRoute.values()].find(l => l[0].kind === 'local' && new Set(l.map(n => n.attrs.road)).size > 2 && holding(doc, l[0]).decisions['street.sidewalk'] === 'both')!;
-    const next = make({ ...doc, overrides: [on(ns[1], { 'street.sidewalk': 'one' })] });
+  // a street through several places, made of several roads in one of them
+  const through = () => { const ns = [...stripsOf(doc.tree).byRoute.values()].find(l => l.length > 2 && l.every(n => n.kind === 'local' && holding(doc, n).decisions['street.sidewalk'] === 'both') && l.some(n => roadsOf(n).length > 1))!; return { ns, n: ns.find(x => roadsOf(x).length > 1)! }; };
+  it('holds what a street’s pieces share along the whole of it, whichever it’s set on', () => {
+    const { ns, n } = through(), was = Number(holding(doc, n).decisions['street.lane-width']), width = was === 3 ? 3.2 : 3;
+    const next = make({ ...doc, overrides: [on(n, { 'street.lane-width': width })] });
     expect(next.dropped).toEqual([]);
-    const mine = new Set(ns.map(n => n.attrs.road));
-    for (const n of ns) expect(holding(next.doc, n).decisions['street.sidewalk']).toBe('one');
-    const others = (d: CityDoc): StreetSection[] => sections(d).filter(s => !s.roads.some(r => mine.has(r.id)));
+    for (const x of ns) {
+      expect(holding(next.doc, x).decisions['street.lane-width']).toBe(width);
+      expect(sheetOf(next.doc, x, declaredIn(next.doc, STAGES)).here.find(r => r.entry.key === 'street.lane-width')).toMatchObject({ value: width, mine: width, source: 'here' });
+      expect(onRoute(next.doc, x, 'street.lane-width')?.id).toBe('u');
+    }
+  });
+  it('holds the rest on the piece it’s set on, and nowhere else', () => {
+    const { ns, n } = through(), next = make({ ...doc, overrides: [on(n, { 'street.sidewalk': 'one' })] });
+    expect(next.dropped).toEqual([]);
+    const mine = new Set(roadsOf(n)), answer = (d: CityDoc) => new Map(sections(d).flatMap(s => s.roads.map(r => [r.id, s.decisions])));
+    for (const r of mine) expect(answer(next.doc).get(r)!['street.sidewalk']).toBe('one');
+    for (const x of ns) if (x !== n) for (const r of roadsOf(x)) expect(answer(next.doc).get(r)).toEqual(answer(doc).get(r));
+    const route = new Set(ns.flatMap(roadsOf)), others = (d: CityDoc): StreetSection[] => sections(d).filter(s => !s.roads.some(r => route.has(r.id)));
     expect(others(next.doc)).toEqual(others(doc));
-    // the inspector shows it as set there, from any part of the street
-    const row = sheetOf(next.doc, ns[0], declaredIn(next.doc, STAGES)).here.find(r => r.entry.key === 'street.sidewalk')!;
-    expect(row).toMatchObject({ value: 'one', mine: 'one', source: 'here' });
-    expect(onRoute(next.doc, ns.at(-1)!, 'street.sidewalk')?.id).toBe('u');
+    // the inspector shows it as set there, and not on the street's other pieces
+    const row = (x: RegionNode) => sheetOf(next.doc, x, declaredIn(next.doc, STAGES)).here.find(r => r.entry.key === 'street.sidewalk')!;
+    expect(row(n)).toMatchObject({ value: 'one', mine: 'one', source: 'here' });
+    for (const x of ns) if (x !== n) { expect(row(x)).toMatchObject({ value: 'both', source: 'drawn' }); expect(onRoute(next.doc, x, 'street.sidewalk')).toBeUndefined(); }
     // only what differs is painted again
     const a = new StreetPaint(doc.tree), b = new StreetPaint(next.doc.tree), over = b.since(a);
     expect(over.length).toBeGreaterThan(0);
     expect(over.length).toBeLessThan(b.all().length / 5);
     expect(a.since(a)).toEqual([]);
   });
+  it('holds what’s set on one half of a street along a district’s border for both, and tells the other where', () => {
+    const land = [...stripsOf(doc.tree).byRoad.values()].find(l => l[0].on.kind === 'collector' && l.length > 1 && l.every(x => roadsOf(x.on).length === 1) && holding(doc, l[0].on).decisions['street.sidewalk'] === 'both')!;
+    const [a, b] = land.map(l => l.on), next = make({ ...doc, overrides: [on(b, { 'street.sidewalk': 'one' })] }), row = (x: RegionNode) => sheetOf(next.doc, x, declaredIn(next.doc, STAGES)).here.find(r => r.entry.key === 'street.sidewalk')!;
+    expect(next.dropped).toEqual([]);
+    expect(holding(next.doc, a).decisions['street.sidewalk']).toBe('one');
+    expect(row(b)).toMatchObject({ value: 'one', mine: 'one', source: 'here' });
+    expect(row(a)).toMatchObject({ value: 'one', source: 'above', from: { id: b.id, by: 'user' } });
+    expect(row(a).mine).toBeUndefined();
+    // its blocks are one half's, and the other lists them too
+    const { blocks } = streetParts(doc.tree, b);
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const x of blocks) expect(x.home.id).toBe(a.id);
+  });
   it('holds a value set on a district on the streets through it', () => {
     const d = strips('district').find(n => strips('local').some(l => l.id.startsWith(`${n.id}/`) && holding(doc, l).decisions['street.sidewalk'] === 'both'))!;
     const next = make({ ...doc, overrides: [on(d, { 'street.planting': 'none' })] });
-    const inside = strips('local').filter(l => l.id.startsWith(`${d.id}/`));
-    for (const l of inside) expect(holding(next.doc, l).decisions['street.planting'] ?? 'none').toBe('none');
+    const inside = new Set(strips('local').filter(l => l.id.startsWith(`${d.id}/`)).flatMap(roadsOf));
+    for (const s of sections(next.doc)) if (s.roads.some(r => inside.has(r.id))) expect(s.decisions['street.planting'] ?? 'none').toBe('none');
   });
   it('tells where a value doesn’t fit, and removes one that fits nowhere', () => {
     const l = strips('local')[0], r = make({ ...doc, overrides: [on(l, { 'street.lanes': 6 })] });
@@ -91,7 +115,7 @@ describe('the streets stage', () => {
     const p = new StreetPaint(doc.tree);
     expect(p.junctions.length).toBe(doc.tree.data!.junctions!.length);
     const { j } = p.junctions.find(x => x.d['junction.collector-crosswalks'] === true)!, c = j.arms.find(a => a.road.category === 'C')!.road;
-    const next = make({ ...doc, overrides: [on(c.strips[0], { 'junction.collector-crosswalks': false })] });
+    const next = make({ ...doc, overrides: [on(c.home, { 'junction.collector-crosswalks': false })] });
     expect(next.dropped).toEqual([]);
     expect(next.doc.tree.data!.junctions!.find(x => x.id === j.id)!.decisions['junction.collector-crosswalks']).toBe(false);
     expect(next.doc.tree.data!.junctions!.some(x => x.decisions['junction.collector-crosswalks'] === true)).toBe(true);
@@ -103,24 +127,24 @@ describe('the streets stage', () => {
     const { net, junctions } = blocksOf(doc.tree), seen = new Set<string>();
     expect(junctions.size).toBe(net.junctions.length);
     for (const { junction, road, path } of junctions.values()) {
-      expect(seen.has(`${road.id}|${path}`)).toBe(false);
-      seen.add(`${road.id}|${path}`);
+      expect(seen.has(`${road.home.id}|${path}`)).toBe(false);
+      seen.add(`${road.home.id}|${path}`);
       for (const a of junction.arms) expect('ACL'.indexOf(a.road.category)).toBeGreaterThanOrEqual('ACL'.indexOf(road.category));
     }
   });
   it('holds a value set on one junction there and nowhere else, over the street’s', () => {
-    const at = [...blocksOf(doc.tree).junctions.values()].find(j => j.path === 'junction:2' && j.road.category === 'C')!, own = on(at.road.strips[0], { 'junction.control': 'stop' }, at.path, 'v');
+    const at = [...blocksOf(doc.tree).junctions.values()].find(j => j.path === 'junction:2' && j.road.category === 'C')!, own = on(at.road.home, { 'junction.control': 'stop' }, at.path, 'v');
     const answers = (d: CityDoc) => new Map(d.tree.data!.junctions!.map(j => [j.id, j.decisions['junction.control']]));
     const was = answers(doc), next = make({ ...doc, overrides: [own] }), now = answers(next.doc);
     expect(next.dropped).toEqual([]);
     expect([...now].filter(([id, v]) => v !== was.get(id))).toEqual([[at.junction.id, 'stop']]);
     // with one on the whole street
-    const both = make({ ...doc, overrides: [own, on(at.road.strips[0], { 'junction.control': 'none' })] });
+    const both = make({ ...doc, overrides: [own, on(at.road.home, { 'junction.control': 'none' })] });
     expect(both.dropped).toEqual([]);
-    for (const j of blocksOf(doc.tree).net.on.get(at.road.id)!) if (j.arms.length > 2) expect(answers(both.doc).get(j.id)).toBe(j.id === at.junction.id ? 'stop' : 'none');
-    const part = streetParts(both.doc.tree, at.road.id)!.junctions.find(j => j.path === at.path)!;
+    for (const id of roadsOf(at.road.home)) for (const j of blocksOf(doc.tree).net.on.get(id)!) if (j.arms.length > 2) expect(answers(both.doc).get(j.id)).toBe(j.id === at.junction.id ? 'stop' : 'none');
+    const part = streetParts(both.doc.tree, at.road.home).junctions.find(j => j.path === at.path)!;
     expect(part.label).toMatch(/^junction with /);
-    expect(insideStreet(both.doc, at.road.strips[0], part, declaredIn(both.doc, STAGES)).find(r => r.entry.key === 'junction.control')).toMatchObject({ value: 'stop', mine: 'stop', limit: { value: 'none', from: { id: at.road.strips[0].id } } });
+    expect(insideStreet(both.doc, at.road.home, part, declaredIn(both.doc, STAGES)).find(r => r.entry.key === 'junction.control')).toMatchObject({ value: 'stop', mine: 'stop', limit: { value: 'none', from: { id: at.road.home.id } } });
   });
   it('isn’t made again for an edit to a lot, nor lots for an edit to it', () => {
     const at = STAGES.findIndex(s => s.id === 'layout');

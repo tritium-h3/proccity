@@ -1,6 +1,6 @@
 // The owner's rules for what each junction gets, and the shape of its corners.
 import { describe, expect, it } from 'vitest';
-import type { Point2 } from '../../doc/types.js';
+import type { Point2, RegionNode } from '../../doc/types.js';
 import { allows, CATALOG } from '../catalog.js';
 import { crossed, JUNCTION_DECISIONS, junctionCandidates, meetingOf, reachOf, settleJunction, shapeOf } from './junction.js';
 import { connect, footOn, type Road } from './network.js';
@@ -10,7 +10,7 @@ import { settle } from './settle.js';
 const WIDTH = { A: 25, C: 18, L: 12 };
 function road(id: string, category: Category, line: Point2[], type = 'town-core'): [string, Road] {
   const b = { category, width: WIDTH[category], type, routeType: type, sidewalks: type !== 'rural' }, { decisions } = settle(b, {}, 1, id, id);
-  return [id, { id, category, width: b.width, s: { ...b, roads: [{ id }], decisions }, x: section(category, b.width, decisions), strips: [], line, ext: line, length: 0, before: 0, after: 0, meets: [false, false] }];
+  return [id, { id, category, width: b.width, s: { ...b, roads: [{ id }], decisions }, x: section(category, b.width, decisions), home: { id, attrs: {} } as RegionNode, land: [], line, ext: line, length: 0, before: 0, after: 0, meets: [false, false] }];
 }
 /** A road running east, and side roads cut at its edge. */
 const cross = (host: Category, side: Category, type?: string, sides = 2, slant = 0) => {

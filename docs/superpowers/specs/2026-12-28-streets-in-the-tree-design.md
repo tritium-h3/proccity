@@ -1,6 +1,6 @@
 # Streets in the tree
 
-Status: agreed (the owner, 2026-12-28), being built. Done: step 1, but for the streets along districts' borders.
+Status: agreed (the owner, 2026-12-28), being built. Done: steps 1 and 2. Next: crossings, looked at with the owner.
 
 It builds on `2026-12-28-handed-down-design.md`: a piece knows only what the piece above hands it. A street has no piece above it today, so it
 can't be handed anything, and everything about streets is found, stored and edited in its own way.
@@ -16,7 +16,10 @@ The arterials already work this way: gateways are placed on the districts' borde
 about streets then reaches its parts the ordinary way, down the tree.
 
 - **A street inside a place** is a piece of it.
-- **A street along a border** belongs to the piece above, which made the border. It's one piece. Today it's split down the middle, half to each side.
+- **A street along a border** belongs to the piece above, which made the border. It's one piece.
+  - Along a **district's** border it can't be: the piece above is the site, whose land the districts already hold, and taking some back would undo the rule that
+    a stage only divides what it's given. There the street's land is half in each district, as two pieces. What's set on either holds along the road they share, and
+    each of its blocks and junctions is a piece of one half only (the first), so it's set in one place.
 - **A street running through several places** has a part in each. The level above plans it: where it crosses each border, and what the parts share.
 
 ```
@@ -120,7 +123,7 @@ way round, a street telling each lot where its driveway may go, is possible late
 
 ## What goes
 
-- `onRoute`, `streetGiven` and `byRoute`: a value set on one strip that has to be found on the others.
+- `onRoute`, `streetGiven` and `byRoute`: a value set on one strip that has to be found on the others. (Left only for what a street's pieces share.)
 - `network.ts` finding junctions by position, and `data.sections`, `data.junctions` and `data.furniture` on the site.
 - Streets and furniture as `overlay` stages. They stay as stages, passes a person can stop at, over ordinary pieces.
 - The departure "A street isn't in the tree".
@@ -136,10 +139,18 @@ alleys, pedestrian streets and squares become levels like any other. None of it 
 
 1. **Streets, parts and junctions as pieces**, from the streets as they're laid now. Border streets become one piece. The city looks the same.
    - *Built: border streets.* `subdistricts/borders.ts` lays them, one piece in the superblock. Along a **district's** border the land is two districts', each with its own superblocks,
-     so there the street is still two halves; it becomes one when the streets on districts' borders are the site's, as arterials' gateways are. (Seed 1: 25 of 46.)
+     so there the street stays two halves (above). (Seed 1: 25 of 46.)
    - *Built: what's inside a street.* `streets/pieces.ts`: its blocks, each with its sides, and its junctions, made when they're needed and known by their path (`block:3/side:left`,
      `junction:2`). A junction is a piece of the larger street there, and of that street's roads the one carrying on through. A street block and a junction can hold values of their own, as
      block sides could, and the inspector opens each. Junctions are still found by position (`network.ts`); that goes with the crossings, when the rule that lays a street says what it meets.
-2. **Their decisions on them**: shared ones on the plan, the rest on parts, and the inspector over ordinary pieces. `overlay` and `onRoute` go. The city looks the
+2. **Their decisions on them**: shared ones on the plan, the rest on parts, and the inspector over ordinary pieces. The city looks the
    same.
+   - *Built.* **A street is one piece in each place it runs through** (`joinStreets`, `streets/declared.ts`): the strips its cuts made there, several for a street carried
+     on across others, are joined, and `data.along` lists the roads it's made of. Seed 1 had 3,813 strips of local road; they're now 1,428 pieces. Its blocks and junctions are numbered along
+     all of it.
+   - *Built.* `isShared` (`stages/values.ts`) names what a street's pieces share: lanes, their width, the median, and which side its power lines are on. Setting one on a piece sets it for the whole
+     street, as renaming does. The rest holds on the piece it's set on.
+   - Seeds 1 and 2 come out as before: the same sections, junctions, paint and furniture, but for how each tree is jittered.
+   - *Not yet:* the answers are still kept on the site (`data.sections`, `data.junctions`, `data.furniture`), and streets and furniture are still `overlay` stages. Both go with the handed-down
+     steps that make a piece again only when what it's handed changed: until then `overlay` is what keeps an edit to a street from making the lots again.
 3. **Crossings**, each sub-district laying its own streets. This is the one that changes the city, and it's looked at with the owner.

@@ -16,7 +16,7 @@ import { groundHeightAt } from '../../doc/ground.js';
 import { NAME_FIELD } from '../../naming/fields.js';
 import { chainRoutes } from '../../naming/routes.js';
 import { digest } from '../../pipeline/seeds.js';
-import { streetScope } from '../streets/declared.js';
+import { joinStreets, streetScope } from '../streets/declared.js';
 import { COLLECTOR_WIDTH, layBorders } from './borders.js';
 import { cutRegion } from '../districts/cut.js';
 import { sharedLength, TOUCH } from '../districts/graph.js';
@@ -157,9 +157,11 @@ export const subdistricts: Stage = {
       children.set(parent, [...(children.get(parent) ?? []), {
         id: childId(parent, name), name, kind: 'collector', stage: 'subdistricts', geometry: makeSlab(land), children: [],
         attrs: { road: st.id, width: st.width, route: routes.get(st.id)!, roadName: names.get(st.id)!, ...(st.edge ? { edge: true } : {}) },
-        data: { line: st.line }, dataStage: { line: 'subdistricts' },
+        data: { along: [{ road: st.id, polys: land.length, points: st.line }] },
       }]);
     }
+
+    for (const [parent, strips] of children) children.set(parent, joinStreets(parent, strips));
 
     // 5. Nodes and stats.
     const stats: Record<string, number> = { subdistricts: 0, undeveloped: 0, undevelopedHa: 0, openRefused, borderStreets: laid.filter(st => !st.edge).length, edgeStreets: laid.filter(st => st.edge).length };

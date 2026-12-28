@@ -46,8 +46,9 @@ export interface RegionData {
   ground?: GroundSurface;
   /** a centreline, e.g. a river's course from source to mouth */
   course?: Point2[];
-  /** a street's centerline, on its piece (those along sub-districts' borders so far) */
-  line?: Point2[];
+  /** a street's piece: the roads it's made of, each with how many of the footprint's polygons are its land, in
+   *  order; `points`: its line, where the site doesn't list it (those along sub-districts' borders) */
+  along?: { road: string; polys: number; points?: Point2[] }[];
   /** a value per course point, e.g. the river's surface elevation (m above sea level) */
   profile?: number[];
   /** numbers a stage reports about a region (e.g. the terrain's pondsPlaced) */
@@ -118,7 +119,7 @@ export interface FurnitureAnswers {
   districts: Record<string, Decisions>; routes: Record<string, Decisions>;
   /** only what differs from the district's: those on wells */
   subdistricts?: Record<string, Decisions>;
-  /** by road and path (`sideKey`) */
+  /** by street piece and path (`sideKey`) */
   sides: Record<string, Decisions>;
   gaveWay?: Record<string, GaveWay[]>;
 }
