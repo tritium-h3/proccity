@@ -46,7 +46,7 @@ export const sidesOn = (tree: RegionNode, road: string): BlockSide[] => {
 /** The district a piece is in (ids are paths). */
 export const districtIdOf = (id: string): string => /^.*?\/district:[^/]+/.exec(id)?.[0] ?? '';
 /** and the sub-district; none for an arterial, which runs between them */
-export const subdistrictIdOf = (id: string): string => /^.*?\/subdistrict:[^/]+/.exec(id)?.[0] ?? '';
+export const subdistrictIdOf = (id: string): string => /^.*?\/sub:[^/]+/.exec(id)?.[0] ?? '';
 export const routeKey = (r: Road) => String(r.strips[0].attrs.route ?? r.id);
 
 const NONE: Decisions = Object.fromEntries(BY_STREET.map(name => [name, false]));

@@ -14,7 +14,7 @@ import { mostly } from '../streets/stretches.js';
 import { blocksOf } from '../streets/links.js';
 import type { Stage } from '../types.js';
 import { CURBSIDE_DECISIONS, alongCandidates, BY_STREET, curbsideCandidates, DISTRICTS, HYDRANTS, onMains, onSide, POWER_SIDE, takes } from './rules.js';
-import { above as aboveSides, districtIdOf, sideKey, sidesOf } from './sides.js';
+import { above as aboveSides, districtIdOf, subdistrictIdOf, sideKey, sidesOf } from './sides.js';
 
 const LINES = 'curbside.power-lines';
 const byUsers = (ds: Given[string] | undefined): Declaration[] => (Array.isArray(ds) ? ds.filter(d => d.by === 'user') : []);
@@ -52,6 +52,16 @@ export const furniture: Stage = {
       }));
     });
 
+    const steps = new Map<string, number>();
+    walk(tree, n => { if (n.kind === 'subdistrict') steps.set(n.id, Number(n.attrs['subdistrict.step'])); });
+    // What a stretch of street would have if nobody had declared it.
+    const usually = (name: string, route: string, on: string): Decision => {
+      const district = districtIdOf(on), type = types.get(district) ?? 'undeveloped', step = steps.get(subdistrictIdOf(on));
+      if (BY_STREET.includes(name) && takes(name, type)) return routes[route]?.[name] ?? false;
+      if (name === HYDRANTS && type === 'suburban' && step) return onMains(step);
+      return choose('district', name, curbsideCandidates(type, name), { rng: pieceStream(seed, district, name) }).value;
+    };
+
     const { byRoad, byRoute } = stripsOf(tree), lined = new Set<string>();
     // What users declared on each road's strips, on their street, or on a block side of them.
     const declared = new Map<RegionNode, Given>(), on = (n: RegionNode) => { let g = declared.get(n); if (!g) declared.set(n, g = kernel.declaredOn(n)); return g; };
@@ -83,7 +93,9 @@ export const furniture: Stage = {
             // what's declared no lower than the district is in its answer already
             // (its own hold here as a street's do on the street)
             const low = users.filter(d => d.piece || (d.depth ?? 0) > district.split('/').length).map(d => (d.piece ? { ...d, piece: undefined } : d)), options = onSide(type, name, b.strip);
-            const c = choose('curbside', name, options, { declared: low, stored: base[name], rng: pieceStream(seed, key, name), yielding: true });
+            // several to choose from, over an answer above: that no longer says which
+            const free = low.length > 0 && low.length < users.length && isSeveral(low.at(-1)!.value);
+            const c = choose('curbside', name, options, { declared: low, stored: free ? usually(name, route, b.on.id) : base[name], rng: pieceStream(seed, key, name), yielding: true });
             const last = users.at(-1)!, v = last.value, held = !c.gaveWay && (isSeveral(v) || c.value === v);
             kernel.count({ id: b.on.id, kind: b.on.kind }, name, last, held, held ? undefined : 'there’s no room beside the roadway');
             if (!held && last.id) (gaveWay[key] ??= []).push({ name, id: last.id, value: v });
