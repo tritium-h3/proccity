@@ -18,7 +18,7 @@ v1's height-grid design is superseded), and **districts**
 (`docs/superpowers/specs/2026-11-27-lots-design.md`) and **lot layout**
 (`docs/superpowers/specs/2026-12-06-structures-catalog-design.md`) and **buildings**
 (`docs/superpowers/specs/2026-12-12-buildings-stage-design.md`) and **streets**
-(`docs/superpowers/specs/2026-12-27-streetscape-design.md`, being built in five steps; step 1, cross-sections, done). **One grammar, site to window**
+(`docs/superpowers/specs/2026-12-27-streetscape-design.md`, being built in five steps; steps 1, cross-sections, and 2, junctions, done). **One grammar, site to window**
 (`docs/superpowers/specs/2026-12-13-one-grammar-design.md`, steps 1–4 done) brought the stages under the
 levels' decisions model: one library of levels, stages as passes, refusals stopping at a stage. Its last
 step is `2026-12-27-decisions-inspector-design.md` (built: every value a decision, and the inspector). Each real stage is designed with the
@@ -456,6 +456,11 @@ update the document's list of departures.
   category has its own width and sections. `settle.ts`: what doesn't fit drops parking, lawn strips, the median,
   then lane width; **never sidewalks**, which only far rural (R1) roads lack. A value set on any strip holds for the
   whole route (`declared.ts`, `onRoute`). 0.12 s for seed 1, 0.4 MB saved.
+  **Junctions**: `network.ts` derives which roads meet where from the geometry (three arms or more; two are a bend),
+  `junction.ts` settles `junction.control`, `.crosswalks`, `.collector-crosswalks`, `.corner-radius` and works out the
+  shape (`shapeOf`). Only the answers are stored (`data.junctions`). The owner's rules: lights where collectors and
+  arterials meet each other, stop signs where locals meet, nothing where a local meets a larger road; crosswalks only
+  between sidewalks, never local to local, over an arterial only at a light.
   **An `overlay` stage** (`Stage.overlay`) reads the tree only through the stage it names and writes only to the
   site's data: an edit to it remakes just it (`treeFor`, `overlaid` in `pipeline/within.ts`), and edits to lots and
   buildings skip it. Painted by `scene/streets/paint.ts` (pure): bands in passes over the whole city, so roadways win
@@ -727,8 +732,8 @@ update the document's list of departures.
     roads, only where the road is straight enough, never overlapping (rotated boxes). Districts lead
     zoomed out, streets zoomed in. Candidates are spaced in ground metres, so labels hold still while
     panning. Under 3 ms a frame at 10 km.
-  - **The cascade** (`cascade/`): painted stages are sharp from far off down to eye level. Up to 8
-    textures of 1024² centred on the camera's ground focus, the innermost 0.1 m a pixel, each twice
+  - **The cascade** (`cascade/`): painted stages are sharp from far off down to eye level. Up to 10
+    textures of 1024² centred on the camera's ground focus, the innermost 0.025 m a pixel (mipmapped, anisotropic), each twice
     the one inside it, snapped to an eighth of their size; the site-wide texture stays outermost.
     `tintedTerrain` hands its footprints to it; the **paint worker** (`paint/worker.ts`, polygons
     indexed by box in `paint/index.ts`) repaints levels as the focus moves, newest view and placement
@@ -761,10 +766,10 @@ update the document's list of departures.
   cross-hatch. Noise displacement is ≤ 0.75 m. (At 2 km, with the curve, that's the 2 m cosmetic budget;
   the curve's share grows with the site, above.) There's also animated water. It picks by ground point (`nodeIdAt`)
   rather than by face. The sun's shadow box follows the view (`updateShadowBox`): 300 m across up to the whole site by the
-  camera's distance to what it looks at, snapped (powers of two, centres to an eighth), redrawn only when it
+  camera's distance to what it looks at, snapped (powers of √2, centres to an eighth), redrawn only when it
   steps or for a second after the city changes (`shadow.autoUpdate = false`), with biases in meters: depth
   bias as a share of the box's depth range (a fixed share of ~2 km detached shadows from their objects), normal
-  bias about half a texel; a site-wide box left massing boxes' walls streaked. No shadows in the map view. The pixel ratio is capped at 1.5. Stage renderers live in
+  bias about the filter's reach (`scene/softShadow.ts`, a smooth 5×5); a site-wide box left massing boxes' walls streaked. No shadows in the map view. The pixel ratio is capped at 1.5. Stage renderers live in
   `scene/renderers/`, **not on the stage**,
   so the worker never bundles Three.js. The current stage's regions cover the site
   completely, so the site ground isn't drawn under them; drawing both z-fights. The districts

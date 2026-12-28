@@ -27,7 +27,7 @@ export function settableOn(field: Entry, kind: string): boolean {
   const level = levelOfKind(kind);
   if (!level || level === 'site') return false;
   // a street runs between the blocks: its own values go on it or on what it runs through, and it takes no others
-  const street = levelOf(field.key) === 'street';
+  const street = ['street', 'junction'].includes(levelOf(field.key));
   if (level === 'street') return street;
   if (street) return rank(level) <= rank('subdistrict');
   if (field.on && level === levelOf(field.key) && !field.on.includes(kind)) return false;

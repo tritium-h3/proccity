@@ -59,7 +59,7 @@ export function paintLayout(nodes: RegionNode[], ctx: RenderContext, /** painted
     if (PIECE[n.kind]) polys.push(laid(n));
     if (n.kind === 'building') buildings.push(n);
   }
-  polys.push(...over);
+  for (const p of over) polys.push(p); // (too many to spread: a city's streets are over 100,000)
   const out = addBridges(tintedTerrain(ctx, polys, nodes, 4096), ctx);
 
   const sb = bounds(ctx.tree.geometry.footprint), size = Math.max(sb.maxX - sb.minX, sb.maxZ - sb.minZ);
