@@ -47,5 +47,6 @@ export const sidesOn = (tree: RegionNode, road: string): BlockSide[] => {
 export const districtIdOf = (id: string): string => /^.*?\/district:[^/]+/.exec(id)?.[0] ?? '';
 export const routeKey = (r: Road) => String(r.strips[0].attrs.route ?? r.id);
 
-/** What holds on a block side: its own answers, over its street's, over its district's. */
-export const answersOn = (f: FurnitureAnswers, b: BlockSide): Decisions => ({ ...f.districts[districtIdOf(b.on.id)], ...f.routes[routeKey(b.road)], ...f.sides[sideKey(b.road.id, b.path)] });
+/** What holds on a block side: its own answers, over its district's, over its street's (whose trees are only
+ *  what's usual: a district with none, or a user's answer for one, comes first). */
+export const answersOn = (f: FurnitureAnswers, b: BlockSide): Decisions => ({ 'curbside.trees': false, ...f.routes[routeKey(b.road)], ...f.districts[districtIdOf(b.on.id)], ...f.sides[sideKey(b.road.id, b.path)] });

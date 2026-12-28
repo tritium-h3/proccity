@@ -448,10 +448,11 @@ update the document's list of departures.
   measures chunks (a chunk of towers in full is 184k triangles, 2.5 s: lighten them first).
 - **`stages/furniture/`: street furniture**, the last stage (its own rule, `curbside`, and stage: the owner). An overlay on
   the streets. The piece is a **block side** (`sides.ts`: one side of a street between junctions, or a median), not a region:
-  known by its road and a path (`block:3/side:left`, in `Override.piece`). Trees, lights and power lines are drawn on the
-  **district**, the lines' side on the **route**; `data.furniture` holds those and, for a block side, only what a user made
+  known by its road and a path (`block:3/side:left`, in `Override.piece`). Tree shape, lights and power lines are drawn on the
+  **district**, whether it's tree-lined and the lines' side on the **route**; `data.furniture` holds those and, for a block side, only what a user made
   different. `place.ts` works out where things stand when drawn, most important first, clear of driveways, crosswalks and
-  bridges. The owner: **trees well apart** (40 m in suburbs, 16-20 m in town). `scene/furniture/`: `models.ts`, and
+  bridges. The owner: **mostly boulevards are tree-lined**, suburbs too
+  (`LINED`: by street category and district type, never by name). `scene/furniture/`: `models.ts`, and
   `detail.ts`, which makes 200 m chunks near the camera, one instanced mesh a model.
 - **`stages/streets/`: streets**, before it (`2026-12-27-streetscape-design.md`; the owner's rules for sidewalks,
   junctions and crosswalks are there). Road widths are fixed and the parts fitted into them. Adds no regions: the

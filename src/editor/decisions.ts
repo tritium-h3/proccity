@@ -18,7 +18,7 @@ import { PARAMETER } from '../stages/declared.js';
 import { STAGES } from '../stages/index.js';
 import { givenOn, layLot } from '../stages/layout/stage.js';
 import { optionsAt } from '../stages/options.js';
-import { curbsideCandidates, DISTRICTS, onSide, POWER_SIDE } from '../stages/furniture/rules.js';
+import { curbsideCandidates, DISTRICTS, onSide, POWER_SIDE, TREES } from '../stages/furniture/rules.js';
 import { answersOn, districtIdOf, sideKey, type BlockSide } from '../stages/furniture/sides.js';
 import { routeOf, STREET_KINDS, streetGiven, stripsOf } from '../stages/streets/declared.js';
 import { streetCandidates } from '../stages/streets/section.js';
@@ -164,7 +164,9 @@ function alongRow(doc: CityDoc, node: RegionNode, path: RegionNode[], field: Ent
   const f = doc.tree.data?.furniture, chain = Array.isArray(given) ? given : [], type = String(path.find(p => p.kind === 'district')?.attrs['district.type']);
   const candidates = curbsideCandidates(type, field.key), side = f?.routes[routeOf(node)]?.[field.key];
   if (field.key === POWER_SIDE) return rowOf(field, path, chain, side === undefined ? undefined : { value: side, candidates });
-  return { ...rowOf(field, path, underDistrict(doc, path, field.key, chain)), options: candidates };
+  const settled = underDistrict(doc, path, field.key, chain), row = { ...rowOf(field, path, settled), options: candidates };
+  // a street's own, where nothing above it says
+  return field.key === TREES && f && row.value === undefined ? { ...row, value: f.routes[routeOf(node)]?.[TREES] ?? false, source: 'drawn' } : row;
 }
 /** What's declared on the way down, with what the district drew in its place. */
 function underDistrict(doc: CityDoc, path: RegionNode[], name: string, chain: Declaration[]): Declaration[] {
@@ -183,7 +185,10 @@ export function sideSheet(doc: CityDoc, node: RegionNode, b: BlockSide, declared
   // a median takes only trees
   return DISTRICTS.filter(name => b.side !== 'median' || name.startsWith('curbside.tree')).map(name => {
     const own = strips.flatMap(n => { const ds = declared(n)[name]; return Array.isArray(ds) ? ds.filter(d => d.piece === b.path) : []; }).slice(-1).map((d): Declaration => ({ ...d, piece: undefined, depth: path.length + 1 }));
-    const g = given[name], chain = [...underDistrict(doc, path, name, Array.isArray(g) ? g : []), ...own], field = settingNamed(STAGES, name)!.field;
+    const g = given[name], held = underDistrict(doc, path, name, Array.isArray(g) ? g : []);
+    // whether it's tree-lined is its street's, where its district doesn't say
+    const street: Declaration[] = name === TREES && !held.length ? [{ value: f.routes[routeOf(node)]?.[TREES] ?? false, by: 'rule', depth: path.length }] : [];
+    const chain = [...held, ...street, ...own], field = settingNamed(STAGES, name)!.field;
     const row = rowOf(field, [...path.slice(0, -1), node, node], chain, answers[name] === undefined ? undefined : { value: answers[name], candidates: onSide(type, name, b.strip) }, (f.gaveWay?.[key] ?? []).filter(x => x.name === name));
     return row;
   });

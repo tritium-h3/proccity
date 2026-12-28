@@ -79,7 +79,9 @@ crossing it changes there, at the nearest junction: they asked for it.
 ## What differs by district
 
 Defaults, each a weighting rather than a fixed answer. (Trees were first 10–14 m apart; the owner found that
-far too dense, most of all in the suburbs.) Trees and lights are the district's, so its streets look
+far too dense, most of all in the suburbs.) **Mostly boulevards are tree-lined, in the suburbs too** (the owner):
+every arterial, about a third of collectors, and few local roads, by the street's category and the type of district
+it mostly runs through, never by its name. Trees and lights are the district's, so its streets look
 like they belong together.
 
 | | planting | trees | lights | furniture |
@@ -88,7 +90,7 @@ like they belong together.
 | Urban, Low urban | tree pits, some lawn strips | round or columns, 16 m | tall, modern | benches, trash cans, bus shelters |
 | Town business | tree pits | round, 20 m | tall, plain | trash cans, bus shelters |
 | Town core | tree pits; lawn strips on local roads | round, 16 m | low, old-fashioned | benches, trash cans |
-| Suburban | lawn strips | round or cones, 40 m | low, plain, farther apart | none but hydrants |
+| Suburban | lawn strips | round or cones, 20 m | low, plain, farther apart | none but hydrants |
 | Rural (R1) | grass verges | none planted | only at junctions | none |
 
 **Overhead power lines run along rural roads** (the owner's idea): wooden poles about 40 m apart on one side,
@@ -135,8 +137,8 @@ reverse.
 
 | drawn on | decisions |
 |---|---|
-| the district | `curbside.trees` (yes, no), `curbside.tree-shape` (round, cone, column), `curbside.tree-spacing`, `curbside.lights` (along, junctions, none), `curbside.light-style` (modern, plain, old-fashioned), `curbside.light-spacing`, `curbside.power-lines` (yes, no) |
-| the route | `curbside.power-side` (left, right): the side power lines keep to |
+| the district | `curbside.tree-shape` (round, cone, column), `curbside.tree-spacing`, `curbside.lights` (along, junctions, none), `curbside.light-style` (modern, plain, old-fashioned), `curbside.light-spacing`, `curbside.power-lines` (yes, no) |
+| the route | `curbside.trees` (yes, no), unless its district says; `curbside.power-side` (left, right): the side power lines keep to |
 
 **The stage stores only decisions**: each district's, each route's, and for a block side only what a user's value
 made different there. Where each tree stands is worked out when it's drawn, as curb cuts are, so when a driveway
@@ -298,8 +300,9 @@ Cars and people, bike lanes and transit, roundabouts, alleys, cul-de-sacs, trees
 - `stages/furniture/` (the stage, its rules, the block sides and `place.ts`, where things stand) and
   `scene/furniture/`. Trees, tree pits, lights, power poles and wires.
 - **Each side of a street follows the district it's in**, so a street along a border may differ from side to side.
-- **Trees**: the first spacing (10-14 m) was far too dense for the owner. Now about 16 m in town, 20 m in town
-  business districts and 40 m in the suburbs, the two sides taking turns rather than standing in pairs.
+- **Trees**: at first every street in town and suburb had them, 10-14 m apart: far too dense for the owner, who wants
+  mostly boulevards lined. Now whole streets are or aren't: drawn on the street by its category and district type:
+  every arterial, 20-35% of collectors, at most 5% of local roads (none in the suburbs). They're 16-20 m apart, the two sides taking turns.
 - Settling and storing: every district's answers, the side of each street with power lines, and a block side only
   where a user's value makes it different: 5-7 KB.
 - A block side is known by its road and a path on it (`block:3/side:left`), kept in the same field as a piece

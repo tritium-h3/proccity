@@ -48,12 +48,25 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
     let lots = 0; walk(t, n => { if (n.kind === 'lot') lots++; });
     expect(lots).toBe(0);
   });
-  it('stores what each district drew, and nothing a block side', () => {
+  it('stores what each district and street drew, and nothing on a block side', () => {
     const f = doc.tree.data!.furniture!;
-    let districts = 0; walk(doc.tree, n => { if (n.kind === 'district') { districts++; expect(f.districts[n.id]['curbside.trees']).toBe(!['rural', 'undeveloped'].includes(String(n.attrs['district.type']))); } });
+    let districts = 0; walk(doc.tree, n => { if (n.kind === 'district') { districts++; expect(f.districts[n.id]['curbside.trees']).toBe(['rural', 'undeveloped'].includes(String(n.attrs['district.type'])) ? false : undefined); } });
     expect(Object.keys(f.districts)).toHaveLength(districts);
     expect(f.sides).toEqual({});
     expect(JSON.stringify(f).length).toBeLessThan(40_000);
+  });
+  it('lines the big streets with trees, some collectors and few local roads', () => {
+    const lined: Record<string, [number, number]> = { A: [0, 0], C: [0, 0], L: [0, 0] };
+    for (const { b, things } of all) {
+      if (['rural', 'undeveloped'].includes(typeOf(b)!) || b.side === 'median' || b.link.b - b.link.a < 50) continue;
+      const k = lined[b.road.category];
+      k[1]++; if (things.some(s => s.kind === 'tree')) k[0]++;
+    }
+    const share = (c: string) => lined[c][0] / lined[c][1];
+    expect(share('A')).toBeGreaterThan(0.9);
+    expect(share('C')).toBeGreaterThan(0.08);
+    expect(share('C')).toBeLessThan(0.55);
+    expect(share('L')).toBeLessThan(0.12);
   });
   it('comes out the same made alone, and again with the streets', () => {
     expect(make(doc).doc.tree.data!.furniture).toEqual(doc.tree.data!.furniture);
@@ -77,7 +90,7 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
       }
       things.forEach((s, i) => { for (const o of things.slice(i + 1)) expect(Math.hypot(s.at[0] - o.at[0], s.at[1] - o.at[1])).toBeGreaterThan(0.9); });
     }
-    expect(count).toBeGreaterThan(3000);
+    expect(count).toBeGreaterThan(1500);
   });
   it('lights every junction in rural land once, and strings its power lines along one side', () => {
     const rural = all.filter(x => typeOf(x.b) === 'rural');
@@ -114,7 +127,7 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
     expect(newlyConflicting(next.doc, b.on, 'curbside.trees', true).map(o => o.id)).toEqual(['u']);
   });
   it('holds a value set on a street along it, over its district’s', () => {
-    const { b } = all.find(x => x.b.road.category === 'L' && x.things.some(s => s.kind === 'tree'))!, was = answersOn(placer.answers, b)['curbside.light-style'];
+    const { b } = all.find(x => x.b.road.category === 'L' && x.things.some(s => s.kind === 'light'))!, was = answersOn(placer.answers, b)['curbside.light-style'];
     const style = was === 'modern' ? 'old-fashioned' : 'modern', next = make({ ...doc, overrides: [on(b.on, { 'curbside.light-style': style })] }), f = next.doc.tree.data!.furniture!;
     expect(next.dropped).toEqual([]);
     for (const x of placer.of(b.road)) expect(answersOn(f, x)['curbside.light-style']).toBe(style);

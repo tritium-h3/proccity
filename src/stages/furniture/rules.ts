@@ -16,6 +16,24 @@ export const CURBSIDE_DECISIONS: Entry[] = [
   { key: 'curbside.power-lines', label: 'Power lines', type: 'boolean', help: 'Overhead, on poles; elsewhere they run underground' },
   choice('curbside.power-side', 'Power lines’ side', [['left', 'Left'], ['right', 'Right']], 'One side for the whole street'),
 ];
+/** drawn on the route: whether it's tree-lined, unless its district settles that */
+export const TREES = 'curbside.trees';
+/** How likely a street is tree-lined, by its category and the type of district it mostly runs through (the owner:
+ *  mostly the boulevards, in the suburbs too; by type and region, never by name). */
+const LINED: Record<string, Record<'A' | 'C' | 'L', number>> = {
+  financial: { A: 1, C: 0.35, L: 0.05 },
+  urban: { A: 1, C: 0.35, L: 0.05 },
+  'low-urban': { A: 1, C: 0.3, L: 0.04 },
+  'town-business': { A: 1, C: 0.2, L: 0.02 },
+  'town-core': { A: 1, C: 0.25, L: 0.04 },
+  suburban: { A: 1, C: 0.3, L: 0 },
+};
+export function linedCandidates(category: 'A' | 'C' | 'L', type: string): Candidates {
+  const chance = LINED[type]?.[category] ?? 0;
+  return { values: [{ value: true, weight: chance }, { value: false, weight: 1 - chance }] };
+}
+/** Whether a district's type has street trees at all. */
+export const plants = (type: string) => !!(BY_TYPE[type] ?? BY_TYPE.undeveloped).trees;
 /** settled on the route; the rest on the district */
 export const POWER_SIDE = 'curbside.power-side';
 export const DISTRICTS = CURBSIDE_DECISIONS.map(e => e.key).filter(k => k !== POWER_SIDE);
@@ -27,7 +45,7 @@ const BY_TYPE: Record<string, Look> = {
   'low-urban': { shape: { round: 0.6, column: 0.4 }, trees: [15, 18], lights: 'along', style: 'modern', apart: [28, 32] },
   'town-business': { shape: { round: 1 }, trees: [18, 22], lights: 'along', style: 'plain', apart: [28, 32] },
   'town-core': { shape: { round: 1 }, trees: [15, 18], lights: 'along', style: 'old-fashioned', apart: [18, 22] },
-  suburban: { shape: { round: 0.65, cone: 0.35 }, trees: [36, 45], lights: 'along', style: 'plain', apart: [42, 48] },
+  suburban: { shape: { round: 0.65, cone: 0.35 }, trees: [18, 22], lights: 'along', style: 'plain', apart: [42, 48] },
   rural: { shape: { round: 1 }, trees: null, lights: 'junctions', style: 'plain', apart: [42, 48] },
   undeveloped: { shape: { round: 1 }, trees: null, lights: 'along', style: 'plain', apart: [42, 48] },
 };
