@@ -93,7 +93,7 @@ like they belong together.
 **Overhead power lines run along rural roads** (the owner's idea): wooden poles about 40 m apart on one side,
 in the grass verge (3.2 m or more, where a pole needs under half a meter), with sagging wires between them. The
 line keeps to its side for the whole route, closes up its poles on bends so the wires stay over the verge, and
-carries the light at a junction. `street.power-lines` (yes, no) is settled on the route; elsewhere the lines are
+carries the light at a junction. `curbside.power-lines` is the district's and the side is the route's; elsewhere the lines are
 taken to be underground, though a user may declare them wherever there's a verge or a planting strip.
 
 **Hydrants stand where there's city water**: every type but Rural, and in Suburban at high and mid density (S4, S3).
@@ -101,18 +101,48 @@ Low density suburbs (S2) are on wells. So hydrants go by the sub-district's step
 
 ## Decisions
 
-Named for two new levels, `street` and `junction`. All can be declared on a street, or anywhere above it
-(a sub-district, a district, the parameters).
+Named for three new levels, `street`, `junction` and `curbside`. A street's and a junction's can be declared on a
+street, or anywhere above it (a sub-district, a district, the parameters). For `curbside`, see "Street
+furniture" below.
 
 | settled on | decisions |
 |---|---|
-| the district | `street.tree-shape` (round, cone, column), `street.light-style` (modern, plain, old-fashioned) |
-| the route | `street.lanes`, `street.lane-width`, `street.power-lines` (yes, no) |
-| the stretch | `street.median` (none, planted), `street.parking` (none, one side, both), `street.sidewalk` (none, one side, both), `street.sidewalk-width`, `street.planting` (none, strip, tree pits), `street.trees` (yes, no), `street.tree-spacing`, `street.light-spacing`, `street.furniture` (yes, no) |
+| the route | `street.lanes`, `street.lane-width` |
+| the stretch | `street.median` (none, planted), `street.parking` (none, one side, both), `street.sidewalk` (none, one side, both), `street.sidewalk-width`, `street.planting` (none, strip) |
 | the junction | `junction.control` (none, stop signs, signals), `junction.crosswalks` (yes, no), `junction.collector-crosswalks` (yes, no: across a collector without a light), `junction.corner-radius` |
 
 A cross-section that doesn't fit its width refuses, and the street tries again with other draws: parking on
 one side, then none, then no planting strip. The lanes and the sidewalks are kept.
+
+## Street furniture: its own rule and its own stage (the owner, 2026-12-27)
+
+What stands beside a street is laid out by a rule of its own, `curbside`, in a stage of its own, **Street
+furniture**, right after Streets. So trees can be drawn again without touching a lane, and an edit to a bench
+makes only this stage again.
+
+**The piece is a block side**: one side of a street from one junction to the next, "400 block of Main St, odd
+side". A planted median is one too.
+
+**What it's given**: its width and planting (the street's cross-section), its district, and what must stay clear
+(crosswalks, corners, driveways).
+
+**It lays out the most important first**, each taking a spot that's still free: signals and signs, hydrants,
+lights and power poles, bus shelters, trees, then benches and trash cans. A tree gives way to a light, never the
+reverse.
+
+**What must match is decided above it**, and any of it may be declared on one block side:
+
+| drawn on | decisions |
+|---|---|
+| the district | `curbside.trees` (yes, no), `curbside.tree-shape` (round, cone, column), `curbside.tree-spacing`, `curbside.lights` (along, junctions, none), `curbside.light-style` (modern, plain, old-fashioned), `curbside.light-spacing`, `curbside.power-lines` (yes, no) |
+| the route | `curbside.power-side` (left, right): the side power lines keep to |
+
+**The stage stores only decisions**: each district's, each route's, and for a block side only what a user's value
+made different there. Where each tree stands is worked out when it's drawn, as curb cuts are, so when a driveway
+moves, the trees move round it and no stage runs again.
+
+Lawn strips and medians stay the street's, since they take width. Whether a junction has lights or stop signs stays
+`junction.control`, which also decides the crosswalks; this stage only places the poles and signs.
 
 ## Where it runs
 
@@ -178,7 +208,7 @@ A street that ends at open land ends square, with its curb closed round the end.
   Strips sampled at intervals floated over the ground or sank into it when arterials were drawn that way.
 - **Trees, lights and furniture are instanced**: one small model each, repeated. A tree is a trunk and one or
   two plain solids, under 100 triangles, with slight changes of size and tint.
-- They're derived in the buildings' 200 m chunks, by the same workers.
+- They're worked out in chunks near the camera, on the page: placing them is quick.
 - **Bridges** keep their street's lanes and sidewalks and gain a railing, but no parking or trees.
 - A walker steps up onto the sidewalk.
 
@@ -206,8 +236,8 @@ Each step is something to look at.
    sidewalks.
 2. **Junctions**: rounded corners, crosswalks, stop lines, curb cuts and driveways.
 3. **Curbs**: raised sidewalks near the camera, bridges, walking on them.
-4. **Trees, lights and rural power lines.**
-5. **Signs, signals and furniture.**
+4. **Street furniture, part one**: the stage, with trees, lights and rural power lines.
+5. **Street furniture, part two**: signs, signals, hydrants, bus shelters, benches and trash cans.
 
 ## Left out
 
