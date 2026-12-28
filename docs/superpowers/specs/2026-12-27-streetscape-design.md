@@ -87,11 +87,11 @@ like they belong together.
 | Urban, Low urban | tree pits, some lawn strips | round or columns, 10 m | tall, modern | benches, trash cans, bus shelters |
 | Town business | tree pits | round, 12 m | tall, plain | trash cans, bus shelters |
 | Town core | tree pits; lawn strips on local roads | round, 10 m | low, old-fashioned | benches, trash cans |
-| Suburban | lawn strips | round or cones, 14 m | low, plain, farther apart | none |
+| Suburban | lawn strips | round or cones, 14 m | low, plain, farther apart | none but hydrants |
 | Rural (R1) | grass verges | none planted | only at junctions | none |
 
-**Hydrants stand where there's city water**: every type but Rural, and in Suburban only at high density (S4). Mid
-and low density suburbs (S3, S2) are on wells. So hydrants go by the sub-district's step, not the district.
+**Hydrants stand where there's city water**: every type but Rural, and in Suburban at high and mid density (S4, S3).
+Low density suburbs (S2) are on wells. So hydrants go by the sub-district's step, not the district.
 
 ## Decisions
 
