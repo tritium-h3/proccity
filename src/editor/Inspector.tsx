@@ -2,7 +2,7 @@
 // piece by name, the way down to it, and every variable by its own name, shown and set where it's set: on
 // this piece, on each piece above it that holds one for it, or on the levels inside it.
 
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ancestry } from '../doc/tree.js';
 import type { CityDoc, Point2, RegionNode } from '../doc/types.js';
 import { area } from '../grammar/polygon.js';
@@ -19,6 +19,7 @@ import { footOn } from '../stages/streets/network.js';
 import { STREET_KINDS } from '../stages/streets/declared.js';
 import { aboveInside, allAbove, derivationOf, editIdOf, exceptions, holderOf, partSheet, placed, possible, rowsByLevel, setWhere, sheetOf, sideSheet, type From, type Row } from './decisions.js';
 import styles from './editor.module.css';
+import type { Held } from './history.js';
 import { SettingField } from './SettingField.js';
 import { rawValue } from './tell.js';
 import { renameFor, type CityEditor } from './useCityEditor.js';
@@ -63,6 +64,8 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   // Those set above that are opened for a change, and those to change where they were set.
   const [editing, setEditing] = useState<ReadonlySet<string>>(new Set()), [wide, setWide] = useState<ReadonlySet<string>>(new Set());
+  /** what was declared for each when it was ticked, for unticking */
+  const before = useRef(new Map<string, Held>());
   const flip = (set: typeof setOpen, k: string, on?: boolean) => set(x => { const y = new Set(x), add = on ?? !y.has(k); if (add) y.add(k); else y.delete(k); return y; });
   const toggle = (k: string) => flip(setOpen, k);
   // Walls and windows take a while (a tower has thousands), so the levels that decide show first; and they
@@ -117,13 +120,22 @@ function Piece({ doc, node, editor, onPart }: { doc: CityDoc; node: RegionNode; 
     // where it goes: the piece itself or the one above that holds it, unless it's to be where it was set
     const near = holder ? { id: holder.kind === 'site' ? null : holder.id, piece: undefined } : { id: node.id, piece: at || undefined };
     const own = holder ? rowAt(near.id, undefined, key) ?? row : row, from = change || own.mine !== undefined ? setWhere(own) : undefined;
-    const up = from && (from.id !== near.id || from.piece !== near.piece) ? rowAt(from.id, from.piece, key) : undefined, all = !!up && wide.has(k);
+    const up = from && (from.id !== near.id || from.piece !== near.piece) ? rowAt(from.id, from.piece, key) : undefined, all = !!up && wide.has(k) && own.mine === undefined;
     const to = all ? from! : near, shown = all ? up! : own, target = to.id === null ? tree : to.id === node.id ? node : above.find(a => a.id === to.id) ?? node;
     const setAll = (on: boolean) => {
       flip(setWide, k, on);
       setEditing(x => new Set(x).add(k));
+      if (!on) {
+        // taken back to this piece alone: it keeps the value, the rest go back to what they had
+        const was = before.current.get(k), now = up?.mine;
+        before.current.delete(k);
+        if (was && now !== undefined && !(near.piece && isLimit(now)) && JSON.stringify(was) !== JSON.stringify(actions.heldNow(key))) actions.declareOnly(near.id ?? tree.id, key, now, was, near.piece);
+        return;
+      }
+      const held = actions.heldNow(key);
+      if (held) before.current.set(k, held);
       // one just set moves up with it
-      if (on && own.mine !== undefined) actions.declare(from!.id ?? tree.id, key, own.mine, undefined, from!.piece, { nodeId: near.id ?? tree.id, piece: near.piece });
+      if (own.mine !== undefined) actions.declare(from!.id ?? tree.id, key, own.mine, undefined, from!.piece, { nodeId: near.id ?? tree.id, piece: near.piece });
     };
     const field = {
       ...shared, row: shown, editing: change, ...(change && held ? { onEdit: () => flip(setEditing, k) } : {}),

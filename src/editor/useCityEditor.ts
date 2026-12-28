@@ -23,7 +23,7 @@ import { STAGES } from '../stages/index.js';
 import { createAutosaver, type SaveState } from '../storage/autosave.js';
 import * as db from '../storage/db.js';
 import { downloadCity, importCityAndSave, readFileText } from '../storage/file.js';
-import { clearAfter as clearAfterState, combineFrom, editStateOf, History, rework, type EditState } from './history.js';
+import { clearAfter as clearAfterState, combineFrom, editStateOf, heldOf, History, putBack, rework, type Held, type EditState } from './history.js';
 import { isTextEntry } from './keys.js';
 import { normalizeStages } from './normalize.js';
 import { pointIn, reselect } from './reselect.js';
@@ -408,6 +408,21 @@ export function useCityEditor() {
           }) },
         });
       }
+    },
+    /** Everything declared for a name, to put back with `declareOnly`. */
+    heldNow: (name: string): Held | null => (docRef.current ? heldOf(docRef.current, name) : null),
+    /** Takes a change made for a whole block (or whatever holds the piece) back to one piece: the rest is put
+     *  back as it was held before, and the piece keeps the value. */
+    declareOnly(nodeId: string, name: string, value: Declared, was: Held, piece?: string) {
+      const d = docRef.current, node = d && findById(d.tree, nodeId);
+      if (!d || !node) return;
+      const anchor = lastPickRef.current && containsPoint(node.geometry.footprint, lastPickRef.current) ? lastPickRef.current : pointIn(node);
+      edit(s => {
+        putBack(s, name, was);
+        const then = { ...d, overrides: s.overrides }, own = STREET_KINDS.has(node.kind) ? onRoute(then, node, name, piece) : overrideOn(then, node, name, piece);
+        if (own) own.settings = { ...own.settings, [name]: value };
+        else s.overrides.push({ id: uuid(), stage: node.stage, kind: node.kind, anchor, ...(piece ? { piece } : {}), settings: { [name]: value }, createdAt: now() });
+      });
     },
     /** Rename a region (a road: its whole route); empty clears the rename. */
     setName(nodeId: string, value: string) {

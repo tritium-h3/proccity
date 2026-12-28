@@ -133,3 +133,16 @@ describe('clearAfter', () => {
     expect(clearAfter({ ...base(), overrides: [odd] }, 0, STAGES).overrides).toHaveLength(1);
   });
 });
+
+describe('putting one name back as it was', () => {
+  it('undoes a change spread over a block, and nothing else', async () => {
+    const { heldOf, putBack } = await import('./history.js');
+    const o = (id: string, settings: Override['settings']): Override => ({ id, stage: 's', kind: 'lot', anchor: [0, 0], settings, createdAt: 't' });
+    const s = { overrides: [o('lot', { h: 14, w: 1 }), o('other', { h: 9 })], parameters: { h: 3 } as EditState['parameters'] }, was = heldOf(s, 'h');
+    // moved up to the block, which clears the other's; and something else set since
+    const now = { overrides: [o('lot', { w: 2 }), o('block', { h: 14 }), o('new', { w: 5 })], parameters: { z: 1 } as EditState['parameters'] };
+    putBack(now, 'h', was);
+    expect(now.overrides).toEqual([o('lot', { w: 2, h: 14 }), o('new', { w: 5 }), o('other', { h: 9 })]);
+    expect(now.parameters).toEqual({ z: 1, h: 3 });
+  });
+});
