@@ -15,7 +15,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 /** Without the noise of adding steps up (0.30000000000000004). */
 const tidy = (v: number) => Number(v.toFixed(6));
 
-export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelect, lost, onShowLost, answersOnly }: {
+export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelect, lost, onShowLost, answersOnly, onEdit, editing, scope }: {
   row: Row;
   /** its details show */
   open: boolean;
@@ -29,13 +29,19 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
   /** how many pieces the value set here doesn't hold on */
   lost?: number;
   onShowLost?(): void;
+  /** set above: how it's opened for a change (and closed again) */
+  onEdit?(): void;
+  /** opened: what's above doesn't hold it back */
+  editing?: boolean;
+  /** which piece a change is made on, and whether it's to be where the value was set instead */
+  scope?: { on?: string; wide?: { place: string; on: boolean; set(on: boolean): void; /** the value here, where it couldn't hold there */ not?: string } };
   /** no ranges or selections (nothing is drawn on a piece inside a building) */
   answersOnly?: boolean;
 }) {
   const { entry: e, mine, limit, options } = row;
   const against = mine !== undefined && limit !== undefined && !within(limit.value, mine);
   const [ticked, setTicked] = useState(false);
-  const free = !limit || ticked || against;
+  const loose = !!editing && !!limit && !isLimit(limit.value), free = !limit || ticked || against || loose;
   const [several, setSeveral] = useState(isLimit(mine));
   const many = !answersOnly && (several || isLimit(mine));
   // each drag of a slider is one step to undo
@@ -112,14 +118,20 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
         <span className={styles.varUnit}>{unit}</span>
         {mine !== undefined
           ? <button className={styles.clear} title="Clear the value set here" aria-label={`Clear ${e.key}`} onClick={() => { setSeveral(false); setTicked(false); onDeclare(undefined); }}>×</button>
-          : held ? <button className={styles.clear} title="Set another value here" aria-label={`Override ${e.key}`} onClick={() => setTicked(true)}>✎</button> : <span />}
+          : held || onEdit ? <button className={`${styles.clear} ${editing ? styles.editing : ''}`} title={editing ? 'Leave it as it is' : 'Change it'} aria-label={`Change ${e.key}`} aria-pressed={editing} onClick={onEdit ?? (() => setTicked(true))}>✎</button> : <span />}
       </div>
+      {scope && (scope.on || scope.wide) && (
+        <div className={styles.varNote}>
+          {scope.on && !scope.wide?.on && <div>sets it on {scope.on}</div>}
+          {scope.wide && <label className={styles.scope}><input type="checkbox" checked={scope.wide.on} disabled={!!scope.wide.not} onChange={x => scope.wide!.set(x.target.checked)} /> for all of {scope.wide.place}{scope.wide.not ? ` (${scope.wide.not} isn’t possible there)` : ''}</label>}
+        </div>
+      )}
       {open && (
         <div className={styles.varDetail}>
           <div>{e.label}{e.help ? `: ${e.help}` : ''}</div>
           {detail()}
           <div className={styles.varFoot}>
-            <span>{mine !== undefined ? 'set by you' : row.source === 'drawn' ? 'drawn' : row.source === 'undeclared' ? (row.value === undefined ? 'left to the generator' : 'the default') : row.there ? `${row.from?.by === 'user' ? 'set by you' : 'drawn'} there: change it there` : 'set above'}</span>
+            <span>{mine !== undefined ? 'set by you' : row.source === 'drawn' ? 'drawn' : row.source === 'undeclared' ? (row.value === undefined ? 'left to the generator' : 'the default') : row.there && row.from?.by === 'rule' ? 'drawn above' : 'set above'}</span>
             {mine === undefined && row.source === 'drawn' && answer !== undefined && <button className={styles.link} title="Hold this value when the city is generated again" onClick={() => onDeclare(answer)}>keep it</button>}
             {canLimit && (
               <button className={styles.link} onClick={() => {
@@ -127,7 +139,7 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
                 setSeveral(!many);
               }}>{many ? 'one value' : e.type === 'number' ? 'a range' : 'several'}</button>
             )}
-            {limit && (
+            {limit && !loose && !onEdit && (
               <label title={`${rawValue(limit.value)} is set above it: tick to go against it here`}>
                 <input type="checkbox" checked={free} onChange={x => {
                   setTicked(x.target.checked);

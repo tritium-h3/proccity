@@ -187,8 +187,10 @@ layout above ("Decided here", "Set for everything inside"); what may be set, and
   roof. One set on a floor or a wall is on that floor or wall.
 - **Set here**, then **Set above**: every value each place above holds, nearest first, under a link to that place
   (the owner, 2026-12-28: "see where they were set (and what they are)"). At first only those this piece could hold
-  too were listed, which hid the district's type, the zone and the lot's layout from a building. The pencil sets
-  another here; one without it can only be changed where it's set. A lot or building leaves out what's only for
+  too were listed, which hid the district's type, the zone and the lot's layout from a building. The pencil opens
+  it for a change right there (the owner, 2026-12-28). It's made on this piece, or on the nearest above that can
+  hold it: a building's `layout.height` on its lot. A checkbox, off by default, makes it where the value was set
+  instead, for the whole block; ticked after a change, that change moves up there, in one step to undo. A lot or building leaves out what's only for
   streets. Then what's inside, then **Not set here**: the rest, folded by level, with the filter.
 - A level that isn't a part of its own (`house`, `body`) holds its values on the building.
 - A drag that would move a variable to another list is told when it ends; its details stay open there.

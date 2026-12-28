@@ -43,7 +43,7 @@ export interface Row {
   gaveWay?: { value: Declared; from: From };
   /** what it could be on this very piece */
   options?: Candidates;
-  /** it's settled above, and this piece can't hold one of its own: changed there, not here */
+  /** it's settled above, and this piece can't hold one of its own: it's changed on one above (`holderOf`) */
   there?: true;
 }
 
@@ -221,6 +221,25 @@ export function allAbove(doc: CityDoc, above: RegionNode[], declared: DeclaredOn
 function put(out: SetAbove[], from: From, { entry, value }: Pick<Row, 'entry' | 'value'>) {
   const row: Row = { entry, value, source: 'above', from, there: true }, at = out.find(g => g.from.id === from.id && g.from.piece === from.piece);
   if (at) at.rows.push(row); else out.push({ from, rows: [row] });
+}
+
+/** The nearest piece above that may hold a value of its own for one this piece can't, no higher than where it's set. */
+export function holderOf(above: RegionNode[], row: Row): RegionNode | undefined {
+  const n = [...above].reverse().find(x => x.kind === 'site' || settableOn(row.entry, x.kind)), from = row.from;
+  return n && from && (from.id === null || n.id === from.id || n.id.startsWith(`${from.id}/`)) ? n : undefined;
+}
+/** Where a piece's value would come from without its own: a change may be made there instead, for everything it
+ *  holds for. None for a limit, which the change would only narrow. */
+export function setWhere(row: Row): From | undefined {
+  const above = row.mine !== undefined ? row.limit : row.source === 'above' && row.from && row.value !== undefined ? { value: row.value, from: row.from } : undefined;
+  return above && !isLimit(above.value) ? above.from : undefined;
+}
+
+/** Whether a value could be held, as far as the options tell. */
+export function possible(options: Candidates | undefined, v: Declared): boolean {
+  if (!options || isLimit(v)) return true;
+  if ('values' in options) return options.values.some(x => x.value === v);
+  return typeof v === 'number' && v >= options.min - 1e-9 && v <= options.max + 1e-9;
 }
 
 /** What the levels round a piece inside a building made, but for what it reads itself (`partSheet`). */

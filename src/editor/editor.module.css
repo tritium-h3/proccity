@@ -142,6 +142,9 @@
 .varValue { padding: 1px 0; color: var(--text-muted); background: none; border: 0; cursor: pointer; text-align: right; font-family: var(--font-mono); font-size: 0.75rem; overflow-wrap: anywhere; }
 .varUnit { color: var(--text-muted); font-size: 0.625rem; }
 .varHead .clear { padding: 0; }
+.varHead .editing { color: var(--accent); }
+.scope { display: flex; align-items: baseline; gap: 4px; cursor: pointer; }
+.scope input { accent-color: var(--accent); margin: 0; }
 .varHead select, .varNumber, .filter {
   width: 100%; box-sizing: border-box; padding: 1px var(--space-1); color: var(--text); background: var(--bg);
   border: 1px solid var(--border); border-radius: 4px; font-family: var(--font-mono); font-size: 0.75rem;
