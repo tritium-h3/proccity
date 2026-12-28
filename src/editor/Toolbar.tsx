@@ -33,10 +33,15 @@ export function Toolbar({ editor, backend, exaggeration, onExaggeration, mode, o
         {menuOpen && (
           <div className={styles.menu} onMouseLeave={() => setMenuOpen(false)}>
             {cities.map(c => (
-              <button key={c.id} className={c.id === doc?.id ? styles.menuCurrent : styles.menuItem}
-                onClick={() => { setMenuOpen(false); void actions.openCity(c.id); }}>
-                {c.name}
-              </button>
+              // any city can be deleted from here: one saved by an older version can't be opened first
+              <div key={c.id} className={styles.menuRow}>
+                <button className={c.id === doc?.id ? styles.menuCurrent : styles.menuItem} title={`Last changed ${new Date(c.modifiedAt).toLocaleString()}`}
+                  onClick={() => { setMenuOpen(false); void actions.openCity(c.id); }}>
+                  {c.name}
+                </button>
+                <button className={styles.menuDelete} title={`Delete “${c.name}”`} aria-label={`Delete ${c.name}`}
+                  onClick={() => { if (confirm(`Delete “${c.name}”? This can’t be undone.`)) void actions.deleteCity(c.id); }}>×</button>
+              </div>
             ))}
             <hr className={styles.menuRule} />
             <button className={styles.menuItem} onClick={() => { setMenuOpen(false); void actions.newCity(); }}>New city</button>
@@ -45,12 +50,6 @@ export function Toolbar({ editor, backend, exaggeration, onExaggeration, mode, o
               const name = prompt('Rename city', doc?.name);
               if (name) actions.renameCity(name);
             }}>Rename…</button>
-            {doc && (
-              <button className={styles.menuDanger} onClick={() => {
-                setMenuOpen(false);
-                if (confirm(`Delete "${doc.name}"? This can't be undone.`)) void actions.deleteCity(doc.id);
-              }}>Delete…</button>
-            )}
           </div>
         )}
       </div>

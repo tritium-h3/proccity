@@ -241,7 +241,7 @@ export function useCityEditor() {
    *  migrated): it's left where it is, and the user told. */
   const openSaved = useCallback((d: CityDoc): boolean => {
     if (!d.parameters) {
-      toast({ kind: 'warning', message: `“${d.name}” was saved by an older version and can’t be opened any more.`, undoable: false });
+      toast({ kind: 'warning', message: `“${d.name}” was saved by an older version and can’t be opened any more. You can delete it from the list of cities.`, undoable: false });
       return false;
     }
     openDoc(d, false);
