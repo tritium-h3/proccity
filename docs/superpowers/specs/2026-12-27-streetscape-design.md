@@ -70,6 +70,9 @@ arterial crossing undeveloped land elsewhere keeps its sidewalks.
 through furthest. Trees, lights and furniture take no room of their own, so they follow the district: they
 change at the junction nearest its border while the cross-section carries on.
 
+**Sidewalks come before steadiness**: a stretch that is far rural (R1) for only part of its way keeps its sidewalks
+throughout, however short the rest is.
+
 A piece of a route between changes is a **stretch**. If a user declares something on a district, a street
 crossing it changes there, at the nearest junction: they asked for it.
 
