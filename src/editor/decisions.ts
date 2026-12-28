@@ -54,7 +54,7 @@ export interface Row {
 
 /** Whether what's declared below keeps within what's declared above. */
 export function within(above: Declared, below: Declared): boolean {
-  if (Array.isArray(above)) return (Array.isArray(below) ? below : [below]).every(v => above.includes(String(v)));
+  if (Array.isArray(above)) return (Array.isArray(below) ? below : [below]).every(v => (above as unknown[]).includes(v));
   if (isRange(above)) {
     const [lo, hi] = isRange(below) ? [below.min, below.max] : typeof below === 'number' ? [below, below] : [-Infinity, Infinity];
     return lo >= above.min - 1e-9 && hi <= above.max + 1e-9;

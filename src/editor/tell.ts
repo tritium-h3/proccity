@@ -16,7 +16,7 @@ export const list = (xs: string[], last = 'or') => (xs.length < 2 ? xs.join('') 
 /** A declared value as it reads: an option's label, a number with its unit, yes or no. */
 export function valueLabel(e: Entry | undefined, v: Declared): string {
   if (!e) return showDeclared(v);
-  if (e.type === 'choice') return list((Array.isArray(v) ? v : [String(v)]).map(x => e.options.find(o => o.value === x)?.label ?? x));
+  if (e.type === 'choice') return list((Array.isArray(v) ? v : [v]).map(x => e.options.find(o => o.value === x)?.label ?? String(x)));
   const unit = e.type === 'number' && e.unit ? `${e.unit === '°' ? '' : ' '}${e.unit}` : '';
   return isRange(v) && v.min === v.max ? `${v.min}${unit}` : `${showDeclared(v)}${unit}`;
 }

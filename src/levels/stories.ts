@@ -132,6 +132,6 @@ export function withStories(c: Candidates, needs: ReturnType<typeof heightNeeds>
 /** Whether a declared value (or none) goes with what an answer to a linked decision allows: one row of a table. */
 export function goesWith(allowed: readonly Decision[] | { min: number; max: number }, d: Declared | undefined): boolean {
   if (d === undefined) return true;
-  if (!('min' in allowed)) return allowed.some(v => (Array.isArray(d) ? d.includes(String(v)) : isRange(d) ? typeof v === 'number' && v >= d.min - 1e-9 && v <= d.max + 1e-9 : v === d));
+  if (!('min' in allowed)) return allowed.some(v => (Array.isArray(d) ? d.includes(v) : isRange(d) ? typeof v === 'number' && v >= d.min - 1e-9 && v <= d.max + 1e-9 : v === d));
   return isRange(d) ? d.max >= allowed.min - 1e-9 && d.min <= allowed.max + 1e-9 : fits({ ...allowed, step: 1 }, d as Decision);
 }

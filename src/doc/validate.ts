@@ -27,8 +27,8 @@ function checkSettings(v: unknown, path: string) {
 function checkDeclared(v: unknown, path: string) {
   if (!isObj(v)) fail(path, 'should be an object');
   for (const [k, x] of Object.entries(v)) {
-    const limit = Array.isArray(x) ? x.length > 0 && x.every(y => typeof y === 'string') : isObj(x) && Number.isFinite(x.min) && Number.isFinite(x.max);
-    if (!isSetting(x) && !limit) fail(`${path}.${k}`, 'should be a number, string or boolean, a list of choices, or a range');
+    const limit = Array.isArray(x) ? x.length > 0 && x.every(y => typeof y === 'string' || typeof y === 'boolean') : isObj(x) && Number.isFinite(x.min) && Number.isFinite(x.max);
+    if (!isSetting(x) && !limit) fail(`${path}.${k}`, 'should be a number, string or boolean, a list of answers, or a range');
   }
 }
 

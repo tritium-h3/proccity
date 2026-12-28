@@ -258,8 +258,6 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   keeps every block whose insides would be the same (`pipeline/keep.ts`). Two things make such edits reach further than they
   might: streets carry on from one sub-district into the next, and the districts' cuts and the arterials' pairs still draw
   from one stream in turn, so a change to one can move those after it.
-- **A yes or no can't be declared as both** (`[yes, no]`): selections hold only a choice's answers, and the inspector offers
-  yes, no or undeclared. So a user can't free a piece from a `yes` above it.
 - **Refuse and retry only for rows**: the layout stage retries a block's row before its lots go empty.
   Elsewhere a stage that can't satisfy its rules repairs and counts it: the districts' overflows and
   repairs, the arterials' `localLoops`, `askew` and `extended`. Retries high in the city would redo whole

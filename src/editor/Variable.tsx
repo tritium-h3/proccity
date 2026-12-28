@@ -45,7 +45,8 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
   // past what's declared above on a decision linked to it (a row's height, for its stories)
   const beyond = !!row.wider && mine !== undefined && !isSeveral(mine) && !holds(row.options, mine), options = row.wider && (ticked || beyond) ? row.wider : row.options;
   const [several, setSeveral] = useState(isSeveral(mine));
-  const many = !answersOnly && (several || isSeveral(mine));
+  // a yes or no's several is only ever both, so it's one more in its menu
+  const many = !answersOnly && e.type !== 'boolean' && (several || isSeveral(mine));
   // each drag of a slider is one step to undo
   const session = useRef(0);
   const [draft, setDraft] = useState<Declared | null>(null);
@@ -67,12 +68,12 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
       return <NumberBox name={e.key} value={typeof draft === 'number' ? draft : typeof answer === 'number' ? answer : undefined} hint={isSeveral(row.value) ? rawValue(row.value) : '—'} lo={lo} hi={hi} step={e.step} onSet={onDeclare} />;
     }
     if (e.type === 'text') return null;
-    const values = e.type === 'boolean' ? ['true', 'false'] : possible, now = answer === undefined ? '' : String(answer);
+    const both = rawValue([true, false]), values = e.type === 'boolean' ? ['true', 'false', ...(answersOnly ? [] : [both])] : possible, now = e.type === 'boolean' && isSeveral(mine) ? both : answer === undefined ? '' : String(answer);
     return (
-      <select aria-label={e.key} value={now} onChange={x => onDeclare(e.type === 'boolean' ? x.target.value === 'true' : x.target.value)}>
+      <select aria-label={e.key} value={now} onChange={x => onDeclare(e.type !== 'boolean' ? x.target.value : x.target.value === both ? [true, false] : x.target.value === 'true')}>
         {now === '' && <option value="" disabled>{row.value === undefined ? '—' : rawValue(row.value)}</option>}
         {now !== '' && !values.includes(now) && !not.includes(now) && <option value={now}>{now}</option>}
-        {values.map(v => <option key={v} value={v}>{v}{unusual(options, v) ? ' (unusual)' : ''}</option>)}
+        {values.map(v => <option key={v} value={v}>{v}{unusual(options, v) ? ' (unusual)' : ''}{v === both && v === now && answer !== undefined ? ` (${answer})` : ''}</option>)}
         {not.length > 0 && <optgroup label="Not possible here">{not.map(v => <option key={v} value={v} disabled>{v}</option>)}</optgroup>}
       </select>
     );
