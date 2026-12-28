@@ -4,7 +4,7 @@
 
 import { fieldsOf, settingNamed } from '../stages/values.js';
 import type { CityDoc, Override, StageState } from '../doc/types.js';
-import type { Declarations } from '../levels/types.js';
+import type { Declarations, Declared } from '../levels/types.js';
 import type { Stage } from '../stages/types.js';
 
 export interface EditState {
@@ -131,4 +131,23 @@ export function combineFrom(pending: number | null, from: number | null): number
   if (pending === null) return from;
   if (from === null) return pending;
   return Math.min(pending, from);
+}
+
+/** Everything users declared for one name, wherever it was. */
+export interface Held { overrides: Override[]; parameter?: Declared }
+export const heldOf = (s: Pick<EditState, 'overrides' | 'parameters'>, name: string): Held => ({ overrides: structuredClone(s.overrides.filter(o => name in o.settings)), parameter: s.parameters[name] });
+
+/** Puts one name back as it was held everywhere, and leaves the rest as it is now. */
+export function putBack(s: Pick<EditState, 'overrides' | 'parameters'>, name: string, was: Held): void {
+  s.overrides = s.overrides.flatMap(o => {
+    if (!(name in o.settings)) return [o];
+    const { [name]: _, ...settings } = o.settings;
+    return Object.keys(settings).length ? [{ ...o, settings }] : [];
+  });
+  for (const o of was.overrides) {
+    const had = s.overrides.find(x => x.id === o.id);
+    if (had) had.settings = { ...had.settings, [name]: o.settings[name] };
+    else s.overrides.push({ ...o, settings: { [name]: o.settings[name] } });
+  }
+  if (was.parameter === undefined) delete s.parameters[name]; else s.parameters[name] = was.parameter;
 }

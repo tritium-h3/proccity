@@ -190,7 +190,8 @@ layout above ("Decided here", "Set for everything inside"); what may be set, and
   too were listed, which hid the district's type, the zone and the lot's layout from a building. The pencil opens
   it for a change right there (the owner, 2026-12-28). It's made on this piece, or on the nearest above that can
   hold it: a building's `layout.height` on its lot. A checkbox, off by default, makes it where the value was set
-  instead, for the whole block; ticked after a change, that change moves up there, in one step to undo. A lot or building leaves out what's only for
+  instead, for the whole block; ticked after a change, that change moves up there, in one step to undo. Unticked, the block (and
+  whatever the change cleared below it) goes back to what it held before the tick, and this piece alone keeps the value. A lot or building leaves out what's only for
   streets. Then what's inside, then **Not set here**: the rest, folded by level, with the filter.
 - A level that isn't a part of its own (`house`, `body`) holds its values on the building.
 - A drag that would move a variable to another list is told when it ends; its details stay open there.
