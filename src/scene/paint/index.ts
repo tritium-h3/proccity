@@ -4,6 +4,7 @@
 
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
 import { paintOver } from '../rasterise.js';
+import { paintMesh, type PaintMesh } from './mesh.js';
 
 export type Rgba = [number, number, number, number];
 export interface PackedPolys {
@@ -103,7 +104,12 @@ export class PolyIndex {
     return out;
   }
 
-  private paintRaw(minX: number, minZ: number, size: number, px: number, pixel: number): Uint8Array {
+  /** A window's shapes as triangles, in order. */
+  mesh(minX: number, minZ: number, size: number, pixel: number): PaintMesh {
+    return paintMesh(this.within(minX, minZ, size, pixel), minX + size / 2, minZ + size / 2);
+  }
+
+  private within(minX: number, minZ: number, size: number, pixel: number) {
     const maxX = minX + size, maxZ = minZ + size;
     const ids = new Set<number>();
     const i0 = Math.floor(minX / CELL), i1 = Math.floor(maxX / CELL), j0 = Math.floor(minZ / CELL), j1 = Math.floor(maxZ / CELL);
@@ -113,11 +119,14 @@ export class PolyIndex {
       for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const f of this.cells.get(`${i},${j}`) ?? []) ids.add(f);
     }
     // In the original order: later footprints paint over earlier ones.
-    const chosen = [...ids].sort((a, b) => a - b).map(f => this.items[f])
+    return [...ids].sort((a, b) => a - b).map(f => this.items[f])
       .filter(({ box, upTo }) => pixel <= upTo && box[2] >= minX && box[0] <= maxX && box[3] >= minZ && box[1] <= maxZ);
+  }
+
+  private paintRaw(minX: number, minZ: number, size: number, px: number, pixel: number): Uint8Array {
     // One grid, kept: a new 36 MB for each level was most of the time.
     if (this.grid.length !== px * px * 4) this.grid = new Uint8Array(px * px * 4); else this.grid.fill(0);
-    paintOver(this.grid, chosen, minX, minZ, size, px);
+    paintOver(this.grid, this.within(minX, minZ, size, pixel), minX, minZ, size, px);
     return this.grid;
   }
 }

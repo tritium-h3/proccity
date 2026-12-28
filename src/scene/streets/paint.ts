@@ -38,7 +38,7 @@ interface Item extends Painted { pass: number }
 
 /** A road between two junctions, along its `ext`: past the corners (`from`–`to`), and where lines, parking and
  *  planting run (`a`–`b`). */
-interface Link { from: number; to: number; a: number; b: number }
+interface Link { from: number; to: number; a: number; b: number; /** past the corners on its left, and its right */ sides: [[number, number], [number, number]] }
 /** A way into a lot, along a road's `ext`. */
 interface Way { road: string; side: 1 | -1; from: number; to: number }
 
@@ -186,7 +186,6 @@ export class StreetPaint {
     for (const l of links) {
       if (l.to - l.from > 0.1) {
         const line = between(r.ext, l.from, l.to);
-        if (curbed) add(EDGE, band(line, left - CURB, right + CURB), COLOR.curb, FINE);
         for (const p of parts) if (p.kind === 'shoulder') add(ROADWAY, band(line, p.from, p.to), COLOR.shoulder);
       }
       if (l.b - l.a > 0.5) {
@@ -202,7 +201,12 @@ export class StreetPaint {
           if (dashed.length) for (const piece of dashes(line)) for (const x of dashed) add(ROADWAY, band(piece, x - LINE / 2, x + LINE / 2), COLOR.white, FINE);
         }
       }
-      if (curbed && l.to - l.from > 0.1) for (const [a, b] of [[left, left + GUTTER], [right - GUTTER, right]]) add(ROADWAY, band(between(r.ext, l.from, l.to), a, b), COLOR.gutter, FINE);
+      if (curbed) l.sides.forEach(([a, b], right_) => {
+        if (b - a < 0.1) return;
+        const line = between(r.ext, a, b);
+        add(EDGE, right_ ? band(line, right - 0.1, right + CURB) : band(line, left - CURB, left + 0.1), COLOR.curb, FINE);
+        add(ROADWAY, right_ ? band(line, right - GUTTER, right) : band(line, left, left + GUTTER), COLOR.gutter, FINE);
+      });
     }
     if (curbed) for (const w of this.waysOn.get(r.id) ?? []) add(CUT, this.beside(r, w.side, between(r.ext, w.from, w.to), Math.max(0.9, plantingOf(r, w.side))), COLOR.apron);
   }
@@ -284,7 +288,8 @@ export function linksOf(r: Road, mouths: Mouth[]): Link[] {
     if (half <= 0) return;
     const both = (x: number, y: number) => (x + y > 2 * half ? [Math.min(x, half), Math.min(y, half)] : [x, y]);
     const [ca, cb] = both(a?.corner ?? 0, b?.corner ?? 0), [la, lb] = both(a?.clear ?? 0, b?.clear ?? 0);
-    out.push({ from: lo + ca, to: hi - cb, a: lo + Math.max(la, ca), b: hi - Math.max(lb, cb) });
+    const side = (i: 0 | 1): [number, number] => { const [x, y] = both(a?.sides[i] ?? 0, b?.sides[i] ?? 0); return [lo + x, hi - y]; };
+    out.push({ sides: [side(0), side(1)], from: lo + ca, to: hi - cb, a: lo + Math.max(la, ca), b: hi - Math.max(lb, cb) });
   };
   if (downs.length && (!ups.length || downs[0].arm.t <= ups[0].arm.t)) link(undefined, downs[0]);
   for (const u of ups) link(u, downs.find(d => d.arm.t > u.arm.t));

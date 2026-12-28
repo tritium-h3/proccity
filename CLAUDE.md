@@ -732,8 +732,15 @@ update the document's list of departures.
     roads, only where the road is straight enough, never overlapping (rotated boxes). Districts lead
     zoomed out, streets zoomed in. Candidates are spaced in ground metres, so labels hold still while
     panning. Under 3 ms a frame at 10 km.
-  - **The cascade** (`cascade/`): painted stages are sharp from far off down to eye level. Up to 10
-    textures of 1024² centred on the camera's ground focus, the innermost 0.025 m a pixel (mipmapped, anisotropic), each twice
+  - **Near the camera, the paint is drawn for each view** (`cascade/sharp.ts`): a texture's pixel there covers 5–11 of
+    the screen's, however large the textures. The worker turns the footprints in a window (400 m walking, more with
+    height) into triangles in paint order (`paint/mesh.ts`), and whenever the view changes they're drawn with the
+    camera's own projection, lying on a level plane near the ground, into a texture 1.5× as fine as the screen. The
+    ground shader looks a point up by its x and z on that plane, so it's exact on uneven ground. The cascade shows
+    beyond the window and until it's ready. (Its material needs `forceSinglePass`: two-pass double-sided drawing
+    breaks the paint order.)
+  - **The cascade** (`cascade/`): painted stages are sharp from far off down to eye level. Up to 8
+    textures of 1024² centred on the camera's ground focus, the innermost 0.1 m a pixel (mipmapped, anisotropic), each twice
     the one inside it, snapped to an eighth of their size; the site-wide texture stays outermost.
     `tintedTerrain` hands its footprints to it; the **paint worker** (`paint/worker.ts`, polygons
     indexed by box in `paint/index.ts`) repaints levels as the focus moves, newest view and placement

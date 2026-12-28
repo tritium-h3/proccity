@@ -10,7 +10,7 @@
 
 import * as THREE from 'three/webgpu';
 import {
-  attribute, bumpMap, float, max, min, mix, mx_noise_float, positionLocal, positionWorld, pow, texture, time, vec2, vec3, vec4,
+  attribute, bumpMap, float, max, min, mix, mx_noise_float, positionLocal, positionWorld, pow, sRGBTransferEOTF, texture, time, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Point2, RegionNode } from '../../doc/types.js';
 import { containsPoint } from '../../grammar/polygon.js';
@@ -100,6 +100,15 @@ function groundMaterial(tint: GroundTint | undefined, scale: number, exaggeratio
       t = mix(t, texture(lv.texture, uv), w);
     }
     colour = mix(colour, t.rgb, t.a);
+    const near = tint.cascade?.sharp;
+    if (near) {
+      const uv = xz.sub(near.place.xy).div(near.place.z);
+      const p = near.to.mul(vec3(xz.sub(near.place.xy).sub(near.place.z.div(2)), 1)), at = p.xy.div(max(p.z, 1e-6));
+      const inside = (q: TslNode<'vec2'>, sharp: number) => min(min(q.x, q.y), min(float(1).sub(q.x), float(1).sub(q.y))).mul(sharp).clamp(0, 1);
+      const w = inside(uv, 8).mul(inside(at, 100)).mul(p.z.greaterThan(1e-5).select(1, 0)).mul(near.place.w);
+      const s = texture(near.texture, at); // sRGB, and already times its alpha
+      colour = mix(colour, sRGBTransferEOTF(s.rgb.div(max(s.a, 1e-3))) as unknown as TslNode<'vec3'>, s.a.mul(w));
+    }
   }
   m.colorNode = colour;
 

@@ -55,7 +55,7 @@ export function crossed(a: Arm, d: Decisions): boolean {
 /** A rounded corner of the curb, between one arm's edge and the next's. */
 export interface Corner { /** where the edges would meet */ tip: Point2; center: Point2; radius: number; /** where the curve leaves each edge */ ends: [Point2, Point2] }
 /** An arm's own numbers, in meters up it from where it leaves. */
-export interface Mouth { arm: Arm; /** where the corners end */ corner: number; walk?: [number, number]; stop?: [number, number]; /** where lines, parking and planting may start */ clear: number }
+export interface Mouth { arm: Arm; /** where the corners end */ corner: number; /** and on the road's left and right (0: it runs straight past there) */ sides: [number, number]; walk?: [number, number]; stop?: [number, number]; /** where lines, parking and planting may start */ clear: number }
 export interface Shape { corners: Corner[]; mouths: Mouth[] }
 
 const WALK = 3, STOP = 0.4, GAP = 0.4, BACK = 1.2; // m: a crosswalk's width, a stop line's, off the corner, back from the crosswalk
@@ -70,10 +70,13 @@ export function reachOf(a: Arm, left: boolean): { road: number; land: number } {
 
 export function shapeOf(j: Junction, d: Decisions): Shape {
   const corners: Corner[] = [], corner = j.arms.map(() => 0), n = j.arms.length;
+  /** an arm's corners on its own left and right; null where there's no telling them apart */
+  const own = j.arms.map((): [number | null, number | null] => [null, null]);
   j.arms.forEach((a, i) => {
     const k = (i + 1) % n, b = j.arms[k];
     let angle = Math.atan2(b.dir[1], b.dir[0]) - Math.atan2(a.dir[1], a.dir[0]);
     if (angle <= 0) angle += 2 * Math.PI;
+    if (angle >= STRAIGHT) { own[i][0] = 0; own[k][1] = 0; }
     if (angle >= STRAIGHT || angle < 0.15) return;
     const ra = reachOf(a, true), rb = reachOf(b, false), na: Point2 = [-a.dir[1], a.dir[0]], nb: Point2 = [-b.dir[1], b.dir[0]];
     // a.from + s·a.dir + ra·na = b.from + t·b.dir − rb·nb
@@ -87,12 +90,15 @@ export function shapeOf(j: Junction, d: Decisions): Shape {
     const ends: [Point2, Point2] = [[tip[0] + a.dir[0] * run, tip[1] + a.dir[1] * run], [tip[0] + b.dir[0] * run, tip[1] + b.dir[1] * run]];
     corners.push({ tip, center: [tip[0] + (bis[0] / L) * mid, tip[1] + (bis[1] / L) * mid], radius, ends });
     const up = (x: Arm, e: Point2) => (e[0] - x.from[0]) * x.dir[0] + (e[1] - x.from[1]) * x.dir[1];
-    corner[i] = Math.max(corner[i], up(a, ends[0]));
-    corner[k] = Math.max(corner[k], up(b, ends[1]));
+    own[i][0] = Math.max(0, up(a, ends[0]));
+    own[k][1] = Math.max(0, up(b, ends[1]));
+    corner[i] = Math.max(corner[i], own[i][0]!);
+    corner[k] = Math.max(corner[k], own[k][1]!);
   });
   const mouths = j.arms.map((arm, i): Mouth => {
     let at = corner[i];
-    const m: Mouth = { arm, corner: at, clear: at };
+    const [l, r] = own[i].map(x => x ?? at);
+    const m: Mouth = { arm, corner: at, sides: arm.way === 1 ? [l, r] : [r, l], clear: at };
     if (crossed(arm, d)) { m.walk = [at + GAP, at + GAP + WALK]; at = m.walk[1]; m.clear = at + GAP; }
     if (d['junction.control'] !== 'none') { const s = at + (m.walk ? BACK : GAP); m.stop = [s, s + STOP]; m.clear = m.stop[1]; }
     return m;

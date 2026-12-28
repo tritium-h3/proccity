@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { accepts, cascadeSizes, liveLevels, place } from './layout.js';
 
 describe('cascadeSizes', () => {
-  it('doubles from 0.025 m pixels until the next level would cover the site', () => {
+  it('doubles from 0.1 m pixels until the next level would cover the site', () => {
     const s = cascadeSizes(10000);
-    expect(s).toHaveLength(9);
-    expect(s[0]).toBeCloseTo(25.6);
-    expect(s[8]).toBeCloseTo(6553.6);
+    expect(s).toHaveLength(7);
+    expect(s[0]).toBeCloseTo(102.4);
+    expect(s[6]).toBeCloseTo(6553.6);
     for (let i = 1; i < s.length; i++) expect(s[i]).toBeCloseTo(2 * s[i - 1]);
   });
   it('caps the number of levels', () => {
-    expect(cascadeSizes(60000)).toHaveLength(10);
+    expect(cascadeSizes(60000)).toHaveLength(8);
   });
 });
 
@@ -32,8 +32,8 @@ describe('place', () => {
 describe('liveLevels', () => {
   it('skips levels much finer than a screen pixel', () => {
     const s = cascadeSizes(10000);
-    // pixels: 0.025, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, …; ground pixel 1 m → finer than 0.5 m is skipped
-    expect(liveLevels(s, 1024, 1)).toEqual([false, false, false, false, false, true, true, true, true]);
+    // pixels: 0.1, 0.2, 0.4, 0.8, 1.6, …; ground pixel 1 m → finer than 0.5 m is skipped
+    expect(liveLevels(s, 1024, 1)).toEqual([false, false, false, true, true, true, true]);
     expect(liveLevels(s, 1024, 0).every(Boolean)).toBe(true);
   });
 });

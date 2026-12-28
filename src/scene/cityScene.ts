@@ -10,7 +10,9 @@ import { addLights, SKY, TONE_MAPPING } from './look.js';
 import { changedPieces } from '../doc/tree.js';
 import type { Point2, RegionNode } from '../doc/types.js';
 import { Cascade } from './cascade/cascade.js';
+import { sharpWindow, type SharpView } from './cascade/sharp.js';
 import { FlyControls } from './controls/fly.js';
+import { rayGround, type Vec3 } from './controls/maths.js';
 import { MapControls } from './controls/map.js';
 import { headingAlong, WalkControls } from './controls/walk.js';
 import { RoadNetwork, roadFootprints } from './walk/network.js';
@@ -131,6 +133,39 @@ export function createCityScene(container: HTMLElement): CityScene {
     const o = flyCam.position;
     const dist = Math.hypot(hit[0] - o.x, hit[1] - o.y, hit[2] - o.z);
     cascade.update([hit[0], hit[2]], (dist * 2 * Math.tan((flyCam.fov * Math.PI) / 360)) / (dom.height || 1));
+  }
+
+  /** The ground near the camera, drawn sharp for this very view (cascade/sharp.ts). */
+  const buffer = new THREE.Vector2(), forward = new THREE.Vector3(), corner = new THREE.Vector3();
+  function drawSharp() {
+    if (!cascade) return;
+    renderer.getDrawingBufferSize(buffer);
+    const view = (camera: SharpView['camera'], height: number): SharpView => ({ camera, height, width: buffer.x, tall: buffer.y });
+    if (mode === 'map' || picking === 'map') {
+      const pixel = map.width / buffer.x, across = Math.max(map.width, (map.width * buffer.y) / buffer.x);
+      let size = 400;
+      while (size < across * 1.4) size *= 2;
+      // zoomed far out, the cascade is as fine as the screen
+      cascade.updateNear(pixel > 2 ? null : { size, focus: [map.centre.x, map.centre.y] }, pixel);
+      cascade.sharp.draw(renderer, view(mapCam, 0));
+      return;
+    }
+    const walking = mode === 'walk' && !picking, cam = walking ? walkCam : flyCam, ground = built?.groundAt;
+    if (!ground) return;
+    cam.updateMatrixWorld();
+    const p = cam.position, under = Math.min(p.y - 0.5, ground(p.x, p.z));
+    cam.getWorldDirection(forward);
+    // The plane goes under all the ground seen nearest (what's under it would fall off the picture's foot),
+    // but not so far that the picture gets coarse.
+    const low = [-0.9, 0, 0.9].flatMap(x => {
+      corner.set(x, -1, 0.5).unproject(cam).sub(p).normalize();
+      const hit = rayGround([p.x, p.y, p.z], corner.toArray() as Vec3, ground, 6000);
+      return hit ? [hit[1]] : [];
+    });
+    const near = low.length ? Math.min(...low) : under, clear = Math.max(0.5, p.y - (low.length ? low.reduce((a, b) => a + b, 0) / low.length : under));
+    const height = Math.min(p.y - 0.5 * clear, Math.max(near, p.y - 1.5 * clear));
+    cascade.updateNear(sharpWindow([p.x, p.z], [forward.x, forward.z], clear), (clear * 2 * Math.tan((cam.fov * Math.PI) / 360)) / buffer.y);
+    cascade.sharp.draw(renderer, view(cam, height));
   }
 
   /** The sun's shadow box follows the view (the owner: boxes' shadows were streaky): sized by how far
@@ -413,6 +448,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       if (sun.castShadow === onMap) { sun.castShadow = !onMap; if (!onMap) refreshShadows(); }
       if (!onMap) updateShadowBox();
       if (!onMap && performance.now() < shadowUntil) sun.shadow.needsUpdate = true;
+      drawSharp();
       renderer.render(scene, camera());
       labels.draw(onMap ? { cx: map.centre.x, cz: map.centre.y, gpp: map.width / (dom.clientWidth || 1), w: dom.clientWidth, h: dom.clientHeight } : null);
     });

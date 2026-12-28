@@ -8,7 +8,8 @@ import { uniform } from 'three/tsl';
 import type { UniformNode } from 'three/webgpu';
 import { bounds } from '../../grammar/polygon.js';
 import { pack, type Painted } from '../paint/index.js';
-import type { PaintReply, PaintRequest } from '../paint/protocol.js';
+import { Sharp } from './sharp.js';
+import type { MeshReply, PaintReply, PaintRequest } from '../paint/protocol.js';
 import { accepts, cascadeSizes, liveLevels, place, PX, SS, type LevelPlace } from './layout.js';
 
 export interface CascadeLevel {
@@ -21,6 +22,9 @@ interface State { size: number; shown: LevelPlace | null; pending: boolean; /** 
 
 export class Cascade {
   readonly levels: CascadeLevel[];
+  /** the ground near the camera, drawn afresh for each view */
+  readonly sharp = new Sharp();
+  private near: { pending: boolean; stale: boolean; want: LevelPlace | null; /** pixel it was made for */ pixel: number } = { pending: false, stale: false, want: null, pixel: 0 };
   /** worker paint times (ms) of the most recent repaints, newest last */
   readonly times: number[] = [];
   private states: State[];
@@ -43,13 +47,15 @@ export class Cascade {
       return { texture, place: uniform(new THREE.Vector4(0, 0, 1, 0)) };
     });
     this.worker = new Worker(new URL('../paint/worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = (e: MessageEvent<PaintReply>) => this.receive(e.data);
+    this.worker.onmessage = (e: MessageEvent<PaintReply | MeshReply>) => (e.data.type === 'mesh' ? this.receiveMesh(e.data) : this.receive(e.data));
   }
 
   /** Forget everything painted: the next view may not be tinted at all. */
   clear() {
     this.view++;
     this.hasPolys = false;
+    this.near = { pending: false, stale: false, want: null, pixel: 0 };
+    this.sharp.drop();
     this.states.forEach((s, i) => { s.shown = null; s.pending = false; s.stale = false; this.levels[i].place.value.w = 0; });
   }
 
@@ -67,10 +73,9 @@ export class Cascade {
     const packed = pack(polys), b = bounds(polys.flatMap(p => p.footprint));
     const msg: PaintRequest = { type: 'over', view: this.view, polys: packed };
     this.worker.postMessage(msg, [packed.coords.buffer, packed.rings.buffer, packed.polys.buffer, packed.footprints.buffer, packed.rgba.buffer]);
-    for (const s of this.states) {
-      const at = s.shown;
-      if (s.pending || (at && at.minX < b.maxX && at.minZ < b.maxZ && at.minX + at.size > b.minX && at.minZ + at.size > b.minZ)) s.stale = true;
-    }
+    const over = (at: LevelPlace | null) => !!at && at.minX < b.maxX && at.minZ < b.maxZ && at.minX + at.size > b.minX && at.minZ + at.size > b.minZ;
+    for (const s of this.states) if (s.pending || over(s.shown)) s.stale = true;
+    if (this.near.pending || over(this.sharp.shown)) this.near.stale = true;
   }
 
   update(focus: [number, number], groundPerScreenPixel: number) {
@@ -90,6 +95,25 @@ export class Cascade {
     }
   }
 
+  /** The window to draw sharp, and the size of a pixel (m) where it's seen nearest; null for none. */
+  updateNear(window: { size: number; focus: [number, number] } | null, pixel: number) {
+    const n = this.near;
+    if (!window) { n.want = null; this.sharp.drop(); return; }
+    if (!this.hasPolys) return;
+    const want = n.want = place(window.size, window.focus), shown = this.sharp.shown;
+    // thin things are left out of a window made for a coarser view: made again once much nearer
+    if (n.pending || (shown && !n.stale && accepts(shown, want) && pixel > n.pixel / 2)) return;
+    n.pending = true; n.stale = false; n.pixel = pixel;
+    const msg: PaintRequest = { type: 'mesh', view: this.view, place: want, pixel };
+    this.worker.postMessage(msg);
+  }
+
+  private receiveMesh(r: MeshReply) {
+    if (r.view !== this.view) return;
+    this.near.pending = false;
+    if (this.near.want) this.sharp.set(r.mesh, r.place); // (the camera may have moved on: still nearer right than none)
+  }
+
   private receive(r: PaintReply) {
     if (r.view !== this.view) return; // painted for a view since replaced
     const s = this.states[r.level], lv = this.levels[r.level];
@@ -106,6 +130,7 @@ export class Cascade {
 
   dispose() {
     this.worker.terminate();
+    this.sharp.dispose();
     this.levels.forEach(l => l.texture.dispose());
   }
 }

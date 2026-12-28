@@ -241,6 +241,7 @@ Cars and people, bike lanes and transit, roundabouts, alleys, cul-de-sacs, trees
 - Where streets meet at a very sharp angle (18 in seed 1) their roadways overlap for 30 m or more, 138 m at worst,
   and the crosswalk is that far back.
 - **Jagged edges** (the owner's report) had three causes. The painted ground had no mipmaps, so lines broke up at a
-  slant, and its finest pixel was 0.1 m: now 0.025 m, with mipmaps and anisotropic filtering. The shadow filter
+  slant: now mipmaps and anisotropic filtering. And near the camera its pixels, 0.1 m, showed: finer textures only
+  halved that, so there the shapes are now drawn afresh for each view (`scene/cascade/sharp.ts`). The shadow filter
   reached one texel: now a smooth 5×5 (`scene/softShadow.ts`). Rounding left millimeters between lots and
   sidewalks: the street is painted 3 cm over.

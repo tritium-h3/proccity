@@ -66,6 +66,14 @@ describe('junctions', () => {
       }
     }
   });
+  it('end on each side of a street on their own, and leave the side nothing meets alone', () => {
+    const { j, d } = only(cross('C', 'L', undefined, 1, 1)), m = shapeOf(j, d).mouths;
+    const h = m.filter(x => x.arm.road.id === 'h'), n = m.find(x => x.arm.road.id === 'n')!;
+    for (const x of h) expect([Math.min(...x.sides), Math.max(...x.sides)]).toEqual([0, x.corner]);
+    expect(h[0].sides.indexOf(0)).toBe(h[1].sides.indexOf(0)); // the same side of the road, both ways along it
+    expect(Math.max(...n.sides)).toBeCloseTo(n.corner);
+    expect(Math.min(...n.sides)).toBeLessThan(n.corner - 1);
+  });
   it('know which side of an arm is which, however its road was drawn', () => {
     const { j } = only(cross('C', 'L'));
     for (const a of j.arms) { const l = reachOf(a, true), r = reachOf(a, false); expect(l.road + r.road).toBeCloseTo(a.road.x.right - a.road.x.left); }
