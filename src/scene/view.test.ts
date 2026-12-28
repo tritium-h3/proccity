@@ -18,4 +18,9 @@ describe('updating a view of an earlier stage', () => {
   it('leaves it when only the streets were', () => {
     expect(update({ ...tree, data: { sections: [] } })).toBe(true);
   });
+  it('draws it again when a piece it shows was settled again (a block’s zone), and not for what it doesn’t show', () => {
+    const edited = (after: RegionNode) => { const v = buildView(state(tree)); const ok = v.update(state({ ...tree, children: [after] }), [{ before: region, after }]); v.dispose(); return ok; };
+    expect(edited({ ...region, attrs: { ...region.attrs, 'block.zone': 'HCR' } })).toBe(false);
+    expect(edited({ ...region, attrs: { ...region.attrs } })).toBe(true);
+  });
 });

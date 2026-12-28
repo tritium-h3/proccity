@@ -251,6 +251,8 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   (`not in craftsman`) would have to come from the rule.
 
 **The city**
+- **An edit should make only what's below it again**, and does from a block's zone down. A value the terrain, districts, arterials,
+  sub-districts or streets are cut from still makes the whole city again: their stages run over the site at once.
 - **Refuse and retry only for rows**: the layout stage retries a block's row before its lots go empty.
   Elsewhere a stage that can't satisfy its rules repairs and counts it: the districts' overflows and
   repairs, the arterials' `localLoops`, `askew` and `extended`. Retries high in the city would redo whole

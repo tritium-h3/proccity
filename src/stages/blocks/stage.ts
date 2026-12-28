@@ -13,7 +13,7 @@ import { difference, intersect, offsetPolyline, union } from '../../grammar/clip
 import { area, bounds, containsPoint } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { TYPE_LABEL } from '../districts/rules.js';
-import type { SettingField, Stage } from '../types.js';
+import type { SettingField, Stage, StageInput } from '../types.js';
 import { STEP_BLOCKS, STEPS } from '../subdistricts/rules.js';
 import { divideAll, HARD_GRADE, type BlockSettings, type DivideCtx, type Item, type Street } from './divide.js';
 import { Junctions } from './junctions.js';
@@ -22,7 +22,7 @@ import { makeField } from './field.js';
 import { heightRaster } from './height.js';
 import { extend, offsetPath } from './geometry.js';
 import { RoadIndex } from './roads.js';
-import { familyOf, smallestLot, ZONES, type Developed, type Zone } from './rules.js';
+import { familyOf, smallestLot, ZONES, type Category, type Developed } from './rules.js';
 import { facesOf, zoneCandidates } from './zones.js';
 import { kernelOf } from '../kernel.js';
 import { none } from '../../levels/decide.js';
@@ -63,6 +63,14 @@ export const BLOCKS_NAMES: Names = {
   ])),
 };
 
+/** A block's attributes with its zone settled, from what it faces: nothing about the streets, so it can be settled
+ *  again on a block already cut. */
+function zoned(block: RegionNode, input: Pick<StageInput, 'attr' | 'kernel' | 'tree' | 'overridesForStage' | 'seed'>, parent: RegionNode): Settings {
+  const faces = String(block.attrs.faces ?? ''), { candidates } = zoneCandidates(input.attr(parent, 'district.type') as Developed, faces.split(',').filter(Boolean) as Category[]);
+  const zone = none(candidates) ? null : kernelOf(input).decide({ id: block.id, kind: 'block', parent, footprint: block.geometry.footprint }, 'block.zone', candidates);
+  return { faces, ...(zone === null ? {} : { 'block.zone': zone }) };
+}
+
 export const blocks: Stage = {
   id: 'blocks',
   title: 'Blocks',
@@ -85,6 +93,7 @@ export const blocks: Stage = {
   // A block's zone, among its district's zones whose lots may face a road it borders: the user's holds
   // only where the generator could have picked it (set on a sub-district or above, it holds on the
   // blocks that can take it).
+  settles: { kind: 'block', names: ['block.zone'], run: zoned },
   decisions: [{ key: 'block.zone', label: 'Zone', type: 'choice', options: ZONES.map(z => ({ value: z, label: z })) }],
 
   run(input) {
@@ -253,14 +262,13 @@ export const blocks: Stage = {
       if (out.streets.some(st => st.category === 'C')) stats.withCollectors++;
       out.blocks.forEach((b, i) => {
         const faces = facesOf(b, roads);
-        const { candidates, restricted } = zoneCandidates(type, faces);
-        const piece = { id: childId(sb.id, `block:${i}`), kind: 'block', parent: sb, footprint: b };
-        const zone = none(candidates) ? null : kernel.decide(piece, 'block.zone', candidates) as Zone;
-        const attrs: Settings = { faces: faces.join(',') };
-        if (zone) { attrs['block.zone'] = zone; stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1; }
+        const block = node(`block:${i}`, 'block', b, { faces: faces.join(',') });
+        block.attrs = zoned(block, { ...input, kernel }, sb);
+        const zone = block.attrs['block.zone'];
+        if (zone) stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1;
         else stats.unzoned++;
-        if (restricted) stats.zoneRestricted++;
-        kids.push(node(`block:${i}`, 'block', b, attrs));
+        if (zoneCandidates(type, faces).restricted) stats.zoneRestricted++;
+        kids.push(block);
       });
       stats.blocks += out.blocks.length;
       children.set(sb.id, kids);

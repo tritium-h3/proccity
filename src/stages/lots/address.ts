@@ -3,15 +3,38 @@
 // numbered by distance). Built lazily per route: most of a city's routes front some lot, but each is
 // worked out once.
 
-import { heldBy, walk } from '../../doc/tree.js';
-import type { Point2, RegionNode } from '../../doc/types.js';
+import { heldBy } from '../../doc/tree.js';
+import type { Point2, RegionData, RegionNode } from '../../doc/types.js';
+import type { Around } from '../types.js';
 import { area, centroid } from '../../grammar/polygon.js';
 import { addressOn, project, stitch, type RouteGeom } from '../../naming/addresses.js';
 
 interface RouteData { name: string; segments: Point2[][]; half: number }
 const CELL = 100;
 
-export function addressing(tree: RegionNode, arterialHalf: number): (route: string, p: Point2) => string | null {
+/** What addresses take from the whole city (`made`: the pieces whose lots are being made again). */
+export function around(tree: RegionNode, made: string[]): Around {
+  let arterialHalf = 12.5, origin: Point2 = [0, 0];
+  const addresses: string[] = [], ruralArea = new Map<string, number>(), allArea = new Map<string, number>();
+  const typeOf = heldBy(tree, 'district', 'district.type');
+  const visit = (n: RegionNode) => {
+    if (made.includes(n.id)) return;
+    if (n.kind === 'lot') { if (typeof n.attrs.address === 'string') addresses.push(n.attrs.address); return; }
+    if (n.kind === 'arterial' && typeof n.attrs.width === 'number') arterialHalf = n.attrs.width / 2;
+    if (n.kind === 'district' && n.attrs.anchor === 'main') origin = centroid(n.geometry.footprint);
+    // Country roads: those lying mostly in Rural districts (by strip area).
+    if (typeof n.attrs.route === 'string' && ['arterial', 'collector', 'local'].includes(n.kind)) {
+      const a = area(n.geometry.footprint), id = n.attrs.route;
+      allArea.set(id, (allArea.get(id) ?? 0) + a);
+      if (typeOf(n.id) === 'rural') ruralArea.set(id, (ruralArea.get(id) ?? 0) + a);
+    }
+    n.children.forEach(visit);
+  };
+  visit(tree);
+  return { arterialHalf, origin, rural: [...allArea].filter(([id, a]) => (ruralArea.get(id) ?? 0) > 0.5 * a).map(([id]) => id), addresses };
+}
+
+export function addressing(data: RegionData | undefined, city: Around): (route: string, p: Point2) => string | null {
   const routes = new Map<string, RouteData>();
   const add = (id: string, name: string | undefined, pts: Point2[], half: number) => {
     if (!name) return;
@@ -19,8 +42,8 @@ export function addressing(tree: RegionNode, arterialHalf: number): (route: stri
     r.segments.push(pts);
     routes.set(id, r);
   };
-  for (const r of tree.data?.roads ?? []) add(r.route ?? r.id, r.name, r.points, arterialHalf);
-  for (const st of tree.data?.streets ?? []) add(st.route ?? st.id, st.name, st.points, st.width / 2);
+  for (const r of data?.roads ?? []) add(r.route ?? r.id, r.name, r.points, city.arterialHalf);
+  for (const st of data?.streets ?? []) add(st.route ?? st.id, st.name, st.points, st.width / 2);
 
   // Every piece's ends, by grid cell: where roads meet.
   const ends = new Map<string, { p: Point2; route: string }[]>();
@@ -29,19 +52,7 @@ export function addressing(tree: RegionNode, arterialHalf: number): (route: stri
     ends.set(k, [...(ends.get(k) ?? []), { p, route: id }]);
   }
 
-  // Country roads: those lying mostly in Rural districts (by strip area).
-  const ruralArea = new Map<string, number>(), allArea = new Map<string, number>();
-  const typeOf = heldBy(tree, 'district', 'district.type');
-  walk(tree, n => {
-    if (typeof n.attrs.route !== 'string' || !['arterial', 'collector', 'local'].includes(n.kind)) return;
-    const a = area(n.geometry.footprint), id = n.attrs.route;
-    allArea.set(id, (allArea.get(id) ?? 0) + a);
-    if (typeOf(n.id) === 'rural') ruralArea.set(id, (ruralArea.get(id) ?? 0) + a);
-  });
-
-  let origin: Point2 = [0, 0];
-  walk(tree, n => { if (n.kind === 'district' && n.attrs.anchor === 'main') origin = centroid(n.geometry.footprint); });
-
+  const rural = new Set(city.rural), { origin } = city;
   const geoms = new Map<string, RouteGeom>();
   const geom = (id: string): RouteGeom | null => {
     const known = geoms.get(id);
@@ -65,14 +76,14 @@ export function addressing(tree: RegionNode, arterialHalf: number): (route: stri
         }
       }
     }
-    const g: RouteGeom = { id, points, crossings, rural: (ruralArea.get(id) ?? 0) > 0.5 * (allArea.get(id) ?? Infinity) };
+    const g: RouteGeom = { id, points, crossings, rural: rural.has(id) };
     geoms.set(id, g);
     return g;
   };
 
   // Two close lots on one side can round to the same number: the later moves to the nearest free
-  // number on its side (±2, ±4, …), so no address repeats.
-  const used = new Set<string>();
+  // number on its side (±2, ±4, …), so no address repeats. Those of lots not being made stay theirs.
+  const used = new Set(city.addresses);
   return (route, p) => {
     const g = geom(route);
     if (!g) return null;

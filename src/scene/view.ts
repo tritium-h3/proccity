@@ -131,7 +131,12 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
       ctx.tree = next.tree;
       ctx.declared = next.declared ?? ctx.declared;
       // Only the last stages make a few pieces again; a view of an earlier one shows nothing of theirs.
-      if (site ? !current?.overlay : !current?.local && !current?.overlay) return true;
+      // (but for what a stage settled again on a piece it had made: a block's zone, tinted by the blocks' view)
+      if (site ? !current?.overlay : !current?.local && !current?.overlay) {
+        if (site || changed.every(c => JSON.stringify(c.before.attrs) === JSON.stringify(c.after.attrs))) return true;
+        Object.assign(ctx, before);
+        return false;
+      }
       if (!r.update?.(changed)) { Object.assign(ctx, before); return false; }
       pickables.splice(0, pickables.length, ...r.pickables);
       return true;

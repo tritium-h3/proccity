@@ -704,8 +704,11 @@ update the document's list of departures.
   what's declared on the way down to it and what's in it, on its own streams. So an override whose value only local
   stages use sends the worker a tree cut down to its blocks or lots, and `graft` puts back what's made
   (`within.test.ts`: the same as making it all again; the site's stats stay the last whole run's). Everything else
-  stays the very same object, which `changedPieces` relies on: **never change a tree in place on the page**. A value
-  used by an earlier stage (`block.zone`), or a parameter, still makes the whole city again. Sliders generate once they rest.
+  stays the very same object, which `changedPieces` relies on: **never change a tree in place on the page**. The lots
+  stage is `local` too: what its addresses need of the whole city (`Stage.around`) is worked out on the page and sent along, and
+  lots elsewhere keep their numbers. `Stage.settles` is for a stage that isn't local but can settle some decisions again on a piece
+  it has made (`block.zone`: the streets stay): 0.2 s instead of 19 s. A value an earlier stage uses otherwise, or a parameter,
+  still makes the whole city again. Sliders generate once they rest.
   **A user's value moves only what it makes impossible** (the owner, 2026-12-27): a lot or building users declared
   something on is first derived without it (`withoutUsers`, on its usual stream), then with it, keeping what it drew
   (`BuildInput.keep`): a value that still fits stays, a number moves to its nearest step, a choice is drawn again from
