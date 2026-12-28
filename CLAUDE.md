@@ -65,6 +65,12 @@ freely and regenerate; no versions or migrations.
 description instead of resolved geometry, as long as it rebuilds deterministically. Generating the
 city lazily, by area, is a door kept open: keep layout and building local to a lot.
 
+## Design principle
+
+**When something new doesn't fit, adjusting the architecture is much preferred to an exception** (the owner,
+2026-12-28): this is a framework for generating things. But it's a preference, not a law. Where an exception makes
+sense, the architecture isn't reworked for one case.
+
 ## Architecture (`src/`)
 
 **`docs/architecture.md` is how it works, overall**: the definitions (piece, level, rule, decision,

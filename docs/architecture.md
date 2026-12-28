@@ -144,10 +144,6 @@ Rules share tools for reconciling (`docs/superpowers/specs/2026-12-28-reconcilin
 that must add up, and a **table**, for answers that go together. They're conveniences: **rules are open code**, and one
 may reconcile however it needs to. A tool is added when several rules would use it.
 
-**When something new doesn't fit, adjusting the architecture is much preferred to an exception** (the owner,
-2026-12-28): this is a framework for generating things. But it's a preference, not a law. Where an exception makes
-sense, the architecture isn't reworked for one case.
-
 ## Parameters, and defaults for types
 
 A default may itself depend on decisions, and those are declared like any other. The rule that cuts a
