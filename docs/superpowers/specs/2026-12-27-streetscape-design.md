@@ -14,11 +14,14 @@ and sidewalks, works out the junctions, and sets out trees, lights and street fu
 - **A street may change along its length, but rarely**, least of all on major roads.
 - **The look is a generic architectural rendering**: simple geometric trees and street furniture, real curbs.
 - **What controls a junction goes by the roads that meet**: traffic lights where collectors or arterials meet
-  each other, no lights where a local road meets one, stop signs where local roads meet.
+  each other, stop signs where local roads meet, and nothing where a local road meets a larger one (the stop is
+  implied).
 - **Crosswalks, with curb cuts, only where there's a sidewalk on each side**, and none where only local roads
   meet. **An arterial is crossed only at a light**, and always there. A collector may be crossed without one
   (the owner may change this later).
-- **Sidewalks everywhere except the lowest-density rural land.**
+- **Sidewalks are a basic matter of human dignity.** Only far rural land (R1) goes without, where they're
+  impractical.
+- **Trees, lawn strips and street furniture differ by district.**
 - Regenerating cities is fine.
 
 ## What was measured (10 km, defaults)
@@ -42,7 +45,7 @@ always fill the road's land exactly, at any road width.
 
 Typical results. These are starting points for the defaults, not a list of forms:
 
-| | among shops, offices, apartments | among houses | in the lowest-density rural land |
+| | Financial, Urban, Low urban, Town business, Town core | Suburban | far rural (R1) |
 |---|---|---|---|
 | Arterial, 25 m | 4 lanes of 3.2, parking both sides 2.2, sidewalks 3.9 | 4 lanes of 3.3, planted median 3, planting 2.4, sidewalks 2 | 2 lanes of 3.5, shoulders 1.5, grass verges 7.5 |
 | Collector, 18 m | 2 lanes of 3.2, parking both sides 2.2, sidewalks 3.6 | 2 lanes of 3.2, parking both sides 2.2, planting 1.8, sidewalks 1.8 | 2 lanes of 3.2, shoulders 1.2, grass verges 4.6 |
@@ -50,8 +53,8 @@ Typical results. These are starting points for the defaults, not a list of forms
 
 The gutter is a 0.3 m band inside the lane or parking beside the curb.
 
-**Sidewalks run along both sides of every street**, with a curb, unless the land on both sides is rural at the
-lowest density step, or open land beside it. Those roads have shoulders or grass verges and no curb. An
+**Sidewalks run along both sides of every street**, with a curb, unless the land on both sides is far
+rural (R1), or R1 on one side and open land on the other. Those roads have shoulders or grass verges and no curb. An
 arterial crossing undeveloped land elsewhere keeps its sidewalks.
 
 ## How rarely a street changes
@@ -63,11 +66,28 @@ arterial crossing undeveloped land elsewhere keeps its sidewalks.
 - **The lanes are the whole route's**, so they never change. Only what's beside them may: parking, planting,
   sidewalks, median, trees.
 
-"What's beside it" is worked out from the zones of the blocks on both sides, by length: built up, houses or
-open. It's context, not a decision.
+"What's beside it" is the districts on both sides, by length; a local road crossing two takes the one it runs
+through furthest. Trees, lights and furniture take no room of their own, so they follow the district: they
+change at the junction nearest its border while the cross-section carries on.
 
 A piece of a route between changes is a **stretch**. If a user declares something on a district, a street
 crossing it changes there, at the nearest junction: they asked for it.
+
+## What differs by district
+
+Defaults, each a weighting rather than a fixed answer. Trees and lights are the district's, so its streets look
+like they belong together.
+
+| | planting | trees | lights | furniture |
+|---|---|---|---|---|
+| Financial | tree pits | columns, 10 m apart | tall, modern | benches, trash cans, bus shelters |
+| Urban, Low urban | tree pits, some lawn strips | round or columns, 10 m | tall, modern | benches, trash cans, bus shelters |
+| Town business | tree pits | round, 12 m | tall, plain | trash cans, bus shelters |
+| Town core | tree pits; lawn strips on local roads | round, 10 m | low, old-fashioned | benches, trash cans |
+| Suburban | lawn strips | round or cones, 14 m | low, plain, farther apart | hydrants only |
+| Rural (R1) | grass verges | none planted | only at junctions | none |
+
+Hydrants stand in every type but Rural.
 
 ## Decisions
 
@@ -76,8 +96,9 @@ Named for two new levels, `street` and `junction`. All can be declared on a stre
 
 | settled on | decisions |
 |---|---|
+| the district | `street.tree-shape` (round, cone, column), `street.light-style` (modern, plain, old-fashioned) |
 | the route | `street.lanes`, `street.lane-width` |
-| the stretch | `street.median` (none, planted), `street.parking` (none, one side, both), `street.sidewalk` (none, one side, both), `street.sidewalk-width`, `street.planting` (none, strip, tree pits), `street.trees` (yes, no), `street.tree-shape` (round, cone, column), `street.tree-spacing`, `street.light-spacing`, `street.light-style`, `street.furniture` (yes, no) |
+| the stretch | `street.median` (none, planted), `street.parking` (none, one side, both), `street.sidewalk` (none, one side, both), `street.sidewalk-width`, `street.planting` (none, strip, tree pits), `street.trees` (yes, no), `street.tree-spacing`, `street.light-spacing`, `street.furniture` (yes, no) |
 | the junction | `junction.control` (none, stop signs, signals), `junction.crosswalks` (yes, no), `junction.collector-crosswalks` (yes, no: across a collector without a light), `junction.corner-radius` |
 
 A cross-section that doesn't fit its width refuses, and the street tries again with other draws: parking on
@@ -85,11 +106,11 @@ one side, then none, then no planting strip. The lanes and the sidewalks are kep
 
 ## Where it runs
 
-A new stage, **`streets`, between blocks and lots**: it needs the blocks' zones, and nothing after it needs to
-change. It adds no regions. Each stage has its own random stream, so the lots, layouts and buildings of a
+A new stage, **`streets`, between blocks and lots**: it needs every street and its
+districts, and nothing after it needs to change. It adds no regions. Each stage has its own random stream, so the lots, layouts and buildings of a
 seed come out the same as now. Editing a lot doesn't touch the streets.
 
-What a street needs to know about its neighbors can be looked up by position: zones when the stage runs,
+What a street needs to know about its neighbors can be looked up by position: districts when the stage runs,
 driveways when a street is drawn. So **facings don't have to be carried through cuts first**, as we'd
 expected. That departure stays on the list in `docs/architecture.md`.
 
@@ -109,7 +130,7 @@ short of the corner. Crosswalks and stop lines go square across each arm, clear 
 | | control | crosswalks |
 |---|---|---|
 | collector or arterial with collector or arterial | traffic lights on every arm | across every arm |
-| local with collector or arterial | no lights; a stop sign on the local road only, and the larger road doesn't stop | across the local road, and across a collector; never across an arterial |
+| local with collector or arterial | nothing: no lights and no signs | across the local road, and across a collector; never across an arterial |
 | local with local | stop signs on every arm | none |
 
 - Only the categories matter, not the density. Where a local road also joins a junction of larger roads, the
@@ -159,7 +180,7 @@ signs, signals. Nothing stands in a driveway, a crosswalk or the clear corner of
 - No local road changes along its route, and no stretch is shorter than its limit unless a user declared it.
 - Every junction's control and crosswalks follow the table, and every crosswalk has a
   sidewalk and a curb cut at both ends. None crosses an arterial without a light.
-- Every street has sidewalks on both sides unless it's in the lowest-density rural land or a user declared
+- Every street has sidewalks on both sides unless it's in far rural land (R1) or a user declared
   otherwise.
 - No tree or light stands in a roadway, driveway or crosswalk.
 - The reference cities (seeds 1 and 2) keep their geometry, layouts and buildings.
