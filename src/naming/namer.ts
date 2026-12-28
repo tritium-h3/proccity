@@ -4,6 +4,7 @@
 // word that fits, or an invented word. Every full name made through `unique` is recorded, and a
 // clash draws again (the owner: never more than one Smith Street).
 
+import { pieceStream } from '../levels/decide.js';
 import { WORDS, type Pool } from './words.js';
 
 export type Rng = () => number;
@@ -51,7 +52,8 @@ export interface StemChoice { stem: string; from: 'related' | 'city' | 'unrelate
 const FALLBACK: Pool[] = ['surname', 'surname', 'tree', 'landscape', 'bird', 'flower'];
 
 export class Namer {
-  readonly rng: Rng;
+  rng: Rng;
+  private readonly seed: number;
   readonly stems: string[];
   readonly familiarity: number;
   private taken = new Set<string>();
@@ -61,6 +63,7 @@ export class Namer {
 
   constructor(opts: { rng: Rng; stems: string[]; familiarity: number; taken?: Iterable<string> }) {
     this.rng = opts.rng;
+    this.seed = Math.floor(opts.rng() * 2 ** 32);
     this.stems = opts.stems.length ? opts.stems : ['Union'];
     this.familiarity = Math.min(1, Math.max(0, opts.familiarity));
     for (const t of opts.taken ?? []) this.take(t);
@@ -94,6 +97,10 @@ export class Namer {
   stem(related: string[], pools: Pool[], describing: string[] = []): string {
     return this.choose(related, pools, describing).stem;
   }
+
+  /** Draws what's named next from a stream of its own, so one thing more or less never renames the rest. `key` says
+   *  which it is, however many others there are. */
+  on(key: string): this { this.rng = pieceStream(this.seed, key); return this; }
 
   has(name: string): boolean { return this.taken.has(name.toLowerCase()); }
   take(name: string): void { this.taken.add(name.toLowerCase()); }

@@ -60,7 +60,7 @@ export function nameRegions(nodes: RegionNode[], naming: StageInput['naming']): 
     const n = nodes[i];
     const related = nb[i].map(j => nodes[j].attrs.nameStem).filter((s): s is string => typeof s === 'string' && s.length > 0);
     const nearWater = nb[i].some(j => ['river', 'pond', 'sea'].includes(nodes[j].kind));
-    n.attrs.regionName = terrainName(namer, {
+    n.attrs.regionName = terrainName(namer.on(n.id), {
       kind: n.kind as TerrainKind, related, areaHa: area(n.geometry.footprint) / 1e4,
       height: (surf[i].mean - lo) / Math.max(1, hi - lo), sun: surf[i].sun, nearWater,
     });

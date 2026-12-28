@@ -60,7 +60,7 @@ export function nameStreets(streets: StreetToName[], taken: string[], height: (x
   for (const r of dense) { const k = Math.round(r.heading / (Math.PI / 12)) % 12; bins.set(k, [...(bins.get(k) ?? []), r]); }
   const ranked = [...bins.entries()].filter(([, rs]) => rs.length >= 3).sort((a, b) => b[1].length - a[1].length);
   ranked.slice(0, 2).forEach(([k, rs], i) => {
-    if (namer.rng() > (i === 0 ? 0.7 : 0.4)) return;
+    if (namer.on(`series:${i}`).rng() > (i === 0 ? 0.7 : 0.4)) return;
     const h = (k * Math.PI) / 12, across: Point2 = [-Math.sin(h), Math.cos(h)];
     rs.sort((a, b) => (a.mid[0] * across[0] + a.mid[1] * across[1]) - (b.mid[0] * across[0] + b.mid[1] * across[1]))
       .slice(0, i === 0 ? 30 : 21).forEach((r, index) => series.set(r.id, { kind: i === 0 ? 'ordinal' : 'letter', index }));
@@ -68,7 +68,7 @@ export function nameStreets(streets: StreetToName[], taken: string[], height: (x
 
   const out = new Map<string, string>();
   for (const r of info) {
-    const name = streetName(namer, { category: r.category, style: r.style, related: r.stem ? [r.stem] : [], curving: r.curving, steep: r.steep, series: series.get(r.id) });
+    const name = streetName(namer.on(r.id), { category: r.category, style: r.style, related: r.stem ? [r.stem] : [], curving: r.curving, steep: r.steep, series: series.get(r.id) });
     for (const s of r.segs) out.set(s.id, name);
   }
   return out;

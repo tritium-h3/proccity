@@ -32,7 +32,7 @@ export function nameArterials(roads: { id: string; points: Point2[]; exit: boole
     const far: Point2 = [seq[0][0] * 0.7 + probe[0] * 0.3, seq[0][1] * 0.7 + probe[1] * 0.3];
     const d = dists.find(x => containsPoint(x.geometry.footprint, far)) ?? dists.find(x => containsPoint(x.geometry.footprint, seq[0]));
     const toward = [d?.attrs.nameStem, d && parentOf(d)?.attrs.nameStem].filter((s): s is string => typeof s === 'string' && s.length > 0);
-    const name = arterialName(namer, { toward, exit: route.ids.some(id => exitIds.has(id)) });
+    const name = arterialName(namer.on(`${Math.round(seq[0][0])},${Math.round(seq[0][1])}`), { toward, exit: route.ids.some(id => exitIds.has(id)) });
     for (const id of route.ids) out.set(id, { route: route.ids[0], name, points: pts });
   }
   return out;
