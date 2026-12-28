@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
-import { walk } from '../../doc/tree.js';
+import { ancestry, walk } from '../../doc/tree.js';
 import type { CityDoc, Override, RegionNode } from '../../doc/types.js';
 import { newlyConflicting, onRoute, sheetOf, sideSheet } from '../../editor/decisions.js';
 import { pointIn } from '../../editor/reselect.js';
@@ -30,6 +30,7 @@ const on = (n: RegionNode, settings: Declarations, piece?: string, id = 'u'): Ov
 const placerOf = (d: CityDoc) => new Placer(new StreetPaint(d.tree).around, furnitureOf(d.tree));
 const sidesOf = (p: Placer) => [...p.around.net.roads.values()].flatMap(r => p.of(r));
 const types = new Map<string, string>(), typeOf = (b: BlockSide) => types.get(districtIdOf(b.on.id));
+const typeOfDistrict = (n: RegionNode) => types.get(districtIdOf(n.id));
 const dot = (d: readonly number[], p: readonly number[], q: readonly number[]) => d[0] * (p[0] - q[0]) + d[1] * (p[1] - q[1]);
 let placer: Placer, all: { b: BlockSide; things: Standing[]; wires: Wire[] }[];
 
@@ -69,6 +70,20 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
     expect(share('C')).toBeGreaterThan(0.08);
     expect(share('C')).toBeLessThan(0.55);
     expect(share('L')).toBeLessThan(0.12);
+  });
+  it('a yes on a district can be freed again on a sub-district, by both', () => {
+    let district!: RegionNode, sub!: RegionNode;
+    walk(doc.tree, n => { if (!sub && n.kind === 'subdistrict' && typeOfDistrict(n) === 'suburban' && n.children.length > 25) { sub = n; district = ancestry(doc.tree, n.id).find(x => x.kind === 'district')!; } });
+    const lined = (overrides: Override[]) => {
+      const r = make({ ...doc, overrides });
+      expect(r.dropped).toEqual([]);
+      const p = placerOf(r.doc);
+      return sidesOf(p).filter(b => subdistrictIdOf(b.on.id) === sub.id && b.side !== 'median').map(b => p.on(b).things.some(s => s.kind === 'tree'));
+    };
+    const yes = on(district, { 'curbside.trees': true }), share = (xs: boolean[]) => xs.filter(Boolean).length / xs.length;
+    const none = lined([]), all = lined([yes]), freed = lined([yes, on(sub, { 'curbside.trees': [true, false] }, undefined, 'v')]);
+    expect(share(all)).toBeGreaterThan(share(none) + 0.3);
+    expect(share(freed)).toBeLessThan(share(all) - 0.3);
   });
   it('comes out the same made alone, and again with the streets', () => {
     expect(make(doc).doc.tree.data!.furniture).toEqual(doc.tree.data!.furniture);
@@ -117,15 +132,16 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
     const steps = new Map<string, number>();
     walk(doc.tree, n => { if (n.kind === 'subdistrict') steps.set(n.id, Number(n.attrs['subdistrict.step'])); });
     const kinds = new Map<string, Record<string, number>>();
-    let km = 0, props = 0;
+    let km = 0, wells = 0, props = 0;
     for (const { b, things } of all) {
       const type = typeOf(b)!, step = steps.get(subdistrictIdOf(b.on.id)), k = kinds.get(type) ?? {};
       for (const s of things) k[s.kind] = (k[s.kind] ?? 0) + 1;
       kinds.set(type, k);
-      if (type === 'suburban' && step !== undefined && step < 3) expect(things.some(s => s.kind === 'hydrant')).toBe(false);
+      if (type === 'suburban' && step !== undefined && step < 3 && ++wells) expect(things.some(s => s.kind === 'hydrant')).toBe(false);
       if (b.side !== 'median' && type !== 'rural') { km += (b.link.to - b.link.from) / 2000; props += things.filter(s => s.kind === 'bench' || s.kind === 'can' || s.kind === 'shelter').length; }
       if (things.some(s => s.kind === 'shelter')) expect(b.strip.deep).toBeGreaterThanOrEqual(2.9);
     }
+    expect(wells).toBeGreaterThan(20);
     expect(props).toBeGreaterThan(20);
     expect(props / km).toBeLessThan(4);
     for (const [type, k] of kinds) {

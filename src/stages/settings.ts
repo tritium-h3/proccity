@@ -20,7 +20,7 @@ export function settled(f: Entry, v: Declared | undefined, seed: number, id: str
 }
 
 export function isValidValue(field: Entry, v: Declared): boolean {
-  if (Array.isArray(v)) return field.type === 'choice' && v.length > 0 && v.every(x => isValidValue(field, x));
+  if (Array.isArray(v)) return (field.type === 'choice' || field.type === 'boolean') && v.length > 0 && v.every(x => isValidValue(field, x));
   if (isRange(v)) return field.type === 'number' && v.min <= v.max && isValidValue(field, v.min) && isValidValue(field, v.max);
   switch (field.type) {
     case 'number': return typeof v === 'number' && Number.isFinite(v) && v >= field.min && v <= field.max;

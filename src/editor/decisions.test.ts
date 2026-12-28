@@ -47,6 +47,8 @@ describe('what holds on a piece, and where it came from', () => {
     expect(within(5, 5)).toBe(true);
     expect(within(5, 6)).toBe(false);
     expect(within(true, false)).toBe(false);
+    expect(within(true, [true, false])).toBe(false);
+    expect(within([true, false], false)).toBe(true);
   });
 });
 

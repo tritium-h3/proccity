@@ -109,10 +109,10 @@ export function options(all: Candidates, first: Decision, rng?: () => number): D
 }
 
 /** Whether a declared value is several to choose from (a range or a selection) rather than an answer. */
-export const isSeveral = (v: unknown): v is string[] | NumberRange => typeof v === 'object' && v !== null;
+export const isSeveral = (v: unknown): v is Decision[] | NumberRange => typeof v === 'object' && v !== null;
 export const isRange = (v: unknown): v is NumberRange => isSeveral(v) && !Array.isArray(v);
 export const showDeclared = (v: Declared): string =>
-  Array.isArray(v) ? v.join(' or ') : isRange(v) ? `${v.min}–${v.max}` : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
+  Array.isArray(v) ? v.map(showDeclared).join(' or ') : isRange(v) ? `${v.min}–${v.max}` : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
 
 /** The candidates a declared value leaves; none if it isn't among them. */
 export function narrow(c: Candidates, v: Declared | AttrValue): Candidates {
@@ -133,7 +133,7 @@ export function effective(chain: Declaration[]): Declaration[] {
   const at = all.findLastIndex(d => d.by === 'user');
   if (at < 0) return all;
   const [user, ...below] = all.slice(at);
-  const against = below.some(r => !isSeveral(r.value) && (isSeveral(user.value) ? !(Array.isArray(user.value) ? user.value.includes(String(r.value)) : typeof r.value === 'number' && r.value >= user.value.min && r.value <= user.value.max) : user.value !== r.value));
+  const against = below.some(r => !isSeveral(r.value) && (isSeveral(user.value) ? !(Array.isArray(user.value) ? user.value.includes(r.value as Decision) : typeof r.value === 'number' && r.value >= user.value.min && r.value <= user.value.max) : user.value !== r.value));
   return against ? below : [user, ...below];
 }
 
@@ -144,7 +144,7 @@ export function declaredAs(given: Decision | Declaration[] | undefined): Declare
   for (const { value } of effective(given)) {
     if (out === undefined || !isSeveral(value) || !isSeveral(out)) out = out !== undefined && !isSeveral(out) ? out : value;
     else if (isRange(out) && isRange(value)) out = { min: Math.max(out.min, value.min), max: Math.min(out.max, value.max) };
-    else if (Array.isArray(out) && Array.isArray(value)) { const had: string[] = out; out = value.filter(v => had.includes(v)); }
+    else if (Array.isArray(out) && Array.isArray(value)) { const had: Decision[] = out; out = value.filter(v => had.includes(v)); }
   }
   return out;
 }

@@ -27,6 +27,16 @@ describe('the kernel', () => {
     // a rule's answer against a user's above it: the user's gave way there
     expect(effective([user('a'), rule('b')])).toEqual([rule('b')]);
   });
+  it('takes both answers of a yes or no as an override, which undeclared isn’t', () => {
+    const yesNo: Candidates = { values: [{ value: true, weight: 1 }, { value: false, weight: 3 }] }, yes: Declaration = { value: true, by: 'user' };
+    expect(choose('x', 'x.v', yesNo, { declared: [yes] })).toMatchObject({ value: true, source: 'user' });
+    const both = { declared: [yes, { value: [true, false], by: 'user' as const }] }, rng = pieceStream(3, 'site/p');
+    const drawn = Array.from({ length: 200 }, () => choose('x', 'x.v', yesNo, { ...both, rng }).value);
+    expect(drawn.filter(v => v === false).length).toBeGreaterThan(100);
+    expect(drawn).toContain(true);
+    // a rule below may still narrow it
+    expect(choose('x', 'x.v', yesNo, { declared: [...both.declared, { value: true, by: 'rule' }] })).toMatchObject({ value: true, source: 'above' });
+  });
   it('chooses within a declared limit', () => {
     const rng = pieceStream(3, 'site/p');
     for (let i = 0; i < 100; i++) {
