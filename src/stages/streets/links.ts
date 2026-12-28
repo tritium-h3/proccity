@@ -5,6 +5,7 @@ import type { RegionNode, StreetSection } from '../../doc/types.js';
 import type { Decisions } from '../../levels/types.js';
 import { shapeOf, type Mouth, type Shape } from './junction.js';
 import { networkOf, type Junction, type Network, type Road } from './network.js';
+import { junctionPieces, type JunctionPiece } from './pieces.js';
 
 /** A road between two junctions, along its `ext`: past the corners (`from`–`to`), and where lines, parking and
  *  planting run (`a`–`b`). */
@@ -19,7 +20,7 @@ export interface Link {
 /** A bend's corner is rounded, and that's all. */
 const BEND: Decisions = { 'junction.control': 'none', 'junction.crosswalks': false, 'junction.corner-radius': 5 };
 
-export interface Blocks { net: Network; shapes: Map<string, Shape>; /** by road, in order along it */ links: Map<string, Link[]> }
+export interface Blocks { net: Network; shapes: Map<string, Shape>; /** by road, in order along it */ links: Map<string, Link[]>; /** each junction as a piece of its street */ junctions: Map<string, JunctionPiece> }
 
 const made = new WeakMap<StreetSection[], { junctions: unknown; blocks: Blocks }>();
 
@@ -36,7 +37,7 @@ export function blocksOf(tree: RegionNode): Blocks {
     for (const m of shape.mouths) { const l = mouths.get(m.arm.road.id); if (l) l.push([m, j]); else mouths.set(m.arm.road.id, [[m, j]]); }
   }
   for (const r of net.roads.values()) links.set(r.id, linksOf(r, mouths.get(r.id) ?? []));
-  const blocks = { net, shapes, links };
+  const blocks = { net, shapes, links, junctions: junctionPieces(net) };
   made.set(sections, { junctions, blocks });
   return blocks;
 }

@@ -2,15 +2,17 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
 import { walk } from '../../doc/tree.js';
 import type { CityDoc, Override, RegionNode, StreetSection } from '../../doc/types.js';
-import { onRoute, sheetOf } from '../../editor/decisions.js';
+import { insideStreet, onRoute, sheetOf } from '../../editor/decisions.js';
 import { pointIn } from '../../editor/reselect.js';
 import type { Declarations } from '../../levels/types.js';
+import { streetParts } from '../../naming/streetParts.js';
 import { declaredIn } from '../../pipeline/declaredIn.js';
 import { generate } from '../../pipeline/generate.js';
 import { overlaid, reach, treeFor } from '../../pipeline/within.js';
 import { StreetPaint } from '../../scene/streets/paint.js';
 import { STAGES } from '../index.js';
 import { stripsOf } from './declared.js';
+import { blocksOf } from './links.js';
 import { section } from './section.js';
 
 const BLOCKS = STAGES.findIndex(s => s.id === 'blocks'), LAST = STAGES.findIndex(s => s.id === 'streets');
@@ -20,7 +22,7 @@ const make = (d: CityDoc) => { // as the editor does: from a tree without the la
   const r = generate({ doc: { ...d, tree: treeFor(d.tree, streets, STAGES) }, fromStage: LAST, stages: STAGES });
   return { ...r, doc: { ...d, overrides: r.overrides, parameters: r.parameters, tree: overlaid(d.tree, r.tree, [streets]) } };
 };
-const on = (n: RegionNode, settings: Declarations): Override => ({ id: 'u', stage: n.stage, kind: n.kind, anchor: pointIn(n), settings, createdAt: '2026-12-27T00:00:00Z' });
+const on = (n: RegionNode, settings: Declarations, piece?: string, id = 'u'): Override => ({ id, ...(piece ? { piece } : {}), stage: n.stage, kind: n.kind, anchor: pointIn(n), settings, createdAt: '2026-12-27T00:00:00Z' });
 const sections = (d: CityDoc) => d.tree.data!.sections!;
 const holding = (d: CityDoc, n: RegionNode) => sections(d).find(s => s.roads.some(r => r.id === n.attrs.road))!;
 const strips = (kind: string) => { const out: RegionNode[] = []; walk(doc.tree, n => { if (n.kind === kind) out.push(n); }); return out; };
@@ -96,6 +98,29 @@ describe('the streets stage', () => {
     const over = new StreetPaint(next.doc.tree).since(p);
     expect(over.length).toBeGreaterThan(0);
     expect(over.length).toBeLessThan(p.all().length / 3);
+  });
+  it('makes each junction a piece of the largest street there, once', () => {
+    const { net, junctions } = blocksOf(doc.tree), seen = new Set<string>();
+    expect(junctions.size).toBe(net.junctions.length);
+    for (const { junction, road, path } of junctions.values()) {
+      expect(seen.has(`${road.id}|${path}`)).toBe(false);
+      seen.add(`${road.id}|${path}`);
+      for (const a of junction.arms) expect('ACL'.indexOf(a.road.category)).toBeGreaterThanOrEqual('ACL'.indexOf(road.category));
+    }
+  });
+  it('holds a value set on one junction there and nowhere else, over the street’s', () => {
+    const at = [...blocksOf(doc.tree).junctions.values()].find(j => j.path === 'junction:2' && j.road.category === 'C')!, own = on(at.road.strips[0], { 'junction.control': 'stop' }, at.path, 'v');
+    const answers = (d: CityDoc) => new Map(d.tree.data!.junctions!.map(j => [j.id, j.decisions['junction.control']]));
+    const was = answers(doc), next = make({ ...doc, overrides: [own] }), now = answers(next.doc);
+    expect(next.dropped).toEqual([]);
+    expect([...now].filter(([id, v]) => v !== was.get(id))).toEqual([[at.junction.id, 'stop']]);
+    // with one on the whole street
+    const both = make({ ...doc, overrides: [own, on(at.road.strips[0], { 'junction.control': 'none' })] });
+    expect(both.dropped).toEqual([]);
+    for (const j of blocksOf(doc.tree).net.on.get(at.road.id)!) if (j.arms.length > 2) expect(answers(both.doc).get(j.id)).toBe(j.id === at.junction.id ? 'stop' : 'none');
+    const part = streetParts(both.doc.tree, at.road.id)!.junctions.find(j => j.path === at.path)!;
+    expect(part.label).toMatch(/^junction with /);
+    expect(insideStreet(both.doc, at.road.strips[0], part, declaredIn(both.doc, STAGES)).find(r => r.entry.key === 'junction.control')).toMatchObject({ value: 'stop', mine: 'stop', limit: { value: 'none', from: { id: at.road.strips[0].id } } });
   });
   it('isn’t made again for an edit to a lot, nor lots for an edit to it', () => {
     const at = STAGES.findIndex(s => s.id === 'layout');

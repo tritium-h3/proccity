@@ -11,7 +11,9 @@ import { declaredAs, effective, isSeveral, isRange, levelOf } from '../levels/de
 import { derive, nodes, Refusal, type Decided, type DerivationNode } from '../levels/derive.js';
 import type { Candidates, Declaration, Declared, Entry, Given } from '../levels/types.js';
 import type { LevelPiece, Part } from '../levels/parts.js';
+import type { BlockPart, JunctionPart, SidePart, StreetPart } from '../naming/streetParts.js';
 import type { DeclaredOn } from '../pipeline/declaredIn.js';
+import { pieceUnder } from '../pipeline/within.js';
 import { describe } from '../stages/buildings/describe.js';
 import { plinthOf } from '../stages/buildings/stage.js';
 import { PARAMETER } from '../stages/declared.js';
@@ -20,8 +22,10 @@ import { givenOn, layLot, RULED, without } from '../stages/layout/stage.js';
 import { heightNeeds, HEIGHT_PARTS } from '../levels/stories.js';
 import { optionsAt, storyOptions } from '../stages/options.js';
 import { BY_STREET, curbsideCandidates, DISTRICTS, onSide, POWER_SIDE } from '../stages/furniture/rules.js';
-import { answersOn, districtIdOf, sideKey, type BlockSide } from '../stages/furniture/sides.js';
+import { answersOn, blockOf, districtIdOf, sideKey, type BlockSide } from '../stages/furniture/sides.js';
 import { routeOf, STREET_KINDS, streetGiven, stripsOf } from '../stages/streets/declared.js';
+import { junctionCandidates, meetingOf } from '../stages/streets/junction.js';
+import { junctionGiven, OWN } from '../stages/streets/pieces.js';
 import { streetCandidates } from '../stages/streets/section.js';
 import { isStreets, LEVEL_ORDER, levelOfKind, settable, settableOn, settingNamed, STREET_LEVELS } from '../stages/values.js';
 
@@ -84,9 +88,10 @@ export function derivationOf(doc: CityDoc, path: RegionNode[], declared: Declare
 const levelRank = (key: string) => (LEVEL_ORDER as readonly string[]).indexOf(levelOf(key));
 
 /** One decision on a piece, from the chain of what's declared on the way down to it. */
-export function rowOf(entry: Row['entry'], path: RegionNode[], chain: Declaration[], made?: Pick<Decided, 'value' | 'candidates'>, gone: { id: string; value: Declared }[] = []): Row {
+export function rowOf(entry: Row['entry'], path: RegionNode[], chain: Declaration[], made?: Pick<Decided, 'value' | 'candidates'>, gone: { id: string; value: Declared }[] = [],
+  /** where a piece that isn't a region is, and its declarations come from */ at?: { depth: number; whence(d: Declaration): From }): Row {
   chain = chain.filter(d => !d.piece);
-  const depth = path.length, whence = (d: Declaration): From => ({ id: d.depth ? path[d.depth - 1]?.id ?? null : null, by: d.by });
+  const depth = at?.depth ?? path.length, whence = at?.whence ?? ((d: Declaration): From => ({ id: d.depth ? path[d.depth - 1]?.id ?? null : null, by: d.by }));
   const above = effective(chain.filter(d => (d.depth ?? 0) < depth)), own = chain.filter(d => d.depth === depth);
   const mine = own.find(d => d.by === 'user'), ruled = own.findLast(d => d.by === 'rule'), limit = above.at(-1);
   const lost = gone.map(g => chain.find(d => d.id === g.id)).find(Boolean);
@@ -222,23 +227,46 @@ function underDistrict(doc: CityDoc, path: RegionNode[], name: string, chain: De
   return chain;
 }
 
-/** A block side's: what stands along it, from its street, its district or its own. */
-export function sideSheet(doc: CityDoc, node: RegionNode, b: BlockSide, declared: DeclaredOn): Row[] {
-  const f = doc.tree.data?.furniture;
-  if (!f) return [];
-  const { byRoad, byRoute } = stripsOf(doc.tree), path = ancestry(doc.tree, b.on.id), strips = byRoad.get(b.road.id) ?? [node];
-  const given = streetGiven([b.on], byRoute.get(routeOf(node)) ?? [node], declared, path.length, ['curbside']), answers = answersOn(f, b), key = sideKey(b.road.id, b.path);
-  const type = String(path.find(p => p.id === districtIdOf(b.on.id))?.attrs['district.type']);
+/** What stands along a block side, or along a whole block (its `sides`): from its street, its district, or its own. */
+function alongSheet(doc: CityDoc, node: RegionNode, path: string, sides: BlockSide[], declared: DeclaredOn): Row[] {
+  const f = doc.tree.data?.furniture, [b] = sides;
+  if (!f || !b) return [];
+  const { byRoad, byRoute } = stripsOf(doc.tree), way = ancestry(doc.tree, b.on.id), strips = byRoad.get(b.road.id) ?? [node], whole = path === blockOf(b.path);
+  const given = streetGiven([b.on], byRoute.get(routeOf(node)) ?? [node], declared, way.length, ['curbside']);
+  const type = String(way.find(p => p.id === districtIdOf(b.on.id))?.attrs['district.type']);
   // a median takes only trees
-  return DISTRICTS.filter(name => b.side !== 'median' || name.startsWith('curbside.tree')).map(name => {
-    const own = strips.flatMap(n => { const ds = declared(n)[name]; return Array.isArray(ds) ? ds.filter(d => d.piece === b.path) : []; }).slice(-1).map((d): Declaration => ({ ...d, piece: undefined, depth: path.length + 1 }));
-    const g = given[name], held = underDistrict(doc, path, name, Array.isArray(g) ? g : []);
+  return DISTRICTS.filter(name => sides.some(s => s.side !== 'median') || name.startsWith('curbside.tree')).map(name => {
+    // its own, and for a side its block's
+    const own = (at: string, deep: number) => strips.flatMap(n => { const ds = declared(n)[name]; return Array.isArray(ds) ? ds.filter(d => d.piece === at) : []; }).slice(-1).map((d): Declaration => ({ ...d, piece: undefined, depth: way.length + deep }));
+    const g = given[name], held = underDistrict(doc, way, name, Array.isArray(g) ? g : []);
     // whether it has trees or benches is its street's, where its district doesn't say
-    const street: Declaration[] = BY_STREET.includes(name) && !held.length ? [{ value: f.routes[routeOf(node)]?.[name] ?? false, by: 'rule', depth: path.length }] : [];
-    const chain = [...held, ...street, ...own], field = settingNamed(STAGES, name)!.field;
-    const row = rowOf(field, [...path.slice(0, -1), node, node], chain, answers[name] === undefined ? undefined : { value: answers[name], candidates: onSide(type, name, b.strip) }, (f.gaveWay?.[key] ?? []).filter(x => x.name === name));
-    return row;
+    const street: Declaration[] = BY_STREET.includes(name) && !held.length ? [{ value: f.routes[routeOf(node)]?.[name] ?? false, by: 'rule', depth: way.length }] : [];
+    const chain = [...held, ...street, ...own(blockOf(b.path), 1), ...(whole ? [] : own(path, 2))], field = settingNamed(STAGES, name)!.field;
+    // a block's sides may differ: then none of them is the block's
+    const answers = sides.filter(s => s.side !== 'median' || sides.length === 1).map(s => answersOn(f, s)[name]), value = answers.every(v => v === answers[0]) ? answers[0] : undefined;
+    const gone = sides.flatMap(s => f.gaveWay?.[sideKey(s.road.id, s.path)] ?? []).filter(x => x.name === name);
+    const whence = (d: Declaration): From => ({ id: d.depth ? way[Math.min(d.depth, way.length) - 1]?.id ?? null : null, by: d.by, ...(d.depth! > way.length ? { piece: blockOf(b.path) } : {}) });
+    return rowOf(field, way, chain, value === undefined ? undefined : { value, candidates: onSide(type, name, b.strip) }, gone, { depth: way.length + (whole ? 1 : 2), whence });
   });
+}
+
+/** What was settled where streets meet: from any of them, or its own. */
+function junctionSheet(doc: CityDoc, { piece }: JunctionPart, declared: DeclaredOn): Row[] {
+  const { byRoad, byRoute } = stripsOf(doc.tree), { junction } = piece;
+  const along = (id: string) => { const strips = byRoad.get(id)!; return streetGiven(strips, byRoute.get(routeOf(strips[0])) ?? strips, declared, 99, ['junction']); };
+  const given = junctionGiven(piece, along, declared), answers = doc.tree.data?.junctions?.find(j => j.id === junction.id)?.decisions ?? {};
+  // (they come from several ways down, so each is found by its edit)
+  const whence = (d: Declaration): From => {
+    const o = doc.overrides.find(x => x.id === d.id);
+    return { id: (o && pieceUnder(doc.tree, o)?.id) ?? null, by: d.by };
+  };
+  return Object.keys(answers).map(name => rowOf(settingNamed(STAGES, name)!.field, [], given[name] ?? [], { value: answers[name], candidates: junctionCandidates(meetingOf(junction), name) }, [], { depth: OWN, whence }));
+}
+
+/** The decisions on a piece inside a street. */
+export function insideStreet(doc: CityDoc, node: RegionNode, p: StreetPart, declared: DeclaredOn): Row[] {
+  if ('piece' in p) return junctionSheet(doc, p as JunctionPart, declared);
+  return alongSheet(doc, node, p.path, 'sides' in p ? (p as BlockPart).sides.map(s => s.side) : [(p as SidePart).side], declared);
 }
 
 export interface SetAbove { from: From; rows: Row[] }

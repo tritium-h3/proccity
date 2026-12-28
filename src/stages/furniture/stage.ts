@@ -8,13 +8,14 @@ import type { GaveWay, RegionNode } from '../../doc/types.js';
 import { area } from '../../grammar/polygon.js';
 import { choose, isSeveral, pieceStream } from '../../levels/decide.js';
 import type { Declaration, Decision, Decisions, Given } from '../../levels/types.js';
+import { pieceKey } from '../declared.js';
 import { kernelOf } from '../kernel.js';
 import { streetGiven, stripsOf } from '../streets/declared.js';
 import { mostly } from '../streets/stretches.js';
 import { blocksOf } from '../streets/links.js';
 import type { Stage } from '../types.js';
 import { CURBSIDE_DECISIONS, alongCandidates, BY_STREET, curbsideCandidates, DISTRICTS, HYDRANTS, onMains, onSide, POWER_SIDE, takes } from './rules.js';
-import { above as aboveSides, districtIdOf, subdistrictIdOf, sideKey, sidesOf } from './sides.js';
+import { above as aboveSides, districtIdOf, subdistrictIdOf, blockOf, sideKey, sidesOf } from './sides.js';
 
 const LINES = 'curbside.power-lines';
 const byUsers = (ds: Given[string] | undefined): Declaration[] => (Array.isArray(ds) ? ds.filter(d => d.by === 'user') : []);
@@ -88,7 +89,7 @@ export const furniture: Stage = {
           const key = sideKey(id, b.path), district = districtIdOf(b.on.id), base = aboveSides({ districts, subdistricts, routes }, route, b.on.id), type = types.get(district) ?? 'undeveloped';
           const above = streetGiven([b.on], own, on, 99, ['curbside']), mine: Decisions = {};
           for (const name of DISTRICTS) {
-            const inside = here.flatMap(n => byUsers(on(n)[name]).filter(d => d.piece === b.path)), users = [...byUsers(above[name]), ...inside];
+            const inside = here.flatMap(n => byUsers(on(n)[name]).filter(d => d.piece === blockOf(b.path) || d.piece === b.path)).sort((p, q) => p.piece!.length - q.piece!.length), users = [...byUsers(above[name]), ...inside];
             if (!users.length) continue;
             // what's declared no lower than the district is in its answer already
             // (its own hold here as a street's do on the street)
@@ -97,11 +98,11 @@ export const furniture: Stage = {
             const free = low.length > 0 && low.length < users.length && isSeveral(low.at(-1)!.value);
             const c = choose('curbside', name, options, { declared: low, stored: free ? usually(name, route, b.on.id) : base[name], rng: pieceStream(seed, key, name), yielding: true });
             const last = users.at(-1)!, v = last.value, held = !c.gaveWay && (isSeveral(v) || c.value === v);
-            kernel.count({ id: b.on.id, kind: b.on.kind }, name, last, held, held ? undefined : 'there’s no room beside the roadway');
+            kernel.count({ id: pieceKey(b.on.id, b.path), kind: 'block side' }, name, last, held, held ? undefined : 'there’s no room beside the roadway');
             if (!held && last.id) (gaveWay[key] ??= []).push({ name, id: last.id, value: v });
             if (c.value !== base[name]) mine[name] = c.value;
             // set on one block side, they run along it whichever side the street's are on
-            if (name === LINES && c.value === true && inside.some(d => d.value === true) && b.side !== 'median') mine[POWER_SIDE] = b.side;
+            if (name === LINES && c.value === true && inside.some(d => d.value === true && d.piece === b.path) && b.side !== 'median') mine[POWER_SIDE] = b.side;
           }
           if ((mine[LINES] ?? base[LINES]) === true) lined.add(route);
           if (Object.keys(mine).length) sides[key] = mine;
