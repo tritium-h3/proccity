@@ -331,6 +331,8 @@ export function createCityScene(container: HTMLElement): CityScene {
         return;
       }
     }
+    // Ground drawn higher or lower takes a flying camera with it (leaving a walk, it rose over the camera).
+    const eye = flyCam.position, above = built?.floorAt && before && before.exaggeration !== v.exaggeration ? eye.y - built.floorAt(eye.x, eye.z) : null;
     if (built) { scene.remove(built.group); built.dispose(); }
     const b = v.tree.geometry.footprint[0]?.[0];
     const size = b ? Math.max(...b.map(p => Math.abs(p[0]))) * 2 : 0;
@@ -341,6 +343,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     if (built.live) built.live.onChange = refreshShadows;
     refreshShadows();
     if (b) fitToSite(size, groundHeightAt(v.tree, 0, 0) * v.exaggeration);
+    if (above !== null && built.floorAt) eye.y = built.floorAt(eye.x, eye.z) + above;
     drawOutlines(v);
   }
 
