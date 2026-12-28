@@ -62,17 +62,9 @@ never repeat, with no list of those taken. Numbering all the city's lots again a
 
 ### Where streets cross a border
 
-This is the largest part, and it changes the streets. Today one queue cuts every sub-district's streets together, so a street can carry on from one
-into the next. That's a good look, and it's also why one edit can move streets across half the city.
-
-The arterials already have the answer. Two districts share **gateways** on their border, placed before either is
-divided, and each side's roads run to them. The same goes for streets: **the rule that makes a border decides where streets cross it**, from the
-densities on both sides, and hands those points to both. A superblock does it for the borders between its sub-districts, and the arterials' rule for
-collectors carried across an arterial.
-
-Then each sub-district cuts its own streets, alone. Changing one's block size moves its streets, and its neighbors' only if the
-crossings move. In seed 1, 213 of 1,303 streets run through more than one sub-district, so this must keep them carrying on as well as
-they do now.
+Today one queue cuts every sub-district's streets together, so a street can carry on from one into the next. It's also why one edit can move
+streets across half the city. Instead the level that made a border decides where streets cross it, as the arterials' gateways do, and each sub-district
+lays its own. That's part of putting streets in the tree: `2026-12-28-streets-in-the-tree-design.md`.
 
 ## Rules
 
@@ -85,8 +77,7 @@ tree, so using something it wasn't given doesn't compile.
   whether they were kept or made. Today a run that makes part of the city can't know them.
 - **Terrain, districts and arterials** are the site's rules. They divide the whole site at once and are handed all of it. That fits the
   principle: they're at the top.
-- **Streets' own dressing** (lanes, junctions, furniture) stays as it is. A street isn't in the tree (a listed departure), so it has no
-  piece above it. It takes about 0.3 s for the city.
+- **Streets** become pieces like any other (`2026-12-28-streets-in-the-tree-design.md`), so their lanes, junctions and furniture are handed down too.
 
 ## What it gives
 
@@ -105,16 +96,16 @@ several. Lots, layout and buildings are about 80% of its 22 s.
 - **Any edit, anywhere, against making it all again.** One test takes decisions from the catalog, declares each on a piece that can hold it, compares with a
   whole run, then undoes it. It replaces the tests of each mechanism, and covers a new decision once it's in the catalog.
 - What's kept is the very same object, and an edit that changes nothing makes nothing.
-- Each step says what it changes in the city, and that's measured. Steps 1, 2 and 4 should change almost nothing, step 3 only house numbers.
+- Each step says what it changes in the city, and that's measured. Only the crossings and the house numbers
+  should change it noticeably.
 
 ## Building it
 
 1. **Sides**, on blocks and then lots.
-2. **The ground**, handed down.
-3. **House numbers** from the street.
-4. **The block's own rule**, and making a piece again only if what it's handed changed. `settles`, `local`, `around`, `within.ts` and `keep.ts` go.
-5. **Crossings on borders**, each sub-district cutting its own streets. This one is looked at with the owner, before and after, and only
-   replaces today's if the streets are at least as good.
+2. **Streets in the tree**, in its three steps.
+3. **The ground**, handed down.
+4. **House numbers** from the street.
+5. **The block's own rule**, and making a piece again only if what it's handed changed. `settles`, `local`, `around`, `within.ts` and `keep.ts` go.
 6. **The view redraws only what changed**, whatever the edit; today an edit higher up redraws everything.
 
 Each step works on its own and is merged on its own. Then the lot footprint.

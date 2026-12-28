@@ -268,7 +268,7 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
 - **Facings aren't carried through cuts.** Clipper doesn't track which edge a new edge came from, so
   blocks and lots work out what they face afterwards (`blocks/edges.ts`, `lots/faces.ts`). Streets don't need it:
   what they run through is found by position.
-- **A street isn't in the tree.** Its roads are, as strips cut by whatever they cross, so a street's answers are
+- **A street isn't in the tree** (planned: `2026-12-28-streets-in-the-tree-design.md`). Its roads are, as strips cut by whatever they cross, so a street's answers are
   kept on the site, by road, and what's declared on one strip is read on them all.
 
 **Buildings**
