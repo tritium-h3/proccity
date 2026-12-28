@@ -85,7 +85,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     const state = doc.stages.find(s => s.id === stage.id);
     const current = tree;
     const seed = stageSeed(doc.seed, stage.id, state?.seedOffset ?? 0);
-    const settings = settingsOf(stage.settings, doc.parameters, seed);
+    const settings = settingsOf([...stage.settings, ...(stage.uses ?? [])], doc.parameters, seed);
     const mine = doc.overrides.filter(o => o.stage === stage.id);
     const kernel = cityKernel({ tree: current, overrides: mine, seed, parameters: doc.parameters, layer });
     if (i === marks) for (const [id, made] of madeFrom(current, doc, stages, kernel)) {

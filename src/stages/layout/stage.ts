@@ -8,7 +8,7 @@
 
 import { childId, walk } from '../../doc/tree.js';
 import type { GaveWay, MultiPolygon, RegionData, RegionNode, Settings } from '../../doc/types.js';
-import { difference, intersect, offsetPolygons, union } from '../../grammar/clipper.js';
+import { difference, intersect, offsetPolygons, remaining, union } from '../../grammar/clipper.js';
 import { area } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { derive, nodes, Refusal, type DerivationNode } from '../../levels/derive.js';
@@ -125,7 +125,7 @@ export function piecesOf(lot: RegionNode, laid: Laid | null): RegionNode[] {
     // slivers left by clipping (a piece's edge against its neighbor's) stay with the yard
     const own = intersect(union(piece, []), left).filter(p => area([p]) >= CRUMB);
     if (!own.length) return;
-    left = difference(left, own);
+    left = remaining(left, own);
     out.push({ id: childId(lot.id, name), name, kind, stage: 'layout', geometry: makeSlab(own), attrs, children: [] });
   };
   if (laid) {

@@ -20,7 +20,7 @@ import { BLOCKED, buildGrid, cellOf, centreOf, HILLS, isUsable, LAND, markRoad, 
 import { placeOnBorder, sharedBorder } from './gateways.js';
 import { pairGateways } from './inside.js';
 import { chooseLinks, type LinkCand } from './links.js';
-import { isStreets } from '../values.js';
+import { streetScope } from '../streets/declared.js';
 import { route } from './route.js';
 import { smoothRoad, tightBends } from './smooth.js';
 import { cutPiece, districtsIn, junctions, loopsOf, pointAt, project, slice } from './loops.js';
@@ -105,7 +105,7 @@ export const arterials: Stage = {
   overridable: { arterial: [NAME_FIELD] },
   // A rename, or a street's own value, applies to the whole route, whichever strip it was made on.
   overrideScope(node, keys) {
-    return keys.some(k => k === 'name' || isStreets(k)) && typeof node.attrs.route === 'string' ? `route:${node.attrs.route}` : node.id;
+    return streetScope(node, keys);
   },
 
   run({ tree, leaves, settings, rng, attr, naming }) {

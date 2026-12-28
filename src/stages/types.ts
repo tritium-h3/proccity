@@ -78,6 +78,8 @@ export interface Stage {
   id: string;
   title: string;
   settings: SettingsSchema;
+  /** settings an earlier stage lists, which this one reads too */
+  uses?: SettingsSchema;
   /** node kind → local settings it accepts as overrides */
   overridable?: Record<string, SettingsSchema>;
   /** the decisions its levels settle a piece at a time (`block.zone`): a user may declare them on a

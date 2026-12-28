@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { MultiPolygon } from '../doc/types.js';
-import { difference, intersect, union } from './clipper.js';
+import { difference, intersect, remaining, union } from './clipper.js';
 import { area } from './polygon.js';
 
 describe('ring nesting', () => {
@@ -36,5 +36,15 @@ describe('a hole holding an island', () => {
     const own = intersect(union(parking, []), left);
     expect(area(own)).toBeCloseTo(area(parking), 0);
     for (const p of own) expect(area([p]), JSON.stringify(p)).toBeGreaterThan(0);
+  });
+});
+
+describe('what remains', () => {
+  it('leaves nothing once all of it is taken, where the library left land in both', () => {
+    // A lot's ground round its building, and the plaza that covers all of it (seed 1's, 2026-12-28).
+    const left: MultiPolygon = [[[[397.213,1618.716],[257.527,1665.089],[240.921,1615.069],[381.6,1568.367]],[[323.342,1631.658],[326.805,1642.09],[327.943,1641.711],[324.481,1631.28]],[[289.463,1614.983],[297.812,1640.133],[350.011,1622.804],[341.661,1597.654]],[[313.417,1601.762],[307.723,1603.653],[309.298,1608.398],[314.992,1606.507],[315.562,1606.318],[316.131,1606.129],[314.556,1601.384]]]];
+    const plaza: MultiPolygon = [[[[397.213,1618.716],[353.474,1633.236],[327.944,1641.712],[324.481,1631.28],[350.011,1622.804],[340.086,1592.909],[341.661,1597.654],[316.131,1606.129],[314.556,1601.384],[287.887,1610.237],[307.723,1603.653],[309.298,1608.398],[289.463,1614.983],[301.275,1650.565],[257.527,1665.089],[240.921,1615.069],[255.476,1610.237],[310.771,1591.88],[336.869,1583.217],[381.6,1568.367]]],[[[326.805,1642.09],[301.275,1650.565],[297.812,1640.133],[323.342,1631.658]]]];
+    expect(area(plaza)).toBeCloseTo(area(left), 0);
+    expect(area(remaining(left, plaza))).toBeLessThan(1);
   });
 });

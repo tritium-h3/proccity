@@ -4,10 +4,15 @@
 import { walk } from '../../doc/tree.js';
 import type { RegionNode } from '../../doc/types.js';
 import { levelOf } from '../../levels/decide.js';
+import { isStreets } from '../values.js';
 import type { Declaration, Given } from '../../levels/types.js';
 
 export const STREET_KINDS = new Set(['arterial', 'collector', 'local']);
 export const routeOf = (n: RegionNode): string => String(n.attrs.route ?? n.attrs.road ?? n.id);
+
+/** A rename, or a street's own value, applies to the whole route, whichever strip it was made on. */
+export const streetScope = (node: RegionNode, keys: string[]): string =>
+  (keys.some(k => k === 'name' || isStreets(k)) && typeof node.attrs.route === 'string' ? `route:${node.attrs.route}` : node.id);
 
 export interface Strips { byRoad: Map<string, RegionNode[]>; byRoute: Map<string, RegionNode[]> }
 export function stripsOf(tree: RegionNode): Strips {

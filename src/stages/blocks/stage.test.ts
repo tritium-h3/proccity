@@ -95,7 +95,7 @@ describe('blocks stage', () => {
 
   it('runs a collector along open land in dense districts only', () => {
     const tree = city(1);
-    expect(tree.data!.blockStats!.edgeStreets).toBeGreaterThan(0);
+    expect(tree.data!.subdistrictStats!.edgeStreets).toBeGreaterThan(0);
     const typeOf = heldBy(tree, 'district', 'district.type');
     walk(tree, n => {
       if (n.kind === 'collector' && n.attrs.edge) expect(['suburban', 'rural'], n.id).not.toContain(typeOf(n.id));

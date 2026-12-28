@@ -83,4 +83,11 @@ describe('strip width', () => {
     const arc: [number, number][] = Array.from({ length: 50 }, (_, i) => [600 * Math.cos(i / 49), 600 * Math.sin(i / 49)]);
     expect(rectWidth(offsetPolyline(arc, 15))).toBeCloseTo(30, 0);
   });
+
+  it('keeps a shifted path near its own, even where it nearly doubles back', () => {
+    const path: [number, number][] = [[0, 0], [250, 50], [0, 50.001 - 0.0005], [10, 60]], out = offsetPath([[0, 0], [250, 0], [0, 0.0005]], 6);
+    for (const [i, p] of out.entries()) expect(Math.hypot(p[0] - [0, 250, 0][i], p[1])).toBeLessThan(25);
+    for (const [i, p] of offsetPath(path, 6).entries()) expect(Math.hypot(p[0] - path[i][0], p[1] - path[i][1])).toBeLessThan(25);
+    expect(offsetPath([[0, 0], [100, 0], [100, 100]], 5)[1]).toEqual([95, 5]);
+  });
 });

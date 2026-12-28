@@ -26,8 +26,9 @@ const ALPHA = 0.9;
 
 export const renderBlocks: StageRenderer = (nodes, ctx) => {
   const polys: { footprint: RegionNode['geometry']['footprint']; rgba: [number, number, number, number] }[] = [];
-  // Arterial strips first: streets paint over them where they meet.
-  walk(ctx.tree, n => { if (n.kind === 'arterial') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(ARTERIAL, ALPHA) }); });
+  // Earlier stages' streets first (arterials, then those along sub-districts' borders): the rest paint over them where they meet.
+  for (const [kind, hex, alpha] of [['arterial', ARTERIAL, ALPHA], ['collector', COLLECTOR, 1]] as const)
+    walk(ctx.tree, n => { if (n.kind === kind && n.stage !== 'blocks') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(hex, alpha) }); });
   for (const n of nodes) {
     if (n.kind === 'block') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(ZONE_COLOUR[n.attrs['block.zone'] as Zone] ?? UNZONED, ALPHA) });
     else if (n.kind === 'collector') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(COLLECTOR, 1) });

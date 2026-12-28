@@ -11,7 +11,7 @@ import {
   type Path64, type Paths64, type PolyPath64,
 } from 'clipper2-ts';
 import type { MultiPolygon, Point2, Ring } from '../doc/types.js';
-import { signedArea } from './polygon.js';
+import { area, signedArea } from './polygon.js';
 
 export const SCALE = 1000;
 
@@ -92,6 +92,20 @@ function boolean(type: ClipType, a: Paths64, b: Paths64 | null): MultiPolygon {
 export const union = (a: MultiPolygon, b: MultiPolygon) => boolean(ClipType.Union, toPaths(a), toPaths(b));
 export const intersect = (a: MultiPolygon, b: MultiPolygon) => boolean(ClipType.Intersection, toPaths(a), toPaths(b));
 export const difference = (a: MultiPolygon, b: MultiPolygon) => boolean(ClipType.Difference, toPaths(a), toPaths(b));
+
+/** What's left of `a` once `part`, a part of it, is taken. The areas must add up: with many edges lying along each
+ *  other the library has left land in both (300 m² of a lot). Taking the polygons one at a time comes out right, in one
+ *  order or the other. */
+export function remaining(a: MultiPolygon, part: MultiPolygon): MultiPolygon {
+  const want = area(a) - area(part), off = (r: MultiPolygon) => Math.abs(area(r) - want), tol = 0.5 + 1e-4 * area(a);
+  let best = difference(a, part);
+  for (const order of part.length > 1 ? [part, [...part].reverse()] : []) {
+    if (off(best) <= tol) break;
+    const each = order.reduce((left, poly) => difference(left, [poly]), a);
+    if (off(each) < off(best)) best = each;
+  }
+  return best;
+}
 
 /** Grow (positive) or shrink (negative) polygons by `delta` metres, mitred corners. */
 export function offsetPolygons(a: MultiPolygon, delta: number): MultiPolygon {
