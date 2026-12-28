@@ -208,7 +208,7 @@ given here.
 | terrain | the site | regions, water | regions |
 | districts | regions | districts | regions |
 | arterials | districts, the river | superblocks, roads, bridges | regions |
-| sub-districts | superblocks | sub-districts | regions |
+| sub-districts | superblocks | sub-districts, the streets along their borders | regions |
 | blocks | sub-districts | blocks, the streets between them | regions |
 | lots | blocks | lots, open ground | regions |
 | layout | lots | buildings' footprints, yards, drives, parking, … | regions, and each lot's answers (`data.layout`) |
