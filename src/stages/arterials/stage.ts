@@ -25,6 +25,7 @@ import { route } from './route.js';
 import { smoothRoad, tightBends } from './smooth.js';
 import { cutPiece, districtsIn, junctions, loopsOf, pointAt, project, slice } from './loops.js';
 import { slivers } from './space.js';
+import { stretchesBeside, without } from './beside.js';
 
 // Distances scale with the city: the routing grid is spacing/35 (20 m at the old 700 m), but at
 // most ~300 cells across; other distances are in cells, spacing or district widths.
@@ -1079,6 +1080,67 @@ export const arterials: SiteStage = {
         extended++;
       }
     }
+    // Roads that would run beside another share it instead (`beside.ts`): the lesser gives up the stretch, joining
+    // the other where they come together. Whatever ended on that stretch carries on to what's left. Never a
+    // bridge's, never the way off the site, and never where that leaves a dead end, splits the network, leaves a
+    // district with no road or lays a road on water.
+    const NEAR = 2.5 * s.roadWidth, LEAST = 2 * s.roadWidth, turn = { angle: (s.junctionAngle * Math.PI) / 180, radius: s.curveRadius };
+    let shared = 0, beside = 0;
+    {
+      const others = (r: Road, rs: Road[]) => rs.filter(o => o !== r).map(o => o.points);
+      const endsOf = (r: Road) => [r.points[0], r.points[r.points.length - 1]];
+      const dead = (rs: Road[]) => rs.flatMap(r => endsOf(r).filter(p => deadAt(p, r, rs))).length;
+      const found = new Map<Road, [number, number][]>();
+      const stretches = (r: Road) => { let x = found.get(r); if (!x) found.set(r, x = stretchesBeside(r.points, others(r, roads), NEAR, LEAST)); return x; };
+      const dry = (line: Point2[]) => samples(line, g.cell / 4).every(p => usable(cellOf(g, p[0], p[1])));
+      const share = (r: Road, stretch: [number, number], apart: number): Road[] | null => {
+        const [from, to] = stretch, L = lineLength(r.points);
+        if ((from < 1 && edgeDist(r.points[0]) < 1) || (to > L - 1 && edgeDist(r.points[r.points.length - 1]) < 1)) return null;
+        const rest = roads.filter(o => o !== r), parts = without(r.points, stretch, rest.map(o => o.points), apart, turn);
+        if (!parts || parts.some(l => sharp(l) || selfCrossing(l))) return null;
+        const last = (l: Point2[], end: boolean) => { const M = lineLength(l), by = Math.min(M, 2 * apart); return end ? slice(l, M - by, M) : slice(l, 0, by); };
+        if ((from > 1 && parts.length && !dry(last(parts[0], true))) || (to < L - 1 && parts.length && !dry(last(parts[parts.length - 1], false)))) return null;
+        const made = parts.map(points => ({ ...r, points })), gone = slice(r.points, from, to);
+        let trial = [...rest, ...made];
+        trial = trial.map(o => {
+          if (o.how === 'bridge' || made.includes(o)) return o;
+          let points = o.points;
+          for (const start of [true, false]) {
+            const p = start ? points[0] : points[points.length - 1];
+            if (!deadAt(p, o, trial) || project(gone, p).d > s.roadWidth) continue;
+            const on = trial.filter(x => x !== o).map(x => ({ x, ...project(x.points, p) })).reduce((a, b) => (b.d < a.d ? b : a));
+            const foot = pointAt(on.x.points, on.at), next = start ? [foot, ...points] : [...points, foot];
+            if (on.d < 2 * NEAR && !sharp(next) && dry([p, foot])) points = next;
+          }
+          return points === o.points ? o : { ...o, points };
+        });
+        // Two that ran together to an end nothing else reaches: the one that stays is cut back to where they now meet.
+        for (const o of [...trial]) for (const start of [true, false]) {
+          if (o.how === 'bridge' || !trial.includes(o)) continue;
+          const p = start ? o.points[0] : o.points[o.points.length - 1];
+          if (!deadAt(p, o, trial) || project(gone, p).d > NEAR) continue;
+          const js = junctions(o.points, others(o, trial), s.roadWidth);
+          trial.splice(trial.indexOf(o), 1, ...(js.length ? [{ ...o, points: start ? slice(o.points, js[0], lineLength(o.points)) : slice(o.points, 0, js[js.length - 1]) }] : []));
+        }
+        const before = servedBy(roads), after = servedBy(trial);
+        if (dead(trial) > dead(roads) || pieces(trial) > pieces(roads) || [...before].some(k => !after.has(k))) return null;
+        const still = made.reduce((t, m) => t + stretchesBeside(m.points, others(m, trial), NEAR, LEAST).reduce((x, [a, b]) => x + b - a, 0), 0);
+        if (still > stretches(r).reduce((x, [a, b]) => x + b - a, 0) / 2) return null; // (no headway)
+        return trial.map(x => (made.length > 1 && x.points === made[1].points ? { ...x, id: `road:${nextId++}` } : x));
+      };
+      for (let guard = 0; guard < 30; guard++) {
+        const todo = roads.filter(r => r.how !== 'bridge').flatMap(r => stretches(r).map(at => ({ r, at })))
+          .sort((x, y) => ORDER.indexOf(x.r.how) - ORDER.indexOf(y.r.how) || lineLength(x.r.points) - lineLength(y.r.points));
+        beside = todo.length;
+        let next: Road[] | null = null;
+        for (const { r, at } of todo) { for (const apart of [s.curveRadius, NEAR]) if ((next = share(r, at, apart))) break; if (next) break; }
+        if (!next) break;
+        roads.splice(0, roads.length, ...next);
+        found.clear();
+        shared++;
+      }
+      if (shared) localLoops = loopsOf(roads.map(r => r.points), s.roadWidth).filter(h => districtsIn(h, footprints, s.usableWidth).length < LOOP_DISTRICTS).length;
+    }
     // Dead ends: road ends that meet no other road and aren't on the site edge. Expected 0.
     let deadEnds = 0;
     for (const r of roads) for (const p of [r.points[0], r.points[r.points.length - 1]]) {
@@ -1163,7 +1225,7 @@ export const arterials: SiteStage = {
           loops: links.chosen.filter(i => !links.tree.has(i) && cands[i].kind !== 'exit').length,
           exits: links.chosen.filter(i => cands[i].kind === 'exit').length, bridges,
           gateways: new Set(gates.flat().map(x => `${x.at[0]},${x.at[1]}`)).size,
-          throughRoads: through, askew, merged, forks, localLoops, loopsOpened: opened, trimmed, extended, borderRoads, directs, tees, stars, joins, leaves: links.leaves.length, crowded, deadEnds,
+          throughRoads: through, askew, merged, forks, localLoops, loopsOpened: opened, trimmed, extended, shared, beside, borderRoads, directs, tees, stars, joins, leaves: links.leaves.length, crowded, deadEnds,
           connectors, unreachable,
           tightCurves: roads.reduce((m, r) => m + tightBends(r.points, s.curveRadius), 0),
           slivers: sliverCount, overGrade: Math.round(overGrade), ms: Math.round(performance.now() - t0),

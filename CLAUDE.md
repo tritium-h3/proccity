@@ -291,6 +291,9 @@ update the document's list of departures.
       `extension`), straight on first, then free to turn, never crossing itself or making a
       hairpin. That always closes a loop, often a small one: the owner (2026-11-25) prefers rare
       small loops to dead ends. The grid is re-marked first (removed pieces were still on it).
+    - Then **roads that would run beside another share it** (`beside.ts`, `2026-12-29-roads-beside-design.md`), whatever laid
+      them: the lesser gives up the stretch and meets the other at the Junction angle (`shared`; `beside` counts what's left).
+      Special cases caught only border and through roads; spokes, joins and tees made wedges along borders in 1 city of 7.
     - Path points along a border snap onto it, unless a road already runs there. Road ids come from a counter. Bands have round
       ends. Roads are cut out of districts (`arterial` + `superblock`) and the river (`bridge`
       + `water`). `data.roads` keeps the centrelines (with `how`, for diagnosis); the stats count compromises (`deadEnds`
