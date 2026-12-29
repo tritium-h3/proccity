@@ -62,7 +62,7 @@ export const buildings: Stage = {
 
 function built(block: RegionNode, { kernel, rng }: BlockKit): BlockMade {
   const seed = Math.floor(rng() * 2 ** 32), ground = heightOn(block.data?.relief), data = new Map<string, RegionData>();
-  const stats: Record<string, number> = { buildings: 0, derived: 0, refused: 0, threw: 0 };
+  const stats: Record<string, number> = { buildings: 0, derived: 0, refused: 0, threw: 0 }, gaveUp: NonNullable<BlockMade['gaveUp']> = [];
   for (const lot of block.children.filter(l => l.data?.layout && l.children.some(c => c.kind === 'building')).sort((a, b) => a.id.localeCompare(b.id))) {
     const fromAbove = givenOn(kernel.declaredOn, lot);
     // the layout rebuilt from its decisions: each building's shape and doors
@@ -144,8 +144,12 @@ function built(block: RegionNode, { kernel, rng }: BlockKit): BlockMade {
         if (e instanceof Refusal) { stats.refused++; stats[`refused:${e.rule}`] = (stats[`refused:${e.rule}`] ?? 0) + 1; }
         else if (e instanceof Error && /derivation/.test(e.message)) stats.threw++;
         else throw e;
+        gaveUp.push({
+          piece: region.id, what: `${block.attrs['block.zone']} ${b.role}`, why: e.message,
+          handed: { height: mm(b.height), plinth, parts: (shape.parts ?? [shape]).map(p => p.poly), given: Object.fromEntries(Object.entries(all).map(([k, g]) => [k, Array.isArray(g) ? g.map(d => `${d.by}: ${JSON.stringify(d.value)}`).join(', ') : g])) },
+        });
       }
     }
   }
-  return { data, counts: stats };
+  return { data, counts: stats, gaveUp };
 }

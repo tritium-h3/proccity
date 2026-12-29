@@ -184,7 +184,7 @@ function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): 
   const zone = block.attrs['block.zone'], lots = block.children.filter(n => n.kind === 'lot').sort((a, b) => a.id.localeCompare(b.id));
   if (typeof zone !== 'string' || !lots.length) return {};
   const seed = Math.floor(rng() * 2 ** 32), children = new Map<string, RegionNode[]>(), data = new Map<string, RegionData>();
-  const stats: Record<string, number> = { lots: 0, built: 0, empty: 0, vacant: 0, unusable: 0, buildings: 0, threw: 0, rowBlocks: 0, rowRetries: 0, rowsDropped: 0 };
+  const stats: Record<string, number> = { lots: 0, built: 0, empty: 0, vacant: 0, unusable: 0, buildings: 0, threw: 0, rowBlocks: 0, rowRetries: 0, rowsDropped: 0 }, gaveUp: NonNullable<BlockMade['gaveUp']> = [];
   const hasUser = (g: Given) => Object.values(g).some(ds => Array.isArray(ds) && effective(ds).some(d => d.by === 'user'));
   type Tried = { laid: Laid | null | 'threw'; given: Given; gone: { name: string; declaration: Declaration }[]; /** what it drew without the users' */ drawn?: Decisions };
   const plain = (lot: RegionNode, given: Given, keep?: Decisions): Laid | null | 'threw' => {
@@ -240,7 +240,7 @@ function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): 
   lots.forEach((lot, i) => {
     stats.lots++;
     const t = laid[i], l = t.laid === 'threw' ? null : t.laid;
-    if (t.laid === 'threw') stats.threw++;
+    if (t.laid === 'threw') { stats.threw++; gaveUp.push({ piece: lot.id, what: `${zone} lot`, why: 'its layout broke down', handed: { row } }); }
     fare(kernel, { id: lot.id, kind: 'lot' }, t.given, l?.tree ?? null, t.gone);
     if (!l) stats.unusable++;
     else {
@@ -252,5 +252,5 @@ function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): 
     }
     children.set(lot.id, piecesOf(lot, l));
   });
-  return { children, data, counts: stats };
+  return { children, data, counts: stats, gaveUp };
 }

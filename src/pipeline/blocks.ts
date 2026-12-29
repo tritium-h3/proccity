@@ -10,7 +10,7 @@ import { makeSlab } from '../grammar/slab.js';
 import { declarer, type Layer } from '../stages/declared.js';
 import { cityKernel } from '../stages/kernel.js';
 import { resolveAttr, settingsOf, settled } from '../stages/settings.js';
-import type { Stage } from '../stages/types.js';
+import type { GaveUp, Stage } from '../stages/types.js';
 import { fieldsOf, settingNamed } from '../stages/values.js';
 import { refusedIn, resolveOverrides, type DroppedOverride, type Resolution } from './overrides.js';
 import { createRng, digest, stageSeed } from './seeds.js';
@@ -53,6 +53,7 @@ function facing(sides: OutlineSide[]): unknown {
 /** A block being made: with a stand-in for the way down to it, holding only what's declared there. */
 export class Made {
   readonly dropped: DroppedOverride[] = [];
+  readonly gaveUp: GaveUp[] = [];
   readonly report: Record<string, StageReport>;
   readonly handed: string;
   private readonly top: RegionNode;
@@ -101,6 +102,7 @@ export class Made {
       attr: name => resolveAttr(way, name, settings, layer.values, v => settled(settingNamed(all.stages, name)!.field, v, seed, block.id)),
     });
     if (out.attrs) block.attrs = out.attrs;
+    for (const g of out.gaveUp ?? []) this.gaveUp.push({ ...g, stage: stage.id });
     attachTo(block, out.children ?? new Map());
     for (const [id, data] of out.data ?? []) note(ancestry(block, id).at(-1)!, data, stage.id);
     const created: RegionNode[] = stage.run ? [block] : [];

@@ -173,6 +173,9 @@ A rule that can't build its piece refuses, and the level above tries its other d
 something works. What the user declared is held throughout. If nothing works, the user's declarations
 give way on that piece only, the most distant first. If it can't be built even without them, the piece
 takes its fallback. **Refusals never leave their stage**: a person may have approved the one before.
+**So a stage never hands down what the next can't make.** Where one does, that's a mistake in how the piece was planned; it's
+logged (`pipeline/gaveUp.ts`, `scripts/gave-up.ts`) and fixed there. A piece that has a fallback of its own, like a lot left
+empty, isn't one.
 
 ## Principles
 

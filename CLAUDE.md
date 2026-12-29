@@ -733,6 +733,11 @@ update the document's list of departures.
   **Each piece tells how it went** (`data.report`, `reports.ts`): each block, and the site for the stages that make the whole of it, keeps what each
   stage counted and how users' values fared. The city's (`countsOf`) is the sum, over blocks kept and made alike, so a partial run judges a value
   as a whole one does. The user is told only of what misses more than it did (`told`).
+  **What gives up at a stage's boundary is logged, never kept** (`gaveUp.ts`, `GenerateResult.gaveUp`; the owner, 2026-12-29): refusals don't
+  cross stages, so a stage must not hand down what the next can't make. The page logs what a run gave up on to the console;
+  `npx tsx scripts/gave-up.ts [seed] [word]` lists a whole city's by kind, and in full those with the word. **Run it when a stage's rules change,
+  and tell the owner what it shows**; `buildings/stage.test.ts` lists the kinds known. An empty lot isn't one: it's a fine fallback
+  (perhaps a pocket park or a monument one day).
   **A user's value moves only what it makes impossible** (the owner, 2026-12-27): a lot or building users declared
   something on is first derived without it (`withoutUsers`, on its usual stream), then with it, keeping what it drew
   (`BuildInput.keep`): a value that still fits stays, a number moves to its nearest step, a choice is drawn again from

@@ -129,4 +129,15 @@ export interface BlockMade {
   /** by the id of the block or a piece in it */
   data?: Map<string, RegionData>;
   counts?: Record<string, number>;
+  /** what it couldn't make of what the stages before handed it */
+  gaveUp?: Omit<GaveUp, 'stage'>[];
+}
+/** A piece a stage was handed and couldn't make, with nothing to fall back to: for a log (`pipeline/gaveUp.ts`). */
+export interface GaveUp {
+  piece: string; stage: string;
+  /** what kind of piece ("LR main building") */
+  what: string;
+  why: string;
+  /** what it was handed that bears on it */
+  handed: Record<string, unknown>;
 }
