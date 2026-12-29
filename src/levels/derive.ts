@@ -156,10 +156,10 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
         node.decided.push({ name, value, candidates: possible, adjusted: k === 0 && have !== undefined && opts[0] !== have, above: false, ...(user ? { user } : {}) });
         return value;
       };
-      const left = (name: string, value: number, options: Candidates): void => {
+      const left = (name: string, value: number, options: Candidates, within = 0.05): void => {
         const d = declared(name), ds = chains.get(name), by = ds && effective(ds).findLast(x => x.by === 'user');
-        const off = (x: number) => Math.abs(x - value) > 0.05;
-        if (typeof d === 'number' ? off(d) : isRange(d) && (value < d.min - 0.05 || value > d.max + 0.05)) refuse(`${name} was declared as ${showDeclared(d!)}, and ${value.toFixed(1)} is left`);
+        const off = (x: number) => Math.abs(x - value) > within;
+        if (typeof d === 'number' ? off(d) : isRange(d) && (value < d.min - within || value > d.max + within)) refuse(`${name} was declared as ${showDeclared(d!)}, and ${value.toFixed(1)} is left`);
         node.attrs[name] = value;
         node.decided.push({ name, value: typeof d === 'number' ? d : value, candidates: options, adjusted: false, above: typeof d === 'number', left: true, ...(by ? { user: by } : {}) });
       };

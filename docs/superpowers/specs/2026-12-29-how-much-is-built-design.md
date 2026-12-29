@@ -3,7 +3,7 @@
 The second group of the reconciling list (`2026-12-28-reconciling-design.md`, "What else"): items 3 (coverage and floor
 area) and 4 (parking and floor area).
 
-**Status: for the owner to review.**
+**Status: built (2026-12-29). What differs is under "As built".**
 
 ## Today
 
@@ -135,3 +135,33 @@ there and reach the street; what's stored rebuilds the same lot; undo is exact. 
 
 Parking structures and underground parking, spaces on the street, and M lots' coverage. The usual coverage of each zone
 stays as it is: once it's a decision, a town core that should be denser is one number to change.
+
+## As built
+
+Seeds 1 and 4, medians (compare "Today"):
+
+| zone | share of the lot covered | floor area ÷ lot area | lots with a parking area | floor per space |
+|---|---|---|---|---|
+| LC | 21%, 14% | 0.21, 0.14 | 100%, 100% | 27, 26 m² |
+| LO | 17%, 17% | 0.18, 0.18 | 99%, 100% | 36, 36 m² |
+| HC | 32%, 31% | 0.61, 0.61 | 4%, 3% | 46, 46 m² |
+| MC | 28%, 27% | 0.29, 0.29 | 90%, 85% | 26, 26 m² |
+| MO | 26%, 28% | 0.56, 0.65 | 59%, 62% | 36, 36 m² |
+| MR | 29%, 29% | 1.09, 1.12 | 88%, 84% | 97, 97 m² |
+| MCR | 26%, 26% | 0.83, 0.87 | 85%, 78% | 53, 56 m² |
+
+Houses and U zones are as they were, and so are the empty lots and the rows. Making a 10 km city takes about a tenth longer.
+
+- **M lots gave way most**, now that their cars must fit: median floor area is down by a quarter to 40% (seed 1: MR 1.53 to 1.09, MCR 1.36 to
+  0.83, MO 0.94 to 0.56; seed 4: MR 1.54 to 1.12, MCR 1.41 to 0.87, MO 0.88 to 0.65).
+- **A house's stories** are settled by its lot only where a floor ratio is declared. Otherwise they're the building's, and the
+  lot shows no floor ratio.
+- **A row keeps to what's declared above it**: its depth and height are settled within the coverage and floor ratio. A row that would make a lot
+  miss any of the three is given up, unless it was declared.
+- **A lot's area is all of it**, handed down as `lot.area`, though a concave lot is laid out on its largest convex part.
+- **On odd-shaped lots an exact value may not hold**: declared for a whole 6 km city, a coverage of 0.3 missed on 222 of 15,600 lots, a
+  floor ratio of 1 on 66, a coverage of 0.2–0.4 on 39, and an upper limit alone on 1.
+- **Six spaces a lot missed on 1,833**, nearly all small H lots with no room for them.
+- MR and MCR take a scheme that can park on their lot nine times in ten, may park in front where they can't behind, and a drive to parking
+  behind may run down either side.
+- Parking behind that its drive can't reach is refused.

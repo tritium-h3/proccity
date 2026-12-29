@@ -126,8 +126,8 @@ The list agreed with the owner (2026-12-28), from going through every rule. *New
 **On a lot**
 1. **Width**: side yards + building + drive or side parking. The building's width can't be declared, and both yards share a value.
 2. **Depth**: setback + building + back yard + parking. *New*: the back yard.
-3. **Coverage and floor area**: width × depth, × stories. *New*: both.
-4. **Parking and floor area**: it assumes a story every 3.5 m, not the real ones, and is cut short where it doesn't fit.
+3. **Coverage and floor area**: width × depth, × stories. *New*: both. (Built: `2026-12-29-how-much-is-built-design.md`.)
+4. **Parking and floor area**: it assumes a story every 3.5 m, not the real ones, and is cut short where it doesn't fit. (Built, with 3.)
    *New*: the number of spaces.
 5. **Several buildings on an M lot**: count × size + gaps, with the count settled last.
 6. **The back yard**: garage, garden and rear path are settled in turn, so a declared garden can't claim its room.

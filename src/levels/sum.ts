@@ -17,6 +17,8 @@ export interface Part {
   /** nearest this with nothing to draw from */
   fallback?: (room: number) => number;
   step: number;
+  /** what it was before is kept only where it's still usual (`Candidates.follows`) */
+  follows?: boolean;
 }
 
 const EPS = 1e-6, MM = 1e-3;
@@ -76,7 +78,7 @@ export function settle(k: RuleKit, total: number, parts: Part[], why: string): R
     else {
       const own = toward(meet(h, fits), p.within?.(room) ?? p.usual), left = leftOf([room, room], waiting.map(x => usually(x, held.get(x)!)));
       const usual = onSteps(toward(own, left), p.step), base = candidates(p, fits) as Extract<Candidates, { min: number }>;
-      const c = { ...base, min: Math.min(base.min, usual[0]), max: Math.max(base.max, usual[1]), usual, ...(p.fallback ? { fallback: Math.min(usual[1], Math.max(usual[0], Math.round(p.fallback(room) / p.step) * p.step)) } : {}) };
+      const c = { ...base, min: Math.min(base.min, usual[0]), max: Math.max(base.max, usual[1]), usual, ...(p.follows ? { follows: true } : {}), ...(p.fallback ? { fallback: Math.min(usual[1], Math.max(usual[0], Math.round(p.fallback(room) / p.step) * p.step)) } : {}) };
       v = Number(k.decide(p.name, c, candidates(p, could(p))));
     }
     out[p.name] = v;

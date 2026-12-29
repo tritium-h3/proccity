@@ -203,7 +203,8 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
           tried.add(name);
           // (stories, height and roof add up, so one declared moves the others: its own tests are in levels/)
           const sum = (k: string) => k === 'layout.height' || /^(stack|body|roof)\.(.*(stories|height|pitch|break|parapet))$/.test(k);
-          const kept = fitting(doc, l, name).filter(([k]) => !(sum(name) && sum(k))), now = made(doc, l), moved = kept.filter(([k, v]) => now[k] !== v);
+          // (and how many cars park follows the floor area)
+          const kept = fitting(doc, l, name).filter(([k]) => !(sum(name) && sum(k)) && k !== 'layout.spaces'), now = made(doc, l), moved = kept.filter(([k, v]) => now[k] !== v);
           if (!moved.length) continue;
           // allowed only if they can't all be had together
           const split = (own: boolean) => Object.fromEntries(kept.filter(([k]) => (k in building(l)) === own));

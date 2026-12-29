@@ -18,7 +18,7 @@ import { lotFromCity } from '../../levels/fromCity.js';
 import { houseStyles } from '../../levels/building.js';
 import { plinthOf } from '../blocks/relief.js';
 import { decisionEntry } from '../../levels/library.js';
-import { depthToBuildOn, GROUND_LEVELS, layoutDecisions } from '../../levels/layout.js';
+import { depthToBuildOn, meanDepth, GROUND_LEVELS, layoutDecisions } from '../../levels/layout.js';
 import { partsOf, startShape } from '../../levels/shape.js';
 import { HEIGHT_PARTS } from '../../levels/stories.js';
 import { LINKED } from '../../levels/links.js';
@@ -54,7 +54,7 @@ export function layLot(lot: RegionNode, given: Given, seed: number, stored?: Dec
   if (!ring) return null;
   const input = lotFromCity(ring as P2[], String(lot.attrs.edges ?? ''), lot.attrs.front as string | undefined);
   if (!input || checkConvexFootprint(input.footprint)) return null;
-  const r = derive('lot', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, draw: false, given: input.front !== undefined ? { ...given, 'layout.front': input.front } : given, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }), ...(keep ? { keep: { decisions: keep, stream: name => pieceStream(seed, lot.id, name) } } : {}) });
+  const r = derive('lot', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, draw: false, given: { ...given, 'lot.area': area(lot.geometry.footprint), ...(input.front !== undefined ? { 'layout.front': input.front } : {}) }, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }), ...(keep ? { keep: { decisions: keep, stream: name => pieceStream(seed, lot.id, name) } } : {}) });
   const out: Laid = { buildings: [], barriers: [], ground: {}, decisions: r.decisions, origin: input.origin, tree: r.tree };
   const barriers: P2[][] = [], ground: Record<string, P2[][]> = {};
   const visit = (n: DerivationNode) => {
@@ -73,7 +73,7 @@ export function layLot(lot: RegionNode, given: Given, seed: number, stored?: Dec
 }
 
 /** What a layout decides: what users declare of anything else moves nothing on a lot. */
-export const LAYOUT_DECISIONS: ReadonlySet<string> = new Set([...layoutDecisions.map(e => e.key), ...HEIGHT_PARTS]);
+export const LAYOUT_DECISIONS: ReadonlySet<string> = new Set([...layoutDecisions.map(e => e.key), ...HEIGHT_PARTS, 'roof.parapet']);
 
 const NO_ROW: Decisions = { 'layout.party-wall': 'none' };
 
@@ -176,17 +176,23 @@ export const layout: Stage = {
   ],
   // A row: a block's lots built side line to side line. A user may say no rows (or rows) for a block or
   // anything above it; rows only in H zones.
-  // Anything else a layout decides may be declared too, and what a row decides for its buildings.
-  decisions: [...layoutDecisions.filter(e => e.key !== 'lot.empty' && e.key !== 'layout.front'), ...HEIGHT_PARTS.map(decisionEntry), ...['building.row', 'building.style', 'wall.color', 'roof.color'].map(decisionEntry)],
+  // Anything else a layout decides may be declared too, what a row decides for its buildings, and a flat roof's parapet,
+  // which leaves its stories less of the height.
+  decisions: [...layoutDecisions.filter(e => e.key !== 'lot.empty' && e.key !== 'layout.front'), ...HEIGHT_PARTS.map(decisionEntry), ...['roof.parapet', 'building.row', 'building.style', 'wall.color', 'roof.color'].map(decisionEntry)],
 
   // a row holds its whole block together
   block: { reads: ['district.type', 'subdistrict.step'], make: laidOut },
 };
 
-/** How deep a lot is behind its front, if its zone's building fits on it. */
-function depthOf(lot: RegionNode, zone: string): number | null {
+/** What a zoning rule says of how much is built on a lot. */
+const AMOUNTS = new Set(['layout.coverage', 'layout.floor-ratio', 'layout.spaces']);
+
+/** How deep a lot is behind its front, if its zone's building fits on it: at most, and on average across it. */
+function depthOf(lot: RegionNode, zone: string): [number, number] | null {
   const ring = lot.geometry.footprint[0]?.[0], input = ring && lotFromCity(ring as P2[], String(lot.attrs.edges ?? ''), lot.attrs.front as string | undefined);
-  return !input || checkConvexFootprint(input.footprint) ? null : depthToBuildOn(startShape(input.footprint, input.context, 0, 1), zone, input.front);
+  if (!input || checkConvexFootprint(input.footprint)) return null;
+  const s = startShape(input.footprint, input.context, 0, 1), deep = depthToBuildOn(s, zone, input.front);
+  return deep === null ? null : [deep, Math.min(deep, meanDepth(s, area(lot.geometry.footprint), input.front))];
 }
 
 function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): BlockMade {
@@ -224,14 +230,20 @@ function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): 
   const refused = (lot: RegionNode, t: Tried) =>
     lot.attrs['lot.empty'] !== true && emptied(t) && (() => { const free = lay(lot, NO_ROW).laid; return free !== 'threw' && free?.decisions['lot.empty'] === false; })();
 
+  // How much is built is declared above the row, which may only narrow it: a lot that could hold it but for the row.
+  const missed = (lot: RegionNode, t: Tried) => {
+    const names = t.gone.filter(g => AMOUNTS.has(g.name) && g.declaration.by === 'user').map(g => g.name);
+    return names.length > 0 && (() => { const free = lay(lot, NO_ROW); return !emptied(free) && names.some(n => !free.gone.some(g => g.name === n)); })();
+  };
+
   // The block's level first: its row, fitted to the shallowest of its lots, or none if one of them refuses it anyway.
   const own = settingsAt(attr, LAYOUT_NAMES, settingsFrom(settings, LAYOUT_NAMES));
   const piece = { id: block.id, kind: 'block', footprint: block.geometry.footprint };
-  const depths = zone[0] !== 'H' ? [] : lots.filter(l => l.attrs['lot.empty'] !== true).flatMap(l => depthOf(l, zone) ?? []);
-  const { row: drawn, mandated: declared } = blockRow(zone, piece, kernel, { storefront: Number(own.rowStorefront), other: Number(own.rowOther) }, Math.min(...depths));
+  const depths = zone[0] !== 'H' ? [] : lots.filter(l => l.attrs['lot.empty'] !== true).flatMap(l => { const d = depthOf(l, zone); return d ? [d] : []; });
+  const { row: drawn, mandated: declared } = blockRow(zone, piece, kernel, { storefront: Number(own.rowStorefront), other: Number(own.rowOther) }, { least: Math.min(...depths.map(d => d[0])), mean: [Math.min(...depths.map(d => d[1])), Math.max(...depths.map(d => d[1]))] });
   let row = drawn, laid = lots.map(lot => lay(lot, row));
   // (a declared row is never given up for the whole block)
-  if (row['layout.party-wall'] === 'both' && !declared && lots.some((lot, i) => refused(lot, laid[i]))) {
+  if (row['layout.party-wall'] === 'both' && !declared && lots.some((lot, i) => refused(lot, laid[i]) || missed(lot, laid[i]))) {
     row = NO_ROW; laid = lots.map(lot => lay(lot, row)); stats.rowsDropped++;
   }
   // Only the lots that can't take a declared row are laid without it.

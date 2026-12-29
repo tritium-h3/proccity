@@ -90,7 +90,7 @@ describe('the block\'s row decisions', () => {
     expect(Number(blockRow('HR', piece('site/c'), k(), { storefront: 0, other: 1 }).row['layout.setback'])).toBeGreaterThanOrEqual(2);
   });
   it('fits the shallowest of its lots, keeping what was declared', () => {
-    const row = (least: number, settings?: Override['settings']) => blockRow('HR', piece('site/c'), k(settings ? [{ id: 'u', stage: 'layout', kind: 'block', anchor: [25, 25], settings, createdAt: 't' }] : []), { storefront: 0, other: 1 }, least).row;
+    const row = (least: number, settings?: Override['settings']) => blockRow('HR', piece('site/c'), k(settings ? [{ id: 'u', stage: 'layout', kind: 'block', anchor: [25, 25], settings, createdAt: 't' }] : []), { storefront: 0, other: 1 }, { least, mean: [least, least] }).row;
     const of = (r: ReturnType<typeof row>) => [Number(r['layout.setback']), Number(r['layout.building-depth'])];
     for (let least = 14; least < 30; least += 0.7) { const [setback, depth] = of(row(least)); expect(setback + depth + 3, `${least} m`).toBeLessThanOrEqual(least); expect(depth).toBeGreaterThanOrEqual(9); }
     // a setback or a back yard declared leaves the building less

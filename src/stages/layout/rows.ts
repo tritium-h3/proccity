@@ -17,7 +17,8 @@ import { profileOf } from '../../levels/layout.js';
 import { heldTo, type Part } from '../../levels/sum.js';
 import { houseRoof, STYLES } from '../../levels/house.js';
 import { none } from '../../levels/decide.js';
-import { heightNeeds, withStories } from '../../levels/stories.js';
+import { heightsWithin, spanDeclared } from '../../levels/amounts.js';
+import { heightIn, heightNeeds, withStories } from '../../levels/stories.js';
 import type { Candidates } from '../../levels/types.js';
 import type { CityKernel, Piece } from '../types.js';
 
@@ -49,9 +50,13 @@ export function blockStream(seed: number, id: string): () => number {
 export const rowCandidates = (zone: string, share = 0.5): Candidates =>
   (zone[0] === 'H' ? { values: [{ value: 'both', weight: share }, { value: 'none', weight: 1 - share }] } : { values: [{ value: 'none' }] });
 
-/** The row a block of this zone decides, for lots at least `least` deep, with whether it was declared (then it's
+/** How deep a row's lots are: the shallowest; and the area over the width, of the least and the most of them (a row's
+ *  building goes from side to side, so its share of the lot is its depth's share of that). */
+export interface Depths { least: number; mean: [number, number] }
+
+/** The row a block of this zone decides, for lots so deep, with whether it was declared (then it's
  *  never given up for the whole block). Outside the H zones: no row. */
-export function blockRow(zone: string, block: Piece, kernel: CityKernel, shares: RowShares, least = Infinity): { row: Decisions; mandated: boolean } {
+export function blockRow(zone: string, block: Piece, kernel: CityKernel, shares: RowShares, { least, mean }: Depths = { least: Infinity, mean: [Infinity, Infinity] }): { row: Decisions; mandated: boolean } {
   const h = zone[0] === 'H', storefront = zone === 'HC' || zone === 'HCR' || zone === 'HCO';
   const share = !h ? 0 : storefront ? shares.storefront : shares.other;
   const party = rowCandidates(zone, share);
@@ -64,15 +69,21 @@ export function blockRow(zone: string, block: Piece, kernel: CityKernel, shares:
   const says = (name: string) => kernel.declared(block, name), part = (name: string, usual: [number, number], possible: [number, number]): Part => ({ name, possible, usual, step: 0.5 });
   const back = heldTo(part('layout.back-yard', [0, 0], [0, Infinity]), says('layout.back-yard'))[0], room = Math.floor((least - Math.max(back, BACK[zone] ?? 0)) * 2) / 2;
   const front = part('layout.setback', t.setback, [0, 20]), body = part('layout.building-depth', t.depth, [6, 60]);
+  // and no more nor less of each lot than what's declared to be covered
+  const cover = spanDeclared(says('layout.coverage')), floors = spanDeclared(says('layout.floor-ratio')), covered = cover ? cover[1] * mean[0] : Infinity;
+  if (cover?.[0]) { const lo = Math.min(60, Math.ceil(cover[0] * mean[1] * 2) / 2); body.usual = [Math.max(body.usual[0], lo), Math.max(body.usual[1], lo)]; }
   /** as usual, or as near as what's left for it allows */
   const within = (p: Part, most: number): Candidates => halfMeters([Math.min(p.usual[0], Math.max(p.possible[0], most)), Math.min(p.usual[1], Math.max(p.possible[0], most))], [p.possible[0], p.possible[1]]);
   const low = (p: Part) => { const d = says(p.name), h = heldTo(p, d); return d === undefined || h[0] > h[1] ? p.usual[0] : h[0]; };
-  const depth = Number(kernel.decide(block, 'layout.building-depth', within(body, room - low(front))));
+  const depth = Number(kernel.decide(block, 'layout.building-depth', within(body, Math.min(room - low(front), Math.floor(Math.min(covered, floors ? floors[1] * mean[0] : Infinity) * 2) / 2))));
   const setback = Number(kernel.decide(block, 'layout.setback', within(front, room - depth)));
   // High enough for the stories declared above, unless the height is declared too: then each lot says which gives way.
   const usual = halfMeters(t.height, [4, 40]), sees = says;
   const needs = sees('layout.height') === undefined ? heightNeeds(zone, sees, zone === 'HR' ? { roof: houseRoof(t.depth[0], sees) } : undefined) : null;
-  const tall = withStories(usual, needs), height = kernel.decide(block, 'layout.height', none(tall) ? usual : tall);
+  let tall = withStories(usual, needs);
+  const span = floors && zone !== 'HR' && says('layout.height') === undefined ? heightsWithin(zone, sees, [{ per: () => depth, span: [floors[0] * mean[1], floors[1] * mean[0]], firm: true }]) : null;
+  if (span) tall = heightIn(tall, span);
+  const height = kernel.decide(block, 'layout.height', none(tall) ? usual : tall);
   const alike = String(kernel.decide(block, 'building.row', weighted(ROWS)));
   const row: Decisions = {
     'layout.party-wall': 'both',

@@ -67,6 +67,8 @@ export function moreEdits(city: CityDoc): Edit[] {
   return [...raised, ...both];
 }
 
+/** (what's left of a lot isn't stored on it) */
+const LEFT: ReadonlySet<string> = new Set(['layout.back-yard', 'layout.coverage', 'layout.floor-ratio']);
 const STRUCTURES: ReadonlySet<string> = new Set(DECISIONS.map(e => e.key));
 /** Whether a decision matters on a piece: one made there or below, or a setting of the blocks there. */
 function uses(n: RegionNode, name: string): boolean {
@@ -75,7 +77,7 @@ function uses(n: RegionNode, name: string): boolean {
   walk(n, x => {
     if (found) return;
     const made = { ...x.attrs, ...x.data?.layout, ...x.data?.row, ...x.data?.alike, ...x.data?.building?.decisions };
-    found = name in made || (step ? made['subdistrict.step'] === Number(step) : !STRUCTURES.has(name) && ['block', 'arterial', 'collector', 'local'].includes(x.kind));
+    found = name in made || (LEFT.has(name) && !!x.data?.layout && x.data.layout['lot.empty'] !== true) || (step ? made['subdistrict.step'] === Number(step) : !STRUCTURES.has(name) && ['block', 'arterial', 'collector', 'local'].includes(x.kind));
   });
   return found;
 }
