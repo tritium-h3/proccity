@@ -11,7 +11,7 @@ import { containsPoint } from '../grammar/polygon.js';
 import { checkPartition } from '../grammar/partition.js';
 import { resolveAttr, settingsOf, settled } from '../stages/settings.js';
 import type { Stage, StageInput, StageOutput } from '../stages/types.js';
-import { blockUnder, firstLocal, madeFrom } from './keep.js';
+import { blockUnder, digestsOf, firstLocal, madeFrom, restored } from './keep.js';
 import { localTo } from './within.js';
 import { settingNamed } from '../stages/values.js';
 import { PARAMETER } from '../stages/declared.js';
@@ -151,6 +151,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
 
   // A value that some pieces couldn't take stays, and the user is told where; one that held nowhere goes.
   let parameters = doc.parameters;
+  const removed: string[] = [];
   const seen = new Set<string>();
   // Made again in part: how a value declared on something larger fares elsewhere isn't known, so only
   // those wholly inside are judged.
@@ -174,17 +175,28 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     dropped.push({ override: { ...o, settings: { [f.name]: f.value } }, reason: nowhere ? 'nowhere' : 'not-held', detail: `${nowhere ? '' : `on ${worst.missed} of ${worst.held + worst.missed} ${worst.kind}s`}${worst.why ? `${nowhere ? '' : ' '}${worst.why}` : ''}`,
       missed: worst.missed, of: worst.held + worst.missed, piece: worst.kind, ...(worst.places ? { places: worst.places } : {}) });
     if (!nowhere) continue;
-    // gone, and so are the notes of where it gave way
-    walk(tree, n => {
-      if (!n.data?.gaveWay?.some(g => g.id === f.override && g.name === f.name)) return;
-      n.data.gaveWay = n.data.gaveWay.filter(g => g.id !== f.override || g.name !== f.name);
-      if (!n.data.gaveWay.length) { delete n.data.gaveWay; delete n.dataStage!.gaveWay; }
-    });
+    removed.push(f.name);
     const less = (d: Declarations) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== f.name));
     if (o.kind === 'city') parameters = less(parameters);
     else overrides = overrides.flatMap(x => { if (x.id !== o.id) return [x]; const settings = less(x.settings); return Object.keys(settings).length ? [{ ...x, settings }] : []; });
   }
-  return { tree, overrides, parameters, dropped, partitionProblems, ...(within ? { redone } : {}), ...(kept.size ? { kept: [...kept] } : {}) };
+  const made = { tree, overrides, parameters, dropped, partitionProblems, ...(within ? { redone } : {}), ...(kept.size ? { kept: [...kept] } : {}) };
+  // One that went may have moved something on its way out (a height stretched for the stories it asked for): what it
+  // reached is made once more without it.
+  return removed.length ? yield* without(made, removed, req) : made;
+}
+
+function* without(made: GenerateResult, names: string[], req: GenerateRequest): Generator<{ stageIndex: number }, GenerateResult> {
+  const { doc, stages, within } = req, from = Math.max(req.fromStage, Math.min(...names.map(n => settingNamed(stages, n)!.index)), 0);
+  // (what was kept isn't in the tree: it stays kept)
+  const again = yield* generateIter({ ...req, doc: { ...doc, tree: made.tree, overrides: made.overrides, parameters: made.parameters }, fromStage: from, ...(within ? {} : { had: { ...digestsOf(made.tree), ...req.had } }) });
+  const was = new Set(made.kept), kept = (again.kept ?? []).filter(id => was.has(id));
+  const tree = again.kept ? restored(again.tree, made.tree, again.kept.filter(id => !was.has(id)), stages) : again.tree;
+  const told = new Set(again.dropped.map(d => `${d.override.id}|${Object.keys(d.override.settings).join()}`));
+  return {
+    ...again, tree, dropped: [...made.dropped.filter(d => !told.has(`${d.override.id}|${Object.keys(d.override.settings).join()}`)), ...again.dropped],
+    ...(within ? { redone: made.redone!.map(n => findById(tree, n.id)!) } : {}), kept: kept.length ? kept : undefined,
+  };
 }
 
 export function generate(req: GenerateRequest): GenerateResult {

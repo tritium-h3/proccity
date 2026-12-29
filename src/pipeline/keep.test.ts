@@ -9,7 +9,8 @@ import type { Candidates } from '../levels/types.js';
 import { STAGES } from '../stages/index.js';
 import { typeCandidates, type TerrainKind } from '../stages/districts/rules.js';
 import { generate } from './generate.js';
-import { digestsOf, restored } from './keep.js';
+import { cityKernel } from '../stages/kernel.js';
+import { digestsOf, madeFrom, restored } from './keep.js';
 import { again, gather, on } from './testing.js';
 
 const at = (id: string) => STAGES.findIndex(s => s.id === id);
@@ -68,4 +69,19 @@ describe('keeping what an edit leaves the same', { timeout: 60_000 }, () => {
     const d = gather(base.tree, 'district').find(x => inIt(x) && gather(x, 'block').length > 5 && gather(x, 'block').length < 80)!;
     return on(d, { 'district.type': (typeCandidates(d.attrs.terrain as TerrainKind) as Extract<Candidates, { values: unknown }>).values.map(v => String(v.value)).find(v => v !== d.attrs['district.type'] && v !== 'undeveloped')! }, 'u');
   });
+});
+
+it('knows a block by everything it’s handed, but for its street’s numbers', () => {
+  const block = gather(base.tree, 'block').find(b => b.data?.relief && b.children.length > 3 && inIt(b) && b.data.sides!.some(s => s.numbers))!;
+  const with_ = (change: Partial<RegionNode>): string => {
+    const swap = (n: RegionNode): RegionNode => (n.id === block.id ? { ...n, ...change } : block.id.startsWith(`${n.id}/`) ? { ...n, children: n.children.map(swap) } : n);
+    const tree = swap(base.tree);
+    return madeFrom(tree, base, STAGES, cityKernel({ tree, overrides: [], seed: 0, parameters: {} })).get(block.id)!;
+  };
+  const { relief, sides } = block.data!, same = with_({}), data = (d: Partial<RegionNode['data']>) => with_({ data: { ...block.data, ...d } });
+  expect(data({ relief: { ...relief!, points: relief!.points.map(([x, z, h], i) => [x, z, i ? h : h + 1]) } }), 'the ground').not.toBe(same);
+  expect(data({ sides: sides!.map((s, i) => (i ? s : { ...s, facing: 'open' as const, road: undefined })) }), 'a side').not.toBe(same);
+  expect(with_({ attrs: { ...block.attrs, 'block.zone': 'XX' } }), 'its zone').not.toBe(same);
+  expect(with_({ geometry: { ...block.geometry, footprint: block.geometry.footprint.map(p => p.map(r => r.map(([x, z]) => [x + 1, z] as [number, number]))) } }), 'its shape').not.toBe(same);
+  expect(data({ sides: sides!.map(s => ({ ...s, ...(s.numbers ? { numbers: [s.numbers[0] + 100, s.numbers[1] + 100] as [number, number] } : {}) })) }), 'its numbers').toBe(same);
 });
