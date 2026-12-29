@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { MultiPolygon } from '../../doc/types.js';
+import type { MultiPolygon, Point2 } from '../../doc/types.js';
 import { area } from '../../grammar/polygon.js';
+import { stretchesBeside } from '../arterials/beside.js';
+import { project } from '../arterials/loops.js';
 import { layBorders, type Bordering } from './borders.js';
 
 const box = (x0: number, z0: number, x1: number, z1: number): MultiPolygon => [[[[x0, z0], [x1, z0], [x1, z1], [x0, z1]]]];
@@ -45,5 +47,30 @@ describe('streets along sub-districts’ borders', () => {
     const r = layBorders([sub('a', box(0, 0, 500, 400)), sub('b', box(500, 0, 508, 400))], 18, none);
     expect(r.rest[1]).toEqual([]);
     expect(total(r)).toBeCloseTo(508 * 400, 0);
+  });
+  it('lays no whole street where only part of an edge is on open land', () => {
+    // b's long side faces a for half its length, and Undeveloped c for the rest
+    const r = layBorders([sub('a', box(0, 0, 500, 400)), sub('b', box(500, 0, 1000, 800)), { ...sub('c', box(0, 400, 500, 800)), developed: false }], 18, none);
+    const lines = r.streets.map(st => ({ edge: st.edge, z: st.line.map(p => p[1]).sort((x, y) => x - y) }));
+    expect(lines.find(l => !l.edge)!.z).toEqual([0, 400]);
+    expect(lines.filter(l => l.edge).every(l => l.z[0] >= 380)).toBe(true);
+  });
+
+  it('lays none for a hairline along a neighbor’s edge', () => {
+    const b: MultiPolygon = [[[[500, 0], [1000, 0], [1000, 400], [500, 400], [500, 0.001], [0, 0.001], [0, 0]]]];
+    const r = layBorders([sub('a', box(0, 0.001, 500, 400)), { ...sub('b', b) }, { ...sub('c', box(0, -400, 1000, 0)), developed: false }], 18, none);
+    const along = r.streets.filter(st => st.edge && st.line.every(p => Math.abs(p[1]) < 20));
+    expect(along.map(st => st.along).sort()).toEqual([[0], [1]]);
+    expect(along.find(st => st.along[0] === 1)!.line.every(p => p[0] >= 480)).toBe(true);
+  });
+
+  it('leaves a border to an arterial that runs beside it, and turns to meet one it comes up to', () => {
+    const subs = [sub('a', box(0, 0, 500, 1000)), sub('b', box(500, 0, 1000, 1000))];
+    expect(layBorders(subs, 18, none, { lines: [[[525, 0], [525, 1000]]], half: 12.5 }).streets).toEqual([]);
+    const slant: Point2[] = [[700, 0], [500, 1000]], met = layBorders(subs, 18, none, { lines: [slant], half: 12.5 }).streets;
+    expect(met).toHaveLength(1);
+    const { line } = met[0];
+    expect(Math.min(...[line[0], line.at(-1)!].map(p => project(slant, p).d))).toBeLessThan(1);
+    expect(stretchesBeside(line, [slant], 36, 18)).toEqual([]);
   });
 });

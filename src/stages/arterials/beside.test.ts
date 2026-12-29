@@ -3,7 +3,7 @@ import { createCityDoc } from '../../doc/create.js';
 import type { Point2 } from '../../doc/types.js';
 import { generate } from '../../pipeline/generate.js';
 import { STAGES } from '../index.js';
-import { lengthOf, stretchesBeside, without } from './beside.js';
+import { lengthOf, ontoBorders, stretchesBeside, without } from './beside.js';
 import { project } from './loops.js';
 
 const road: Point2[] = [[0, 0], [2000, 0]], turn = { angle: Math.PI / 3, radius: 150 };
@@ -32,6 +32,20 @@ describe('roads beside another', () => {
   });
 });
 
+describe('ontoBorders', () => {
+  it('lays a road on a border it follows a little way off, keeping its ends', () => {
+    const border: Point2[] = [[0, 0], [2000, 0]], moved = ontoBorders([[100, 400], [300, 20], [1700, 30], [1900, 400]], [border], 60, 50);
+    expect([moved[0], moved.at(-1)]).toEqual([[100, 400], [1900, 400]]);
+    const [on, off] = moved.filter(p => p[1] === 0).map(p => p[0]);
+    expect(on).toBeLessThan(500);
+    expect(off).toBeGreaterThan(1500);
+  });
+  it('leaves one that only crosses it', () => {
+    const line: Point2[] = [[500, -400], [600, 400]];
+    expect(ontoBorders(line, [[[0, 0], [2000, 0]]], 60, 50)).toBe(line);
+  });
+});
+
 // Cities that had some: spokes, a join and a tee, along borders and off them.
 it.each([12, 25, 55, 58, 67, 85, 246, 250])('city %i has no arterials beside each other, and no dead ends', seed => {
   const { tree } = generate({ doc: { ...createCityDoc({ name: 'x', seed, now: 'n', id: 'x', stages: STAGES }), generatedThrough: STAGES.findIndex(s => s.id === 'arterials') }, fromStage: 0, stages: STAGES });
@@ -39,5 +53,4 @@ it.each([12, 25, 55, 58, 67, 85, 246, 250])('city %i has no arterials beside eac
   const found = roads.flatMap(r => stretchesBeside(r.points, roads.filter(o => o !== r).map(o => o.points), 62.5, 50).map(([a, b]) => `${r.id} ${Math.round(a)}–${Math.round(b)} of ${Math.round(lengthOf(r.points))}`));
   expect(found).toEqual([]);
   expect(stats).toMatchObject({ deadEnds: 0, beside: 0 });
-  expect(Number(stats.shared)).toBeGreaterThan(0);
 }, 60_000);

@@ -13,7 +13,7 @@ import { areaAt, areaOf, beyond, type Area } from '../subdistricts/borders.js';
 import { spacing } from '../subdistricts/rules.js';
 import { placeCrossings, type Offer } from './crossings.js';
 import { divideAll, HARD_GRADE, type BlockSettings, type DivideCtx, type Divided, type Item } from './divide.js';
-import { classifyBoundary, runsOf } from './edges.js';
+import { classifyBoundary, cornersOf, runsOf } from './edges.js';
 import { makeField } from './field.js';
 import { obb } from './geometry.js';
 import { heightRaster, onSlope, type Slope } from './height.js';
@@ -66,13 +66,14 @@ export const subdistrict: SubdistrictRule<Handed, Cut> = {
     });
     const offSite = (p: Point2) => p[0] < site.minX || p[0] > site.maxX || p[1] < site.minZ || p[1] > site.maxZ;
     const water = tree.children.filter(n => ['sea', 'river', 'pond'].includes(n.kind)).map(n => areaOf(n.geometry.footprint));
+    const corners = cornersOf([...lands.subdistrict, ...lands.district, ...water].map(l => l.fp));
     const openRound = (fp: MultiPolygon) => runsOf(classifyBoundary(fp, (mid, out) => {
       if (roads.at(mid)) return 'road';
       const p = beyond(mid, out);
       if (offSite(p) || areaAt(water, p)) return 'open';
       const land = areaAt(lands.subdistrict, p) ?? areaAt(lands.district, p);
       return land && !land.developed ? 'open' : 'none';
-    }), 'open');
+    }, corners), 'open');
     const typeOf = heldBy(tree, 'district', 'district.type');
     const each = subs.map(n => ({ id: n.id, footprint: n.geometry.footprint, type: typeOf(n.id) as Developed, step: Number(n.attrs['subdistrict.step']), settings: settingsAt(k => attr(n, k), BLOCKS_NAMES, s) as Settings & BlockSettings }));
     const offers = placeCrossings(lines, each.map(x => ({ id: x.id, fp: x.footprint, ...spacing(x.step, x.settings), axis: obb(x.footprint).axis })));

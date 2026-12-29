@@ -28,4 +28,8 @@ describe('tightBends', () => {
     expect(tightBends([[-10, 0], [0, 0], [0, 10]], 60)).toBe(1);
     expect(tightBends([[0, 0], [100, 0], [200, 0]], 60)).toBe(0);
   });
+  it('leaves no point twice where two arcs meet', () => {
+    const l = smoothRoad([[0, 0], [100, 0], [150, 40], [250, 40]], 400, 0);
+    for (let i = 1; i < l.length; i++) expect(Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1])).toBeGreaterThan(0.01);
+  });
 });

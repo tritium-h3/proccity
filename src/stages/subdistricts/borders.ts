@@ -6,9 +6,11 @@
 // land is two districts', and each has the half on its side.
 
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
-import { intersect, offsetPolyline, remaining, union } from '../../grammar/clipper.js';
+import { intersect, offsetPolygons, offsetPolyline, remaining, union } from '../../grammar/clipper.js';
 import { area, bounds, containsPoint } from '../../grammar/polygon.js';
-import { classifyBoundary, runsOf } from '../blocks/edges.js';
+import { lengthOf, stretchesBeside, without } from '../arterials/beside.js';
+import { slice } from '../arterials/loops.js';
+import { classifyBoundary, cornersOf, runsOf } from '../blocks/edges.js';
 import { extend, offsetPath } from '../blocks/geometry.js';
 import type { SettingField } from '../types.js';
 
@@ -16,7 +18,9 @@ import type { SettingField } from '../types.js';
 export const COLLECTOR_WIDTH: SettingField = { key: 'subdistrict.collector-width', label: 'Collector width', type: 'number', min: 12, max: 30, step: 1, default: 18, unit: 'm', help: 'Including verges', setAt: 'site' };
 
 const PROBE = 2; // m beyond an outline edge, to see what's on the other side
-const CRUMB = 100; // m²
+const CRUMB = 100, SCRAP = 1000; // m²: too small for anything, and too small where it's also thin
+const VERGE = 15; // m between a street and an arterial beside it, below which nothing fits there
+const TURN = { angle: Math.PI / 3, radius: 30 }; // a street meeting an arterial it came beside
 
 export interface Area { fp: MultiPolygon; b: ReturnType<typeof bounds> }
 export const areaOf = (fp: MultiPolygon): Area => ({ fp, b: bounds(fp) });
@@ -37,16 +41,25 @@ export interface BorderStreet {
 }
 
 /** The streets, and what they leave of each sub-district: nothing, where one is no wider than its street.
- *  `onRoad`: whether an arterial runs at a point of the outline. */
-export function layBorders(subs: Bordering[], width: number, onRoad: (p: Point2) => boolean): { streets: BorderStreet[]; rest: MultiPolygon[] } {
-  const areas = subs.map((s, i) => ({ ...areaOf(s.fp), i })), half = width / 2;
+ *  `onRoad`: whether an arterial runs at a point of the outline. `arterials`: their centerlines; where one runs beside
+ *  a border with no room between, it's the border's street, and a collector turns to meet it there. */
+export function layBorders(subs: Bordering[], width: number, onRoad: (p: Point2) => boolean, arterials: { lines: Point2[][]; half: number } = { lines: [], half: 0 }): { streets: BorderStreet[]; rest: MultiPolygon[] } {
+  const areas = subs.map((s, i) => ({ ...areaOf(s.fp), i })), half = width / 2, corners = cornersOf(subs.map(s => s.fp));
   const runs = subs.map((s, i) => (!s.developed ? [] : classifyBoundary(s.fp, (mid, out) => {
-    if (onRoad(mid)) return 'none';
+    // (cutting can leave a hairline along a neighbor's edge, with no land behind it)
+    if (onRoad(mid) || !containsPoint(s.fp, beyond(mid, [-out[0], -out[1]]))) return 'none';
     const other = areaAt(areas, beyond(mid, out));
     if (!other || other.i === i) return 'none';
     return subs[other.i].developed ? `border:${other.i}` : s.dense ? 'edge' : 'none';
-  })));
-  const long = (line: Point2[]) => line.slice(1).reduce((t, p, k) => t + Math.hypot(p[0] - line[k][0], p[1] - line[k][1]), 0) >= width;
+  }, corners)));
+  const long = (line: Point2[]) => lengthOf(line) >= width, near = arterials.half + half + VERGE;
+  const clear = (line: Point2[]): Point2[][] => {
+    const [stretch] = stretchesBeside(line, arterials.lines, near, width), L = lengthOf(line);
+    if (!stretch) return [line];
+    const left = (without(line, stretch, arterials.lines, near, TURN) ?? []).filter(l => lengthOf(l) >= 2 * near);
+    // (where turning gains nothing, it just stops)
+    return left.reduce((t, l) => t + lengthOf(l), 0) < L - width / 2 ? left.flatMap(clear) : [slice(line, 0, stretch[0]), slice(line, stretch[1], L)].filter(l => lengthOf(l) >= 2 * near);
+  };
 
   const streets: BorderStreet[] = [], rest = subs.map(s => s.fp), mine = new Map<number, BorderStreet[]>();
   // Each street takes only what earlier ones left: cut independently, strips overlapped where they met at a corner.
@@ -63,7 +76,7 @@ export function layBorders(subs: Bordering[], width: number, onRoad: (p: Point2)
   };
   subs.forEach((_, i) => {
     const near = new Set(runs[i].flat().filter(r => r.kind.startsWith('border:')).map(r => Number(r.kind.slice(7))));
-    for (const j of [...near].sort((a, b) => a - b)) if (j > i) for (const line of runsOf(runs[i], `border:${j}`).filter(long))
+    for (const j of [...near].sort((a, b) => a - b)) if (j > i) for (const line of runsOf(runs[i], `border:${j}`).filter(long).flatMap(clear))
       lay({ line, width, land: new Map(), edge: false, along: [i, j] }, offsetPolyline(extend(line, width), half, 'butt'));
   });
   // Rings keep the interior on their left, so a positive offset moves the centerline inwards.
@@ -71,9 +84,9 @@ export function layBorders(subs: Bordering[], width: number, onRoad: (p: Point2)
     for (const line of runsOf(runs[i], 'edge').filter(long))
       lay({ line: offsetPath(line, half), width, land: new Map(), edge: true, along: [i] }, offsetPolyline(extend(line, width), width, 'butt'));
   });
-  // Crumbs where a street's end meets an arterial at a slant join the street, not a block.
+  // What's left where a street's end meets an arterial at a slant joins the street, not a block.
   subs.forEach((s, i) => {
-    const crumbs = rest[i].filter(poly => area([poly]) < CRUMB), street = mine.get(i)?.[0];
+    const crumbs = rest[i].filter(poly => area([poly]) < CRUMB || (area([poly]) < SCRAP && !offsetPolygons([poly], -VERGE).length)), street = mine.get(i)?.[0];
     if (!crumbs.length || !street) return;
     rest[i] = rest[i].filter(poly => !crumbs.includes(poly));
     street.land.set(s.parent, union(street.land.get(s.parent)!, crumbs));

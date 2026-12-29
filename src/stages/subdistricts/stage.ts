@@ -139,7 +139,8 @@ export const subdistricts: Stage = {
 
     // 4. The streets along their borders, and what they leave of each. A name goes as far as the street does; the
     // streets the blocks stage lays take theirs from these where they line up.
-    const { streets, rest } = layBorders(pieces.map((p, i) => ({ id: p.id, parent: p.parent.id, fp: p.fp, developed: steps[i] !== 0, dense: familyOf(p.type) === 'dense' })), s.collectorWidth, q => !!roads.at(q));
+    const { streets, rest } = layBorders(pieces.map((p, i) => ({ id: p.id, parent: p.parent.id, fp: p.fp, developed: steps[i] !== 0, dense: familyOf(p.type) === 'dense' })), s.collectorWidth, q => !!roads.at(q),
+      { lines: (tree.data?.roads ?? []).map(r => r.points), half: arterialHalf });
     const numbered = new Map<string, number>();
     const laid = streets.map(st => {
       const p = pieces[st.along[0]], n = numbered.get(p.parent.id) ?? 0, stem = attr(p.parent, 'nameStem');
