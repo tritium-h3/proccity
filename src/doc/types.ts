@@ -78,6 +78,8 @@ export interface RegionData {
   layoutStats?: Record<string, number>;
   /** a block's: what each stretch of its outline faces, as the rule that laid the streets left it */
   sides?: OutlineSide[];
+  /** a block's: how the ground lies under it, from its lowest point (none where it's level) */
+  relief?: GroundSurface;
   /** a block's: a digest of all its lots, layouts and buildings were made from (`pipeline/keep.ts`) */
   made?: string;
   /** a block's row (the layout stage's): what its lots are given, party walls, setback, depth, … */
@@ -144,7 +146,8 @@ export interface RegionNode {
 }
 
 /** A stretch of a block's outline and what it faces: a road, by category, or open land (`stages/blocks/sides.ts`). */
-export interface OutlineSide { from: Point2; to: Point2; facing: 'A' | 'C' | 'L' | 'open'; /** its route */ road?: string; /** which its lots would rather front, higher first */ rank?: number }
+export interface OutlineSide { from: Point2; to: Point2; facing: 'A' | 'C' | 'L' | 'open'; /** its route */ road?: string; /** which its lots would rather front, higher first */ rank?: number;
+  /** the street's name, and the numbers on this side of it at `from` and `to` */ street?: string; numbers?: [number, number] }
 
 export interface StageState { id: string; seedOffset: number }
 

@@ -32,16 +32,8 @@ function boxBlur(a: Float32Array, cols: number, rows: number, r: number): Float3
   return out;
 }
 
-type Box = { minX: number; minZ: number; maxX: number; maxZ: number };
-/** `over`: only the grid points about there (the same points, holding the same heights). */
-export function heightRaster(tree: RegionNode, cell: number, over?: Box): HeightRaster {
-  const whole = bounds(tree.geometry.footprint), b = { ...whole };
-  if (over) {
-    // a margin for the points filled from their neighbors
-    const lo = (v: number, from: number) => from + Math.max(0, Math.floor((v - from) / cell) - 8) * cell, hi = (v: number, from: number, to: number) => Math.min(to, from + (Math.ceil((v - from) / cell) + 8) * cell);
-    b.minX = lo(over.minX, whole.minX); b.minZ = lo(over.minZ, whole.minZ);
-    b.maxX = hi(over.maxX, whole.minX, whole.maxX); b.maxZ = hi(over.maxZ, whole.minZ, whole.maxZ);
-  }
+export function heightRaster(tree: RegionNode, cell: number): HeightRaster {
+  const b = bounds(tree.geometry.footprint);
   const cols = Math.ceil((b.maxX - b.minX) / cell) + 1, rows = Math.ceil((b.maxZ - b.minZ) / cell) + 1;
   const h = new Float32Array(cols * rows).fill(NaN);
   walk(tree, n => {

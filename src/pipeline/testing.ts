@@ -21,10 +21,10 @@ export const bare = (t: RegionNode): unknown => {
 /** A city's edits made only where they reach. */
 export function again(doc: CityDoc, changed: Override[], from: number) {
   const pieces = reach(doc, changed, from, STAGES)!;
-  const { tree, within, around } = cutDown(doc.tree, pieces, STAGES.slice(from));
+  const { tree, within } = cutDown(doc.tree, pieces, STAGES.slice(from));
   // as it crosses to the worker
-  const part = generate({ doc: structuredClone({ ...doc, tree }), fromStage: from, stages: STAGES, within, around });
-  return { part, tree: mended(doc.tree, part.redone!, STAGES[from]) };
+  const part = generate({ doc: structuredClone({ ...doc, tree }), fromStage: from, stages: STAGES, within });
+  return { part, tree: mended(doc.tree, part.redone!) };
 }
 /** The same edits made both ways, from the same city. */
 export const both = (doc: CityDoc, changed: Override[], from: number) => ({ ...again(doc, changed, from), whole: generate({ doc, fromStage: from, stages: STAGES }) });
@@ -40,9 +40,7 @@ export function checking(base: () => CityDoc, first: number) {
     expect(sorted(part.overrides)).toEqual(sorted(whole.overrides));
     const mine = (ds: typeof part.dropped) => ds.filter(d => changed.some(c => c.id === d.override.id));
     expect(mine(part.dropped)).toEqual(mine(whole.dropped));
-    // and nothing else is touched, but for a house number that had to move
-    const rest = changedPieces(doc.tree, tree).filter(c => !part.redone!.some(n => n.id === c.after.id)), unnumbered = (n: RegionNode) => bare({ ...n, children: n.children.map(l => ({ ...l, attrs: { ...l.attrs, address: '' } })) });
-    expect(rest.map(c => unnumbered(c.after))).toEqual(rest.map(c => unnumbered(c.before)));
-    expect(rest.length).toBeLessThan(5);
+    // and nothing else is touched
+    expect(changedPieces(doc.tree, tree).filter(c => !part.redone!.some(n => n.id === c.after.id))).toEqual([]);
   });
 }

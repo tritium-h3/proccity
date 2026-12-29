@@ -1,107 +1,35 @@
-// Lot addresses (naming/addresses.ts does the numbering): every arterial and street route as one
-// line, where other roads meet it, and whether it's a country road (mostly in Rural districts, so
-// numbered by distance). Built lazily per route: most of a city's routes front some lot, but each is
-// worked out once.
+// A lot's address: its place along the side of its block it fronts, whose range of numbers and street's name the
+// block was handed (`blocks/numbers.ts`).
 
-import { heldBy } from '../../doc/tree.js';
-import type { Point2, RegionData, RegionNode } from '../../doc/types.js';
-import type { Around } from '../types.js';
-import { area, centroid } from '../../grammar/polygon.js';
-import { addressOn, project, stitch, type RouteGeom } from '../../naming/addresses.js';
+import type { OutlineSide, Point2, RegionNode } from '../../doc/types.js';
+import { centroid } from '../../grammar/polygon.js';
+import { numbersIn } from '../../naming/addresses.js';
 
-interface RouteData { name: string; segments: Point2[][]; half: number }
-const CELL = 100;
-
-/** What addresses take from the whole city. */
-export function around(tree: RegionNode): Around {
-  let arterialHalf = 12.5, origin: Point2 = [0, 0];
-  const ruralArea = new Map<string, number>(), allArea = new Map<string, number>();
-  const typeOf = heldBy(tree, 'district', 'district.type');
-  const visit = (n: RegionNode) => {
-    if (n.kind === 'block') return;
-    if (n.kind === 'arterial' && typeof n.attrs.width === 'number') arterialHalf = n.attrs.width / 2;
-    if (n.kind === 'district' && n.attrs.anchor === 'main') origin = centroid(n.geometry.footprint);
-    // Country roads: those lying mostly in Rural districts (by strip area).
-    if (typeof n.attrs.route === 'string' && ['arterial', 'collector', 'local'].includes(n.kind)) {
-      const a = area(n.geometry.footprint), id = n.attrs.route;
-      allArea.set(id, (allArea.get(id) ?? 0) + a);
-      if (typeOf(n.id) === 'rural') ruralArea.set(id, (ruralArea.get(id) ?? 0) + a);
+/** The addresses of a block's lots, by the road each fronts. */
+export function addressed(sides: OutlineSide[], lots: { at: Point2; road?: string }[]): (string | null)[] {
+  const out: (string | null)[] = lots.map(() => null), along = new Map<string, { i: number; n: number }[]>(), ranges = new Map<string, { from: number; to: number; street: string }>();
+  // one range for each street, on each side of it
+  const key = (s: OutlineSide) => `${s.road}|${s.numbers![0] % 2}`, has = sides.filter(s => s.street && s.numbers);
+  for (const s of has) {
+    const [a, b] = [Math.min(...s.numbers!), Math.max(...s.numbers!)], r = ranges.get(key(s));
+    if (r) { r.from = Math.min(r.from, a); r.to = Math.max(r.to, b); } else ranges.set(key(s), { from: a, to: b, street: s.street! });
+  }
+  lots.forEach(({ at, road }, i) => {
+    let best: OutlineSide | undefined, d = Infinity, t = 0;
+    for (const s of has) if (s.road === road) {
+      const dx = s.to[0] - s.from[0], dz = s.to[1] - s.from[1], L2 = dx * dx + dz * dz, u = L2 ? Math.max(0, Math.min(1, ((at[0] - s.from[0]) * dx + (at[1] - s.from[1]) * dz) / L2)) : 0;
+      const off = Math.hypot(s.from[0] + dx * u - at[0], s.from[1] + dz * u - at[1]);
+      if (off < d) { d = off; best = s; t = u; }
     }
-    n.children.forEach(visit);
-  };
-  visit(tree);
-  return { arterialHalf, origin, rural: [...allArea].filter(([id, a]) => (ruralArea.get(id) ?? 0) > 0.5 * a).map(([id]) => id) };
+    if (best) along.set(key(best), [...(along.get(key(best)) ?? []), { i, n: best.numbers![0] + (best.numbers![1] - best.numbers![0]) * t }]);
+  });
+  for (const [k, on] of along) { const r = ranges.get(k)!; numbersIn(r.from, r.to, on.map(x => x.n)).forEach((n, j) => { if (n !== null) out[on[j].i] = `${n} ${r.street}`; }); }
+  return out;
 }
 
-export function addressing(data: RegionData | undefined, city: Around): (route: string, p: Point2) => string | null {
-  const routes = new Map<string, RouteData>();
-  const add = (id: string, name: string | undefined, pts: Point2[], half: number) => {
-    if (!name) return;
-    const r = routes.get(id) ?? { name, segments: [], half };
-    r.segments.push(pts);
-    routes.set(id, r);
-  };
-  for (const r of data?.roads ?? []) add(r.route ?? r.id, r.name, r.points, city.arterialHalf);
-  for (const st of data?.streets ?? []) add(st.route ?? st.id, st.name, st.points, st.width / 2);
-
-  // Every piece's ends, by grid cell: where roads meet.
-  const ends = new Map<string, { p: Point2; route: string }[]>();
-  for (const [id, r] of routes) for (const s of r.segments) for (const p of [s[0], s[s.length - 1]]) {
-    const k = `${Math.floor(p[0] / CELL)},${Math.floor(p[1] / CELL)}`;
-    ends.set(k, [...(ends.get(k) ?? []), { p, route: id }]);
-  }
-
-  const rural = new Set(city.rural), { origin } = city;
-  const geoms = new Map<string, RouteGeom>();
-  const geom = (id: string): RouteGeom | null => {
-    const known = geoms.get(id);
-    if (known) return known;
-    const r = routes.get(id);
-    if (!r) return null;
-    const points = stitch(r.segments);
-    const crossings: number[] = [];
-    // Its own pieces' ends (each a junction or a road crossed), and other roads' ends beside it.
-    for (const s of r.segments) for (const p of [s[0], s[s.length - 1]]) crossings.push(project(points, p).along);
-    const seen = new Set<string>();
-    for (const s of r.segments) for (const p of s) {
-      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-        const k = `${Math.floor(p[0] / CELL) + dx},${Math.floor(p[1] / CELL) + dz}`;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        for (const e of ends.get(k) ?? []) {
-          if (e.route === id) continue;
-          const pr = project(points, e.p);
-          if (distanceTo(points, e.p) <= r.half + 25) crossings.push(pr.along);
-        }
-      }
-    }
-    const g: RouteGeom = { id, points, crossings, rural: rural.has(id) };
-    geoms.set(id, g);
-    return g;
-  };
-
-  // Two close lots on one side can round to the same number: the later moves to the nearest free
-  // number on its side (±2, ±4, …), so no address repeats.
-  const used = new Set<string>();
-  return (route, p) => {
-    const g = geom(route);
-    if (!g) return null;
-    const name = routes.get(route)!.name, n = addressOn(g, p, origin);
-    for (let k = 0; ; k++) {
-      for (const m of k ? [n + 2 * k, n - 2 * k] : [n]) {
-        const a = `${m} ${name}`;
-        if (m > 0 && !used.has(a)) { used.add(a); return a; }
-      }
-    }
-  };
-}
-
-function distanceTo(points: Point2[], p: Point2): number {
-  let best = Infinity;
-  for (let i = 0; i + 1 < points.length; i++) {
-    const a = points[i], b = points[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
-    const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2)) : 0;
-    best = Math.min(best, Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]));
-  }
-  return best;
+/** A block's lots with their addresses from sides numbered anew: the same block where none moves. */
+export function readdressed(block: RegionNode, sides: OutlineSide[]): RegionNode {
+  const lots = block.children.filter(c => c.kind === 'lot'), nameOf = (l: RegionNode) => String(l.attrs.address ?? '').replace(/^\d+ /, ''), roads = new Map(sides.map(s => [s.street, s.road]));
+  const now = addressed(sides, lots.map(l => ({ at: centroid(l.geometry.footprint), road: roads.get(nameOf(l)) }))), of = new Map(lots.map((l, i) => [l, now[i]]));
+  return { ...block, data: { ...block.data, sides }, children: block.children.map(c => { const a = of.get(c); return !a || a === c.attrs.address ? c : { ...c, attrs: { ...c.attrs, address: a } }; }) };
 }

@@ -4,7 +4,7 @@
 // is found by the walk down, `declared.ts`; a lot's or building's answers by deriving it again).
 
 import type { CityDoc, Override, RegionNode, SettingValue } from '../doc/types.js';
-import { groundHeightAt } from '../doc/ground.js';
+import { heightOn } from '../stages/blocks/relief.js';
 import { ancestry, near, walk } from '../doc/tree.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { declaredAs, effective, isSeveral, isRange, levelOf } from '../levels/decide.js';
@@ -77,7 +77,7 @@ export function derivationOf(doc: CityDoc, path: RegionNode[], declared: Declare
     if (n.kind === 'lot') return n.data?.layout ? layLot(n, givenOn(declared, n), 0, n.data.layout)?.tree ?? null : null;
     const d = n.kind === 'building' && lot ? describe(n, lot, declared) : null;
     if (!d) return null;
-    const plinth = plinthOf(n.geometry.footprint.flat(2) as [number, number][], (x, z) => groundHeightAt(doc.tree, x, z));
+    const plinth = plinthOf(n.geometry.footprint.flat(2) as [number, number][], heightOn(path.at(-3)?.data?.relief));
     return derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape: d.shape, height: Number(n.attrs.height), plinth, given: d.given, decisions: d.decisions, draw: whole }).tree;
   } catch (e) {
     if (e instanceof Refusal) return null;

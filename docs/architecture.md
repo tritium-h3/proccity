@@ -264,7 +264,7 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   repairs, the arterials' `localLoops`, `askew` and `extended`. Retries high in the city would redo whole
   subtrees, so they should stay near the bottom.
 - **The city's rules are handed the whole city**, not just their piece's shape and what's declared above
-  (`2026-12-28-handed-down-design.md`, proposed).
+  (`2026-12-28-handed-down-design.md`, being built).
 - **Facings are carried only from blocks to lots** (`blocks/sides.ts`): the rule that lays the streets says what each side of a block faces.
   Sub-districts and districts still look around for their roads and borders (`blocks/edges.ts`).
 - **A street isn't wholly in the tree** (under way: `2026-12-28-streets-in-the-tree-design.md`; a street is one piece in each place it runs through, and its blocks, sides and junctions are pieces of that). But its answers are

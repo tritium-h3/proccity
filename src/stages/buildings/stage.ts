@@ -17,8 +17,7 @@ import { givingWay, pieceStream, withoutUsers } from '../../levels/decide.js';
 import { derive, nodes, Refusal, type DerivationNode } from '../../levels/derive.js';
 import { houseDecisions } from '../../levels/house.js';
 import type { Decision, Decisions, Given, Shape } from '../../levels/types.js';
-import { bounds } from '../../grammar/polygon.js';
-import { heightRaster } from '../blocks/height.js';
+import { heightOn } from '../blocks/relief.js';
 import { blockStream } from '../layout/rows.js';
 import { drawnUnder, fare, givenOn, LAYOUT_DECISIONS, layLot, noted, piecesOf, without } from '../layout/stage.js';
 import { forRole } from './describe.js';
@@ -26,9 +25,6 @@ import { LINKED } from '../../levels/stories.js';
 import { chained, ownOf } from '../declared.js';
 import { kernelOf } from '../kernel.js';
 import type { Stage } from '../types.js';
-
-/** Raster cell for the ground under buildings, m. */
-const CELL = 5;
 
 const mm = (v: number) => Math.round(v * 1000) / 1000;
 /** A shape with its corners and distances to the millimeter: what's stored is what's derived. */
@@ -75,10 +71,9 @@ export const buildings: Stage = {
     const lots = new Set<RegionNode>();
     for (const n of leaves) if (n.kind === 'building') { const lot = parent.get(n.id); if (lot?.data?.layout) lots.add(lot); }
     if (!lots.size) return { children: new Map(), data: new Map([[tree.id, { buildingStats: stats }]]) }; // (a lot left empty)
-    const ground = heightRaster(tree, CELL, bounds([...lots].flatMap(l => l.geometry.footprint)));
 
     for (const lot of [...lots].sort((a, b) => a.id.localeCompare(b.id))) {
-      const zone = parent.get(lot.id)?.attrs['block.zone'];
+      const block = parent.get(lot.id), zone = block?.attrs['block.zone'], ground = heightOn(block?.data?.relief);
       if (typeof zone !== 'string') continue;
       const fromAbove = givenOn(kernel.declaredOn, lot);
       // the layout rebuilt from its decisions: each building's shape and doors
@@ -98,7 +93,7 @@ export const buildings: Stage = {
         const region = regions.get(`building:${i}`);
         if (!region) continue;
         stats.buildings++;
-        const shape = roundShape(b.shape), plinth = plinthOf(region.geometry.footprint.flat(2) as [number, number][], ground.at);
+        const shape = roundShape(b.shape), plinth = plinthOf(region.geometry.footprint.flat(2) as [number, number][], ground);
         // What the lot's buildings share holds like any rule's answer made on the lot.
         const own = ownOf(kernel.declaredOn(region), region.id);
         const like = (names: Decisions, from = fromAbove): Given => chained({ ...forRole(from, b.role), 'building.role': b.role, ...names }, own);
@@ -116,7 +111,7 @@ export const buildings: Stage = {
             try {
               return derive('building', {
                 footprint: [], context: { sides: [], entrances: [] }, draw: false, rng: blockStream(seed, id), given: withoutUsers(free, BUILDING_DECISIONS) ?? free,
-                ...(before ? { shape: roundShape(before.shape), height: mm(before.height), plinth: plinthOf(then!.footprint.flat(2) as [number, number][], ground.at) } : { shape, height: mm(b.height), plinth }),
+                ...(before ? { shape: roundShape(before.shape), height: mm(before.height), plinth: plinthOf(then!.footprint.flat(2) as [number, number][], ground) } : { shape, height: mm(b.height), plinth }),
               });
             } catch (e) { if (e instanceof Refusal) return undefined; throw e; }
           })() : undefined;

@@ -375,6 +375,7 @@ update the document's list of departures.
     use it smoothed over 200 m (the terrain's facets kinked every streamline).
   - `sides.ts`: **a block's sides** (`data.sides`; `2026-12-28-handed-down-design.md`): what each stretch of its outline faces, by category,
     with the road's route and its rank among the block's own. Written once the streets are laid and named, so nothing below a block looks for a road.
+  - `relief.ts`: how the ground lies under a block (`data.relief`), from its lowest point; none where it's level. Raising a flat hands its blocks the same.
   - `zones.ts`: a block's zone is a weighted pick among its district's zones whose lots may face
     one of them, decided by the kernel from the block's own stream. A user's zone (`block.zone`, on the
     block or above it) holds only where the generator could have chosen it.
@@ -451,8 +452,8 @@ update the document's list of departures.
   buildings given its `LOT_DECISIONS` (style, wall and roof color: a garage looks like its house; stored on the lot, `data.alike`; a building whose
   own style a user set is freed from them). A row
   block decides `building.row` (uniform, one style, eclectic) and so the style and colors for its lots. A
-  building refusing everything keeps no description (drawn as the layout's box). Plinths from a 5 m ground
-  raster. Seed 1: 20.3k of 21.7k buildings described (L and T houses wait for wings), 7 s; the save grows
+  building refusing everything keeps no description (drawn as the layout's box). Plinths from the block's
+  relief. Seed 1: 20.3k of 21.7k buildings described (L and T houses wait for wings), 7 s; the save grows
   to 62 MB (6.9 MB gzipped). `buildingStats` on the site. A stage adding no regions shows the newest
   regions before it (`view.ts`). Drawn by `scene/renderers/buildings.ts`: the layout's painted lots, and the
   buildings in 200 m chunks (`scene/buildings/detail.ts`), each boxes colored from the decisions
@@ -521,8 +522,9 @@ update the document's list of departures.
     separately, and names stopped there; `blocks/names.ts`, one name per `route`, numbered or lettered series in dense districts) → `data.streets[].name`,
     strips' `roadName`; lots (`lots/address.ts` with `naming/addresses.ts`) → `address` on the route
     the lot fronts (`frontOf` returns it): up from the end nearer the main centre, odd left, even
-    right, 100 a stretch between cross streets in town, about one per 5 m on country roads, never
-    repeated.
+    right, 100 a stretch between cross streets in town (another every 400 m where none crosses), about one per 5 m on
+    country roads, never repeated: each side of a block is handed its street's name and a range of numbers that overlaps
+    no other's (`blocks/numbers.ts`), and its lots number themselves in it.
   - **Every piece has a name** (`naming/nameOf.ts`, `pieceNames(doc)`), worked out when shown and never stored: up to
     the nearest stored name, a step for each piece on the way (`123 Main St › garage`, `400 block of Main St, odd
     side`, `north Downtown`), numbered by position. Inside buildings `levels/parts.ts` (`floor 2 › front wall ›
@@ -717,16 +719,15 @@ update the document's list of departures.
   stages use sends the worker a tree cut down to its blocks or lots, and `graft` puts back what's made
   (`within.test.ts`: the same as making it all again; the site's stats stay the last whole run's). Everything else
   stays the very same object, which `changedPieces` relies on: **never change a tree in place on the page**. The lots
-  stage is `local` too: what its addresses need of the whole city (`Stage.around`) is worked out on the page and sent along, and
-  addresses are numbered again for the whole city (0.2 s), so they're what a whole run gives. `Stage.settles` is for a stage that isn't local but can settle some decisions again on a piece
+  stage is `local` too: its addresses come from the block's sides. `Stage.settles` is for a stage that isn't local but can settle some decisions again on a piece
   it has made (`block.zone`: the streets stay): 0.2 s instead of 19 s. A value an earlier stage uses otherwise, or a parameter,
   runs the stages down to blocks over the whole city (about 3 s at 10 km), then remakes only the blocks that came out
   different (`keep.ts`): each block carries a digest of all its lots, layouts and buildings are made from (`data.made`); the page sends
   its digests (`had`), the worker leaves out the blocks that match (`kept`), and the page puts its own back (`restored`).
   **The owner's rule (2026-12-28): changes are minimized, but correct**, exactly what making it all again gives
-  (`keep.test.ts`). So **anything a stage gives a block's insides must be in the digest** (`madeFrom`), and what a piece
-  draws comes from its own stream, never from how many were made before it. Streets carry on across sub-districts, so one
-  edit there can change half the blocks. Sliders generate once they rest.
+  (`keep.test.ts`). So **anything a stage gives a block's insides must be in the digest** (`madeFrom`), but
+  the numbers on its sides: where only those moved, the page numbers the kept block's lots again (`readdressed`). What a piece
+  draws comes from its own stream, never from how many were made before it. Sliders generate once they rest.
   **A user's value moves only what it makes impossible** (the owner, 2026-12-27): a lot or building users declared
   something on is first derived without it (`withoutUsers`, on its usual stream), then with it, keeping what it drew
   (`BuildInput.keep`): a value that still fits stays, a number moves to its nearest step, a choice is drawn again from
