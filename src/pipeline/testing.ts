@@ -22,7 +22,7 @@ export function edited(was: CityDoc, next: CityDoc, stages: Stage[] = STAGES): {
 }
 /** Some of a city's rules run again, as it crosses to the worker and back. */
 export function ran(doc: CityDoc, work: Work, stages: Stage[] = STAGES): { doc: CityDoc; result: Omit<GenerateResult, 'tree'>; answer: Answer } {
-  const { send, put } = ask(doc, work, stages), result = generate({ ...structuredClone(send), stages }), back = structuredClone(answer(result, work.run));
+  const { send, put } = ask(doc, work, stages), result = generate({ ...structuredClone(send), stages }), back = structuredClone(answer(result, work.run, stages));
   return { doc: { ...doc, tree: put(back), overrides: back.overrides, parameters: back.parameters }, result, answer: back };
 }
 /** The same city made from nothing, or from a stage on. `was`: the city as the user knows it. */

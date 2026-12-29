@@ -1,4 +1,4 @@
-// What an update may leave as it's drawn: only an edit's own pieces, or a stage writing to the site alone.
+// What an update may leave as it's drawn: what a later stage than the one shown settled.
 import { describe, expect, it } from 'vitest';
 import { createSite } from '../doc/create.js';
 import type { RegionNode } from '../doc/types.js';
@@ -16,11 +16,15 @@ describe('updating a view of an earlier stage', () => {
     expect(update({ ...tree, data: { stats: {} }, children: [{ ...region }] })).toBe(false);
   });
   it('leaves it when only the streets were', () => {
-    expect(update({ ...tree, data: { sections: [] } })).toBe(true);
+    const street = (next: Partial<RegionNode>) => { const v = buildView(state(tree)), after = { ...region, ...next }; const ok = v.update(state({ ...tree, children: [after] }), [{ before: region, after }]); v.dispose(); return ok; };
+    expect(street({ data: { ...region.data, sections: [] }, dataStage: { sections: 'streets' } })).toBe(true);
+    // but not for what the stage shown, or one before it, made there
+    expect(street({ data: { ...region.data, course: undefined, stats: {} }, dataStage: { stats: 'terrain' } })).toBe(false);
   });
   it('draws it again when a piece it shows was settled again (a block’s zone), and not for what it doesn’t show', () => {
-    const edited = (after: RegionNode) => { const v = buildView(state(tree)); const ok = v.update(state({ ...tree, children: [after] }), [{ before: region, after }]); v.dispose(); return ok; };
-    expect(edited({ ...region, attrs: { ...region.attrs, 'block.zone': 'HCR' } })).toBe(false);
-    expect(edited({ ...region, attrs: { ...region.attrs } })).toBe(true);
+    const block: RegionNode = { ...region, id: 'site/block:0', name: 'block:0', kind: 'block', stage: 'blocks' }, was = { ...tree, children: [region, block] };
+    const edited = (after: RegionNode) => { const v = buildView(state(was)); const ok = v.update(state({ ...tree, children: [region, after] }), [{ before: block, after }]); v.dispose(); return ok; };
+    expect(edited({ ...block, attrs: { ...block.attrs, 'block.zone': 'HCR' } })).toBe(false);
+    expect(edited({ ...block, attrs: { ...block.attrs } })).toBe(true);
   });
 });

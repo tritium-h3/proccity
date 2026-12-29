@@ -12,10 +12,10 @@ export interface Stretch { units: { unit: Unit; back: boolean }[]; type: string;
 export const LONG: Record<Category, number> = { A: 1000, C: 400, L: Infinity }; // m
 
 const apart = (a: Point2, b: Point2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const ends = (u: Unit): [Point2, Point2] => [u.points[0], u.points.at(-1)!];
+const ends = (u: { points: Point2[] }): [Point2, Point2] => [u.points[0], u.points.at(-1)!];
 
 /** A route's roads from one end to the other, each turned the way the route runs. */
-export function inOrder(units: Unit[]): { unit: Unit; back: boolean }[] {
+export function inOrder<U extends { points: Point2[] }>(units: U[]): { unit: U; back: boolean }[] {
   if (units.length < 2) return units.map(unit => ({ unit, back: false }));
   // from the end farthest from any other road's
   let start = units[0], back = false, far = -1;

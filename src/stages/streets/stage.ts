@@ -1,8 +1,8 @@
-// Streets: the last stage (docs/superpowers/specs/2026-12-27-streetscape-design.md). Each street is settled
-// as a few stretches, each with one cross-section fitted into the road's width. It adds no regions: the
-// stretches' decisions are kept on the site, and their parts worked out when they're drawn.
+// Streets (docs/superpowers/specs/2026-12-27-streetscape-design.md). Each street is settled as a few stretches, each
+// with one cross-section fitted into the road's width. It adds no regions: each of the street's pieces keeps the
+// decisions of its roads, and of the junctions that are its own, and their parts are worked out when they're drawn.
 
-import type { JunctionAnswers, Point2, StreetSection } from '../../doc/types.js';
+import type { Point2, RegionData, StreetSection } from '../../doc/types.js';
 import { heldBy } from '../../doc/tree.js';
 import { area } from '../../grammar/polygon.js';
 import { RoadIndex } from '../blocks/roads.js';
@@ -10,25 +10,22 @@ import { pieceKey } from '../declared.js';
 import { kernelOf } from '../kernel.js';
 import type { Stage } from '../types.js';
 import type { Given } from '../../levels/types.js';
-import { piecesOn, roadsOf, streetGiven, stripsOf, type Land } from './declared.js';
-import { STREET_DECISIONS, type Beside, type Category } from './section.js';
+import { CATEGORY, piecesOn, roadsAs, streetGiven, stripsOf, type Land } from './declared.js';
+import { STREET_DECISIONS, type Beside } from './section.js';
 import { JUNCTION_DECISIONS, meetingOf, settleJunction } from './junction.js';
 import { networkOf } from './network.js';
 import { junctionGiven, junctionPieces } from './pieces.js';
 import { settle } from './settle.js';
 import { mostly, stretchesOf, type Unit } from './stretches.js';
 
-const KIND: Record<string, Category> = { arterial: 'A', collector: 'C', local: 'L' };
-
 export const streets: Stage = {
   id: 'streets',
   title: 'Streets',
   settings: [],
   decisions: [...STREET_DECISIONS, ...JUNCTION_DECISIONS],
-  overlay: 'blocks',
 
   run(input) {
-    const { tree } = input, kernel = kernelOf(input), t0 = performance.now(), seed = input.seed ?? 0;
+    const { tree } = input, kernel = kernelOf(input), seed = input.seed ?? 0;
     const { byRoad, byRoute } = stripsOf(tree);
     const lines = new Map<string, { points: Point2[]; route: string }>();
     for (const r of [...(tree.data?.roads ?? []), ...(tree.data?.streets ?? [])]) lines.set(r.id, { points: r.points, route: r.route ?? r.id });
@@ -38,7 +35,7 @@ export const streets: Stage = {
     const big = new RoadIndex(), bigEnds: { p: Point2; route: string }[] = [];
     const widthOf = (land: Land[]) => Number(land[0].on.attrs.width);
     for (const [id, land] of byRoad) {
-      const l = lines.get(id), c = KIND[land[0].on.kind];
+      const l = lines.get(id), c = CATEGORY[land[0].on.kind];
       if (!l || c === 'L') continue;
       big.add({ points: l.points, category: c, half: widthOf(land) / 2, id: l.route });
       for (const p of [l.points[0], l.points.at(-1)!]) bigEnds.push({ p, route: l.route });
@@ -48,12 +45,14 @@ export const streets: Stage = {
       return (!!at && at.id !== route) || bigEnds.some(e => e.route !== route && Math.hypot(e.p[0] - p[0], e.p[1] - p[1]) < 30);
     };
 
-    const sections: StreetSection[] = [];
+    // what each piece keeps, and each road's cross-section
+    const data = new Map<string, RegionData>(), sections = new Map<string, StreetSection>();
+    const on = (id: string) => { let d = data.get(id); if (!d) data.set(id, d = {}); return d; };
     const stats: Record<string, number> = { streets: 0, stretches: 0, changes: 0, gaveWay: 0 };
     // A street may carry on from a collector into a local road under one name: each category has its own width,
     // so its own cross-sections, though a value set on the street holds on both.
     for (const [route, all] of byRoute) for (const category of ['A', 'C', 'L'] as const) {
-      const ids = [...new Set(all.filter(n => KIND[n.kind] === category).flatMap(roadsOf))].filter(id => lines.has(id));
+      const ids = roadsAs(all, category).filter(id => lines.has(id));
       if (!ids.length) continue;
       const given = new Map(ids.map(id => [id, streetGiven(piecesOn(byRoad, id), piecesOn(byRoad, id), all, kernel.declaredOn)]));
       const units = ids.map((id): Unit => {
@@ -80,16 +79,19 @@ export const streets: Stage = {
         }
         const lost = gaveWay.flatMap(({ name, declaration: d }) => (d.id ? [{ name, id: d.id, value: d.value }] : []));
         stats.gaveWay += lost.length;
-        sections.push({
-          roads: s.units.map(u => ({ id: u.unit.id, ...(u.back ? { back: true as const } : {}) })),
-          ...beside, decisions, ...(lost.length ? { gaveWay: lost } : {}),
-        });
+        const by = new Map<string, string[]>();
+        for (const { unit: { id } } of s.units) { const home = byRoad.get(id)![0].on.id; by.set(home, [...(by.get(home) ?? []), id]); }
+        for (const [home, roads] of by) {
+          const section: StreetSection = { roads, ...beside, decisions, ...(lost.length ? { gaveWay: lost } : {}) };
+          (on(home).sections ??= []).push(section);
+          for (const id of roads) sections.set(id, section);
+        }
       }
     }
 
     // Junctions, from the streets as they now are. What's declared on a street's piece holds at every junction along it,
     // but where one has its own.
-    const junctions: JunctionAnswers[] = [], along = new Map<string, Given>();
+    const along = new Map<string, Given>();
     const holdsOn = (road: string) => {
       let g = along.get(road);
       if (!g) { const on = piecesOn(byRoad, road); along.set(road, g = streetGiven(on, on, [], kernel.declaredOn, 99, ['junction'])); }
@@ -103,11 +105,10 @@ export const streets: Stage = {
         for (const d of lost) kernel.count(piece, name, d, false);
         if (holds && name in decisions) kernel.count(piece, name, holds, true);
       }
-      junctions.push({ id: j.id, decisions });
+      (on(at.road.home.id).junctions ??= {})[at.path] = decisions;
       const m = `junctions:${meetingOf(j)}`;
       stats[m] = (stats[m] ?? 0) + 1;
     }
-    stats.ms = Math.round(performance.now() - t0);
-    return { children: new Map(), data: new Map([[tree.id, { sections, junctions, streetStats: stats }]]) };
+    return { children: new Map(), data, counts: stats };
   },
 };

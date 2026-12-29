@@ -1,17 +1,20 @@
 // The streets as a network: each road's line carried on to the middle of what it meets, and the junctions,
-// where three or more arms leave one place. Roads were cut by one another, so where they meet is found again
-// by position: a road ends on another's edge (a cut) or on its line (arterials, and collectors along
-// borders). Worked out the same way when a junction is settled and when it's drawn, so it isn't stored.
+// where three or more arms leave one place. What a road meets is found once, by the rule that lays the streets
+// (`meetsOf`): it ends on another's edge (a cut) or on its line (arterials, and collectors along borders). Each piece
+// of a street keeps that, and from it the junctions are worked out, the same way when one is settled and when it's drawn.
 
-import type { Point2, RegionNode, StreetSection } from '../../doc/types.js';
-import { stripsOf, type Land } from './declared.js';
+import type { Point2, RegionNode, RoadMeets, StreetSection } from '../../doc/types.js';
+import { roadsAs, stripsOf, type Land } from './declared.js';
 import { section, type Category, type Section } from './section.js';
+import { inOrder } from './stretches.js';
 
 export interface Road {
   id: string; category: Category; width: number; s: StreetSection; x: Section;
   /** the street's piece whose it is: its blocks and junctions are that one's */
   home: RegionNode;
   land: Land[];
+  /** the roads of its street, of its category, from one end to the other */
+  street: string[];
   /** its line, the way its section reads */
   line: Point2[];
   /** the line, from the middle of what it meets at one end to the middle of what it meets at the other */
@@ -62,25 +65,38 @@ export function footOn(line: Point2[], p: Point2): { d: number; t: number; dir: 
 const CELL = 60; // m
 const TOL = 1.5; // m: as the road index's
 const TOUCH = 5; // m: ends this close meet end to end
+/** m: about half a roadway, for telling whether two corners overlap. Not the street's own: which junctions there are, and so
+ *  which a user's value is on, mustn't change with its lanes. */
+const ROADWAY: Record<Category, number> = { A: 8.5, C: 5.5, L: 4 };
 
 export interface Network { roads: Map<string, Road>; junctions: Junction[]; /** where one road runs into another end to end, at an angle or not: two arms */ bends: Junction[]; /** both, by road */ on: Map<string, Junction[]>; /** the road whose land's edge passes a point, how far along its `ext`, and on which side (1: right, as sections read) */ edgeAt(p: Point2): { road: Road; t: number; side: 1 | -1; dir: Point2 } | null }
 
-export function networkOf(tree: RegionNode, sections: StreetSection[] = tree.data?.sections ?? []): Network {
-  const lines = new Map([...(tree.data?.roads ?? []), ...(tree.data?.streets ?? [])].map(r => [r.id, r.points])), { byRoad } = stripsOf(tree);
-  const roads = new Map<string, Road>();
-  for (const s of sections) for (const { id, back } of s.roads) {
-    const points = lines.get(id), land = byRoad.get(id);
-    if (!points || points.length < 2 || !land) continue;
-    const line = back ? [...points].reverse() : points;
-    roads.set(id, { id, category: s.category, width: s.width, s, x: section(s.category, s.width, s.decisions), home: land[0].on, land, line, ext: line, length: 0, before: 0, after: 0, meets: [false, false] });
+/** The streets' roads with their cross-sections: `sections`, while they're being settled, else those their pieces hold. */
+export function networkOf(tree: RegionNode, sections?: ReadonlyMap<string, StreetSection>): Network {
+  const lines = new Map([...(tree.data?.roads ?? []), ...(tree.data?.streets ?? [])].map(r => [r.id, r.points])), { byRoad, byRoute } = stripsOf(tree);
+  const held = new Map<string, StreetSection>(sections), meets = new Map<string, RoadMeets>(), roads = new Map<string, Road>();
+  for (const pieces of byRoute.values()) for (const { data } of pieces) {
+    if (!sections) for (const s of data?.sections ?? []) for (const id of s.roads) held.set(id, s);
+    for (const m of data?.meets ?? []) meets.set(m.road, m);
   }
-  return connect(roads);
+  if (!held.size) return connect(roads, meets);
+  for (const pieces of byRoute.values()) for (const category of ['A', 'C', 'L'] as const) {
+    const order = inOrder(roadsAs(pieces, category).flatMap(id => (lines.has(id) && held.has(id) ? [{ id, points: lines.get(id)! }] : []))), street = order.map(o => o.unit.id);
+    for (const { unit: { id, points }, back } of order) {
+      if (points.length < 2) continue;
+      const s = held.get(id)!, land = byRoad.get(id)!, line = back ? [...points].reverse() : points, m = meets.get(id);
+      if (m && back) meets.set(id, { ...m, ends: [m.ends[1], m.ends[0]] });
+      roads.set(id, { id, category, width: s.width, s, x: section(category, s.width, s.decisions), home: land[0].on, land, street, line, ext: line, length: 0, before: 0, after: 0, meets: [false, false] });
+    }
+  }
+  return connect(roads, meets);
 }
 
-export function connect(roads: Map<string, Road>): Network {
-  // every road's segments by cell, to find what's near a point
-  const cells = new Map<string, Set<Road>>();
-  for (const r of roads.values()) for (let i = 0; i + 1 < r.line.length; i++) {
+type Laid = Pick<Road, 'id' | 'category' | 'width' | 'line'>;
+/** Every road's segments by cell, to find what's near a point. */
+function byCell<R extends Laid>(roads: Iterable<R>): (p: Point2) => Iterable<R> {
+  const cells = new Map<string, Set<R>>();
+  for (const r of roads) for (let i = 0; i + 1 < r.line.length; i++) {
     const [a, b] = [r.line[i], r.line[i + 1]], by = r.width / 2 + TOUCH;
     for (let x = Math.floor((Math.min(a[0], b[0]) - by) / CELL); x <= Math.floor((Math.max(a[0], b[0]) + by) / CELL); x++)
       for (let z = Math.floor((Math.min(a[1], b[1]) - by) / CELL); z <= Math.floor((Math.max(a[1], b[1]) + by) / CELL); z++) {
@@ -88,26 +104,46 @@ export function connect(roads: Map<string, Road>): Network {
         if (s) s.add(r); else cells.set(k, new Set([r]));
       }
   }
+  return p => cells.get(`${Math.floor(p[0] / CELL)},${Math.floor(p[1] / CELL)}`) ?? [];
+}
+
+/** What each road meets, from where it was laid. */
+export function meetsOf(roads: Laid[]): RoadMeets[] {
+  const near = byCell(roads), big = roads.filter(r => r.category === 'A');
+  return roads.map(r => {
+    const onto = (p: Point2): string | null => {
+      let best: string | null = null, least = Infinity;
+      for (const host of near(p)) {
+        if (host === r) continue;
+        const { d } = footOn(host.line, p), edge = Math.abs(d - host.width / 2);
+        // on its edge, or on its line
+        const score = Math.min(edge <= TOL ? edge : Infinity, d <= TOUCH ? d : Infinity);
+        if (score < least) { best = host.id; least = score; }
+      }
+      return best;
+    };
+    // arterials may also cross midway: they're laid whole, not cut by one another
+    const crosses = r.category === 'A' ? big.slice(big.indexOf(r) + 1).filter(q => crossings(r.line, q.line).length).map(q => q.id) : [];
+    return { road: r.id, ends: [onto(r.line[0]), onto(r.line.at(-1)!)], ...(crosses.length ? { crosses } : {}) };
+  });
+}
+
+/** `met`: what each meets, the way its line runs. */
+export function connect(roads: Map<string, Road>, met: Map<string, RoadMeets> = new Map(meetsOf([...roads.values()]).map(m => [m.road, m]))): Network {
   type Meet = { at: Point2; roads: Set<Road> };
   const meets: Meet[] = [];
   for (const r of roads.values()) {
-    const end = (p: Point2, inner: Point2): Point2 | null => {
-      let best: { host: Road; score: number; d: number; dir: Point2 } | null = null;
-      for (const host of cells.get(`${Math.floor(p[0] / CELL)},${Math.floor(p[1] / CELL)}`) ?? []) {
-        if (host === r) continue;
-        const f = footOn(host.line, p), edge = Math.abs(f.d - host.width / 2);
-        // on its edge, or on its line
-        const score = Math.min(edge <= TOL ? edge : Infinity, f.d <= TOUCH ? f.d : Infinity);
-        if (score < (best?.score ?? Infinity)) best = { host, score, d: f.d, dir: f.dir };
-      }
-      if (!best) return null;
-      const out = unit(sub(p, inner)), sin = Math.abs(out[0] * best.dir[1] - out[1] * best.dir[0]);
-      const on = Math.min(best.d / Math.max(sin, 0.35), 2.5 * best.d); // straight on to its middle
-      const f = footOn(best.host.line, [p[0] + out[0] * on, p[1] + out[1] * on]), at = pointAt(best.host.line, f.t);
-      meets.push({ at, roads: new Set([r, best.host]) });
+    const [first, last] = met.get(r.id)?.ends ?? [null, null];
+    const end = (onto: string | null, p: Point2, inner: Point2): Point2 | null => {
+      const host = onto === null ? undefined : roads.get(onto);
+      if (!host) return null;
+      const { d, dir } = footOn(host.line, p), out = unit(sub(p, inner)), sin = Math.abs(out[0] * dir[1] - out[1] * dir[0]);
+      const on = Math.min(d / Math.max(sin, 0.35), 2.5 * d); // straight on to its middle
+      const f = footOn(host.line, [p[0] + out[0] * on, p[1] + out[1] * on]), at = pointAt(host.line, f.t);
+      meets.push({ at, roads: new Set([r, host]) });
       return at;
     };
-    const a = end(r.line[0], r.line[1]), b = end(r.line.at(-1)!, r.line.at(-2)!);
+    const a = end(first, r.line[0], r.line[1]), b = end(last, r.line.at(-1)!, r.line.at(-2)!);
     const far = (p: Point2 | null, q: Point2) => (p && len(sub(p, q)) > 0.01 ? [p] : []);
     r.ext = [...far(a, r.line[0]), ...r.line, ...far(b, r.line.at(-1)!)];
     r.before = a ? len(sub(a, r.line[0])) : 0;
@@ -115,15 +151,16 @@ export function connect(roads: Map<string, Road>): Network {
     r.meets = [!!a, !!b];
     r.length = lengthOf(r.ext);
   }
-  // arterials may also cross midway: they're laid whole, not cut by one another
-  const big = [...roads.values()].filter(r => r.category === 'A');
-  big.forEach((r, i) => { for (const q of big.slice(i + 1)) for (const at of crossings(r.line, q.line)) meets.push({ at, roads: new Set([r, q]) }); });
+  for (const r of roads.values()) for (const id of met.get(r.id)?.crosses ?? []) {
+    const q = roads.get(id);
+    if (q) for (const at of crossings(r.line, q.line)) meets.push({ at, roads: new Set([r, q]) });
+  }
 
   // Those close enough that their corners would overlap are one place.
   const parent = meets.map((_, i) => i), find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   const grid = new Map<string, number[]>();
   meets.forEach((m, i) => { const k = `${Math.floor(m.at[0] / 30)},${Math.floor(m.at[1] / 30)}`, l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]); });
-  const half = (r: Road) => (r.x.right - r.x.left) / 2;
+  const half = (r: Road) => ROADWAY[r.category];
   meets.forEach((m, i) => {
     const cx = Math.floor(m.at[0] / 30), cz = Math.floor(m.at[1] / 30);
     for (let x = cx - 1; x <= cx + 1; x++) for (let z = cz - 1; z <= cz + 1; z++) for (const j of grid.get(`${x},${z}`) ?? []) if (j > i) {
@@ -152,9 +189,11 @@ export function connect(roads: Map<string, Road>): Network {
     (arms.length > 2 ? junctions : bends).push(j);
     for (const id of new Set(arms.map(a => a.road.id))) { const l = on.get(id); if (l) l.push(j); else on.set(id, [j]); }
   }
+  let near: ((p: Point2) => Iterable<Road>) | undefined;
   const edgeAt: Network['edgeAt'] = p => {
+    near ??= byCell(roads.values());
     let best: ReturnType<Network['edgeAt']> = null, gap = 1;
-    for (const road of cells.get(`${Math.floor(p[0] / CELL)},${Math.floor(p[1] / CELL)}`) ?? []) {
+    for (const road of near(p)) {
       const f = footOn(road.ext, p), g = Math.abs(f.d - road.width / 2);
       if (g >= gap) continue;
       const q = pointAt(road.ext, f.t);

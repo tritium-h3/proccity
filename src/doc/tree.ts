@@ -90,15 +90,22 @@ export const attachChildren = (root: RegionNode, children: Map<string, RegionNod
 export const related = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
 /** (what a piece was made from, and what's told of making it, says nothing about how it is) */
-const UNSEEN: ReadonlySet<string> = new Set(['handed', 'report']);
+export const UNSEEN: ReadonlySet<string> = new Set(['handed', 'report']);
 const sameData = (a: RegionData | undefined, b: RegionData | undefined) => a === b
   || (Object.keys({ ...a, ...b }) as (keyof RegionData)[]).every(k => UNSEEN.has(k) || a?.[k] === b?.[k]);
 
-/** The pieces that differ between a tree and one made from it by an edit: the highest whose own contents changed. */
-export function changedPieces(a: RegionNode, b: RegionNode): { before: RegionNode; after: RegionNode }[] {
+export interface Changed { before: RegionNode; after: RegionNode }
+/** Whether only what a piece holds differs (a street's cross-section): the piece itself, and which pieces are in it, don't. */
+export const onlyData = ({ before: a, after: b }: Changed): boolean =>
+  a.id === b.id && a.geometry === b.geometry && a.attrs === b.attrs && a.children.length === b.children.length && a.children.every((c, i) => c.id === b.children[i].id);
+
+/** The pieces that differ between a tree and one made from it by an edit: the highest whose own contents changed, and
+ *  above the blocks, where what a piece holds says nothing of what's in it, those in it that changed too. */
+export function changedPieces(a: RegionNode, b: RegionNode, block = false): Changed[] {
   if (a === b) return [];
-  const same = a.id === b.id && a.geometry === b.geometry && a.attrs === b.attrs && sameData(a.data, b.data) && a.children.length === b.children.length && a.children.every((c, i) => c.id === b.children[i].id);
-  return same ? a.children.flatMap((c, i) => changedPieces(c, b.children[i])) : [{ before: a, after: b }];
+  const own = { before: a, after: b }, same = sameData(a.data, b.data), inside = block || a.kind === 'block';
+  if (!onlyData(own) || (inside && !same)) return [own];
+  return [...(same ? [] : [own]), ...a.children.flatMap((c, i) => changedPieces(c, b.children[i], inside))];
 }
 
 /** Every piece with a point in it or within a meter of its box, from the root down: the few worth testing

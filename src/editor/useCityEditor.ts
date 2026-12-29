@@ -156,7 +156,7 @@ export function useCityEditor() {
     // Only the pieces the edits reach are made again, where they reach nothing else.
     const more = mine ? mine.overrides && piecesUnder(base.tree, mine.overrides) : [];
     const pieces = (!pending || pending.pieces) && more ? [...new Set([...(pending?.pieces ?? []), ...more])] : null;
-    const work: Work = { run: together(pending?.run ?? NOTHING, mine?.run ?? NOTHING), pieces }, few = pieces !== null && work.run.site === null && work.run.overlay === null;
+    const work: Work = { run: together(pending?.run ?? NOTHING, mine?.run ?? NOTHING), pieces }, few = pieces !== null && work.run.site === null;
     pendingRef.current = work;
     setDoc(updated);
     const overtaken = () => session !== sessionRef.current || latestEdit !== editRef.current; // another city, or a newer edit

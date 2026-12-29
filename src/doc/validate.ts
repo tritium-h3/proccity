@@ -103,9 +103,10 @@ function checkNode(v: unknown, path: string) {
     }
     if (v.data.sections !== undefined) {
       const at = `${path}.data.sections`;
-      if (!Array.isArray(v.data.sections) || !v.data.sections.every((x: unknown) => isObj(x) && Array.isArray(x.roads) && isObj(x.decisions) && typeof x.width === 'number')) fail(at, 'should be an array of cross-sections');
+      if (!Array.isArray(v.data.sections) || !v.data.sections.every((x: unknown) => isObj(x) && Array.isArray(x.roads) && x.roads.every(r => typeof r === 'string') && isObj(x.decisions) && typeof x.width === 'number')) fail(at, 'should be an array of cross-sections');
     }
-    if (v.data.junctions !== undefined && !(Array.isArray(v.data.junctions) && v.data.junctions.every((x: unknown) => isObj(x) && typeof x.id === 'string' && isObj(x.decisions)))) fail(`${path}.data.junctions`, 'should be an array of junctions');
+    if (v.data.junctions !== undefined && !(isObj(v.data.junctions) && Object.values(v.data.junctions).every(isObj))) fail(`${path}.data.junctions`, 'should map junctions to decisions');
+    if (v.data.meets !== undefined && !(Array.isArray(v.data.meets) && v.data.meets.every((x: unknown) => isObj(x) && typeof x.road === 'string' && Array.isArray(x.ends) && x.ends.length === 2))) fail(`${path}.data.meets`, 'should be an array of what roads meet');
     if (v.data.blockStats !== undefined) {
       if (!isObj(v.data.blockStats) || !Object.values(v.data.blockStats).every(x => typeof x === 'number')) fail(`${path}.data.blockStats`, 'should map names to numbers');
     }

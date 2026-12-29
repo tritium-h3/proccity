@@ -1,6 +1,6 @@
 # A piece is made again only if what it's handed changed
 
-Status: agreed (the owner, 2026-12-28), being built: part 1 is done. This is step 5 of `2026-12-28-handed-down-design.md`, in detail.
+Status: agreed (the owner, 2026-12-28), built: all four parts. This is step 5 of `2026-12-28-handed-down-design.md`, in detail.
 
 Sides, crossings, the ground and house numbers are now handed down. So a sub-district or a block can be made from what it's handed and
 nothing else. This step makes that the way the city is generated, and one check replaces everything built to make edits quick.
@@ -98,7 +98,8 @@ run is stopped. Not worth it for 0.1 s.
 `Stage.local`, `Stage.settles`, `localTo`, `reach`, `graft`, `keep.ts`'s separate digests, restoring and mending, and the branches for each in `generate.ts`. An edit has one
 path instead of four.
 
-`Stage.overlay` goes too, in the last part. Streets and furniture become site rules that say which earlier results they read, and run again when those change.
+`Stage.overlay` goes too, in the last part. *Built, and simpler than planned:* streets and furniture are ordinary rules for the site and needn't say what they read. A site's rule never reads what's in the
+blocks, so the order of the stages tells what runs: an edit to a street runs only the stages from there on, which have no rules for a block, and an edit in a block runs no rule for the site.
 
 ## What it should give
 

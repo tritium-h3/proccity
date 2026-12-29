@@ -104,7 +104,7 @@ describe('together', () => {
     // 6→8 cells (from 0) still in flight, then a height edit (from 1): must rebuild from 0.
     expect(together({ ...NOTHING, site: 0 }, { ...NOTHING, site: 1 })).toEqual({ ...NOTHING, site: 0 });
     expect(together(NOTHING, { ...NOTHING, site: 1 })).toEqual({ ...NOTHING, site: 1 });
-    expect(together({ ...NOTHING, block: 6 }, { ...NOTHING, overlay: 8 })).toEqual({ site: null, block: 6, overlay: 8 });
+    expect(together({ ...NOTHING, block: 6 }, { ...NOTHING, site: 8 })).toEqual({ site: 8, block: 6 });
   });
 });
 

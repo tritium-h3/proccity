@@ -62,6 +62,8 @@ export interface StageOutput {
   children: Map<string, RegionNode[]>;
   /** node id → bulky data to attach to an existing region (e.g. the site's height map) */
   data?: Map<string, RegionData>;
+  /** what it counted, for the site's report */
+  counts?: Record<string, number>;
 }
 
 export interface Stage {
@@ -80,10 +82,7 @@ export interface Stage {
   subdistrict?: SubdistrictRule;
   /** its rule for a block */
   block?: BlockRule;
-  /** The stage (by id) it reads the tree through, for one that writes only to the site's data: it's made again
-   *  alone, from a tree without anything later, and an edit to what later stages use never reaches it. */
-  overlay?: string;
-  /** its rule for the site, which is handed all of it */
+  /** its rule for the site, which is handed all of it but what's in the blocks */
   run?(input: StageInput): StageOutput;
   /** Regions with the same scope are one target for overrides (the newest wins across them),
    *  e.g. the pieces of one split terrain flat share a level. Defaults to the node id. */

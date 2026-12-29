@@ -79,8 +79,7 @@ export class StreetPaint {
   private waysOn = new Map<string, Way[]>();
 
   constructor(tree: RegionNode) {
-    this.answers = new Map((tree.data?.junctions ?? []).map(j => [j.id, j.decisions]));
-    ({ net: this.net, shapes: this.shapes, links: this.links } = blocksOf(tree));
+    ({ net: this.net, shapes: this.shapes, links: this.links, answers: this.answers } = blocksOf(tree));
     walk(tree, n => {
       if (n.kind === 'bridge') { const k = String(n.attrs.road); this.bridges.set(k, [...(this.bridges.get(k) ?? []), ...n.geometry.footprint]); }
       if (n.kind === 'lot') this.enter(n);

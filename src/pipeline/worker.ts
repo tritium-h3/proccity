@@ -18,7 +18,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       await new Promise(r => setTimeout(r, 0)); // let newer messages in
       if (ticket !== newest) return post({ type: 'abandoned', ticket });
       const step = it.next();
-      if (step.done) return post({ type: 'done', ticket, answer: answer(step.value, asked.run!) });
+      if (step.done) return post({ type: 'done', ticket, answer: answer(step.value, asked.run!, STAGES) });
       post({ type: 'progress', ticket, stageIndex: step.value.stageIndex });
     }
   } catch (err) {

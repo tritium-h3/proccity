@@ -3,7 +3,7 @@
 // share holds for the whole street, whichever it's set on; the rest holds on that piece. A road along a district's
 // border has land on each side of it, in two pieces, and what's set on either holds along it.
 
-import { childId, walk } from '../../doc/tree.js';
+import { childId } from '../../doc/tree.js';
 import type { MultiPolygon, RegionNode } from '../../doc/types.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { levelOf } from '../../levels/decide.js';
@@ -37,18 +37,24 @@ export function joinStreets(parent: string, kids: RegionNode[]): RegionNode[] {
 
 /** A road's land in one place, and the street's piece it's part of. */
 export interface Land { on: RegionNode; footprint: MultiPolygon }
+export const CATEGORY: Record<string, 'A' | 'C' | 'L'> = { arterial: 'A', collector: 'C', local: 'L' };
+/** A street's roads of one category: it may carry on from a collector into a local road under one name. */
+export const roadsAs = (pieces: RegionNode[], category: 'A' | 'C' | 'L'): string[] => [...new Set(pieces.filter(n => CATEGORY[n.kind] === category).flatMap(roadsOf))];
 export const roadsOf = (n: RegionNode): string[] => (n.data?.along ?? []).map(a => a.road);
 
 export interface Strips { /** each road's land, the piece whose it is first */ byRoad: Map<string, Land[]>; byRoute: Map<string, RegionNode[]> }
 export function stripsOf(tree: RegionNode): Strips {
   const byRoad = new Map<string, Land[]>(), byRoute = new Map<string, RegionNode[]>();
   const add = <T>(m: Map<string, T[]>, k: string, n: T) => { const l = m.get(k); if (l) l.push(n); else m.set(k, [n]); };
-  walk(tree, n => {
+  const visit = (n: RegionNode) => {
+    if (n.kind === 'block') return; // (there are none in one)
+    n.children.forEach(visit);
     if (!STREET_KINDS.has(n.kind)) return;
     add(byRoute, routeOf(n), n);
     let at = 0;
     for (const { road, polys } of n.data?.along ?? []) { add(byRoad, road, { on: n, footprint: n.geometry.footprint.slice(at, at + polys) }); at += polys; }
-  });
+  };
+  visit(tree);
   return { byRoad, byRoute };
 }
 /** The pieces a road runs through: what's set on any of them holds along it. */
