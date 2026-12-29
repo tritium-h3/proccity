@@ -10,6 +10,7 @@ import { pathLabel } from '../levels/parts.js';
 import type { Declared } from '../levels/types.js';
 import { CityDocError } from '../doc/validate.js';
 import { containsPoint } from '../grammar/polygon.js';
+import { kindsOf } from '../pipeline/gaveUp.js';
 import { createGeneratorClient, type GeneratorClient } from '../pipeline/client.js';
 import { piecesUnder, type Work } from '../pipeline/edit.js';
 import { first, NOTHING, together } from '../pipeline/run.js';
@@ -185,6 +186,12 @@ export function useCityEditor() {
     autosaver.schedule(done);
     if (result.partitionProblems.length && import.meta.env.DEV) {
       console.warn('[proccity] partition problems:', result.partitionProblems);
+    }
+    if (result.gaveUp.length) {
+      console.groupCollapsed(`[proccity] ${result.gaveUp.length} pieces couldn't be made of what they were handed`);
+      console.table(kindsOf(result.gaveUp));
+      console.log(result.gaveUp);
+      console.groupEnd();
     }
     if (result.dropped.length) {
       const names = pieceNames(done);

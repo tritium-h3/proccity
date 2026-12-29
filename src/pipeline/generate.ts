@@ -9,7 +9,7 @@ import type { CityDoc, Override, RegionNode, StageReport } from '../doc/types.js
 import type { Declarations } from '../levels/types.js';
 import { checkPartition } from '../grammar/partition.js';
 import { resolveAttr, settingsOf, settled } from '../stages/settings.js';
-import type { Counted, Stage, StageInput } from '../stages/types.js';
+import type { Counted, GaveUp, Stage, StageInput } from '../stages/types.js';
 import { settingNamed } from '../stages/values.js';
 import { PARAMETER } from '../stages/declared.js';
 import { cityKernel } from '../stages/kernel.js';
@@ -38,6 +38,8 @@ export interface GenerateResult {
   tree: RegionNode; overrides: Override[]; /** less what held nowhere */ parameters: Declarations; dropped: DroppedOverride[]; partitionProblems: string[];
   /** the blocks (ids) made; and those handed the same as before, which the tree holds nothing in */
   made: string[]; kept: string[];
+  /** what couldn't be made of what it was handed, in the blocks made */
+  gaveUp: GaveUp[];
 }
 
 /** Sub-districts as they were, by id: the digest of what each was handed, and what was made of it. */
@@ -173,7 +175,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     if (o.kind === 'city') parameters = less(parameters);
     else overrides = overrides.flatMap(x => { if (x.id !== o.id) return [x]; const settings = less(x.settings); return Object.keys(settings).length ? [{ ...x, settings }] : []; });
   }
-  const result: GenerateResult = { tree, overrides, parameters, dropped, partitionProblems, made, kept };
+  const result: GenerateResult = { tree, overrides, parameters, dropped, partitionProblems, made, kept, gaveUp: (blocks ?? []).flatMap(b => b.gaveUp) };
   // One that went may have moved something on its way out (a height stretched for the stories it asked for): what it
   // reached is made once more without it.
   return removed.length ? yield* without(result, removed, req) : result;
@@ -186,7 +188,8 @@ function* without(was: GenerateResult, names: string[], req: GenerateRequest): G
   const now = hadOf(was.tree), had = { ...(req.part ? req.had : {}), ...now, ...Object.fromEntries(was.kept.map(id => [id, req.had![id]])) };
   const again = yield* generateIter({ ...req, run, had, before: beforeOf(was.tree, run, stages), doc: { ...doc, tree: was.tree, overrides: was.overrides, parameters: was.parameters } });
   const key = (d: DroppedOverride) => `${d.override.id}|${Object.keys(d.override.settings).join()}`, told = new Set(again.dropped.map(key));
-  const result = { ...again, dropped: [...was.dropped.filter(d => !told.has(key(d))), ...again.dropped], partitionProblems: [...was.partitionProblems, ...again.partitionProblems] };
+  const anew = new Set(again.made), inMade = (g: GaveUp) => { for (let id = g.piece; id; id = id.slice(0, Math.max(0, id.lastIndexOf('/')))) if (anew.has(id)) return true; return false; };
+  const result = { ...again, gaveUp: [...was.gaveUp.filter(g => !inMade(g)), ...again.gaveUp], dropped: [...was.dropped.filter(d => !told.has(key(d))), ...again.dropped], partitionProblems: [...was.partitionProblems, ...again.partitionProblems] };
   if (run.block === null && !handsOut(run, stages)) return { ...result, made: was.made, kept: was.kept };
   const before = new Map<string, RegionNode>(), first = new Set(was.made);
   walk(was.tree, n => { if (n.kind === 'block' && first.has(n.id)) before.set(n.id, n); });

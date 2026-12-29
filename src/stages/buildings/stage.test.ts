@@ -10,13 +10,15 @@ import { declaredIn } from '../../pipeline/declaredIn.js';
 import { answersOf } from '../declared.js';
 import { edited, on } from '../../pipeline/testing.js';
 import { STAGES } from '../index.js';
+import { kindsOf } from '../../pipeline/gaveUp.js';
+import type { GaveUp } from '../types.js';
 import { describe as describeBuilding } from './describe.js';
 
-let cached: RegionNode | undefined;
+let cached: RegionNode | undefined, gaveUp: GaveUp[] = [];
 function city(): RegionNode {
   if (!cached) {
     const base = createCityDoc({ name: 'buildings', seed: 1, now: 'n', id: 'o', stages: STAGES });
-    cached = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
+    ({ tree: cached, gaveUp } = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }));
   }
   return cached;
 }
@@ -53,6 +55,20 @@ describe('buildings stage', () => {
   it('describes every shop, office and apartment building: only houses may refuse', () => {
     const none = lotsOf().filter(({ block }) => !['LR', 'HR'].includes(String(block.attrs['block.zone']))).flatMap(({ buildings }) => buildings.filter(b => !b.data?.building).map(b => `${b.id} ${b.attrs.height} m`));
     expect(none).toEqual([]);
+  });
+
+  // What a stage is handed it must be able to make. These can't be yet: take a line away when it's fixed, and never add
+  // one without knowing why (`npx tsx scripts/gave-up.ts` tells of each in full).
+  it('gives up only on what is known to be left to do', () => {
+    const undescribed = lotsOf().flatMap(({ buildings }) => buildings.filter(b => !b.data?.building).map(b => b.id));
+    expect(gaveUp.filter(g => g.stage === 'buildings').map(g => g.piece).sort()).toEqual(undescribed.sort());
+    const known = [
+      /^buildings: [LH]R main: building: a house on several parts waits for wings$/,
+      /^buildings: HR main: building: building\.style was made above as [\w-]+, which this building can't take$/, // its row's
+      /^buildings: [LH]R garage: building: building\.style was made above as [\w-]+, which this building can't take$/, // its house's
+      /^blocks: [\w-]+ block: no zone of its district may face its roads$/,
+    ];
+    expect(kindsOf(gaveUp).filter(k => !known.some(r => r.test(k.kind)))).toEqual([]);
   });
 
   it('rebuilds each building from its description: the same decisions, drawn or not', { timeout: 60_000 }, () => {
