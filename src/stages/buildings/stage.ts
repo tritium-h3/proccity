@@ -19,7 +19,7 @@ import type { Decision, Decisions, Given, Shape } from '../../levels/types.js';
 import { plinthOf } from '../blocks/relief.js';
 import { blockStream } from '../layout/rows.js';
 import { drawnUnder, fare, givenOn, LAYOUT_DECISIONS, layLot, noted, piecesOf, without } from '../layout/stage.js';
-import { forRole } from './describe.js';
+import { forRole, storiesFor } from './describe.js';
 import { LINKED } from '../../levels/links.js';
 import { chained, ownOf } from '../declared.js';
 import type { BlockKit, BlockMade, Stage } from '../types.js';
@@ -79,7 +79,7 @@ function built(block: RegionNode, { kernel, rng }: BlockKit): BlockMade {
       const shape = roundShape(b.shape), plinth = plinthOf(region.geometry.footprint, relief);
       // What the lot's buildings share holds like any rule's answer made on the lot.
       const own = ownOf(kernel.declaredOn(region), region.id);
-      const like = (names: Decisions, from = fromAbove): Given => chained({ ...forRole(from, b.role), 'building.role': b.role, ...names }, own);
+      const like = (names: Decisions, from = fromAbove, on = laid, its = b): Given => chained({ ...forRole(from, b.role), ...storiesFor(on.decisions, its, on.buildings), 'building.role': b.role, ...names }, own);
       const all = like(shared ?? {});
       try {
         // Values set on pieces inside it are checked against the pieces themselves: it's derived whole.
@@ -90,7 +90,7 @@ function built(block: RegionNode, { kernel, rng }: BlockKit): BlockMade {
         const then = on && { i: j!, id: on.id, footprint: on.geometry.footprint }, id = then?.id ?? region.id;
         const was = edited ? (() => {
           const before = then ? drawn!.buildings[then.i] : undefined;
-          const free = like(sharedWas ?? {}, above);
+          const free = like(sharedWas ?? {}, above, before ? drawn! : laid, before ?? b);
           try {
             return derive('building', {
               footprint: [], context: { sides: [], entrances: [] }, draw: false, rng: blockStream(seed, id), given: withoutUsers(free, BUILDING_DECISIONS) ?? free,

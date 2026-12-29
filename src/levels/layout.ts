@@ -14,7 +14,7 @@ import { area, clip, inset, isEmpty, sideAxes, splitHeight } from './shape.js';
 import { choice, number, yesNo } from './entries.js';
 import { none } from './decide.js';
 import { houseRoof } from './house.js';
-import { goesWith, heightNeeds, withStories, type Span } from './stories.js';
+import { goesWith, heightNeeds, settleStories, withStories, type Span } from './stories.js';
 import { adds, heldTo, settle, type Part } from './sum.js';
 import type { Candidates, EntranceKind, Entry, Level, P2, Rule, RuleKit, Shape, Side, Start } from './types.js';
 
@@ -404,6 +404,8 @@ const layout: Rule = (s, k) => {
   const hc = heightFor(zone, P.height, s.high, k, P.house ? Math.min(12, Math.max(wide, deep)) : undefined);
   if (!hc) return k.refuse('no room for a building');
   const height = Number(k.decide('layout.height', hc));
+  // The stories in it, for its parking to match (a house's are its own: its parking is its drive).
+  if (!P.house) settleStories(k, zone, height);
   // Lawn or paving around the building.
   const grounds = P.plaza ? String(k.decide('layout.grounds', { values: [{ value: 'plaza', weight: P.plaza.plaza }, { value: 'yard', weight: P.plaza.yard }] })) : 'yard';
 
@@ -664,6 +666,7 @@ function fill(s: Shape, k: RuleKit, F: Frame): void {
   const hc = heightFor(zone, H, s.high, k);
   if (!hc) return k.refuse('no room for a building');
   const height = Number(k.decide('layout.height', hc));
+  settleStories(k, zone, height);
   const grounds = String(k.decide('layout.grounds', { values: zone === 'MR' ? [{ value: 'yard', weight: 2 }, { value: 'plaza', weight: 1 }] : [{ value: 'plaza', weight: 1 }, { value: 'yard', weight: 1 }] }));
   /** parking among what the scheme allows, the lot fits and the zone weighs */
   const parkingOf = (allowed: Record<string, boolean>) => {

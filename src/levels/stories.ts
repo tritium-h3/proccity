@@ -3,8 +3,8 @@
 // is left above it. The layout uses the sum to settle a height that holds the stories declared, and the
 // building to settle the stories in it.
 
-import { fits, isRange } from './decide.js';
-import type { Candidates, Decision, Declared } from './types.js';
+import { fits, isRange, none } from './decide.js';
+import type { Candidates, Decision, Declared, RuleKit } from './types.js';
 
 export type Use = 'shop' | 'office' | 'home';
 export type Span = readonly [number, number];
@@ -27,6 +27,8 @@ export const countName = (u: Use) => `stack.${u}-stories`;
 export const heightName = (u: Use) => `stack.${u}-height`;
 /** Everything a flat-roofed building's height depends on. */
 export const STACK_PARTS = (['shop', 'office', 'home'] as const).flatMap(u => [countName(u), heightName(u)]);
+/** How many stories, by use. */
+export const STORY_COUNTS: ReadonlySet<string> = new Set((['shop', 'office', 'home'] as const).map(countName));
 /** What's linked to a height, whichever kind of building fills it. */
 export const HEIGHT_PARTS = [...STACK_PARTS, 'body.stories', 'body.story-height'];
 
@@ -79,6 +81,21 @@ export function countCandidates(p: Part, room: number, roof: Span, settled: { n:
   // one story of shops under the rest is commoner than two
   const weight = (n: number) => (p.use === 'shop' && later.length ? (n === 1 ? 4 : 1) : 1);
   return { values: ns.map(value => (draw.has(value) ? { value, weight: weight(value) } : { value, unusual: true })) };
+}
+
+/** Settles how many stories each of a zone's uses takes in `room`, from the ground up: enough to fill it, where they may. The lot
+ *  does it, since its parking and its buildings must agree; a building handed its stories only checks them. */
+export function settleStories(k: RuleKit, zone: string, room: number): { parts: Part[]; counts: number[] } {
+  const roof = roofFor(k.declared), parts = partsFor(zone, k.declared), counts: number[] = [], follows = followsHeight(k.declared);
+  let settled = { n: 0, span: [0, 0] as [number, number] };
+  parts.forEach((p, i) => {
+    const c = countCandidates(p, room, roof, settled, parts.slice(i + 1));
+    if (none(c)) k.refuse(`no room for a story in ${room.toFixed(1)} m`);
+    const n = Number(k.decide(countName(p.use), { ...c, follows }));
+    counts.push(n);
+    settled = { n: settled.n + n, span: [settled.span[0] + n * p.h[0], settled.span[1] + n * p.h[1]] };
+  });
+  return { parts, counts };
 }
 
 const onGrid = (lo: number, hi: number, step: number): [number, number] => [Math.ceil(lo / step - 1e-6) * step, Math.floor(hi / step + 1e-6) * step].map(x => Number(x.toFixed(6))) as [number, number];
