@@ -4,7 +4,7 @@
 // nothing here depends on lots or driveways.
 
 import { walk } from '../../doc/tree.js';
-import type { GaveWay, RegionNode } from '../../doc/types.js';
+import type { FurnitureAnswers, GaveWay, RegionData, RegionNode } from '../../doc/types.js';
 import { area } from '../../grammar/polygon.js';
 import { choose, isSeveral, pieceStream } from '../../levels/decide.js';
 import type { Declaration, Decision, Decisions, Given } from '../../levels/types.js';
@@ -24,11 +24,11 @@ export const furniture: Stage = {
   title: 'Street furniture',
   settings: [],
   decisions: CURBSIDE_DECISIONS,
-  overlay: 'streets',
 
   run(input) {
     const { tree } = input, kernel = kernelOf(input), seed = input.seed ?? 0;
-    const districts: Record<string, Decisions> = {}, subdistricts: Record<string, Decisions> = {}, routes: Record<string, Decisions> = {}, sides: Record<string, Decisions> = {}, gaveWay: Record<string, GaveWay[]> = {};
+    const districts: Record<string, Decisions> = {}, subdistricts: Record<string, Decisions> = {}, routes: Record<string, Decisions> = {}, data = new Map<string, RegionData>();
+    const keep = (id: string): FurnitureAnswers => { let d = data.get(id); if (!d) data.set(id, d = { furniture: {} }); return d.furniture!; };
     const types = new Map<string, string>();
     walk(tree, n => {
       if (n.kind !== 'district') return;
@@ -85,7 +85,7 @@ export const furniture: Stage = {
         if (!here.some(touched)) continue;
         for (const b of sidesOf(road, links.get(id)!)) {
           const key = sideKey(road, b.path), district = districtIdOf(b.on.id), base = aboveSides({ districts, subdistricts, routes }, route, b.on.id), type = types.get(district) ?? 'undeveloped';
-          const above = streetGiven([b.on], here, strips, on, 99, ['curbside']), mine: Decisions = {};
+          const above = streetGiven([b.on], here, strips, on, 99, ['curbside']), mine: Decisions = {}, gone: GaveWay[] = [];
           for (const name of DISTRICTS) {
             const inside = its.flatMap(([k, ds]) => (k === name ? byUsers(ds).filter(d => d.piece === blockOf(b.path) || d.piece === b.path) : [])).sort((p, q) => p.piece!.length - q.piece!.length), users = [...byUsers(above[name]), ...inside];
             if (!users.length) continue;
@@ -97,13 +97,13 @@ export const furniture: Stage = {
             const c = choose('curbside', name, options, { declared: low, stored: free ? usually(name, route, b.on.id) : base[name], rng: pieceStream(seed, key, name), yielding: true });
             const last = users.at(-1)!, v = last.value, held = !c.gaveWay && (isSeveral(v) || c.value === v);
             kernel.count({ id: key, kind: 'block side' }, name, last, held, held ? undefined : 'there’s no room beside the roadway');
-            if (!held && last.id) (gaveWay[key] ??= []).push({ name, id: last.id, value: v });
+            if (!held && last.id) gone.push({ name, id: last.id, value: v });
             if (c.value !== base[name]) mine[name] = c.value;
             // set on one block side, they run along it whichever side the street's are on
             if (name === LINES && c.value === true && inside.some(d => d.value === true && d.piece === b.path) && b.side !== 'median') mine[POWER_SIDE] = b.side;
           }
           if ((mine[LINES] ?? base[LINES]) === true) lined.add(route);
-          if (Object.keys(mine).length) sides[key] = mine;
+          if (Object.keys(mine).length || gone.length) (keep(road.home.id).inside ??= {})[b.path] = { ...(Object.keys(mine).length ? { decisions: mine } : {}), ...(gone.length ? { gaveWay: gone } : {}) };
         }
       }
     }
@@ -113,6 +113,8 @@ export const furniture: Stage = {
       if (c.user) kernel.count({ id: strips[0].id, kind: strips[0].kind }, POWER_SIDE, c.user, true);
       routes[route] = { ...routes[route], [POWER_SIDE]: c.value as Decision };
     }
-    return { children: new Map(), data: new Map([[tree.id, { furniture: { districts, ...(Object.keys(subdistricts).length ? { subdistricts } : {}), routes, sides, ...(Object.keys(gaveWay).length ? { gaveWay } : {}) } }]]) };
+    for (const [id, decisions] of Object.entries({ ...districts, ...subdistricts })) keep(id).decisions = decisions;
+    for (const [route, decisions] of Object.entries(routes)) for (const n of byRoute.get(route)!) keep(n.id).decisions = decisions;
+    return { children: new Map(), data };
   },
 };

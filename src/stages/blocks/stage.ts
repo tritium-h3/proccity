@@ -26,7 +26,8 @@ import { numberSides, type NumberedRoute } from './numbers.js';
 import { reliefOf } from './relief.js';
 import { zoneCandidates } from './zones.js';
 import { none } from '../../levels/decide.js';
-import { joinStreets, streetScope } from '../streets/declared.js';
+import { CATEGORY, joinStreets, roadsOf, STREET_KINDS, streetScope } from '../streets/declared.js';
+import { meetsOf } from '../streets/network.js';
 import { COLLECTOR_WIDTH } from '../subdistricts/borders.js';
 import { STREET_JOG, STREET_TURN } from '../subdistricts/stage.js';
 
@@ -163,6 +164,15 @@ export const blocks: Stage = {
       if (name) k.attrs.roadName = name;
     }
     for (const [parent, kids] of children) children.set(parent, joinStreets(parent, kids));
+    // What each road meets, now every one is laid: kept on the first of its street's pieces.
+    const pieces: RegionNode[] = [], homeOf = new Map<string, RegionNode>(), lineOf = new Map([...(tree.data?.roads ?? []), ...streets].map(r => [r.id, r.points])), data = new Map<string, RegionData>();
+    walk(tree, n => { if (STREET_KINDS.has(n.kind)) pieces.push(n); });
+    for (const kids of children.values()) for (const k of kids) if (STREET_KINDS.has(k.kind)) pieces.push(k);
+    for (const n of pieces) for (const id of roadsOf(n)) if (!homeOf.has(id) && (lineOf.get(id)?.length ?? 0) > 1) homeOf.set(id, n);
+    for (const m of meetsOf([...homeOf].map(([id, n]) => ({ id, category: CATEGORY[n.kind], width: Number(n.attrs.width), line: lineOf.get(id)! })))) {
+      const n = homeOf.get(m.road)!, had = data.get(n.id);
+      if (had) had.meets!.push(m); else data.set(n.id, { meets: [m] });
+    }
     // What each block faces, now every street is laid and its route known.
     const laid = new RoadIndex(), { lines, rankOf } = rankedRoads({ roads: tree.data?.roads, streets }, arterialHalf);
     for (const r of lines) laid.add(r);
@@ -184,6 +194,6 @@ export const blocks: Stage = {
     }
     numberSides(superblocks.flatMap(sb => children.get(sb.id)!.flatMap(b => (b.kind === 'block' ? [b.data!.sides!] : []))), counted, center);
     stats.ms = Math.round(performance.now() - t0);
-    return { children, data: new Map([[tree.id, { streets, blockStats: stats }]]) };
+    return { children, data: data.set(tree.id, { streets, blockStats: stats }) };
   },
 };

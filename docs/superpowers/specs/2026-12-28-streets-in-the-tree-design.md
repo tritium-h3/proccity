@@ -1,6 +1,6 @@
 # Streets in the tree
 
-Status: agreed (the owner, 2026-12-28), being built. Done: all three steps, but for what "Not yet" says below.
+Status: agreed (the owner, 2026-12-28), built.
 
 It builds on `2026-12-28-handed-down-design.md`: a piece knows only what the piece above hands it. A street has no piece above it today, so it
 can't be handed anything, and everything about streets is found, stored and edited in its own way.
@@ -142,7 +142,7 @@ alleys, pedestrian streets and squares become levels like any other. None of it 
      so there the street stays two halves (above). (Seed 1: 25 of 46.)
    - *Built: what's inside a street.* `streets/pieces.ts`: its blocks, each with its sides, and its junctions, made when they're needed and known by their path (`block:3/side:left`,
      `junction:2`). A junction is a piece of the larger street there, and of that street's roads the one carrying on through. A street block and a junction can hold values of their own, as
-     block sides could, and the inspector opens each. Junctions are still found by position (`network.ts`); that goes with the crossings, when the rule that lays a street says what it meets.
+     block sides could, and the inspector opens each. (What meets there: step 2.)
 2. **Their decisions on them**: shared ones on the plan, the rest on parts, and the inspector over ordinary pieces. The city looks the
    same.
    - *Built.* **A street is one piece in each place it runs through** (`joinStreets`, `streets/declared.ts`): the strips its cuts made there, several for a street carried
@@ -151,8 +151,11 @@ alleys, pedestrian streets and squares become levels like any other. None of it 
    - *Built.* `isShared` (`stages/values.ts`) names what a street's pieces share: lanes, their width, the median, and which side its power lines are on. Setting one on a piece sets it for the whole
      street, as renaming does. The rest holds on the piece it's set on.
    - Seeds 1 and 2 come out as before: the same sections, junctions, paint and furniture, but for how each tree is jittered.
-   - *Not yet:* the answers are still kept on the site (`data.sections`, `data.junctions`, `data.furniture`), and streets and furniture are still `overlay` stages. Both go with the handed-down
-     steps that make a piece again only when what it's handed changed: until then `overlay` is what keeps an edit to a street from making the lots again.
+   - *Built (part 4 of `2026-12-28-own-rules-design.md`).* Each piece keeps its own answers: a street's piece its cross-sections, its junctions and its block sides, a district and a sub-district the
+     furniture drawn on them. What's drawn for a whole street is on each of its pieces, since no one piece is the street.
+   - *Built, in part otherwise:* what a road meets is told once, when the last street is laid (`data.meets`), by where its ends lie, rather than by each cut as it's made: streets are cut from both
+     sides of a border, and only then is every road there. Which junctions there are no longer depends on the cross-sections, which would have moved a user's value to another junction when lanes changed.
+     About 1% of junctions came out differently: two close by joined into one, or one parted in two.
 3. **Crossings**, each sub-district laying its own streets. This is the one that changes the city, and it's looked at with the owner.
    - *Built, and looked at with the owner.* `blocks/crossings.ts` places them, before any sub-district is divided, on every road with a sub-district on each side: as far apart as the sparser
      side's blocks are deep (or half its collector spacing, over an arterial), every few of them major, a block's length apart. Each has a heading, between the two sides' grids; without

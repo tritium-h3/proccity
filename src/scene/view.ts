@@ -2,9 +2,9 @@
 // stage's regions (the newest leaves); earlier stages are hidden.
 
 import * as THREE from 'three/webgpu';
-import { findById, walk } from '../doc/tree.js';
+import { findById, onlyData, UNSEEN, walk } from '../doc/tree.js';
 import { groundHeightAt } from '../doc/ground.js';
-import type { MultiPolygon, Point2, RegionNode } from '../doc/types.js';
+import type { MultiPolygon, Point2, RegionData, RegionNode } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { partsOf } from '../levels/shape.js';
 import type { Shape } from '../levels/types.js';
@@ -123,21 +123,20 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
     live,
     update(next, changed) {
       if (!shown || changed.length > MANY) return false;
-      // An edit made on the site itself: only its data differs when a stage that writes just that ran again
-      // (the streets), which only its own view shows. Anything else redraws it all.
-      const site = changed.find(c => c.after === next.tree), current = next.stages[next.currentStage];
-      if (site && !(site.before.geometry === site.after.geometry && site.before.attrs === site.after.attrs && site.before.children.length === site.after.children.length && site.before.children.every((c, i) => c === site.after.children[i]))) return false;
+      // Above the blocks, only what a piece holds may differ (its streets' answers), and only the views of the stage that
+      // settled it and later ones show it. Anything else redraws it all.
+      const inside = (c: Changed) => c.after.kind === 'block' || c.after.kind === 'lot' || c.after.id.includes('/block:');
+      if (!changed.every(c => inside(c) || onlyData(c))) return false;
+      const at = (id: string | undefined) => next.stages.findIndex(s => s.id === id), blocks = at('blocks');
+      const shows = ({ before: a, after: b }: Changed) => (Object.keys({ ...a.data, ...b.data }) as (keyof RegionData)[]).some(k => !UNSEEN.has(k) && a.data?.[k] !== b.data?.[k] && at(b.dataStage?.[k] ?? a.dataStage?.[k]) <= next.currentStage);
+      // Only the stages after the blocks make pieces in them: a view of an earlier one shows nothing of theirs
+      // (but for what the blocks' own stage settled again on one: its zone, tinted there).
+      const seen = changed.filter(c => (!inside(c) ? shows(c) : next.currentStage > blocks || JSON.stringify(c.before.attrs) !== JSON.stringify(c.after.attrs)));
       const { ctx, r } = shown, before = { tree: ctx.tree, declared: ctx.declared };
       ctx.tree = next.tree;
       ctx.declared = next.declared ?? ctx.declared;
-      // Only the last stages make a few pieces again; a view of an earlier one shows nothing of theirs.
-      // (but for what a stage settled again on a piece it had made: a block's zone, tinted by the blocks' view)
-      if (site ? !current?.overlay : !current || (!!current.run && !current.overlay)) {
-        if (site || changed.every(c => JSON.stringify(c.before.attrs) === JSON.stringify(c.after.attrs))) return true;
-        Object.assign(ctx, before);
-        return false;
-      }
-      if (!r.update?.(changed)) { Object.assign(ctx, before); return false; }
+      if (!seen.length) return true;
+      if (!r.update?.(seen)) { Object.assign(ctx, before); return false; }
       pickables.splice(0, pickables.length, ...r.pickables);
       return true;
     },

@@ -4,10 +4,10 @@
 // (`block:3/side:left`, `block:3/median`), which a user's value set on one is stored with.
 
 import type { Decisions } from '../../levels/types.js';
-import type { FurnitureAnswers, Point2, RegionNode } from '../../doc/types.js';
+import type { GaveWay, Point2, RegionNode } from '../../doc/types.js';
 import { pieceKey } from '../declared.js';
 import { containsPoint } from '../../grammar/polygon.js';
-import { routeOf } from '../streets/declared.js';
+import { routeOf, STREET_KINDS } from '../streets/declared.js';
 import type { Link } from '../streets/links.js';
 import { pointAt, type Road } from '../streets/network.js';
 import { blockPath } from '../streets/pieces.js';
@@ -50,10 +50,33 @@ export const districtIdOf = (id: string): string => /^.*?\/district:[^/]+/.exec(
 export const subdistrictIdOf = (id: string): string => /^.*?\/sub:[^/]+/.exec(id)?.[0] ?? '';
 export const routeKey = (r: Road) => routeOf(r.home);
 
+/** What the pieces hold of street furniture, by id: the districts, the sub-districts, the streets, and the block sides by `sideKey`. */
+export interface Furniture { districts: Record<string, Decisions>; subdistricts: Record<string, Decisions>; routes: Record<string, Decisions>; sides: Record<string, Decisions>; gaveWay: Record<string, GaveWay[]> }
+/** None where it hasn't been settled. */
+export function furnitureOf(tree: RegionNode): Furniture | null {
+  const out: Furniture = { districts: {}, subdistricts: {}, routes: {}, sides: {}, gaveWay: {} };
+  let any = false;
+  const visit = (n: RegionNode) => {
+    if (n.kind === 'block') return;
+    const f = n.data?.furniture;
+    if (f) {
+      any = true;
+      if (f.decisions) (STREET_KINDS.has(n.kind) ? out.routes : n.kind === 'district' ? out.districts : out.subdistricts)[STREET_KINDS.has(n.kind) ? routeOf(n) : n.id] = f.decisions;
+      for (const [path, { decisions, gaveWay }] of Object.entries(f.inside ?? {})) {
+        if (decisions) out.sides[pieceKey(n.id, path)] = decisions;
+        if (gaveWay) out.gaveWay[pieceKey(n.id, path)] = gaveWay;
+      }
+    }
+    n.children.forEach(visit);
+  };
+  visit(tree);
+  return any ? out : null;
+}
+
 const NONE: Decisions = Object.fromEntries(BY_STREET.map(name => [name, false]));
 /** What holds on a piece of a street before its block sides' own. */
-export const above = (f: Pick<FurnitureAnswers, 'districts' | 'subdistricts' | 'routes'>, route: string, on: string): Decisions => ({ ...NONE, ...f.routes[route], ...f.districts[districtIdOf(on)], ...f.subdistricts?.[subdistrictIdOf(on)] });
+export const above = (f: Pick<Furniture, 'districts' | 'subdistricts' | 'routes'>, route: string, on: string): Decisions => ({ ...NONE, ...f.routes[route], ...f.districts[districtIdOf(on)], ...f.subdistricts[subdistrictIdOf(on)] });
 
 /** What holds on a block side: its own answers, over its sub-district's, its district's and its street's (which
  *  are only what's usual: a district with none, or a user's answer for one, comes first). */
-export const answersOn = (f: FurnitureAnswers, b: BlockSide): Decisions => ({ ...above(f, routeKey(b.road), b.on.id), ...f.sides[sideKey(b.road, b.path)] });
+export const answersOn = (f: Furniture, b: BlockSide): Decisions => ({ ...above(f, routeKey(b.road), b.on.id), ...f.sides[sideKey(b.road, b.path)] });

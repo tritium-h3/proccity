@@ -10,7 +10,7 @@ import { settle } from './settle.js';
 const WIDTH = { A: 25, C: 18, L: 12 };
 function road(id: string, category: Category, line: Point2[], type = 'town-core'): [string, Road] {
   const b = { category, width: WIDTH[category], type, routeType: type, sidewalks: type !== 'rural' }, { decisions } = settle(b, {}, 1, id, id);
-  return [id, { id, category, width: b.width, s: { ...b, roads: [{ id }], decisions }, x: section(category, b.width, decisions), home: { id, attrs: {} } as RegionNode, land: [], line, ext: line, length: 0, before: 0, after: 0, meets: [false, false] }];
+  return [id, { id, category, width: b.width, s: { ...b, roads: [id], decisions }, x: section(category, b.width, decisions), home: { id, attrs: {} } as RegionNode, land: [], street: [id], line, ext: line, length: 0, before: 0, after: 0, meets: [false, false] }];
 }
 /** A road running east, and side roads cut at its edge. */
 const cross = (host: Category, side: Category, type?: string, sides = 2, slant = 0) => {

@@ -265,11 +265,12 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   repairs, the arterials' `localLoops`, `askew` and `extended`. Retries high in the city would redo whole
   subtrees, so they should stay near the bottom.
 - **The city's rules down to its sub-districts are handed the whole city**, not just their piece's shape and what's declared above
-  (`2026-12-28-own-rules-design.md`, being built). A sub-district's and a block's are handed only that.
+  (`2026-12-28-own-rules-design.md`). A sub-district's and a block's are handed only that.
 - **Facings are carried only from blocks to lots** (`blocks/sides.ts`): the rule that lays the streets says what each side of a block faces.
   Sub-districts and districts still look around for their roads and borders (`blocks/edges.ts`).
-- **A street isn't wholly in the tree** (under way: `2026-12-28-streets-in-the-tree-design.md`; a street is one piece in each place it runs through, and its blocks, sides and junctions are pieces of that). But its answers are
-  still kept on the site, by road, and nothing above it hands its pieces what they share: that's declared on one and looked up on the others.
+- **Nothing above a street's pieces hands them what they share** (`2026-12-28-streets-in-the-tree-design.md`). A street is one piece in each place it runs through, and
+  keeps its own answers and those of its blocks, sides and junctions. But no piece stands for the whole street, so what's declared for it on one piece is looked up
+  on the others, and what's drawn for it is kept on each. The streets' lines are still listed on the site.
 
 **Buildings**
 - **A building's shape is stored** (`data.building.shape`, 9.9 MB), though its lot's answers rebuild it.

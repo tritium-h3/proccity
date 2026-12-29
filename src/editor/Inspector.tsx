@@ -15,7 +15,8 @@ import type { PartShape } from '../scene/view.js';
 import { STAGES } from '../stages/index.js';
 import { displayNames } from '../naming/display.js';
 import { streetParts, type BlockPart, type Met, type StreetPart, type StreetParts } from '../naming/streetParts.js';
-import { sideKey } from '../stages/furniture/sides.js';
+import { furnitureOf, sideKey } from '../stages/furniture/sides.js';
+import { blocksOf } from '../stages/streets/links.js';
 import { footOn } from '../stages/streets/network.js';
 import { STREET_KINDS } from '../stages/streets/declared.js';
 import { aboveInside, allAbove, derivationOf, editIdOf, exceptions, holderOf, partSheet, placed, possible, rowsByLevel, setWhere, sheetOf, insideStreet, type From, type Row } from './decisions.js';
@@ -61,8 +62,9 @@ function Piece({ doc, node, editor, onPart, start, onStarted, onOther }: { doc: 
   // Inside a building the way down carries on: its floors, walls and windows, from its derivation.
   const [path, setPath] = useState<string | null>(start), [over, setOver] = useState<LevelPiece | null>(null);
   // Inside a street, its blocks with their sides, and its junctions.
-  const street = STREET_KINDS.has(node.kind), { sections, junctions, furniture } = tree.data ?? {};
-  const along = useMemo(() => (street && junctions ? streetParts(tree, node, displayNames({ ...doc, tree, overrides }).route) : undefined), [street, node, sections, junctions, overrides]); // eslint-disable-line react-hooks/exhaustive-deps
+  const street = useMemo(() => { const b = STREET_KINDS.has(node.kind) ? blocksOf(tree) : null; return b?.answers.size ? b : null; }, [tree, node]);
+  const furniture = useMemo(() => (street ? furnitureOf(tree) : null), [tree, street]);
+  const along = useMemo(() => (street ? streetParts(tree, node, displayNames({ ...doc, tree, overrides }).route) : undefined), [street, node, overrides]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (start) onStarted(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const wayIn = along && path ? inStreet(along, node, path) : [], spot = wayIn.at(-1), [overSpot, setOverSpot] = useState<StreetPart | null>(null);
   // The variables with their details showing, kept here since setting one may move it to another list.
@@ -93,7 +95,7 @@ function Piece({ doc, node, editor, onPart, start, onStarted, onOther }: { doc: 
     const p = placed(own), taken = own.map(r => r.entry.key), path = ancestry(tree, spot ? spot.on.id : node.id).slice(0, -1);
     const listed = part ? aboveInside(node.id, way, sheet, p.above, taken) : p.above;
     // round a piece inside a street is the street, and round a part its building, whose own values are among the levels'
-    const above = allAbove(doc, spot ? [...path, node] : path, declared, { listed, taken, streets: street });
+    const above = allAbove(doc, spot ? [...path, node] : path, declared, { listed, taken, streets: !!street });
     // a building's own are on its levels instead
     return { ...p, above, here: sheet.tree && !part ? [] : p.here };
   }, [doc, tree, node, sheet, declared, spot, part, street]); // eslint-disable-line react-hooks/exhaustive-deps

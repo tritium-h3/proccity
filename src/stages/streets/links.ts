@@ -1,9 +1,10 @@
 // A city's streets block by block: each road from one junction to the next, clear of the corners and the
 // crosswalks. For painting them and for what stands along them. Pure, and worked out once a network.
 
-import type { RegionNode, StreetSection } from '../../doc/types.js';
+import type { RegionNode } from '../../doc/types.js';
 import type { Decisions } from '../../levels/types.js';
 import { shapeOf, type Mouth, type Shape } from './junction.js';
+import { STREET_KINDS } from './declared.js';
 import { networkOf, type Junction, type Network, type Road } from './network.js';
 import { junctionPieces, type JunctionPiece } from './pieces.js';
 
@@ -22,14 +23,26 @@ export interface Link {
 /** A bend's corner is rounded, and that's all. */
 const BEND: Decisions = { 'junction.control': 'none', 'junction.crosswalks': false, 'junction.corner-radius': 5 };
 
-export interface Blocks { net: Network; shapes: Map<string, Shape>; /** by road, in order along it */ links: Map<string, Link[]>; /** each junction as a piece of its street */ junctions: Map<string, JunctionPiece> }
+export interface Blocks { net: Network; shapes: Map<string, Shape>; /** by road, in order along it */ links: Map<string, Link[]>; /** each junction as a piece of its street */ junctions: Map<string, JunctionPiece>; /** and what was settled there */ answers: Map<string, Decisions> }
 
-const made = new WeakMap<StreetSection[], { junctions: unknown; blocks: Blocks }>();
+/** The last made, and what of the tree it was made from: an edit in the blocks leaves that as it is. */
+let last: { from: unknown[]; blocks: Blocks } | undefined;
+function madeFrom(tree: RegionNode): unknown[] {
+  const out: unknown[] = [tree.data?.roads, tree.data?.streets];
+  const visit = (n: RegionNode) => {
+    if (n.kind === 'block') return;
+    if (STREET_KINDS.has(n.kind)) out.push(n.id, n.geometry, n.attrs, n.data?.along, n.data?.meets, n.data?.sections, n.data?.junctions);
+    else n.children.forEach(visit);
+  };
+  visit(tree);
+  return out;
+}
 
 export function blocksOf(tree: RegionNode): Blocks {
-  const sections = tree.data?.sections ?? [], junctions = tree.data?.junctions, had = made.get(sections);
-  if (had && had.junctions === junctions) return had.blocks;
-  const net = networkOf(tree, sections), answers = new Map((junctions ?? []).map(j => [j.id, j.decisions]));
+  const from = madeFrom(tree);
+  if (last && last.from.length === from.length && last.from.every((x, i) => x === from[i])) return last.blocks;
+  const net = networkOf(tree), junctions = junctionPieces(net);
+  const answers = new Map([...junctions].flatMap(([id, { road, path }]) => { const d = road.home.data?.junctions?.[path]; return d ? [[id, d] as const] : []; }));
   const shapes = new Map<string, Shape>(), mouths = new Map<string, [Mouth, Junction][]>(), links = new Map<string, Link[]>();
   for (const j of [...net.junctions, ...net.bends]) {
     const d = j.arms.length > 2 ? answers.get(j.id) : BEND;
@@ -44,8 +57,8 @@ export function blocksOf(tree: RegionNode): Blocks {
     links.set(r.id, l.map(x => ({ ...x, n: x.n + before })));
     numbered.set(r.home, before + l.length);
   }
-  const blocks = { net, shapes, links, junctions: junctionPieces(net) };
-  made.set(sections, { junctions, blocks });
+  const blocks = { net, shapes, links, junctions, answers };
+  last = { from, blocks };
   return blocks;
 }
 

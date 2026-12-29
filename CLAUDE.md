@@ -464,28 +464,29 @@ update the document's list of departures.
 - **`stages/furniture/`: street furniture**, the last stage (its own rule, `curbside`, and stage: the owner). An overlay on
   the streets. The piece is a **block side** (`sides.ts`: one side of a street between junctions, or a median), not a region:
   known by its street's piece and a path (`block:3/side:left`, in `Override.piece`); a value may also be set on the whole street block (`block:3`). Tree shape, lights and power lines are drawn on the
-  **district**, whether it's tree-lined and the lines' side on the **route**; `data.furniture` holds those and, for a block side, only what a user made
-  different. `place.ts` works out where things stand when drawn, most important first, clear of driveways, crosswalks and
+  **district**, whether it's tree-lined and the lines' side on the **route**; `data.furniture`, on the district, sub-district or street piece it's drawn for, holds those and, `inside` a street's by path, only what a user made
+  different on a block side (`furnitureOf` gathers them). `place.ts` works out where things stand when drawn, most important first, clear of driveways, crosswalks and
   bridges. The owner: **mostly boulevards are tree-lined**, suburbs too
   (`LINED`: by street category and district type, never by name). Bus shelters, benches and trash cans are drawn the same way
-  (`ALONG`), sparingly (the owner: judicious with props); hydrants on the district, its sub-districts on wells apart
-  (`data.furniture.subdistricts`). Signals and stop signs follow `junction.control` (`Placer.at`). `scene/furniture/`: `models.ts`, and
+  (`ALONG`), sparingly (the owner: judicious with props); hydrants on the district, its sub-districts on wells
+  apart. Signals and stop signs follow `junction.control` (`Placer.at`). `scene/furniture/`: `models.ts`, and
   `detail.ts`, which makes 200 m chunks near the camera, one instanced mesh a model (a light is a post, stretched, and a head at its own size: never stretch what isn't upright).
 - **`stages/streets/`: streets**, before it (`2026-12-27-streetscape-design.md`; the owner's rules for sidewalks,
   junctions and crosswalks are there). Road widths are fixed and the parts fitted into them. Adds no regions: the
-  site's `data.sections` lists **stretches**, each the roads it runs along (`back`: against the way they're drawn)
-  and its decisions (`street.lanes`, `.lane-width`, `.sidewalk`, `.median`, `.parking`, `.planting`,
+  streets' pieces hold their answers (`data.sections`: the roads of the piece one cross-section holds along,
+  and its decisions: `street.lanes`, `.lane-width`, `.sidewalk`, `.median`, `.parking`, `.planting`,
   `.sidewalk-width`); parts are worked out by `section()` (`section.ts`, with the candidates by category and
-  district). `stretches.ts`: a local road never changes, a collector or arterial only at a junction with another
+  district). There's no piece for a whole street, so what's drawn for one is on each of its pieces. `stretches.ts`: a local road never changes, a collector or arterial only at a junction with another
   and for 400 m / 1 km (seed 1: 13 changes on 1,296 streets). A route may go from a collector to a local road: each
   category has its own width and sections. `settle.ts`: what doesn't fit drops parking, lawn strips, the median,
   then lane width; **never sidewalks**, which only far rural (R1) roads lack. **A street is one piece in each place it runs
   through** (`joinStreets`, `declared.ts`; `data.along`: the roads it's made of, each with its share of the footprint). What its pieces share (`isShared`: lanes, their width,
   the median, the power lines' side, and the name) is set for the whole street from any of them (`onRoute`); the rest holds on the piece it's set on. Along a
   district's border a road has land in two pieces: what's set on either holds along it, and its blocks and junctions are the first one's (`Road.home`). 0.12 s for seed 1, 0.4 MB saved.
-  **Junctions**: `network.ts` derives which roads meet where from the geometry (three arms or more; two are a bend),
+  **Junctions**: the blocks stage, having laid the last street, notes what each road's ends run onto (`meetsOf`, `data.meets` on the
+  street's piece); `network.ts` works out the junctions from that (three arms or more; two are a bend), by fixed roadway widths, so a street's lanes never renumber them;
   `junction.ts` settles `junction.control`, `.crosswalks`, `.collector-crosswalks`, `.corner-radius` and works out the
-  shape (`shapeOf`). Only the answers are stored (`data.junctions`).
+  shape (`shapeOf`). Only the answers are stored, by path, on the piece the junction belongs to (`data.junctions`).
   `pieces.ts`: each junction is a piece of the larger street there (`junction:2`), and may hold values of its own, over the streets'. `naming/streetParts.ts` names
   what's inside a street (blocks, sides, junctions) for the inspector. The owner's rules: lights where collectors and
   arterials meet each other, stop signs where locals meet, nothing where a local meets a larger road; crosswalks only
@@ -494,9 +495,8 @@ update the document's list of departures.
   the surface, 15 cm at the curb sloping to 0 at the lots' edge so nothing on a lot moves, lowered at curb cuts;
   `drape.ts` cuts it along the drawn ground's triangles; it wears the ground's own material, which looks paint up by
   x and z. `deck.ts`: bridges, meeting both banks. `Rendered.raisedAt` and `decks[].topAt` are what a walker stands on.
-  **An `overlay` stage** (`Stage.overlay`) reads the tree only through the stage it names and writes only to the
-  site's data: an edit to it remakes just it and any overlay after it (`Run.overlay`), and edits to lots and
-  buildings skip it. Painted by `scene/streets/paint.ts` (pure): bands in passes over the whole city, so roadways win
+  **It comes after the last of the blocks' rules, and that's enough**: a site's rule never reads what's in the blocks, so an edit to a
+  street runs this stage and the next alone, and edits to lots and buildings skip them (`pipeline/run.ts`). Painted by `scene/streets/paint.ts` (pure): bands in passes over the whole city, so roadways win
   where streets meet; an edit paints over only what differs (`since`). Thin lines carry `upTo`, the coarsest pixel
   they're painted at.
 - **`naming/`: names** (`docs/superpowers/specs/2026-11-29-naming-design.md`). Each stage names
@@ -725,9 +725,9 @@ update the document's list of departures.
   handed to it, and be in the digest.** Its streets' names, numbers
   and ids aren't (only its lots' addresses use them): where only those moved, the page gives its lots their addresses again (`readdressed`).
   What a piece draws comes from its own stream, never from how many were made before it.
-  **An edit has one path**: `rework` (`editor/history.ts`) says which rules run again (`Run`, `run.ts`: the site's from a stage, the blocks', the
-  streets') and on which edits' account; `ask` (`edit.ts`) sends only what that needs, and `put` puts back what's made. Everything else stays the
-  very same object, which `changedPieces` relies on: **never change a tree in place on the page**. Seed 1: a block's zone 0.03 s, a sub-district's
+  **An edit has one path**: `rework` (`editor/history.ts`) says which rules run again (`Run`, `run.ts`: the site's from a stage, the blocks' from a stage) and on which edits' account; `ask` (`edit.ts`) sends only what that needs, and `put` puts back what's made. Everything else stays the
+  very same object, which `changedPieces` relies on: **never change a tree in place on the page**.
+  (Don't key stored objects by ids: thousands with keys of their own made copying a whole city twice as slow. A list.) Seed 1: a block's zone 0.03 s, a sub-district's
   heights 1.2 s, a value the streets are cut by 2–3 s. Sliders generate once they rest.
   **Each piece tells how it went** (`data.report`, `reports.ts`): each block, and the site for the stages that make the whole of it, keeps what each
   stage counted and how users' values fared. The city's (`countsOf`) is the sum, over blocks kept and made alike, so a partial run judges a value

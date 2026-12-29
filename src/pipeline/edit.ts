@@ -4,12 +4,13 @@
 import { near, pruneStages, related } from '../doc/tree.js';
 import type { CityDoc, Override, RegionData, RegionNode } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
+import { makeSlab } from '../grammar/slab.js';
 import { readdressed } from '../stages/lots/address.js';
 import type { Stage } from '../stages/types.js';
 import { hadOf } from './blocks.js';
 import { beforeOf, type GenerateRequest, type GenerateResult } from './generate.js';
 import { toldOf } from './reports.js';
-import { runsBlock, runsSite, type Run } from './run.js';
+import { handsOut, runsBlock, runsSite, type Run } from './run.js';
 
 /** What edits make again: which rules, and on which pieces (ids), where that's known (null: anywhere). */
 export interface Work { run: Run; pieces: string[] | null }
@@ -37,14 +38,14 @@ export type Answer = Omit<GenerateResult, 'tree' | 'made'> & { tree: RegionNode;
 
 /** `doc`: the city as it is to be, with the tree it has. */
 export function ask(doc: CityDoc, { run, pieces }: Work, stages: Stage[]): Asked {
-  const before = doc.tree, had = hadOf(before), whole = run.site !== null;
-  const part = !whole && run.overlay === null && pieces !== null;
+  const before = doc.tree, had = hadOf(before), whole = handsOut(run, stages), blocks = whole || run.block !== null;
+  const part = run.site === null && pieces !== null;
   // the way down to the pieces' blocks, and nothing beside it
   const cut = (n: RegionNode): RegionNode => (n.kind === 'block' ? n : { ...n, children: n.children.filter(c => pieces!.some(id => related(id, c.id))).map(cut) });
   const { data: _data, dataStage: _by, ...bare } = before;
   // (without blocks to make, they aren't needed)
-  const start = part ? cut({ ...bare, data: { report: before.data?.report } }) : before, blocks = whole || run.block !== null;
-  const gone = new Set(stages.filter((s, i) => (whole ? i >= run.site! : s.overlay ? runsSite(run, stages, i) : s.block && !s.run && (!blocks || runsBlock(run, stages, i)))).map(s => s.id));
+  const start = part ? cut({ ...bare, data: { report: before.data?.report } }) : before;
+  const gone = new Set(stages.filter((s, i) => (whole ? i >= run.site! : s.run ? runsSite(run, stages, i) : !blocks || runsBlock(run, stages, i))).map(s => s.id));
   const tree = whole && run.site === 0 ? { ...bare, children: [] } : pruneStages(start, gone);
   return {
     send: { doc: { ...doc, tree }, run, had, ...(whole ? { before: beforeOf(before, run, stages) } : {}), told: toldOf(before), ...(part ? { part } : {}) },
@@ -61,17 +62,28 @@ export function ask(doc: CityDoc, { run, pieces }: Work, stages: Stage[]): Asked
         const children = n.children.map(put);
         return children.every((c, i) => c === n.children[i]) ? n : { ...n, children };
       };
-      const next = put(before), data = { ...before.data }, dataStage = { ...before.dataStage };
-      // what the streets' stages keep on the site, and what's told there
-      for (const [i, s] of stages.entries()) if (s.overlay && runsSite(run, stages, i)) for (const k of Object.keys(dataStage) as (keyof RegionData)[]) if (dataStage[k] === s.id) { delete data[k]; delete dataStage[k]; }
-      for (const [k, by] of Object.entries(a.tree.dataStage ?? {}) as [keyof RegionData, string][]) if (!(k in data)) { Object.assign(data, { [k]: a.tree.data![k] }); dataStage[k] = by; }
-      return { ...next, data: { ...data, report: a.tree.data?.report }, dataStage };
+      const next = put(before);
+      if (run.site === null) return { ...next, data: { ...before.data, report: a.tree.data?.report } };
+      // the site's rules ran without the blocks: what they settled is above those, on pieces that stay as they are
+      const over = (was: RegionNode | undefined, now: RegionNode): RegionNode => {
+        if (!was) return now;
+        const has = new Map(now.children.map(c => [c.id, c])), had = new Set(was.children.map(c => c.id));
+        const children = [...was.children.flatMap(c => (has.has(c.id) ? [over(c, has.get(c.id)!)] : c.kind === 'block' || !gone.has(c.stage) ? [c] : [])), ...now.children.filter(c => !had.has(c.id))], same = children.length === was.children.length && children.every((c, i) => c === was.children[i]);
+        const kept = Object.entries(was.data ?? {}).filter(([k]) => k !== 'report' && !gone.has(was.dataStage?.[k as keyof RegionData] ?? '')), all = { ...Object.fromEntries(kept), ...now.data };
+        const by = { ...Object.fromEntries(kept.flatMap(([k]) => { const s = was.dataStage?.[k as keyof RegionData]; return s ? [[k, s]] : []; })), ...now.dataStage };
+        const data = sharing(was.data ?? {}, all) as RegionData;
+        if (same && (was.data ? data === was.data : !Object.keys(data).length)) return was;
+        const { data: _d, dataStage: _s, ...rest } = was;
+        return { ...rest, ...(Object.keys(data).length ? { data } : {}), ...(Object.keys(by).length ? { dataStage: by } : {}), children: same ? was.children : children };
+      };
+      return over(next, a.tree);
     },
   };
 }
 
+const NO_SHAPE = makeSlab([]);
 /** The part of a result that crosses back to the page. */
-export function answer({ tree, made, ...rest }: GenerateResult, run: Run): Answer {
+export function answer({ tree, made, ...rest }: GenerateResult, run: Run, stages: Stage[]): Answer {
   const ids = new Set(made), blocks: RegionNode[] = [];
   const down = (n: RegionNode): RegionNode => {
     if (n.kind !== 'block') { const children = n.children.map(down); return { ...n, children }; }
@@ -79,7 +91,16 @@ export function answer({ tree, made, ...rest }: GenerateResult, run: Run): Answe
     return n;
   };
   const top = down(tree);
-  return { ...rest, tree: run.site !== null ? top : { ...top, children: [] }, blocks };
+  if (handsOut(run, stages)) return { ...rest, tree: top, blocks };
+  // Else the pieces above the blocks are there already: only what the site's rules just wrote on them, and those they made.
+  const ran = new Set(stages.filter((_, i) => runsSite(run, stages, i)).map(s => s.id));
+  const told = (n: RegionNode): RegionNode[] => {
+    if (n.kind === 'block') return [];
+    if (ran.has(n.stage)) return [n];
+    const keys = (Object.keys(n.data ?? {}) as (keyof RegionData)[]).filter(k => k === 'report' || ran.has(n.dataStage?.[k] ?? '')), pick = <T extends object>(o: T | undefined) => Object.fromEntries(keys.flatMap(k => (o && k in o ? [[k, o[k as keyof T]]] : [])));
+    return [{ ...n, geometry: NO_SHAPE, attrs: {}, data: pick(n.data), dataStage: pick(n.dataStage), children: run.site === null ? [] : n.children.flatMap(told) }];
+  };
+  return { ...rest, tree: told(top)[0], blocks };
 }
 
 /** A block left as it was, with its streets' numbers as they now are. */

@@ -87,18 +87,25 @@ export interface RegionData {
    *  its derivation made. What it's given from above is found by the walk down to it (`describe.ts`). Its model is derived from them when
    *  drawn; the ground gives the plinth. */
   building?: { origin: Point2; shape: Shape; decisions: Decisions };
-  /** every street's cross-sections, on the site (the streets stage's) */
+  /** a street's piece: what its roads meet, as the rule that laid the streets left it (a list: keyed by road, thousands of
+   *  objects each with keys of its own, copying a city took twice as long) */
+  meets?: RoadMeets[];
+  /** a street's piece: the cross-section of its roads, the streets stage's; several where it changes along them */
   sections?: StreetSection[];
-  junctions?: JunctionAnswers[];
-  streetStats?: Record<string, number>;
+  /** a street's piece: what was settled on the junctions that are pieces of it, by path (`junction:2`) */
+  junctions?: Record<string, Decisions>;
+  /** what stands along the streets: on a district, a sub-district or a street's piece */
   furniture?: FurnitureAnswers;
 }
 
-/** A stretch of street with one cross-section (2026-12-27-streetscape-design.md): a description, whose
+/** What a road meets: the road each end runs onto, if any, and those it crosses midway (told on one of the two). */
+export interface RoadMeets { road: string; ends: [string | null, string | null]; crosses?: string[] }
+
+/** The cross-section of a street's piece (2026-12-27-streetscape-design.md): a description, whose
  *  parts are worked out when drawn (`stages/streets/section.ts`). */
 export interface StreetSection {
-  /** the roads (arterials and streets, by id) it runs along, in order; `back`: drawn from end to start */
-  roads: { id: string; back?: true }[];
+  /** the roads of the piece it holds along, by id */
+  roads: string[];
   category: 'A' | 'C' | 'L';
   width: number;
   /** what it's beside: the district type it mostly runs through, the one its route does, and whether it needs sidewalks */
@@ -107,20 +114,11 @@ export interface StreetSection {
   gaveWay?: GaveWay[];
 }
 
-/** What was settled where streets meet. Where that is and what meets there is worked out from the streets
- *  (`stages/streets/network.ts`), which gives the same id. */
-export interface JunctionAnswers { id: string; decisions: Decisions }
-
-/** What stands along the streets (`stages/furniture/`): what's drawn on each district and each street, by id,
- *  and for a block side only what a user's value made different there. Where things stand is worked out. */
-export interface FurnitureAnswers {
-  districts: Record<string, Decisions>; routes: Record<string, Decisions>;
-  /** only what differs from the district's: those on wells */
-  subdistricts?: Record<string, Decisions>;
-  /** by street piece and path (`sideKey`) */
-  sides: Record<string, Decisions>;
-  gaveWay?: Record<string, GaveWay[]>;
-}
+/** What stands along the streets (`stages/furniture/`), as it was settled on a piece: all that's drawn on a district; on a
+ *  sub-district, only what differs from that (those on wells); on a street, what's drawn for the whole of it, on each of
+ *  its pieces; and `inside` one, by path, only what a user's value made different on a block side. Where things stand
+ *  is worked out. */
+export interface FurnitureAnswers { decisions?: Decisions; inside?: Record<string, { decisions?: Decisions; gaveWay?: GaveWay[] }> }
 
 /** What a stage tells of making a piece: its counts, and how what users declared fared there. */
 export interface StageReport { counts?: Record<string, number>; fared?: Fared[] }

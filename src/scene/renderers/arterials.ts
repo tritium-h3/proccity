@@ -9,7 +9,7 @@ import { walk } from '../../doc/tree.js';
 import type { RegionNode } from '../../doc/types.js';
 import { bounds } from '../../grammar/polygon.js';
 import type { DistrictType } from '../../stages/districts/rules.js';
-import { section } from '../../stages/streets/section.js';
+import { blocksOf } from '../../stages/streets/links.js';
 import { heightSampler } from '../heightSampler.js';
 import type { Rgba } from '../paint/index.js';
 import { deckOf } from '../streets/deck.js';
@@ -47,12 +47,12 @@ export function addBridges(out: Rendered, ctx: RenderContext, withStreets = fals
   const size = Math.max(sb.maxX - sb.minX, sb.maxZ - sb.minZ);
   const heightAt = out.ground ? heightSampler(out.ground.pos, out.ground.tris, { minX: sb.minX, minZ: sb.minZ, size }, size / 1500) : (x: number, z: number) => groundHeightAt(ctx.tree, x, z) * ctx.exaggeration;
   // Bridge decks, each along its road, as its street divides it where there are streets.
-  const lines = new Map((ctx.tree.data?.roads ?? []).map(r => [r.id, r.points])), sections = new Map((withStreets ? ctx.tree.data?.sections ?? [] : []).flatMap(s => s.roads.map(r => [r.id, { s, back: !!r.back }] as const)));
+  const lines = new Map((ctx.tree.data?.roads ?? []).map(r => [r.id, r.points])), roads = withStreets ? blocksOf(ctx.tree).net.roads : undefined;
   const deck: number[] = [], shade: number[] = [], color = new THREE.Color();
   out.decks = bridges.flatMap(b => {
-    const id = String(b.attrs.road), points = lines.get(id), at = sections.get(id);
+    const id = String(b.attrs.road), points = lines.get(id), at = roads?.get(id);
     if (!points || points.length < 2) return [];
-    const d = deckOf(b.geometry.footprint, at?.back ? [...points].reverse() : points, at ? section(at.s.category, at.s.width, at.s.decisions) : null, heightAt, DECK);
+    const d = deckOf(b.geometry.footprint, at?.line ?? points, at?.x ?? null, heightAt, DECK);
     for (const p of d.pos) deck.push(p);
     for (let i = 0; i < d.rgb.length; i += 3) { color.setRGB(d.rgb[i] / 255, d.rgb[i + 1] / 255, d.rgb[i + 2] / 255, THREE.SRGBColorSpace); shade.push(color.r, color.g, color.b); }
     return [{ footprint: b.geometry.footprint, topAt: d.topAt }];

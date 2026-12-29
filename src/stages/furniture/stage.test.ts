@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
-import { ancestry, walk } from '../../doc/tree.js';
+import { ancestry, changedPieces, findById, walk } from '../../doc/tree.js';
 import type { CityDoc, Override, RegionNode } from '../../doc/types.js';
 import { insideStreet, newlyConflicting, onRoute, sheetOf } from '../../editor/decisions.js';
 import { pointIn } from '../../editor/reselect.js';
@@ -15,18 +15,19 @@ import { ran } from '../../pipeline/testing.js';
 import { StreetPaint } from '../../scene/streets/paint.js';
 import { STAGES } from '../index.js';
 import { footOn, pointAt } from '../streets/network.js';
-import { furnitureOf, Placer, type Standing, type Wire } from './place.js';
+import { Placer, type Standing, type Wire } from './place.js';
 import { benchesFit } from './rules.js';
-import { answersOn, blockOf, districtIdOf, frameAt, sideKey, subdistrictIdOf, type BlockSide } from './sides.js';
+import { answersOn, blockOf, districtIdOf, frameAt, furnitureOf, sideKey, subdistrictIdOf, type BlockSide } from './sides.js';
 
 // (nothing here reads the buildings, which take the longest)
 const CITY = STAGES.filter(s => s.id !== 'buildings');
 const LAST = CITY.length - 1, STREETS = LAST - 1, stage = CITY[LAST];
 let doc: CityDoc;
-const from = (d: CityDoc, at: number) => { const r = ran(d, { run: { ...NOTHING, overlay: at }, pieces: null }, CITY); return { ...r.result, doc: r.doc }; };
+const from = (d: CityDoc, at: number) => { const r = ran(d, { run: { ...NOTHING, site: at }, pieces: null }, CITY); return { ...r.result, doc: r.doc }; };
 const make = (d: CityDoc) => from(d, LAST);
 const on = (n: RegionNode, settings: Declarations, piece?: string, id = 'u'): Override => ({ id, stage: n.stage, kind: n.kind, anchor: pointIn(n), ...(piece ? { piece } : {}), settings, createdAt: '2026-12-27T00:00:00Z' });
-const placerOf = (d: CityDoc) => new Placer(new StreetPaint(d.tree).around, furnitureOf(d.tree));
+const sectionsIn = (t: RegionNode) => { const out: unknown[] = []; walk(t, n => { if (n.data?.sections) out.push([n.id, n.data.sections, n.data.junctions]); }); return out; };
+const placerOf = (d: CityDoc) => new Placer(new StreetPaint(d.tree).around, furnitureOf(d.tree)!);
 const sidesOf = (p: Placer) => [...p.around.net.roads.values()].flatMap(r => p.of(r));
 const types = new Map<string, string>(), typeOf = (b: BlockSide) => types.get(districtIdOf(b.on.id));
 const typeOfDistrict = (n: RegionNode) => types.get(districtIdOf(n.id));
@@ -44,15 +45,14 @@ beforeAll(() => {
 
 describe('the street furniture stage', { timeout: 60_000 }, () => {
   it('comes right after the streets and reads only them and what they read', () => {
-    expect([CITY[STREETS].id, stage.id, stage.overlay]).toEqual(['streets', 'furniture', 'streets']);
-    const t = ask(doc, { run: { ...NOTHING, overlay: LAST }, pieces: null }, CITY).send.doc.tree;
-    expect(t.data!.sections).toBeDefined();
-    expect(t.data!.furniture).toBeUndefined();
-    let lots = 0; walk(t, n => { if (n.kind === 'lot') lots++; });
-    expect(lots).toBe(0);
+    expect([CITY[STREETS].id, stage.id]).toEqual(['streets', 'furniture']);
+    const t = ask(doc, { run: { ...NOTHING, site: LAST }, pieces: null }, CITY).send.doc.tree;
+    let lots = 0, sections = 0; walk(t, n => { if (n.kind === 'lot') lots++; if (n.data?.sections) sections++; });
+    expect([lots, furnitureOf(t)]).toEqual([0, null]);
+    expect(sections).toBeGreaterThan(100);
   });
   it('stores what each district and street drew, and nothing on a block side', () => {
-    const f = doc.tree.data!.furniture!;
+    const f = furnitureOf(doc.tree)!;
     let districts = 0; walk(doc.tree, n => { if (n.kind === 'district') { districts++; expect(f.districts[n.id]['curbside.trees']).toBe(['rural', 'undeveloped'].includes(String(n.attrs['district.type'])) ? false : undefined); } });
     expect(Object.keys(f.districts)).toHaveLength(districts);
     expect(f.sides).toEqual({});
@@ -86,10 +86,10 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
     expect(share(freed)).toBeLessThan(share(all) - 0.3);
   });
   it('comes out the same made alone, and again with the streets', () => {
-    expect(make(doc).doc.tree.data!.furniture).toEqual(doc.tree.data!.furniture);
+    expect(furnitureOf(make(doc).doc.tree)).toEqual(furnitureOf(doc.tree));
     const r = from(doc, STREETS).doc;
-    expect(r.tree.data!.furniture).toEqual(doc.tree.data!.furniture);
-    expect(r.tree.data!.sections).toEqual(doc.tree.data!.sections);
+    expect(furnitureOf(r.tree)).toEqual(furnitureOf(doc.tree));
+    expect(sectionsIn(r.tree)).toEqual(sectionsIn(doc.tree));
     expect(r.tree.children).toBe(doc.tree.children);
   });
   it('stands nothing in a roadway, driveway, crosswalk or bridge, nor two in one place', () => {
@@ -158,7 +158,7 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
     for (const n of parts) n.attrs['subdistrict.step'] = n === low ? 2 : 3;
     const hydrants = (d: CityDoc) => { const p = placerOf(d); return sidesOf(p).filter(b => subdistrictIdOf(b.on.id) === low.id).flatMap(b => p.on(b).things).filter(s => s.kind === 'hydrant').length; };
     const next = make({ ...doc, tree }).doc;
-    expect(Object.keys(next.tree.data!.furniture!.subdistricts ?? {}).length).toBeGreaterThan(0); // those that aren’t as most of the district
+    expect(Object.keys(furnitureOf(next.tree)!.subdistricts).length).toBeGreaterThan(0); // those that aren’t as most of the district
     expect(hydrants(doc)).toBeGreaterThan(0);
     expect(hydrants(next)).toBe(0);
   });
@@ -189,10 +189,13 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
     const { b } = all.find(x => x.things.filter(s => s.kind === 'tree').length > 3 && placer.of(x.b.road).length > 4 && x.b.side !== 'median')!, key = sideKey(b.road, b.path);
     const o = on(b.road.home, { 'curbside.trees': false }, b.path), next = make({ ...doc, overrides: [o] });
     expect(next.dropped).toEqual([]);
-    expect(next.doc.tree.data!.furniture!.sides).toEqual({ [key]: { 'curbside.trees': false } });
-    expect(next.doc.tree.children).toBe(doc.tree.children);
+    expect(furnitureOf(next.doc.tree)!.sides).toEqual({ [key]: { 'curbside.trees': false } });
+    // and every other piece is the very object it was
+    expect(changedPieces(doc.tree, next.doc.tree).map(c => c.after.id)).toEqual([b.road.home.id]);
     const p = placerOf(next.doc), trees = (q: Placer, x: BlockSide) => q.on(x).things.filter(s => s.kind === 'tree').length;
     for (const x of p.of(p.around.net.roads.get(b.road.id)!)) expect(trees(p, x)).toBe(x.path === b.path ? 0 : trees(placer, placer.of(b.road).find(y => y.path === x.path)!));
+    // undone, nothing of it is left
+    expect(furnitureOf(make({ ...next.doc, overrides: [] }).doc.tree)).toEqual(furnitureOf(doc.tree));
     // the inspector shows it there, and the district's on the side across
     const declared = declaredIn(next.doc, STAGES), row = (x: BlockSide) => insideStreet(next.doc, b.road.home, partAt(next.doc, x), declared).find(r => r.entry.key === 'curbside.trees')!;
     expect(row(b)).toMatchObject({ value: false, mine: false, source: 'here' });
@@ -204,21 +207,21 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
   });
   it('holds a value set on a street’s piece along it, over its district’s', () => {
     const { b } = all.find(x => x.b.road.category === 'L' && x.things.some(s => s.kind === 'light'))!, was = answersOn(placer.answers, b)['curbside.light-style'];
-    const style = was === 'modern' ? 'old-fashioned' : 'modern', next = make({ ...doc, overrides: [on(b.on, { 'curbside.light-style': style })] }), f = next.doc.tree.data!.furniture!;
+    const style = was === 'modern' ? 'old-fashioned' : 'modern', next = make({ ...doc, overrides: [on(b.on, { 'curbside.light-style': style })] }), f = furnitureOf(next.doc.tree)!;
     expect(next.dropped).toEqual([]);
     for (const x of placer.of(b.road)) expect(answersOn(f, x)['curbside.light-style']).toBe(style);
     // and on no other piece of the street
     const its = new Set(b.on.data!.along!.map(a => a.road));
     for (const { b: x } of all) if (!its.has(x.road.id)) expect(answersOn(f, x)).toEqual(answersOn(placer.answers, x));
-    expect(f.districts).toEqual(doc.tree.data!.furniture!.districts);
-    expect(sheetOf(next.doc, b.on, declaredIn(next.doc, STAGES)).inside.find(r => r.entry.key === 'curbside.light-style')).toMatchObject({ value: style, source: 'here' });
+    expect(f.districts).toEqual(furnitureOf(doc.tree)!.districts);
+    expect(sheetOf(next.doc, findById(next.doc.tree, b.on.id)!, declaredIn(next.doc, STAGES)).inside.find(r => r.entry.key === 'curbside.light-style')).toMatchObject({ value: style, source: 'here' });
   });
   it('holds a value set on a district on the streets through it, and tells where there’s no room', () => {
     let d: RegionNode | undefined; walk(doc.tree, n => { if (!d && n.kind === 'district' && n.attrs['district.type'] === 'suburban') d = n; });
-    const next = make({ ...doc, overrides: [on(d!, { 'curbside.power-lines': true, 'curbside.tree-spacing': { min: 50, max: 54 } })] }), f = next.doc.tree.data!.furniture!;
+    const next = make({ ...doc, overrides: [on(d!, { 'curbside.power-lines': true, 'curbside.tree-spacing': { min: 50, max: 54 } })] }), f = furnitureOf(next.doc.tree)!;
     expect(f.districts[d!.id]['curbside.power-lines']).toBe(true);
     expect(Number(f.districts[d!.id]['curbside.tree-spacing'])).toBeGreaterThanOrEqual(50);
-    expect(sheetOf(next.doc, d!, declaredIn(next.doc, STAGES)).here.find(r => r.entry.key === 'curbside.power-lines')).toMatchObject({ value: true, source: 'here' });
+    expect(sheetOf(next.doc, findById(next.doc.tree, d!.id)!, declaredIn(next.doc, STAGES)).here.find(r => r.entry.key === 'curbside.power-lines')).toMatchObject({ value: true, source: 'here' });
     expect(next.dropped.every(x => x.reason === 'not-held')).toBe(true);
     const p = placerOf(next.doc);
     expect(sidesOf(p).some(b => districtIdOf(b.on.id) === d!.id && p.on(b).wires.length)).toBe(true);
@@ -240,12 +243,12 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
   it('holds a value set on a street block on both its sides, and a side’s own over it', () => {
     const { b } = all.find(x => x.b.road.category === 'L' && x.things.some(s => s.kind === 'light') && placer.of(x.b.road).length > 4)!, path = blockOf(b.path), was = answersOn(placer.answers, b)['curbside.light-style'];
     const style = was === 'modern' ? 'old-fashioned' : 'modern', across = placer.of(b.road).find(x => x !== b && blockOf(x.path) === path)!;
-    const block = on(b.road.home, { 'curbside.light-style': style }, path), next = make({ ...doc, overrides: [block] }), f = next.doc.tree.data!.furniture!;
+    const block = on(b.road.home, { 'curbside.light-style': style }, path), next = make({ ...doc, overrides: [block] }), f = furnitureOf(next.doc.tree)!;
     expect(next.dropped).toEqual([]);
     for (const x of placer.of(b.road)) expect(answersOn(f, x)['curbside.light-style'] === style).toBe(blockOf(x.path) === path);
     const both = make({ ...doc, overrides: [block, on(b.road.home, { 'curbside.light-style': was }, b.path, 'v')] });
     expect(both.dropped).toEqual([]);
-    expect([b, across].map(x => answersOn(both.doc.tree.data!.furniture!, x)['curbside.light-style'])).toEqual([was, style]);
+    expect([b, across].map(x => answersOn(furnitureOf(both.doc.tree)!, x)['curbside.light-style'])).toEqual([was, style]);
     const rows = (d: CityDoc, side: boolean) => { const p = streetParts(d.tree, b.road.home).blocks.find(x => x.path === path)!; return insideStreet(d, b.road.home, side ? p.sides.find(s => s.path === b.path)! : p, declaredIn(d, STAGES)).find(r => r.entry.key === 'curbside.light-style')!; };
     expect(rows(next.doc, false)).toMatchObject({ value: style, mine: style, source: 'here' });
     expect(rows(next.doc, true)).toMatchObject({ value: style, source: 'above', from: { by: 'user', piece: path } });

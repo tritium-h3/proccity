@@ -2,7 +2,7 @@
 // furniture"): the most important first, each taking a spot that's still free, clear of corners, crosswalks,
 // driveways and bridges. Worked out from the settled answers whenever it's drawn, the same every time. Pure.
 
-import type { FurnitureAnswers, MultiPolygon, Point2, RegionNode, StreetSection } from '../../doc/types.js';
+import type { MultiPolygon, Point2 } from '../../doc/types.js';
 import { containsPoint } from '../../grammar/polygon.js';
 import { pieceStream } from '../../levels/decide.js';
 import type { Decisions } from '../../levels/types.js';
@@ -10,7 +10,7 @@ import type { Shape } from '../streets/junction.js';
 import { fits, linkOf, type Link } from '../streets/links.js';
 import { footOn, pointAt, type Arm, type Junction, type Network, type Road } from '../streets/network.js';
 import { BENCHES, benchesFit, CANS, cansFit, HYDRANTS, hydrantsFit, polesFit, SHELTERS, sheltersFit, stripOf, treesFit } from './rules.js';
-import { answersOn, frameAt, sideKey, sidesOf, type BlockSide } from './sides.js';
+import { answersOn, frameAt, sideKey, sidesOf, type BlockSide, type Furniture } from './sides.js';
 
 export interface Standing {
   kind: 'tree' | 'light' | 'pole' | 'signal' | 'stop' | 'hydrant' | 'shelter' | 'bench' | 'can';
@@ -82,13 +82,13 @@ export interface Around {
 
 export class Placer {
   private sides = new Map<string, BlockSide[]>();
-  private lines = new Map<StreetSection, Map<string, Standing[]>>();
+  private lines = new Map<string[], Map<string, Standing[]>>();
   private spans = new Map<string, Wire[]>();
   private lit = new Map<string, string | null>();
   private over = new Map<string, [number, number][]>();
   private corners = new Map<string, Standing[]>();
-  private starts = new Map<StreetSection, { from: Map<string, number>; long: number }>();
-  constructor(readonly around: Around, readonly answers: FurnitureAnswers) {}
+  private starts = new Map<string[], { from: Map<string, number>; long: number }>();
+  constructor(readonly around: Around, readonly answers: Furniture) {}
 
   of(road: Road): BlockSide[] {
     let s = this.sides.get(road.id);
@@ -196,12 +196,12 @@ export class Placer {
 
   /** A street's roads one after another: how far along it each starts. */
   private along(road: Road): { start: number; long: number } {
-    let at = this.starts.get(road.s);
+    let at = this.starts.get(road.street);
     if (!at) {
       const from = new Map<string, number>();
       let long = 0;
-      for (const { id } of road.s.roads) { from.set(id, long); long += this.around.net.roads.get(id)?.length ?? 0; }
-      this.starts.set(road.s, at = { from, long });
+      for (const id of road.street) { from.set(id, long); long += this.around.net.roads.get(id)?.length ?? 0; }
+      this.starts.set(road.street, at = { from, long });
     }
     return { start: at.from.get(road.id) ?? 0, long: at.long };
   }
@@ -214,7 +214,7 @@ export class Placer {
       if (turns === 'both' || (turns === 'one' || i % 2 === 0) === (b.side === 'right')) out.push(first + i * apart - start);
     }
     const mine = (path: string) => this.answers.sides[sideKey(b.road, path)]?.[name] === true;
-    if (!out.length && mine(b.path) && !(b.road.s.roads.length > 1 && b.road.s.roads.every(({ id }) => { const r = this.around.net.roads.get(id); return !r || this.of(r).some(x => x.side === b.side && this.answers.sides[sideKey(r, x.path)]?.[name] === true); }))) out.push((lo + hi) / 2);
+    if (!out.length && mine(b.path) && !(b.road.street.length > 1 && b.road.street.every(id => { const r = this.around.net.roads.get(id); return !r || this.of(r).some(x => x.side === b.side && this.answers.sides[sideKey(r, x.path)]?.[name] === true); }))) out.push((lo + hi) / 2);
     return out;
   }
 
@@ -295,14 +295,14 @@ export class Placer {
     return b.link.b - b.link.a >= SHORTEST && d['curbside.power-lines'] === true && d['curbside.power-side'] === b.side && polesFit(b.strip);
   }
 
-  /** A stretch's poles are set out together, since the wires run on over junctions. */
+  /** A street's poles are set out together, since the wires run on over junctions. */
   private polesOn(b: BlockSide): Standing[] {
-    const s = b.road.s;
+    const s = b.road.street;
     let by = this.lines.get(s);
     if (!by) {
       this.lines.set(s, by = new Map());
       let last: { p: Standing; key: string; side: string } | null = null;
-      for (const { id } of s.roads) {
+      for (const id of s) {
         const road = this.around.net.roads.get(id);
         if (!road) continue;
         for (const x of this.of(road)) {
@@ -384,4 +384,3 @@ export class Placer {
 const medianAt = (road: Road) => { const m = road.x.parts.find(p => p.kind === 'median')!; return (m.from + m.to) / 2; };
 
 /** What a city's streets are furnished with; nothing before that stage. */
-export const furnitureOf = (tree: RegionNode): FurnitureAnswers => tree.data?.furniture ?? { districts: {}, routes: {}, sides: {} };
