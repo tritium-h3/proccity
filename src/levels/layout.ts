@@ -606,7 +606,7 @@ function fill(s: Shape, k: RuleKit, F: Frame): void {
     pieces.push({ u0, u1, t0, t1, b: 0 }); heights.push(height);
     const padsFit = t0 - setback >= PAD + 2 * PARK && Wb >= 2 * PAD + 2 * PARK;
     const pads = padsFit ? Number(k.decide('layout.count', { values: [{ value: 0, weight: 1 }, { value: 1, weight: 1 }, { value: 2, weight: 2 }] })) : 0;
-    const padHeight = heightNeeds(zone, k.declared) ? height : Math.min(height, 6);
+    const padHeight = heightNeeds(zone, k.declared)?.fills ? height : Math.min(height, 6);
     if (pads >= 1) { pieces.push({ u0, u1: u0 + PAD, t0: setback, t1: setback + PAD, b: 1 }); heights.push(padHeight); }
     if (pads >= 2) { pieces.push({ u0: u1 - PAD, u1, t0: setback, t1: setback + PAD, b: 2 }); heights.push(padHeight); }
     entries = spread(W > 120 ? 2 : 1);

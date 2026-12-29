@@ -4,6 +4,7 @@ import { derive, nodes, Refusal } from './derive.js';
 import { sampleFootprint } from './footprint.js';
 import { DECK, heightNeeds, STORY, usesOf, withStories, type Use } from './stories.js';
 import { appearance } from './building.js';
+import { ZONE_CODES } from './layout.js';
 import type { Decisions, Context, Declaration, Declared, Given } from './types.js';
 
 const fp = sampleFootprint(20, 16);
@@ -90,7 +91,15 @@ describe('a building from afar', () => {
 describe('the height stories need', () => {
   const c = { min: 4, max: 150, step: 0.5, usual: [8, 13] as [number, number] };
   const of = (zone: string, said: Record<string, Declared>) => withStories(c, heightNeeds(zone, n => said[n]));
-  it('is the usual one with nothing declared', () => { expect(of('HCR', {})).toEqual(c); });
+  it('is the usual one with nothing declared', () => { expect(of('HCR', {})).toMatchObject({ usual: c.usual, max: c.max }); });
+  it('always holds one story and its roof, whatever the zone', () => {
+    for (const zone of ZONE_CODES) {
+      const low = withStories({ min: 4, max: 8, step: 0.5, fallback: 5, usual: [4, 8] }, heightNeeds(zone, () => undefined)) as typeof c;
+      expect(low.usual[0]).toBe(low.min);
+      expect(low.min).toBe(usesOf(zone).every(u => u === 'shop') ? 5 : usesOf(zone).includes('home') ? 4 : 4.5);
+      expect(() => tower(zone, low.min, {})).not.toThrow();
+    }
+  });
   it('follows the stories past the usual, and leaves no airspace', () => {
     const r = of('HCR', { 'stack.shop-stories': 1, 'stack.home-stories': 6 }) as typeof c;
     expect(r.min).toBeGreaterThanOrEqual(4 + 6 * 2.8 + 0.6);

@@ -105,27 +105,32 @@ export function heightCandidates(use: Use, h: Span, n: number, walls: Span, othe
   return { min: STORY[use][0], max: Math.max(STORY[use][0], Number(top.toFixed(6))), step, fallback: STORY[use][2], usual };
 }
 
-/** What a height must be for the stories declared in it: the least that holds them, and the span they fill
- *  together with what isn't declared. Null: nothing about them is declared. `houses`: they're houses, with a
+/** What a height must be for the stories in it. `least`: what holds those declared, and one at least, with a roof.
+ *  `fills`: the span they fill together with what isn't declared; null where nothing about them is. `houses`: they're houses, with a
  *  roof of about `roof` over them. */
-export function heightNeeds(zone: string, declared: SeesDeclared, houses?: { roof: number }): { least: number; fills: [number, number] } | null {
+export function heightNeeds(zone: string, declared: SeesDeclared, houses?: { roof: number }): { least: number; fills: [number, number] | null } | null {
   if (houses) {
     const n = declared('body.stories'), h = declared('body.story-height');
     if (n === undefined) return null;
     const ns = spanOf([1, 3], n), hs = spanOf([2.6, 3.6], h), least = ns[0] * hs[0] + houses.roof;
     return { least, fills: [least, ns[1] * hs[1] + houses.roof + 1] };
   }
-  if (!STACK_PARTS.some(name => declared(name) !== undefined)) return null;
   const parts = partsFor(zone, declared), roof = roofFor(declared), sum = (of: (p: Part) => Span, i: 0 | 1) => parts.reduce((t, p) => t + times(of(p), p.h)[i], 0) + roof[i];
-  return { least: sum(p => p.count, 0), fills: [sum(p => p.usual, 0), sum(p => p.usual, 1)] };
+  const one = parts.some(p => p.count[0]) ? 0 : Math.min(...parts.filter(p => p.count[1]).map(p => p.h[0]));
+  return {
+    least: sum(p => p.count, 0) + (Number.isFinite(one) ? one : 0),
+    fills: STACK_PARTS.some(name => declared(name) !== undefined) ? [sum(p => p.usual, 0), sum(p => p.usual, 1)] : null,
+  };
 }
 
-/** A height's candidates, with the stories declared in it: high enough for them, and usually one they fill, in
+/** A height's candidates, for the stories in it: high enough for them, and where some are declared usually one they fill, in
  *  the usual range if it can be, else at the comfortable end of theirs. */
 export function withStories(c: Candidates, needs: ReturnType<typeof heightNeeds>): Candidates {
   if (!needs || 'values' in c) return c;
   const up = (x: number) => Math.ceil(x / c.step - 1e-6) * c.step, down = (x: number) => Math.floor(x / c.step + 1e-6) * c.step;
   const min = Math.max(c.min, up(needs.least)), [lo, hi] = c.usual ?? [c.min, c.max];
+  // with nothing declared it's the usual one, but never too low for a story
+  if (!needs.fills) return min === c.min ? c : { ...c, min, usual: [Math.max(lo, min), Math.max(hi, min)], ...(c.fallback === undefined ? {} : { fallback: Math.max(c.fallback, min) }) };
   const least = Math.max(min, up(needs.fills[0])), most = Math.min(c.max, Math.max(least, down(needs.fills[1])));
   const usual: [number, number] = Math.max(lo, least) <= Math.min(hi, most) ? [Math.max(lo, least), Math.min(hi, most)] : hi < least ? [least, Math.min(most, Math.max(least, down(least * 1.15)))] : [most, most];
   return { ...c, min, usual, follows: true };
