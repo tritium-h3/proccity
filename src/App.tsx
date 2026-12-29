@@ -24,9 +24,8 @@ export default function App() {
   const [walking, setWalking] = useState(false);
   const [place, setPlace] = useState<WalkPlace | null>(null);
   // Names as shown (renames applied): map labels and the walking address read them.
-  // (they come from the city's own data and the renames, so an edit to anything else keeps them)
   const renames = JSON.stringify([doc?.name, doc?.overrides.filter(o => 'name' in o.settings)]);
-  const names = useMemo(() => (doc ? displayNames(doc) : undefined), [doc?.tree.data, renames]); // eslint-disable-line react-hooks/exhaustive-deps
+  const names = useMemo(() => (doc ? displayNames(doc) : undefined), [doc?.tree, renames]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { sceneRef.current?.setMode(mode); }, [mode]);
   // Walking is for a finished city: one generated through the last stage.
   // Walking is at true heights: doubled hills look wrong from eye level.
