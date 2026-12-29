@@ -31,3 +31,9 @@ export const heightOn = (relief: GroundSurface | undefined) => (x: number, z: nu
   if (!relief) return 0;
   return heightOnSurface(relief, x, z) ?? relief.points.reduce((a, p) => ((p[0] - x) ** 2 + (p[1] - z) ** 2 < (a[0] - x) ** 2 + (a[1] - z) ** 2 ? p : a))[2];
 };
+
+/** How far the ground falls under a footprint: highest to lowest. */
+export const plinthOf = (pts: [number, number][], at: (x: number, z: number) => number) => {
+  const hs = pts.map(([x, z]) => at(x, z));
+  return Math.max(0, Math.round((Math.max(...hs) - Math.min(...hs)) * 1000) / 1000);
+};

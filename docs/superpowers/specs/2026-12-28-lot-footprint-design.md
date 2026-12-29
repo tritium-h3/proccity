@@ -4,7 +4,7 @@ The first group of the reconciling list (`2026-12-28-reconciling-design.md`, "Wh
 its lot, and how large it is. It covers items 1 (width), 2 (depth) and 7 (rows), and the part of the inspector every
 later item needs.
 
-**Status: proposed, for the owner to review.**
+**Status: built (2026-12-29).** What differs from the design is under "As built".
 
 ## Today
 
@@ -125,6 +125,19 @@ Fingerprints for lots are recorded again on purpose. **Tests**: each sum adds up
 dead-ends; every row of the table, and each example under "The last one is what's left"; what's stored rebuilds the same lot; undo is
 exact. **Measured on seed 1, before and after**: empty lots (188 now), rows given up (40) and retried (304), the medians
 above, parking cut off (`scripts/parking-check.ts`), and time (5.0 s).
+
+## As built
+
+- **Rows fit their lots before they draw**, and pick their look after: a house style only where every building of the row can take
+  it, else flat roofs. No row now hands down a style its buildings can't have.
+- **A garage behind the house** reads how deep the lot is on its own side, so it never stands in a clipped corner.
+- **On an M lot** `layout.building-width` is that of everything built, together. With a setback and a back yard both declared, one
+  building takes all that's between them, so bars and campuses aren't offered. A strip mall's setback is the mall's own, behind its pads.
+- **The inspector** names what holds a value back, and offers Override, only where that would open something up. Stories keep
+  their own code for the same thing.
+
+Seed 1, before and after: empty lots 193 and 155; rows given up 43 and 10 (no retries any more, 328 before); laying out 4.8 s and
+about 5.5 s; coverage and street distances within a few percent by zone, houses standing about 2 m nearer the street.
 
 ## Not here
 

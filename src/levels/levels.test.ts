@@ -672,9 +672,7 @@ describe('lot layout: the layout level', () => {
     const { tree, decisions } = lotOf({ 'layout.garage': 'none', 'layout.parking': 'none' });
     const house = building(tree), sides = partsOf(house.shape).flatMap(p => p.sides);
     const front = sides.find(s => s.facing === 'street-L')!;
-    // the setback is a minimum: the house sits a share of the depth to spare further back
-    expect(front.distance).toBeGreaterThan(Number(decisions['layout.setback']));
-    expect(decisions['layout.placement']).toBeDefined();
+    expect(front.distance).toBeCloseTo(Number(decisions['layout.setback']));
     expect(sides.filter(s => s.facing === 'neighbor')).toHaveLength(3);
     expect(front.entrances).toEqual([expect.objectContaining({ kind: 'pedestrian', main: true })]);
   });
@@ -710,8 +708,7 @@ describe('lot layout: the layout level', () => {
     const r = lotOf({}, { 'layout.setback': 10, 'layout.plan': 'T' });
     expect(r.decisions['layout.setback']).toBeUndefined();
     const sides = partsOf(building(r.tree).shape).flatMap(p => p.sides);
-    // a minimum: the house may stand further back
-    expect(Math.min(...sides.filter(s => s.facing === 'street-L').map(s => s.distance))).toBeGreaterThan(10 - 1e-6);
+    expect(Math.min(...sides.filter(s => s.facing === 'street-L').map(s => s.distance))).toBeCloseTo(10);
   });
   const row = (zone: string, given: Decisions = {}, footprint = sampleFootprint(16, 30)) =>
     derive('lot', { footprint, context: lotCtx, height: 150, plinth: 0, given: { 'block.zone': zone, ...given } });
@@ -722,7 +719,7 @@ describe('lot layout: the layout level', () => {
     expect(sides.filter(x => x.facing === 'neighbor' && x.distance < 1e-6)).toHaveLength(2);
     expect(Math.min(...sides.filter(x => x.facing === 'street-L').map(x => x.distance))).toBeCloseTo(0);
     expect(b.shape.poly.length ? Math.abs(area(b.shape.poly)) : 0).toBeCloseTo(16 * 14, 0);
-    expect(r.decisions['layout.side-yard']).toBeUndefined();
+    expect(r.decisions['layout.left-yard']).toBeUndefined();
   });
 
   it('gives party walls only to H zones: a mandate elsewhere leaves the lot empty', () => {
@@ -751,9 +748,8 @@ describe('lot layout: the layout level', () => {
     expect(doors(p.tree)).toHaveLength(2);
   });
 
-  it('lines a row up on its block\'s setback: no placement to choose', () => {
+  it('lines a row up on its block\'s setback', () => {
     const r = row('HCR', { 'layout.party-wall': 'both', 'layout.setback': 2 });
-    expect(r.decisions['layout.placement']).toBeUndefined();
     const sides = partsOf(building(r.tree).shape).flatMap(p => p.sides);
     expect(Math.min(...sides.filter(x => x.facing === 'street-L').map(x => x.distance))).toBeCloseTo(2);
   });
@@ -821,15 +817,12 @@ describe('lot layout: the layout level', () => {
       expect(groundOf(r.tree).some(g => g.level === 'garden')).toBe(true);
     });
 
-    it('covers 35–60% with a box, and centers it when told (the setback is a minimum)', () => {
-      const r = fillOf('MO', 'box', { 'layout.parking': 'none', 'layout.placement': 0.5 });
+    it('covers 35–60% with a box, and stands it where it\'s told', () => {
+      const r = fillOf('MO', 'box', { 'layout.parking': 'none', 'layout.setback': 20 });
       expect(cover(r.tree)).toBeGreaterThan(0.34);
       expect(cover(r.tree)).toBeLessThan(0.61);
       const sides = partsOf(builds(r.tree)[0].shape).flatMap(p => p.sides);
-      // centered in the depth beyond the setback, before the 3 m back yard
-      const front = sides.find(x => x.facing === 'street-L')!.distance, deep = Number(r.decisions['layout.building-depth']);
-      const sb = Number(r.decisions['layout.setback']);
-      expect(front).toBeCloseTo(sb + 0.5 * (80 - sb - 3 - deep), 1);
+      expect(sides.find(x => x.facing === 'street-L')!.distance).toBeCloseTo(20, 1);
     });
 
     it('joins every parking lot to the street: driveways through the front strip, a lane to the back', () => {

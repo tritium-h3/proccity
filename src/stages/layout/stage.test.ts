@@ -5,7 +5,7 @@ import { walk } from '../../doc/tree.js';
 import type { Override, RegionNode } from '../../doc/types.js';
 import { checkPartition } from '../../grammar/partition.js';
 import { area } from '../../grammar/polygon.js';
-import { blockRow } from './rows.js';
+import { blockRow, rowLook } from './rows.js';
 import { cityKernel } from '../kernel.js';
 import { rect } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
@@ -64,7 +64,7 @@ describe('layout stage', () => {
       expect(lot.children.some(c => c.kind === 'building'), lot.id).toBe(true);
       // made above: the lot stores none of the block's decisions
       expect(lot.data!.layout!['layout.setback'], lot.id).toBeUndefined();
-      expect(lot.data!.layout!['layout.side-yard'], lot.id).toBeUndefined();
+      expect(lot.data!.layout!['layout.left-yard'], lot.id).toBeUndefined();
     }
     expect(rows).toBeGreaterThan(500);
   });
@@ -89,13 +89,20 @@ describe('the block\'s row decisions', () => {
     expect(blockRow('HCR', piece('site/b'), k(), { storefront: 0, other: 0 }).row).toEqual({ 'layout.party-wall': 'none' });
     expect(Number(blockRow('HR', piece('site/c'), k(), { storefront: 0, other: 1 }).row['layout.setback'])).toBeGreaterThanOrEqual(2);
   });
-  it('retries shallower, then without a row, unless it was declared', () => {
-    const tries = [0, 1, 2, 3].map(t => blockRow('HR', piece('site/c'), k(), { storefront: 0, other: 1 }, t).row);
-    expect(tries[1]['layout.building-depth']).toBe(9);
-    expect(tries[2]).toMatchObject({ 'layout.building-depth': 9, 'layout.setback': 2 });
-    expect(tries[3]).toEqual({ 'layout.party-wall': 'none' });
-    const set: Override = { id: 'u', stage: 'lots', kind: 'block', anchor: [25, 25], settings: { 'layout.party-wall': 'both' }, createdAt: 't' };
-    const mandated = blockRow('HR', piece('site/c'), k([set]), { storefront: 0, other: 0 }, 3);
-    expect(mandated).toMatchObject({ mandated: true, row: { 'layout.party-wall': 'both' } });
+  it('fits the shallowest of its lots, keeping what was declared', () => {
+    const row = (least: number, settings?: Override['settings']) => blockRow('HR', piece('site/c'), k(settings ? [{ id: 'u', stage: 'layout', kind: 'block', anchor: [25, 25], settings, createdAt: 't' }] : []), { storefront: 0, other: 1 }, least).row;
+    const of = (r: ReturnType<typeof row>) => [Number(r['layout.setback']), Number(r['layout.building-depth'])];
+    for (let least = 14; least < 30; least += 0.7) { const [setback, depth] = of(row(least)); expect(setback + depth + 3, `${least} m`).toBeLessThanOrEqual(least); expect(depth).toBeGreaterThanOrEqual(9); }
+    // a setback or a back yard declared leaves the building less
+    expect(of(row(20, { 'layout.setback': 7 }))[0]).toBe(7);
+    expect(of(row(20, { 'layout.setback': 7 }))[1]).toBeLessThanOrEqual(10);
+    const [setback, depth] = of(row(22, { 'layout.back-yard': 10 }));
+    expect(setback + depth).toBeLessThanOrEqual(12);
+  });
+  it('gives a row a house style only where all its buildings can take it', () => {
+    const at = (houses: string[]) => rowLook('HR', piece('site/c'), k(), { 'building.row': 'one-style' }, houses)['building.style'];
+    expect(at(['craftsman'])).toBe('craftsman');
+    expect(['brick', 'stucco', 'concrete']).toContain(at([]));
+    expect(rowLook('HR', piece('site/c'), k(), { 'building.row': 'eclectic' }, [])).toEqual({});
   });
 });

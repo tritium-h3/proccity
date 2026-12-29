@@ -139,7 +139,8 @@ export function NodePanel({ node, path, onDecide, onDrawAgain, onVary, onSelect 
 
       <h2 className={styles.h2}>{isChoice(node.rule) ? 'Form and decisions' : 'Decisions'}</h2>
       {node.decided.length
-        ? node.decided.map(d => d.above ? <MadeAbove key={d.name} node={node} d={d} onSelect={onSelect} /> : <DecisionField key={d.name} d={d} onDecide={onDecide} />)
+        ? node.decided.map(d => d.above ? <MadeAbove key={d.name} node={node} d={d} onSelect={onSelect} />
+          : d.left ? <p key={d.name} className={styles.meta}>{d.name}: {fmt(d.value)}, what the others leave</p> : <DecisionField key={d.name} d={d} onDecide={onDecide} />)
         : <p className={styles.meta}>none here</p>}
       {node.attempts > 1 && <p className={styles.note}>tried {node.attempts} configurations: the ones before were refused below</p>}
       {below && (

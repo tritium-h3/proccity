@@ -14,7 +14,7 @@ import { partsOf, setback, splitHeight } from './shape.js';
 import { choice, number } from './entries.js';
 import { none } from './decide.js';
 import { countCandidates, countName, DECK, followsHeight, heightCandidates, heightName, partsFor, roofFor, STORY, usesOf } from './stories.js';
-import type { Candidates, Decisions, Entry, Level, RuleKit, Shape, Start } from './types.js';
+import type { Candidates, Decisions, Declared, Entry, Level, RuleKit, Shape, Start } from './types.js';
 
 export const ROLES = ['main', 'garage'] as const;
 /** The styles that aren't houses, weighted by density and use (settings to tune, not fixed). */
@@ -32,16 +32,25 @@ const zoneOf = (k: RuleKit) => String(k.attr('block.zone'));
  *  development): its first main building decides them, and the rest are given them. */
 export const LOT_DECISIONS = ['building.style', 'wall.color', 'roof.color'] as const;
 
-/** The styles a row block of this zone chooses among, by weight: house styles for houses, else the
- *  others by density and use. */
-export const rowStyles = (zone: string): Candidates =>
-  withUnusual(zone === 'LR' || zone === 'HR' ? Object.fromEntries(HOUSE_STYLES.map(n => [n, STYLES[n].weight])) : stackWeights(zone));
+/** The house styles that can stand on a building's footprint, in its height: they need one part of four corners near
+ *  square (`checkFootprint`), as their roofs assume. */
+export const houseStyles = (s: Shape, plinth: number, garage: boolean, stories: Declared | undefined): string[] =>
+  (s.parts || checkFootprint(s.poly) ? [] : HOUSE_STYLES.filter(name => standsIn(STYLES[name], s.sides, s.poly, s.high, plinth, garage, stories)));
+
+/** The styles a row block of this zone chooses among, by weight: for houses, the house styles all of them can take
+ *  (`houses`); without any, or for the rest, the others by density and use. */
+export const rowStyles = (zone: string, houses: readonly string[] = HOUSE_STYLES): Candidates => {
+  const home = zone === 'LR' || zone === 'HR';
+  const usual = home && houses.length ? Object.fromEntries(houses.map(n => [n, STYLES[n].weight])) : stackWeights(zone);
+  // (another house style may still be declared: it holds on those that can take it)
+  return withUnusual(usual, home ? HOUSE_STYLES : []);
+};
 
 /** The usual styles, and any other that stands anywhere (stories under a flat roof): unusual here, but a
  *  user may declare it. */
-const withUnusual = (usual: Weights): Candidates => ({ values: [
+const withUnusual = (usual: Weights, more: readonly string[] = []): Candidates => ({ values: [
   ...Object.entries(usual).map(([value, weight]) => ({ value, weight })),
-  ...Object.keys(STYLES).filter(n => STYLES[n].flat && !(n in usual)).map(value => ({ value, unusual: true })),
+  ...Object.keys(STYLES).filter(n => (STYLES[n].flat || more.includes(n)) && !(n in usual)).map(value => ({ value, unusual: true })),
 ] });
 
 export const buildingStart: Start = {
@@ -73,10 +82,8 @@ export const buildingLevels: Record<string, Level> = {
   building(s, k) {
     const zone = String(k.decide('block.zone', { values: ZONE_CODES.map(value => ({ value, weight: value === 'LR' ? 1 : 0 })), fixed: true }));
     const garage = k.decide('building.role', { values: ROLES.map(value => ({ value, weight: value === 'main' ? 1 : 0 })), fixed: true }) === 'garage';
-    // house styles need four corners near square (`checkFootprint`): their roofs assume it
-    const houses = (zone === 'LR' || zone === 'HR') && !s.parts && !checkFootprint(s.poly);
-    let fit: Weights = {};
-    if (houses) for (const name of HOUSE_STYLES) if (standsIn(STYLES[name], s.sides, s.poly, s.high, k.plinth, garage, k.declared('body.stories'))) fit[name] = STYLES[name].weight;
+    const houses = zone === 'LR' || zone === 'HR' ? houseStyles(s, k.plinth, garage, k.declared('body.stories')) : [];
+    let fit: Weights = Object.fromEntries(houses.map(name => [name, STYLES[name].weight]));
     if (!Object.keys(fit).length) {
       if (zone === 'LR' || zone === 'HR') {
         if (s.parts) k.refuse('a house on several parts waits for wings');

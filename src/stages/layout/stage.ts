@@ -15,12 +15,15 @@ import { derive, nodes, Refusal, type DerivationNode } from '../../levels/derive
 import { effective, givingWay, pieceStream, withoutUsers } from '../../levels/decide.js';
 import { checkConvexFootprint } from '../../levels/footprint.js';
 import { lotFromCity } from '../../levels/fromCity.js';
+import { houseStyles } from '../../levels/building.js';
+import { heightOn, plinthOf } from '../blocks/relief.js';
 import { decisionEntry } from '../../levels/library.js';
-import { GROUND_LEVELS, layoutDecisions } from '../../levels/layout.js';
-import { partsOf } from '../../levels/shape.js';
-import { HEIGHT_PARTS, LINKED } from '../../levels/stories.js';
+import { depthToBuildOn, GROUND_LEVELS, layoutDecisions } from '../../levels/layout.js';
+import { partsOf, startShape } from '../../levels/shape.js';
+import { HEIGHT_PARTS } from '../../levels/stories.js';
+import { LINKED } from '../../levels/links.js';
 import type { Declaration, Decisions, Given, P2, Shape } from '../../levels/types.js';
-import { blockRow, blockStream, ROW_TRIES } from './rows.js';
+import { blockRow, blockStream, rowLook } from './rows.js';
 import { settingsAt, settingsFrom, type Names } from '../settings.js';
 import type { BlockKit, BlockMade, CityKernel, Stage } from '../types.js';
 
@@ -180,11 +183,17 @@ export const layout: Stage = {
   block: { reads: ['district.type', 'subdistrict.step'], make: laidOut },
 };
 
+/** How deep a lot is behind its front, if its zone's building fits on it. */
+function depthOf(lot: RegionNode, zone: string): number | null {
+  const ring = lot.geometry.footprint[0]?.[0], input = ring && lotFromCity(ring as P2[], String(lot.attrs.edges ?? ''), lot.attrs.front as string | undefined);
+  return !input || checkConvexFootprint(input.footprint) ? null : depthToBuildOn(startShape(input.footprint, input.context, 0, 1), zone, input.front);
+}
+
 function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): BlockMade {
   const zone = block.attrs['block.zone'], lots = block.children.filter(n => n.kind === 'lot').sort((a, b) => a.id.localeCompare(b.id));
   if (typeof zone !== 'string' || !lots.length) return {};
   const seed = Math.floor(rng() * 2 ** 32), children = new Map<string, RegionNode[]>(), data = new Map<string, RegionData>();
-  const stats: Record<string, number> = { lots: 0, built: 0, empty: 0, vacant: 0, unusable: 0, buildings: 0, threw: 0, rowBlocks: 0, rowRetries: 0, rowsDropped: 0 }, gaveUp: NonNullable<BlockMade['gaveUp']> = [];
+  const stats: Record<string, number> = { lots: 0, built: 0, empty: 0, vacant: 0, unusable: 0, buildings: 0, threw: 0, rowBlocks: 0, rowsDropped: 0 }, gaveUp: NonNullable<BlockMade['gaveUp']> = [];
   const hasUser = (g: Given) => Object.values(g).some(ds => Array.isArray(ds) && effective(ds).some(d => d.by === 'user'));
   type Tried = { laid: Laid | null | 'threw'; given: Given; gone: { name: string; declaration: Declaration }[]; /** what it drew without the users' */ drawn?: Decisions };
   const plain = (lot: RegionNode, given: Given, keep?: Decisions): Laid | null | 'threw' => {
@@ -215,18 +224,15 @@ function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): 
   const refused = (lot: RegionNode, t: Tried) =>
     lot.attrs['lot.empty'] !== true && emptied(t) && (() => { const free = lay(lot, NO_ROW).laid; return free !== 'threw' && free?.decisions['lot.empty'] === false; })();
 
-  // The block's level first: its row, retried while its lots refuse it.
+  // The block's level first: its row, fitted to the shallowest of its lots, or none if one of them refuses it anyway.
   const own = settingsAt(attr, LAYOUT_NAMES, settingsFrom(settings, LAYOUT_NAMES));
   const piece = { id: block.id, kind: 'block', footprint: block.geometry.footprint };
-  let row: Decisions = {}, laid: Tried[] = [], declared = false;
-  for (let k = 0; k < ROW_TRIES; k++) {
-    const tried = blockRow(zone, piece, kernel, { storefront: Number(own.rowStorefront), other: Number(own.rowOther) }, k);
-    row = tried.row; declared = tried.mandated;
-    laid = lots.map(lot => lay(lot, row));
-    // a declared row is never given up for the whole block
-    if (row['layout.party-wall'] !== 'both' || (declared && k === ROW_TRIES - 2) || !lots.some((lot, i) => refused(lot, laid[i]))) break;
-    stats.rowRetries++;
-    if (k === ROW_TRIES - 2) stats.rowsDropped++;
+  const depths = zone[0] !== 'H' ? [] : lots.filter(l => l.attrs['lot.empty'] !== true).flatMap(l => depthOf(l, zone) ?? []);
+  const { row: drawn, mandated: declared } = blockRow(zone, piece, kernel, { storefront: Number(own.rowStorefront), other: Number(own.rowOther) }, Math.min(...depths));
+  let row = drawn, laid = lots.map(lot => lay(lot, row));
+  // (a declared row is never given up for the whole block)
+  if (row['layout.party-wall'] === 'both' && !declared && lots.some((lot, i) => refused(lot, laid[i]))) {
+    row = NO_ROW; laid = lots.map(lot => lay(lot, row)); stats.rowsDropped++;
   }
   // Only the lots that can't take a declared row are laid without it.
   if (declared && row['layout.party-wall'] === 'both') lots.forEach((lot, i) => {
@@ -235,6 +241,11 @@ function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): 
     const free = lay(lot, NO_ROW);
     laid[i] = { ...free, gone: [...free.gone.filter(g => g.name !== 'layout.party-wall'), { name: 'layout.party-wall', declaration: by }] };
   });
+  if (row['building.row'] !== undefined) {
+    const ground = heightOn(block.data?.relief), stories = kernel.declared(piece, 'body.stories');
+    const takes = zone !== 'HR' ? [] : laid.flatMap(t => (t.laid === 'threw' ? [] : t.laid?.buildings ?? [])).map(b => houseStyles(b.shape, plinthOf(b.footprint.flat(2) as P2[], ground), false, stories));
+    row = { ...row, ...rowLook(zone, piece, kernel, row, takes.reduce((a, x) => a.filter(n => x.includes(n)), takes[0] ?? [])) };
+  }
   if (Object.keys(row).length) data.set(block.id, { row });
   if (row['layout.party-wall'] === 'both') stats.rowBlocks++;
   lots.forEach((lot, i) => {

@@ -135,7 +135,7 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
           <div>{e.label}{e.help ? `: ${e.help}` : ''}</div>
           {detail()}
           <div className={styles.varFoot}>
-            <span>{mine !== undefined ? 'set by you' : row.source === 'drawn' ? 'drawn' : row.source === 'undeclared' ? (row.value === undefined ? 'left to the generator' : 'the default') : row.there && row.from?.by === 'rule' ? 'drawn above' : 'set above'}</span>
+            <span>{mine !== undefined ? 'set by you' : row.left ? 'what the others leave' : row.source === 'drawn' ? 'drawn' : row.source === 'undeclared' ? (row.value === undefined ? 'left to the generator' : 'the default') : row.there && row.from?.by === 'rule' ? 'drawn above' : 'set above'}</span>
             {mine === undefined && row.source === 'drawn' && answer !== undefined && <button className={styles.link} title="Hold this value when the city is generated again" onClick={() => onDeclare(answer)}>keep it</button>}
             {canLimit && (
               <button className={styles.link} onClick={() => {

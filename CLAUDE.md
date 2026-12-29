@@ -431,11 +431,12 @@ update the document's list of departures.
     share (0.85), HR and HO by the other (0.3), both layout settings (`block.row-*`). A row decides, through
     the kernel from the block's own stream, `layout.party-wall: both`, `layout.setback`,
     `layout.building-depth`, `layout.height` and how alike its buildings are (`building.row`, style,
-    colors); a user may set `layout.party-wall` (Rows) on a block or above. Its lots are laid under it, and
-    while a lot the row made refuse would end empty (laid without the row, it builds) the row is retried:
-    the shallowest building, the shallowest setback, then no row (unless a user set it). The row is stored
+    colors); a user may set `layout.party-wall` (Rows) on a block or above. Its depth is one sum over all its
+    lots: what it draws fits the shallowest that can be built on. Where a lot refuses it anyway (laid without the row, it builds),
+    there's no row, unless a user set it: then only the lots that can't take it go without. Its look comes last (`rowLook`), once its
+    buildings' shapes are known: never a house style where one of them can't take it. The row is stored
     on the block (`data.row`, the layout stage's) and found from there by its lots and
-    buildings. A row a user declared is never given up for the whole block, only on the lots that can't take it. Seed 1: 0.8% of lots end empty (2.9% before the retries), 40 of 1,221 row blocks give up their row.
+    buildings. Seed 1: 0.6% of lots end empty, 10 of 1,310 row blocks give up their row.
   - Seed 1: 23.8k lots, about 8 s, about 100k regions; the save grows from 14 to
     48 MB. If that's too much, the pieces can be rebuilt from `data.layout` on load instead.
     `scripts/layout-report.ts` (by zone, why empty) and `scripts/layout-stage-check.ts` (partition, regions,
@@ -569,7 +570,7 @@ update the document's list of departures.
     the same names (`house.setback`) but aren't stored. **Where it's made is separate**: by default the
     lowest level whose pieces must agree on it (`wall.color` and `roof.ridge` at the body), or any level
     above. `kit.decide(name, candidates)`: the rule proposes candidates computed from its context (a
-    weighted list, or a range on steps) and **never picks**; `kit.refuse(reason)` throws a `Refusal`
+    weighted list, or a range on steps) and **never picks**; `kit.left(name, value)` records one that's what others left; `kit.refuse(reason)` throws a `Refusal`
     naming the level. A **choice level** is `{ choose(shape, kit), forms }`: it decides `<level>.form`
     and the chosen form's rule divides the shape as the level's own, so the forms' decisions are the
     level's (`roof.pitch` for a gable or a hip).
@@ -656,15 +657,18 @@ update the document's list of departures.
     and what a vacant lot mandates: the `layout` level below retries its own decisions first, and only its
     refusal, once they're spent, leaves the lot empty. `layout` decides `layout.front`, `block.zone` (given by the city), `layout.party-wall`
     (none, left, right, both; H zones only), `layout.parking` (none, drive, front, side, rear), `layout.drive`
-    (the lane's side), `layout.setback`, `layout.side-yard`, `layout.building-depth`, `layout.plan`
+    (the lane's side), the footprint's six parts (below), `layout.plan`
     (rectangle, L, T; houses), `layout.height`, `layout.garage`, `layout.fence`, `layout.garden`,
     `layout.rear-path`, `layout.grounds` (lawn or plaza, M and U zones), each among candidates the zone
-    (`profileOf`: by density, and whether it's houses) and the lot allow, so it rarely refuses. **Placement**
-    (the owner, 2026-12-08: layouts crowded the front, buildings were long and flat): the building's depth
-    comes first (its preferred depth a share of its width, `square`: towers square), then **`layout.setback`, a
-    minimum** (the owner, 2026-12-12: a narrow range per zone, what a block mandates), then `layout.placement`,
-    a share of the depth to spare beyond it (`front`: houses a quarter to a half back); a row has no
-    placement (it lines up on its block's setback), nor does a town-core store. **M zones fill their lots**
+    (`profileOf`: by density, and whether it's houses) and the lot allow, so it rarely refuses. **A lot's footprint
+    is two sums** (`2026-12-28-lot-footprint-design.md`): width = `layout.left-yard` + `.building-width` + `.right-yard`, depth =
+    `layout.setback` + `.building-depth` + `.back-yard`. **Each is the real distance** (no minimums, no placement), and a yard holds the
+    drive or parking standing in it. `sum.ts` (`settle`) draws each among what the others can still go with, and **the last nobody
+    declared an answer for isn't drawn or stored: it's what's left** (`kit.left`; the inspector says so). A **table** (`rows` in the
+    rule) offers parking, garage and drive side only where both sums still work with all that's declared. Usually (the owner,
+    2026-12-08: layouts crowded the front) a building stands back by a share of the depth it has to spare (`front`), and its preferred depth
+    is a share of its width (`square`: towers square); a row lines up on its block's setback. `links.ts` (`LINKED`): which decisions
+    settle each other, so a user's may override a row's. **M zones fill their lots**
     (`fill`, `2026-12-12-m-zone-fills-design.md`): `layout.fill` among `perimeter` (a U round a courtyard,
     open at the back), `bars` (2–4 slabs, `layout.spacing` by height), `strip` (a low strip mall at the back,
     parking in front, `layout.count` pads at the street corners), `box` (35–60% of the lot, centered) and

@@ -143,6 +143,9 @@ above on **a linked decision**: six stories on one building of a row override th
 **A name says what a value means.** `layout.height` is the height a building is planned at. A district that
 allows at most 15 m declares it as a range, 0–15 m. If something can only ever be a limit, its name says so.
 
+**The last part of a sum isn't drawn: it's what's left.** With nothing declared, that's a lot's back yard; with the back yard
+declared, it's the setback. It's shown and may be declared like any decision, but it isn't stored, since the others say it.
+
 Rules share tools for reconciling (`docs/superpowers/specs/2026-12-28-reconciling-design.md`): a **sum**, for numbers
 that must add up, and a **table**, for answers that go together. They're conveniences: **rules are open code**, and one
 may reconcile however it needs to. A tool is added when several rules would use it.
@@ -246,7 +249,7 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
 
 **Decisions** (planned in `2026-12-27-decisions-inspector-design.md`)
 - **Settings' defaults are listed with them**, in the stages' schemas, rather than being the rules' own.
-- **Only heights and styles are reconciled so far.** Elsewhere each decision is settled in a fixed order, on its own. What's next,
+- **Only heights, styles and a lot's footprint are reconciled so far.** Elsewhere each decision is settled in a fixed order, on its own. What's next,
   and in what order, is listed in `2026-12-28-reconciling-design.md`, "What else".
 - **A drawn height may be one no whole number of stories reaches**, leaving up to 2 m of airspace over low buildings.
 - **One style per building.** A wall or a floor may hold its own color and windows, but shops can't be in one
