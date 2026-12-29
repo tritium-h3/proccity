@@ -3,7 +3,7 @@
 // arterials painted the same way. Blocks add no triangles.
 
 import type { Zone } from '../../stages/blocks/rules.js';
-import { addBridges } from './arterials.js';
+import { addBridges, COLLECTOR } from './arterials.js';
 import type { StageRenderer } from './index.js';
 import { passOf, rgbaOf, tintedTerrain } from './tint.js';
 
@@ -19,7 +19,7 @@ export const ZONE_COLOUR: Record<Zone, string> = {
 const UNZONED = '#d8d4c8';
 // Road shades, so the hierarchy reads at a glance (the owner's ask): arterials black
 // (arterials.ts), collectors dark grey, locals light grey.
-const ARTERIAL = '#1c1c1e', COLLECTOR = '#4c4c52', LOCAL = '#a8a8ac';
+const ARTERIAL = '#1c1c1e', LOCAL = '#a8a8ac';
 const ALPHA = 0.9;
 
 export const renderBlocks: StageRenderer = (nodes, ctx) => addBridges(tintedTerrain(ctx, n => {
