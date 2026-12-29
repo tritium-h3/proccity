@@ -39,9 +39,9 @@ function stepFields(): SettingField[] {
     const types = (Object.keys(STEPS) as Developed[]).filter(t => STEPS[t].includes(k)).map(t => TYPE_LABEL[t]);
     const group = `Step ${k} · ${types.join(' / ')}`, d = STEP_BLOCKS[k];
     out.push(
-      { key: `subdistrict.block-depth-${k}`, group, label: 'Block depth', type: 'number', min: 30, max: 600, step: 5, default: d.depth, unit: 'm' },
-      { key: `subdistrict.block-length-${k}`, group, label: 'Block length', type: 'number', min: 50, max: 1500, step: 10, default: d.length, unit: 'm' },
-      { key: `subdistrict.collector-spacing-${k}`, group, label: 'Collector spacing', type: 'number', min: 200, max: 4000, step: 25, default: d.collectors, unit: 'm' },
+      { key: `subdistrict.block-depth-${k}`, group, label: 'Block depth', type: 'number', min: 30, max: 600, step: 5, default: d.depth, unit: 'm', help: 'Across a block, from street to street, at this density step' },
+      { key: `subdistrict.block-length-${k}`, group, label: 'Block length', type: 'number', min: 50, max: 1500, step: 10, default: d.length, unit: 'm', help: 'Along a block, from one cross street to the next, at this density step' },
+      { key: `subdistrict.collector-spacing-${k}`, group, label: 'Collector spacing', type: 'number', min: 200, max: 4000, step: 25, default: d.collectors, unit: 'm', help: 'From one collector to the next, at this density step' },
     );
   }
   return out;
@@ -84,7 +84,7 @@ export const blocks: Stage = {
 
   subdistrict,
   block: zone,
-  decisions: [{ key: 'block.zone', label: 'Zone', type: 'choice', options: ZONES.map(z => ({ value: z, label: z })) }],
+  decisions: [{ key: 'block.zone', label: 'Zone', type: 'choice', options: ZONES.map(z => ({ value: z, label: z })), help: 'What may be built on the block: its density (L, M, H, U) and its uses (R homes, C shops, O offices)' }],
 
   run(input) {
     // Each sub-district is divided already, by its own rule (`subdistrict.ts`). Here the streets are joined up across

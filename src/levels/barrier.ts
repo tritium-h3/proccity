@@ -29,9 +29,9 @@ export const barrierStart: Start = {
 };
 
 export const barrierDecisions: Entry[] = [
-  choice('barrier.kind', 'Kind', ['board', 'rail', 'hedge'], { setAt: 'layout' }),
-  number('barrier.height', 'Height', [0.6, 2.4], 0.1, 'm', { setAt: 'layout' }),
-  choice('barrier.wood', 'Wood', Object.keys(WOODS), { setAt: 'layout' }),
+  choice('barrier.kind', 'Kind', ['board', 'rail', 'hedge'], { setAt: 'layout', help: 'What marks the lot line: a board fence, a rail fence or a hedge' }),
+  number('barrier.height', 'Height', [0.6, 2.4], 0.1, 'm', { setAt: 'layout', help: 'How tall the fence or hedge is' }),
+  choice('barrier.wood', 'Wood', Object.keys(WOODS), { setAt: 'layout', help: 'The color of a fence\u2019s wood' }),
 ];
 
 export const barrierLevels: Record<string, Level> = {

@@ -3,7 +3,7 @@
 // per-stage seeds make that exact.
 
 import { first, NOTHING, runOf, together, type Run } from '../pipeline/run.js';
-import { fieldsOf, settingNamed } from '../stages/values.js';
+import { nameKnown, fieldsOf, settingNamed } from '../stages/values.js';
 import type { CityDoc, Override, StageState } from '../doc/types.js';
 import type { Declarations, Declared } from '../levels/types.js';
 import type { Stage } from '../stages/types.js';
@@ -116,6 +116,7 @@ export function runBetween(a: EditState, b: EditState, stages: Stage[]): Run {
     // A pin regenerates from the stage it's on; a setting's value from the stage that uses it (Block
     // size set on a district regenerates the blocks, not the districts).
     for (const o of [ao.get(id), bo.get(id)]) if (o) for (const key of Object.keys(o.settings)) {
+      if (!nameKnown(stages, key)) continue; // nothing reads it
       const named = settingNamed(stages, key);
       // on a building it only reaches the building: the stage that builds it, not the one that lays out its lot
       const last = o.kind === 'building' ? stages.findLastIndex(st => fieldsOf(st).some(f => f.key === key)) : -1;

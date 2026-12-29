@@ -53,6 +53,11 @@ export function settable(stages: Stage[], kind: string): { stage: Stage; field: 
   return stages.flatMap(stage => fieldsOf(stage).filter(f => !f.display && settableOn(f, kind)).map(field => ({ stage, field })));
 }
 
+/** Whether any stage knows a name: a setting, a decision, or a pin of its own. One it doesn't know is kept where it
+ *  was declared (it may be another module's), and nothing reads it. */
+export const nameKnown = (stages: Stage[], name: string): boolean =>
+  !!settingNamed(stages, name) || stages.some(s => Object.values(s.overridable ?? {}).some(fs => fs.some(f => f.key === name)));
+
 /** A setting or decision by name, and the stage that uses it (the earliest). */
 export function settingNamed(stages: Stage[], name: string): { stage: Stage; index: number; field: Entry } | undefined {
   for (const [index, stage] of stages.entries()) {

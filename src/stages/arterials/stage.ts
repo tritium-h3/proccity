@@ -77,7 +77,7 @@ function roadsTouch(a: Road, b: Road, tol: number): boolean {
 
 /** This stage's settings under the names they go by (`level.value`: the level that uses each). */
 export const ARTERIALS_NAMES = {
-  spacing: 'district.spacing',
+  spacing: 'district.gateway-spacing',
   redundancy: 'site.redundancy',
   borderRoads: 'district.border-roads',
   exits: 'site.exits',

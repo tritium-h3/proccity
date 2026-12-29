@@ -82,33 +82,34 @@ export const layoutDecisions: Entry[] = [
   yesNo('lot.empty', 'Empty', { help: 'Left empty: a field, no buildings' }),
   choice('layout.front', 'Front', [], { perPiece: true, help: 'The side of the lot its building faces' }),
   choice('layout.party-wall', 'Rows (party walls)', PARTY_WALLS, { labels: { none: 'No', both: 'Yes', left: 'Left side only', right: 'Right side only' }, setAt: 'block', help: 'Every lot of a block built side line to side line (H zones only)' }),
-  choice('layout.parking', 'Parking', [...PARKING, 'around'], { labels: { drive: 'A drive', front: 'In front', side: 'Beside', rear: 'Behind', around: 'All around' } }),
-  choice('layout.drive', 'Drive', ['left', 'right']),
+  choice('layout.parking', 'Parking', [...PARKING, 'around'], { labels: { drive: 'A drive', front: 'In front', side: 'Beside', rear: 'Behind', around: 'All around' }, help: 'Where the lot\u2019s cars go' }),
+  choice('layout.drive-side', 'Drive side', ['left', 'right'], { help: 'The side of the building its drive runs down, seen from the street' }),
   // A lot's depth is its setback, building and back yard; its width its building and the yards beside it. Each is the real
   // distance, with whatever drive or parking stands in it.
   number('layout.setback', 'Setback', [0, 200], 0.5, 'm', { help: 'From the street to the building\u2019s front (a strip mall\u2019s own, whatever stands in front of it)' }),
-  number('layout.building-depth', 'Building depth', [6, 200], 0.5, 'm'),
+  number('layout.building-depth', 'Building depth', [6, 200], 0.5, 'm', { help: 'From the building\u2019s front to its back' }),
   number('layout.back-yard', 'Back yard', [0, 200], 0.5, 'm', { help: 'From the building\u2019s back to the back of the lot' }),
   number('layout.building-width', 'Building width', [6, 200], 0.1, 'm', { help: 'Across the lot, with a garage in the house; on a lot with several buildings, all of them together' }),
   number('layout.left-yard', 'Left yard', [0, 200], 0.1, 'm', { help: 'From the side of the lot to the building, seen from the street' }),
   number('layout.right-yard', 'Right yard', [0, 200], 0.1, 'm', { help: 'From the side of the lot to the building, seen from the street' }),
   // How much is built (2026-12-29-how-much-is-built-design.md)
   number('layout.coverage', 'Coverage', [0, 1], 0.01, undefined, { help: 'The share of the lot under a roof, garages included' }),
-  number('layout.floor-ratio', 'Floor area ratio', [0, 53], 0.05, undefined, { help: 'The main buildings\u2019 floor area, all stories, over the lot\u2019s area' }),
-  number('layout.spaces', 'Parking spaces', [0, 1000], 1, undefined, { help: 'Cars parked on the lot, outside a drive or garage' }),
-  number('layout.height', 'Building height', [4, 150], 0.5, 'm'),
-  choice('layout.plan', 'Plan', ['rectangle', 'L', 'T']),
-  choice('layout.garage', 'Garage', ['none', 'house', 'detached'], { labels: { house: 'In the house' } }),
-  choice('layout.fence', 'Fence', ['none', 'back', 'back-and-sides']),
-  choice('layout.garden', 'Garden', ['no', 'by-house', 'back']),
-  number('layout.garden-size', 'Garden size', [3, 8], 0.5, 'm'),
-  yesNo('layout.garden-path', 'Path to the garden'),
-  yesNo('layout.rear-path', 'Rear path'),
-  choice('layout.grounds', 'Grounds', ['yard', 'plaza']),
+  number('layout.floor-area-ratio', 'Floor area ratio', [0, 53], 0.05, undefined, { help: 'The main buildings\u2019 floor area, all stories, over the lot\u2019s area' }),
+  number('layout.parking-spaces', 'Parking spaces', [0, 1000], 1, undefined, { help: 'Cars parked on the lot, outside a drive or garage' }),
+  number('layout.height', 'Building height', [4, 150], 0.5, 'm', { help: 'The height planned for the main building, roof included; its stories and their heights add up to it' }),
+  choice('layout.plan', 'Plan', ['rectangle', 'L', 'T'], { help: 'The outline of a house, seen from above' }),
+  choice('layout.garage', 'Garage', ['none', 'house', 'detached'], { labels: { house: 'In the house' }, help: 'Whether a house has a garage, and whether it stands apart' }),
+  choice('layout.fence', 'Fence', ['none', 'back', 'back-and-sides'], { help: 'Which of the lot\u2019s lines are fenced or hedged' }),
+  choice('layout.garden', 'Garden', ['no', 'by-house', 'back'], { help: 'A garden plot: none, by the house, or on its own in the back yard' }),
+  number('layout.garden-size', 'Garden size', [3, 8], 0.5, 'm', { help: 'How long each side of a garden in the back yard is' }),
+  yesNo('layout.garden-path', 'Path to the garden', { help: 'A path from the house to a garden in the back yard' }),
+  yesNo('layout.rear-path', 'Rear path', { help: 'A path from the back door to a street or open land behind the lot' }),
+  choice('layout.grounds', 'Grounds', ['yard', 'plaza'], { help: 'What the open ground round a large building is: grass, or a paved plaza' }),
   choice('layout.fill', 'Fill', ['perimeter', 'bars', 'strip', 'box', 'campus'], { labels: { strip: 'Strip mall', perimeter: 'Round a courtyard' }, help: 'How an M lot is filled' }),
-  choice('layout.court', 'Courtyard', ['garden', 'yard', 'plaza']),
-  number('layout.count', 'Buildings', [0, 6], 1, undefined, { help: 'Bars, campus buildings, or pads in front of a strip mall' }),
-  number('layout.spacing', 'Spacing', [12, 40], 0.5, 'm'),
+  choice('layout.courtyard', 'Courtyard', ['garden', 'yard', 'plaza'], { help: 'What fills the courtyard of a building that goes round one' }),
+  number('layout.building-count', 'Buildings', [2, 6], 1, undefined, { help: 'How many bars, or buildings of a campus' }),
+  number('layout.pad-count', 'Pads', [0, 2], 1, undefined, { help: 'Small separate buildings at the street corners of a strip mall' }),
+  number('layout.building-spacing', 'Building spacing', [12, 40], 0.5, 'm', { help: 'Between bars, or the buildings of a campus' }),
 ];
 
 const dot = (a: P2, b: P2) => a[0] * b[0] + a[1] * b[1];
@@ -261,7 +262,7 @@ const lotArea = (s: Shape, k: RuleKit) => Number(k.declared('lot.area') ?? Math.
 const SMALL = { wide: (W: number) => `too narrow to build on (${W.toFixed(1)} m wide)`, deep: (D: number) => `too shallow to build on (${D.toFixed(1)} m deep)` };
 const DEPTH_PARTS = ['layout.setback', 'layout.building-depth', 'layout.back-yard'], WIDTH_PARTS = ['layout.building-width', 'layout.left-yard', 'layout.right-yard'];
 /** What a lot's footprint is settled from: declaring one may ask another to give way, a row's above it too. */
-export const FOOTPRINT_PARTS = [...DEPTH_PARTS, ...WIDTH_PARTS, 'layout.party-wall', 'layout.parking', 'layout.garage', 'layout.drive', 'layout.plan', 'layout.coverage', 'layout.floor-ratio', 'layout.spaces'];
+export const FOOTPRINT_PARTS = [...DEPTH_PARTS, ...WIDTH_PARTS, 'layout.party-wall', 'layout.parking', 'layout.garage', 'layout.drive-side', 'layout.plan', 'layout.coverage', 'layout.floor-area-ratio', 'layout.parking-spaces'];
 
 /** A lot's layout: fences, then bands across the lot (side yards, the building's, a drive's or
  *  parking's), each cut by depth from the front line; parking may also run across the front or the
@@ -317,7 +318,7 @@ const layout: Rule = (s, k) => {
   type Row = { parking: string; /** null: not a house's to have */ garage: string | null; lane: 'left' | 'right' | null };
   // How much is built, as far as it's declared: areas in m². A house's cars are on its drive, not counted.
   const A = lotArea(s, k), over = (d: Span | null): Span | null => d && [d[0] * A, d[1] * A];
-  const cover = over(spanDeclared(says('layout.coverage'))), floors = over(spanDeclared(says('layout.floor-ratio'))), cars = P.house ? null : spanDeclared(says('layout.spaces'));
+  const cover = over(spanDeclared(says('layout.coverage'))), floors = over(spanDeclared(says('layout.floor-area-ratio'))), cars = P.house ? null : spanDeclared(says('layout.parking-spaces'));
   const asked = cars ? Math.ceil(cars[0] - 1e-6) : 0, parks = (p: string) => P.parking[p as typeof PARKING[number]] !== undefined || (asked > 0 && (p === 'rear' || p === 'side'));
   const carsGo = (p: string) => !cars || (p === 'none' ? asked <= 0 : cars[1] >= 1);
   /** m² of parking those asked for take, and the least a square meter of footprint needs where the building is made to fit it */
@@ -475,7 +476,7 @@ const layout: Rule = (s, k) => {
   if (!fitting.some(x => x.usual) && !FOOTPRINT_PARTS.some(name => says(name) !== undefined)) return k.refuse(adds(D, depthOfLot(plain), says).usual ? SMALL.wide(widest) : SMALL.deep(D));
   /** the answers to one column that still go with what's settled of the others, and what's declared of the rest */
   const column = (name: 'parking' | 'garage' | 'lane', settled: Partial<Row>, weight: (v: string) => number): Candidates => {
-    const names = { parking: 'layout.parking', garage: 'layout.garage', lane: 'layout.drive' } as const;
+    const names = { parking: 'layout.parking', garage: 'layout.garage', lane: 'layout.drive-side' } as const;
     const open = fitting.filter(({ r }) => (Object.keys(names) as (keyof Row)[]).every(c => (c in settled ? r[c] === settled[c] : c === name || r[c] === null || goesWith([r[c]!], says(names[c])))));
     const values = [...new Set(open.map(x => x.r[name]!))];
     return { values: values.map(value => (open.some(x => x.usual && x.r[name] === value) ? { value, weight: weight(value) } : { value, weight: weight(value), unusual: true })) };
@@ -488,7 +489,7 @@ const layout: Rule = (s, k) => {
   const middle = (() => { const [a, b] = across(D * 0.25, D * 0.5); return (a + b) / 2; })();
   const sideStreet = (dir: P2) => beyond(s, point(middle, D * 0.5), dir).side.facing in RANK;
   const onStreet: Record<string, boolean> = { left: sideStreet(neg(d)), right: sideStreet(d) };
-  const lane = parking === 'none' || parking === 'front' ? null : String(k.decide('layout.drive', column('lane', { parking, garage }, x => (onStreet[x] && parking !== 'drive' ? 3 : 1)))) as 'left' | 'right';
+  const lane = parking === 'none' || parking === 'front' ? null : String(k.decide('layout.drive-side', column('lane', { parking, garage }, x => (onStreet[x] && parking !== 'drive' ? 3 : 1)))) as 'left' | 'right';
 
   // The two sums, each part the real distance.
   const settled: Row = { parking, garage, lane }, N = fitting.find(x => x.r.parking === parking && x.r.garage === garage && x.r.lane === lane)?.N ?? null;
@@ -541,7 +542,7 @@ const layout: Rule = (s, k) => {
   // What it comes to.
   const most = Math.min(1, D * widest / A);
   k.left('layout.coverage', round3((footprint + (garage === 'detached' ? DRIVE * GARAGE.depth : 0)) / A), { min: 0.01, max: round3(most), step: 0.01 }, 0.011);
-  if (storied) k.left('layout.floor-ratio', round3(footprint * storied / A), { min: 0.01, max: round3(most * (P.house ? 3 : storiesPossible(zone, says, Math.min(150, s.high))[1])), step: 0.05 }, 0.011);
+  if (storied) k.left('layout.floor-area-ratio', round3(footprint * storied / A), { min: 0.01, max: round3(most * (P.house ? 3 : storiesPossible(zone, says, Math.min(150, s.high))[1])), step: 0.05 }, 0.011);
   // Lawn or paving around the building.
   const grounds = P.plaza ? String(k.decide('layout.grounds', { values: [{ value: 'plaza', weight: P.plaza.plaza }, { value: 'yard', weight: P.plaza.yard }] })) : 'yard';
 
@@ -589,9 +590,9 @@ const layout: Rule = (s, k) => {
     const want = built!.parts.reduce((t, p, i) => t + footprint * built!.counts[i] * spacesPer(zone, p.use), 0);
     const c = spacesFor(want, cap, !!cars);
     if (none(c) || c.max < asked) return k.refuse(`no room to park ${Math.max(1, asked)} cars`);
-    return SPACE * Number(k.decide('layout.spaces', c, room0));
+    return SPACE * Number(k.decide('layout.parking-spaces', c, room0));
   };
-  if (!P.house && parking === 'none') k.left('layout.spaces', 0, room0);
+  if (!P.house && parking === 'none') k.left('layout.parking-spaces', 0, room0);
   let core = rest;
   if (parking === 'front') {
     // across the front, centered on the building
@@ -778,7 +779,7 @@ function fill(s: Shape, k: RuleKit, F: Frame): void {
   const holds = (name: string, least: number) => { const h = heldTo({ name, possible: [least, 200], usual: [0, 0], step: 1 }, says(name)); return h[0] <= h[1]; };
   const costs = (name: string, least: number) => (says(name) === undefined ? least : Math.max(0, least - low(name, 0)));
   // Parking (2026-12-29-how-much-is-built-design.md): the cars asked for, or room for what the usual building needs.
-  const cars = spanDeclared(says('layout.spaces')), asked = cars ? Math.ceil(cars[0] - 1e-6) : 0, parkArea = asked * SPACE, A = lotArea(s, k);
+  const cars = spanDeclared(says('layout.parking-spaces')), asked = cars ? Math.ceil(cars[0] - 1e-6) : 0, parkArea = asked * SPACE, A = lotArea(s, k);
   const inFront = Math.max(2 * PARK, (parkArea + (zone === 'MC' ? 2 * PAD * PAD : 0)) / W), inBack = Math.max(PARK, parkArea / (0.95 * W)), beside = Math.max(PARK, parkArea / (0.6 * Dfull));
   const before = costs('layout.setback', inFront), behindIt = costs('layout.back-yard', inBack + 1);
   const canBe = { front: holds('layout.setback', inFront), rear: holds('layout.back-yard', inBack + 1) && holds(laneYard, LANE + 2), side: holds('layout.left-yard', beside + YARD_MIN) };
@@ -901,7 +902,7 @@ function fill(s: Shape, k: RuleKit, F: Frame): void {
     const { t0, deep } = along({ name: 'layout.building-depth', possible: [6, 200], usual: [15, Math.max(15, Math.min(30, Db - before, Db / (1 + yardOf(Wb))))], fallback: () => 20, step: 0.5 }, 'front', inFront, [1, 1], true), t1 = t0 + deep, edge = M_SETBACK;
     pieces.push({ u0, u1, t0, t1, b: 0 });
     const padsFit = t0 - edge >= PAD + 2 * PARK && Wb >= 2 * PAD + 2 * PARK;
-    const pads = padsFit ? Number(k.decide('layout.count', { values: [{ value: 0, weight: 1 }, { value: 1, weight: 1 }, { value: 2, weight: 2 }].filter(x => size(edge, t0) - x.value * PAD * PAD >= parkArea) })) : 0;
+    const pads = padsFit ? Number(k.decide('layout.pad-count', { values: [{ value: 0, weight: 1 }, { value: 1, weight: 1 }, { value: 2, weight: 2 }].filter(x => size(edge, t0) - x.value * PAD * PAD >= parkArea) })) : 0;
     if (pads >= 1) pieces.push({ u0, u1: u0 + PAD, t0: edge, t1: edge + PAD, b: 1 });
     if (pads >= 2) pieces.push({ u0: u1 - PAD, u1, t0: edge, t1: edge + PAD, b: 2 });
     ahead0(t0);
@@ -920,11 +921,11 @@ function fill(s: Shape, k: RuleKit, F: Frame): void {
     const room = Db - (parking === 'rear' ? behindIt : 0);
     const deep = Number(k.decide('layout.building-depth', range(SLAB.min, Math.min(SLAB.max, (room - GAP_MIN) / 2), SLAB.fallback, 0.5, [6, (room - GAP_MIN) / 2])!));
     const gHi = room - 2 * deep, gLo = Math.min(Math.max(GAP_MIN, 0.8 * height), gHi);
-    const gap = Number(k.decide('layout.spacing', range(gLo, Math.min(Math.max(gLo, 2 * height), gHi), Math.min(Math.max(gLo, height), gHi))!));
+    const gap = Number(k.decide('layout.building-spacing', range(gLo, Math.min(Math.max(gLo, 2 * height), gHi), Math.min(Math.max(gLo, height), gHi))!));
     const counts = [2, 3, 4].filter(c => c * deep + (c - 1) * gap <= room + 1e-9);
     // (as many as can park behind, or the fewest)
     const roomy = (x: number) => parking !== 'rear' || x === counts[0] || x * deep + (x - 1) * gap + yardOf(x * deep * Wb) <= Db + 1e-9;
-    const c = Number(k.decide('layout.count', { values: counts.map(x => (roomy(x) ? { value: x, weight: x } : { value: x, weight: x, unusual: true })) }));
+    const c = Number(k.decide('layout.building-count', { values: counts.map(x => (roomy(x) ? { value: x, weight: x } : { value: x, weight: x, unusual: true })) }));
     const T = c * deep + (c - 1) * gap, { t0 } = along(T, parking, 0, [0.2, 0.6], false, () => c * deep * Wb);
     for (let i = 0; i < c; i++) { const t = t0 + i * (deep + gap); pieces.push({ u0, u1, t0: t, t1: t + deep, b: i }); heights.push(height); }
     if (lane) { extraU.push(u0 - lane); extraT.push(t0 + T); }
@@ -937,12 +938,12 @@ function fill(s: Shape, k: RuleKit, F: Frame): void {
     const parking = parkingOf({ around: !cars || cars[1] >= 1, none: true });
     across(parking);
     // the spacing first, then a depth at which two buildings fit, side by side or one behind the other
-    const gap = Number(k.decide('layout.spacing', range(GAP_MIN, Math.max(GAP_MIN, Math.min(30, Wb - 2 * CAMPUS_MIN, Db - 2 * CAMPUS_MIN)), 16)!));
+    const gap = Number(k.decide('layout.building-spacing', range(GAP_MIN, Math.max(GAP_MIN, Math.min(30, Wb - 2 * CAMPUS_MIN, Db - 2 * CAMPUS_MIN)), 16)!));
     const deep = Number(k.decide('layout.building-depth', range(CAMPUS_MIN, Math.min(40, Wb >= 2 * CAMPUS_MIN + gap ? Db : (Db - gap) / 2), 24, 0.5, [6, Wb >= 2 * CAMPUS_MIN + gap ? Db : (Db - gap) / 2])!));
     const gridOf = (count: number) => GRIDS[count].find(([r, c]) => (Wb - (c - 1) * gap) / c >= CAMPUS_MIN && r * deep + (r - 1) * gap <= Db + 1e-9);
     const counts = [2, 3, 4, 6].filter(x => gridOf(x));
     if (!counts.length) return k.refuse('no room for a campus');
-    const [r, c] = gridOf(Number(k.decide('layout.count', { values: counts.map(x => ({ value: x, weight: 1 })) })))!;
+    const [r, c] = gridOf(Number(k.decide('layout.building-count', { values: counts.map(x => ({ value: x, weight: 1 })) })))!;
     // (buildings at most 60 m wide: more than that widens the gaps between them)
     const bw = Math.min(c > 1 ? 60 : Infinity, (Wb - (c - 1) * gap) / c), gu = c > 1 ? (Wb - c * bw) / (c - 1) : gap;
     const T = r * deep + (r - 1) * gap, { t0 } = along(T, parking, 0, [0.1, 0.5]), edge = Math.min(M_SETBACK, t0);
@@ -968,7 +969,7 @@ function fill(s: Shape, k: RuleKit, F: Frame): void {
     pieces.push({ u0, u1, t0, t1: tb, b: 0 }, { u0, u1: u0 + deep, t0: tb, t1: te, b: 0 }, { u0: u1 - deep, u1, t0: tb, t1: te, b: 0 });
     if (parking === 'rear') behind(te);
     rise(ring(L), parkable()); heights.push(height);
-    const court = String(k.decide('layout.court', { values: [{ value: 'garden', weight: 1 }, { value: grounds, weight: 1 }] }));
+    const court = String(k.decide('layout.courtyard', { values: [{ value: 'garden', weight: 1 }, { value: grounds, weight: 1 }] }));
     if (parking === 'rear') laneTo = te;
     label = (u, t) => u > u0 + deep && u < u1 - deep && t > tb && t < te ? court : t > te && parking === 'rear' ? 'parking' : grounds;
   }
@@ -983,16 +984,16 @@ function fill(s: Shape, k: RuleKit, F: Frame): void {
   if (yardCars) {
     const c = spacesFor(each(use => spacesPer(zone, use)), yardCars.area(yardCars.to), !!cars);
     if (none(c) || c.max < asked) return k.refuse(`no room to park ${Math.max(1, asked)} cars`);
-    const need = SPACE * Number(k.decide('layout.spaces', c, roomFor)), way = yardCars.to > yardCars.from ? 1 : -1;
+    const need = SPACE * Number(k.decide('layout.parking-spaces', c, roomFor)), way = yardCars.to > yardCars.from ? 1 : -1;
     cutAt = way * reaching(need, way * yardCars.least, way * yardCars.to, x => yardCars.area(way * x));
     extraT.push(cutAt);
     const all = label;
     label = (u, t) => { const x = all(u, t); return x === 'parking' && way * t > way * cutAt ? grounds : x; };
-  } else k.left('layout.spaces', 0, roomFor);
+  } else k.left('layout.parking-spaces', 0, roomFor);
   // What it comes to (not yet something to declare: how several buildings share a lot is its own design).
   const note = (name: string, value: number) => { const d = spanDeclared(says(name)); if (!d || (value >= d[0] - 0.011 && value <= d[1] + 0.011)) k.left(name, value, { min: value, max: value, step: 0.01 }, 0.011); };
   note('layout.coverage', round3(footprint / A));
-  note('layout.floor-ratio', round3(each(() => 1) / A));
+  note('layout.floor-area-ratio', round3(each(() => 1) / A));
 
   // Parking always reaches the street: driveways through the front strip (and any lawn before the cars), a lane down the side.
   const ground = label, strip = Math.min(M_SETBACK, ...pieces.map(p => p.t0)), reach = yardCars && yardCars.to < yardCars.from ? Math.max(strip, cutAt) : strip;

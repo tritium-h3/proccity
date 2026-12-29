@@ -68,7 +68,7 @@ export function moreEdits(city: CityDoc): Edit[] {
 }
 
 /** (what's left of a lot isn't stored on it) */
-const LEFT: ReadonlySet<string> = new Set(['layout.back-yard', 'layout.coverage', 'layout.floor-ratio']);
+const LEFT: ReadonlySet<string> = new Set(['layout.back-yard', 'layout.coverage', 'layout.floor-area-ratio']);
 const STRUCTURES: ReadonlySet<string> = new Set(DECISIONS.map(e => e.key));
 /** Whether a decision matters on a piece: one made there or below, or a setting of the blocks there. */
 function uses(n: RegionNode, name: string): boolean {

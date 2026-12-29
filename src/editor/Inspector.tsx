@@ -20,6 +20,7 @@ import { blocksOf } from '../stages/streets/links.js';
 import { footOn } from '../stages/streets/network.js';
 import { STREET_KINDS } from '../stages/streets/declared.js';
 import { aboveInside, allAbove, derivationOf, editIdOf, exceptions, holderOf, partSheet, placed, possible, rowsByLevel, setWhere, sheetOf, insideStreet, type From, type Row } from './decisions.js';
+import { unknownOn } from './about.js';
 import styles from './editor.module.css';
 import type { Held } from './history.js';
 import { SettingField } from './SettingField.js';
@@ -90,6 +91,7 @@ function Piece({ doc, node, editor, onPart, start, onStarted, onOther }: { doc: 
     onPart(at ? { ground: at.ground } : outlined && origin ? { building: node.id, origin, shape: outlined.node.shape } : null);
     return () => onPart(null);
   }, [onPart, outlined, origin, node.id, overSpot, spot]);
+  const unknown = useMemo(() => unknownOn({ tree, parameters, overrides }, node), [tree, parameters, overrides, node]);
   const lists = useMemo(() => {
     const own = spot ? insideStreet(doc, node, spot, declared) : part ? partSheet(node.id, part, declared(node), sheet) : [...sheet.here, ...sheet.inside];
     const p = placed(own), taken = own.map(r => r.entry.key), path = ancestry(tree, spot ? spot.on.id : node.id).slice(0, -1);
@@ -192,6 +194,18 @@ function Piece({ doc, node, editor, onPart, start, onStarted, onOther }: { doc: 
       )}
 
       {lists.here.length > 0 && <><h3 className={styles.subheading}>Set here</h3>{lists.here.map(r => draw(r, at))}</>}
+      {unknown.length > 0 && (
+        <>
+          <h3 className={styles.subheading}>Not known here</h3>
+          <p className={styles.muted}>Kept with the city, but no stage reads {unknown.length === 1 ? 'it' : 'them'}.</p>
+          {unknown.map(u => (
+            <div key={`${u.piece ?? ''}|${u.name}`} className={styles.varHead}>
+              <span className={styles.varName}>{u.name}</span><span className={styles.varValue}>{rawValue(u.value)}</span><span />
+              <button className={styles.clear} title="Clear it" aria-label={`Clear ${u.name}`} onClick={() => actions.declare(node.id, u.name, undefined, undefined, u.piece)}>×</button>
+            </div>
+          ))}
+        </>
+      )}
       {lists.above.length > 0 && <h3 className={styles.subheading}>Set above</h3>}
       {lists.above.map(({ from, rows }) => (
         <details key={`${from.id}#${from.piece ?? ''}`} className={styles.group} open>

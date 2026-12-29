@@ -136,13 +136,13 @@ export const terrain: SiteStage = {
   settings: [
     { key: TERRAIN_NAMES.relief, label: 'Relief', type: 'number', min: 100, max: 1600, step: 50, default: 600, unit: 'm', help: 'Height range across the site' },
     { key: TERRAIN_NAMES.hilliness, label: 'Hilliness', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'More hills, and bumpier ground' },
-    { key: TERRAIN_NAMES.shore, label: 'Shore', type: 'choice', default: 'south', options: [
+    { key: TERRAIN_NAMES.shore, label: 'Shore', type: 'choice', default: 'south', help: 'Which side of the site the sea is on', options: [
       { value: 'none', label: 'None' }, { value: 'north', label: 'North' }, { value: 'east', label: 'East' },
       { value: 'south', label: 'South' }, { value: 'west', label: 'West' }] },
-    { key: TERRAIN_NAMES.river, label: 'River', type: 'boolean', default: true },
-    { key: TERRAIN_NAMES.riverWidth, label: 'River width', type: 'number', min: 40, max: 450, step: 10, default: 150, unit: 'm' },
+    { key: TERRAIN_NAMES.river, label: 'River', type: 'boolean', default: true, help: 'Whether a river runs through the site' },
+    { key: TERRAIN_NAMES.riverWidth, label: 'River width', type: 'number', min: 40, max: 450, step: 10, default: 150, unit: 'm', help: 'From bank to bank' },
     { key: TERRAIN_NAMES.flatWidth, label: 'Flat width', type: 'number', min: 0, max: 5, step: 1, default: 3, help: 'How many cells deep the coastal and river flats run' },
-    { key: TERRAIN_NAMES.ponds, label: 'Ponds', type: 'number', min: 0, max: 6, step: 1, default: 2 },
+    { key: TERRAIN_NAMES.ponds, label: 'Ponds', type: 'number', min: 0, max: 6, step: 1, default: 2, help: 'How many to place; fewer where there isn\u2019t room' },
     { key: TERRAIN_NAMES.pondSize, label: 'Pond size', type: 'number', min: 100, max: 2250, step: 50, default: 200, unit: 'ha', help: 'Roughly how big each pond grows' },
     { key: TERRAIN_NAMES.cellSize, label: 'Cell size', type: 'number', min: 900, max: 3750, step: 150, default: 1800, unit: 'm', help: 'How finely the land is divided' },
     { key: TERRAIN_NAMES.irregularity, label: 'Irregularity', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'How many cells are cut into wedges and triangles' },
@@ -154,7 +154,7 @@ export const terrain: SiteStage = {
   },
 
   // A flat's level: the user's holds where it's not below the river beside it.
-  decisions: [{ key: 'region.elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, unit: 'm', on: ['flat'] }],
+  decisions: [{ key: 'region.elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, unit: 'm', on: ['flat'], help: 'How high a flat lies above the sea' }],
 
   // A split flat's pieces share one level, so an edit on any piece is an edit to all of them.
   overrideScope(node, keys) {

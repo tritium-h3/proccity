@@ -19,12 +19,12 @@ const choice = (key: string, label: string, options: [string, string][], help?: 
 /** (`isShared`) */
 const WHOLE = 'Set on any part of a street, it holds for the whole street';
 export const STREET_DECISIONS: Entry[] = [
-  { key: 'street.lanes', label: 'Lanes', type: 'number', min: 2, max: 6, step: 2, help: WHOLE },
-  { key: 'street.lane-width', label: 'Lane width', type: 'number', min: LEAST.lane, max: 4.5, step: 0.1, unit: 'm', help: WHOLE },
-  choice('street.sidewalk', 'Sidewalks', [['both', 'Both sides'], ['one', 'One side'], ['none', 'None']]),
-  choice('street.median', 'Median', [['none', 'None'], ['planted', 'Planted']], WHOLE),
-  choice('street.parking', 'Parking', [['both', 'Both sides'], ['one', 'One side'], ['none', 'None']]),
-  choice('street.planting', 'Planting', [['strip', 'Lawn strips'], ['none', 'None']]),
+  { key: 'street.lanes', label: 'Lanes', type: 'number', min: 2, max: 6, step: 2, help: `For traffic, both ways together. ${WHOLE}` },
+  { key: 'street.lane-width', label: 'Lane width', type: 'number', min: LEAST.lane, max: 4.5, step: 0.1, unit: 'm', help: `How wide each lane for traffic is. ${WHOLE}` },
+  choice('street.sidewalk', 'Sidewalks', [['both', 'Both sides'], ['one', 'One side'], ['none', 'None']], 'Which sides have one. Only the sparsest rural roads go without'),
+  choice('street.median', 'Median', [['none', 'None'], ['planted', 'Planted']], `What lies between the two directions. ${WHOLE}`),
+  choice('street.parking', 'Parking', [['both', 'Both sides'], ['one', 'One side'], ['none', 'None']], 'Which sides have a lane of parked cars'),
+  choice('street.planting', 'Planting', [['strip', 'Lawn strips'], ['none', 'None']], 'Lawn between the curb and the sidewalk'),
   { key: 'street.sidewalk-width', label: 'Sidewalk width', type: 'number', min: LEAST.sidewalk, max: 6, step: 0.1, unit: 'm', help: 'Beside a lawn strip; without one, sidewalks take all the room there is' },
 ];
 

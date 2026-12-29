@@ -135,7 +135,9 @@ export type Given = Record<string, Decision | Declaration[]>;
 
 interface EntryBase {
   /** the decision's name, `level.value` */
-  key: string; label: string; help?: string;
+  key: string; label: string;
+  /** what it means, in a sentence: its information box (every one in the catalog has one) */
+  help?: string;
   /** shown, never generated from: changing it regenerates nothing (renames) */
   display?: boolean;
   /** the kinds of piece at its level it may be declared on (`flat` for a region's elevation); any above */

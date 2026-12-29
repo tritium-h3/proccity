@@ -9,10 +9,10 @@ import type { Point2 } from '../../doc/types.js';
 import type { Arm, Junction } from './network.js';
 
 export const JUNCTION_DECISIONS: Entry[] = [
-  { key: 'junction.control', label: 'Control', type: 'choice', options: [{ value: 'signals', label: 'Traffic lights' }, { value: 'stop', label: 'Stop signs' }, { value: 'none', label: 'None' }] },
+  { key: 'junction.control', label: 'Control', type: 'choice', options: [{ value: 'signals', label: 'Traffic lights' }, { value: 'stop', label: 'Stop signs' }, { value: 'none', label: 'None' }], help: 'What tells drivers to stop' },
   { key: 'junction.crosswalks', label: 'Crosswalks', type: 'boolean', help: 'Only ever where there’s a sidewalk on each side, and across an arterial only at a light' },
-  { key: 'junction.collector-crosswalks', label: 'Crosswalks over collectors without a light', type: 'boolean' },
-  { key: 'junction.corner-radius', label: 'Corner radius', type: 'number', min: 1, max: 12, step: 0.5, unit: 'm' },
+  { key: 'junction.collector-crosswalks', label: 'Crosswalks over collectors without a light', type: 'boolean', help: 'Whether side streets\u2019 junctions mark a crosswalk over a collector where it has no light' },
+  { key: 'junction.corner-radius', label: 'Corner radius', type: 'number', min: 1, max: 12, step: 0.5, unit: 'm', help: 'How widely the curb rounds each corner' },
 ];
 
 export type Meeting = 'big' | 'mixed' | 'local';

@@ -5,6 +5,7 @@
 import { useRef, useState } from 'react';
 import { isSeveral, isRange, nearestStep } from '../levels/decide.js';
 import type { Candidates, Declared, NumberRange } from '../levels/types.js';
+import { aboutOf } from './about.js';
 import { possible as holds, within, type From, type Row } from './decisions.js';
 import styles from './editor.module.css';
 import { rawValue } from './tell.js';
@@ -132,7 +133,7 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
       )}
       {open && (
         <div className={styles.varDetail}>
-          <div>{e.label}{e.help ? `: ${e.help}` : ''}</div>
+          <Info entry={e} />
           {detail()}
           <div className={styles.varFoot}>
             <span>{mine !== undefined ? 'set by you' : row.left ? 'what the others leave' : row.source === 'drawn' ? 'drawn' : row.source === 'undeclared' ? (row.value === undefined ? 'left to the generator' : 'the default') : row.there && row.from?.by === 'rule' ? 'drawn above' : 'set above'}</span>
@@ -158,6 +159,17 @@ export function Variable({ row, open, moves, place, onToggle, onDeclare, onSelec
       {(open || beyond || editing) && !row.there && row.linked?.map(x => <div key={x.name} className={styles.varNote}>{beyond ? 'over' : 'held to'} {x.name} {rawValue(x.value)} on {link(x.from)}</div>)}
       {row.gaveWay && <div className={styles.varNote}>⚠ {rawValue(row.gaveWay.value)}, set on {link(row.gaveWay.from)}, didn’t fit here</div>}
       {!!lost && <div className={styles.varNote}>⚠ doesn’t hold on <button className={styles.link} onClick={onShowLost}>{lost} {lost === 1 ? 'piece' : 'pieces'}</button></div>}
+    </div>
+  );
+}
+
+/** What a decision is, from the catalog. */
+function Info({ entry }: { entry: Row['entry'] }) {
+  const a = aboutOf(entry);
+  return (
+    <div className={styles.infoBox}>
+      <p>{a.means}</p>
+      <dl><dt>Level</dt><dd>{a.level}</dd><dt>Can be</dt><dd>{a.can}</dd><dt>Set on</dt><dd>{a.set}</dd><dt>Read by</dt><dd>{a.read}</dd></dl>
     </div>
   );
 }

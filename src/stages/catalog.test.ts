@@ -6,6 +6,8 @@ import { DECISIONS, STARTS } from '../levels/library.js';
 import { ZONE_CODES } from '../levels/layout.js';
 import type { Candidates, Entry } from '../levels/types.js';
 import { createRng } from '../pipeline/seeds.js';
+import { aboutOf, LEVEL_IS } from '../editor/about.js';
+import { levelOf } from '../levels/decide.js';
 import { PRESETS } from '../bench/state.js';
 import { allows, CATALOG } from './catalog.js';
 
@@ -19,15 +21,23 @@ describe('the catalog', () => {
     expect([...named].filter(n => !CATALOG.has(n))).toEqual([]);
   });
 
+  it('tells what each decision and each level is, for the information box', () => {
+    expect([...CATALOG.values()].filter(e => !e.help).map(e => e.key)).toEqual([]);
+    expect([...new Set([...CATALOG.keys()].map(levelOf))].filter(l => !LEVEL_IS[l])).toEqual([]);
+    for (const e of CATALOG.values()) expect(Object.values(aboutOf(e)).every(Boolean), e.key).toBe(true);
+  });
+
   it('is as wide as anything the structures’ rules offer', () => {
     const seen = new Set<string>(), wrong = new Set<string>(), rng = createRng(7);
     for (const start of STARTS) for (const zone of ZONE_CODES) for (let i = 0; i < 24; i++) {
       const r = start.ranges, pick = ([a, b]: readonly [number, number]) => a + (b - a) * rng() ** 2;
-      const fp = sampleFootprint(pick(r.width), pick(r.depth));
       const garage: Record<string, string> = start.level === 'building' && i % 6 === 0 ? { 'building.role': 'garage' } : {};
+      // (few lots drawn at random are strip malls with room for pads)
+      const strip: Record<string, string> = start.level === 'lot' && zone === 'MC' && i % 2 ? { 'layout.fill': 'strip' } : {};
+      const fp = strip['layout.fill'] ? sampleFootprint(r.width[1], r.depth[1]) : sampleFootprint(pick(r.width), pick(r.depth));
       const row: Record<string, string> = start.level === 'lot' && zone[0] === 'H' && i % 2 ? { 'layout.party-wall': 'both' } : {};
       try {
-        const d = derive(start.level, { footprint: fp, context: PRESETS[i % PRESETS.length].make(fp), height: Math.round(pick(r.height) * 10) / 10, plinth: 0, given: { 'block.zone': zone, ...garage, ...row }, rng, draw: false });
+        const d = derive(start.level, { footprint: fp, context: PRESETS[i % PRESETS.length].make(fp), height: Math.round(pick(r.height) * 10) / 10, plinth: 0, given: { 'block.zone': zone, ...garage, ...row, ...strip }, rng, draw: false });
         for (const n of nodes(d.tree)) for (const x of n.decided) {
           seen.add(x.name);
           const e = CATALOG.get(x.name);

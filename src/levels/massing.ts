@@ -19,7 +19,7 @@ export const massingStart: Start = {
   ranges: { width: [2, 200], depth: [2, 200], height: [1, 240] },
 };
 
-export const massingDecisions: Entry[] = [choice('massing.color', 'Color', Object.keys(COLORS))];
+export const massingDecisions: Entry[] = [choice('massing.color', 'Color', Object.keys(COLORS), { help: 'The color of a building drawn as a plain box' })];
 
 export const massingLevels: Record<string, Level> = {
   // Filling its whole volume: a foundation below the ground floor, the box above; a box for each

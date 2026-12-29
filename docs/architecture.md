@@ -60,7 +60,9 @@ answer. Whatever is left open is drawn at random. If the answers can't be built,
 - **Option**: an answer that can be built on this piece and that no restriction rules out.
 - **Settle**: reach one answer, because only one is left or because one is drawn.
 - **Draw**: pick one at random, by weight, from the piece's own random stream.
-- **Catalog**: the list of every decision, with its label and the widest value it can take.
+- **Catalog**: the list of every decision, with its label, what it means and the widest value it can take.
+  It's in code: a saved city holds only names and values. A declared name that isn't in it is kept, shown
+  and read by nothing (it may be another module's).
 
 **When it doesn't work**
 
