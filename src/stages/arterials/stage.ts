@@ -25,7 +25,7 @@ import { route } from './route.js';
 import { smoothRoad, tightBends } from './smooth.js';
 import { cutPiece, districtsIn, junctions, loopsOf, pointAt, project, slice } from './loops.js';
 import { slivers } from './space.js';
-import { stretchesBeside, without } from './beside.js';
+import { ontoBorders, stretchesBeside, without } from './beside.js';
 
 // Distances scale with the city: the routing grid is spacing/35 (20 m at the old 700 m), but at
 // most ~300 cells across; other distances are in cells, spacing or district widths.
@@ -374,6 +374,8 @@ export const arterials: SiteStage = {
     }
     // 4. Roads inside each district.
     const roads: Road[] = [];
+    // Running beside something (a road, a border): this near it, for this far.
+    const NEAR = 2.5 * s.roadWidth, LEAST = 2 * s.roadWidth;
     // A path runs through cell centres, so "on" a border it can be most of a cell beside it,
     // leaving a strip of district too thin to use. Points running along a border move onto it.
     const onBorder = Math.max(s.roadWidth / 2, 0.75 * cellM);
@@ -393,6 +395,8 @@ export const arterials: SiteStage = {
     };
     // Ids from a counter, so they never repeat.
     let nextId = 0;
+    const dryBorders = cands.filter(c => c.kind === 'border').flatMap(c => sharedBorder(dists[c.a].geometry.footprint, dists[c.b].geometry.footprint, 1));
+    const besideOthers = (line: Point2[]) => stretchesBeside(line, roads.map(r => r.points), NEAR, LEAST).reduce((t, [a, b]) => t + b - a, 0);
     // `keep`: the road's first segment (and its last, for 'both') is a square stub out of a
     // gateway and isn't smoothed: simplifying dropped the stub's end and the curve began at the
     // border.
@@ -407,7 +411,13 @@ export const arterials: SiteStage = {
       const points = smooth ? snap(mid, 0) : mid;
       // Unsmoothed roads (border roads, bridges) still lose tiny jags (half a road width), which
       // otherwise cap the curve radius at the corners.
-      const line = [...raw.slice(0, head), ...smoothRoad(points, s.curveRadius, smooth ? 0.6 * cellM : s.roadWidth / 2), ...raw.slice(raw.length - tail)];
+      const rounded = (mid: Point2[], simplify: number) => [...raw.slice(0, head), ...smoothRoad(mid, s.curveRadius, simplify), ...raw.slice(raw.length - tail)];
+      let line = rounded(points, smooth ? 0.6 * cellM : s.roadWidth / 2);
+      // Simplifying pulls it off a border it follows again, and what's between them is no use to either side.
+      if (smooth) {
+        const mid = simplifyLine(points, 0.6 * cellM), moved = ontoBorders(mid, dryBorders, NEAR, LEAST), onto = rounded(moved, s.roadWidth / 5);
+        if (moved !== mid && !sharp(onto) && !selfCrossing(onto) && besideOthers(onto) <= besideOthers(line) + 1) line = onto;
+      }
       roads.push({ id: `road:${nextId++}`, points: line, exit, required, how });
       markRoad(g, line);
     };
@@ -1084,7 +1094,7 @@ export const arterials: SiteStage = {
     // the other where they come together. Whatever ended on that stretch carries on to what's left. Never a
     // bridge's, never the way off the site, and never where that leaves a dead end, splits the network, leaves a
     // district with no road or lays a road on water.
-    const NEAR = 2.5 * s.roadWidth, LEAST = 2 * s.roadWidth, turn = { angle: (s.junctionAngle * Math.PI) / 180, radius: s.curveRadius };
+    const turn = { angle: (s.junctionAngle * Math.PI) / 180, radius: s.curveRadius };
     let shared = 0, beside = 0;
     {
       const others = (r: Road, rs: Road[]) => rs.filter(o => o !== r).map(o => o.points);

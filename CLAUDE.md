@@ -294,7 +294,8 @@ update the document's list of departures.
     - Then **roads that would run beside another share it** (`beside.ts`, `2026-12-29-roads-beside-design.md`), whatever laid
       them: the lesser gives up the stretch and meets the other at the Junction angle (`shared`; `beside` counts what's left).
       Special cases caught only border and through roads; spokes, joins and tees made wedges along borders in 1 city of 7.
-    - Path points along a border snap onto it, unless a road already runs there. Road ids come from a counter. Bands have round
+    - Path points along a border snap onto it, unless a road already runs there. Simplifying pulled them 10–30 m off again, so a road running beside a
+      border is laid onto it last, before its corners are rounded (`ontoBorders`): both sides face it, with no strip between. Road ids come from a counter. Bands have round
       ends. Roads are cut out of districts (`arterial` + `superblock`) and the river (`bridge`
       + `water`). `data.roads` keeps the centrelines (with `how`, for diagnosis); the stats count compromises (`deadEnds`
       should be 0).
@@ -320,6 +321,8 @@ update the document's list of departures.
   - `borders.ts`: **the streets along the borders are this stage's** (`2026-12-28-streets-in-the-tree-design.md`), laid by the rule that makes the borders, before
     anything divides what's between them: a collector for each pair of developed neighbors, or a whole one on a dense piece's side of Undeveloped land (`edge`). One piece (`collector:<n>`, a child of
     the superblock, its centerline in `data.along`), or half in each superblock along a district's border. A sub-district no wider than its street is all street, and isn't made.
+    **Where an arterial runs beside a border with no room between, it's the border's street**: the collector turns to meet it and stops. An
+    outline's edges are divided where what's beyond them changes (`cornersOf`): judged whole, a long edge got a second street over the first.
     Named here, before the streets the blocks stage lays, which take the name of one they line up with. A stage reading a setting an earlier one lists has it in `Stage.uses` (`subdistrict.collector-width`).
   - Attrs `subdistrict.step` (a string: the pipeline writes choice overrides straight into attrs), `code`,
     `label` (the type is its district's: `heldBy`). Site data `subdistrictStats`.

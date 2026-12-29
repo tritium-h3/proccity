@@ -510,7 +510,9 @@ describe('arterials stage', () => {
         for (const r of roads) for (const [ax, az, bx, bz] of lineSegs(r.points)) {
           const L = Math.hypot(bx - ax, bz - az);
           total += L;
-          if (wild.some(d => containsPoint(d.geometry.footprint, [(ax + bx) / 2, (az + bz) / 2]))) inWild += L;
+          // (through it: along its border there's something else on the other side)
+          const at = (side: number): Point2 => [(ax + bx) / 2 + (side * (bz - az)) / L, (az + bz) / 2 - (side * (bx - ax)) / L];
+          if ([1, -1].every(side => wild.some(d => containsPoint(d.geometry.footprint, at(side))))) inWild += L;
         }
         expect(inWild / total, `seed ${seed}`).toBeLessThan(WILD_SHARE);
       }

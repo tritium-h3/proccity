@@ -23,3 +23,21 @@ neighbor had laid already, through roads meeting at a gateway. Spokes, joins and
 It adds no roads and draws nothing at random, so a city with no such stretch is the very city it was.
 
 **Left**: 5 cities in 300, one with a road crossing the river right beside a bridge.
+
+## Borders, and the streets along them
+
+The same question one stage on: a sub-district's border gets a collector, and an arterial may already run there. In 24 cities
+12.3 km of collectors lay beside arterials, about half a kilometer a city. Two causes:
+
+- **Arterials that follow a border didn't lie on it.** Their points were moved onto it, then simplifying pulled them 10–30 m off,
+  leaving a strip too thin to use, and a border the arterial didn't seem to serve. They're now moved after simplifying and before
+  their corners are rounded (`ontoBorders`), unless that crosses the road itself, makes a hairpin or runs beside another road.
+- **A border's collector only knew an arterial right on the border.** Where one runs beside it with under 15 m between, the arterial
+  is the border's street: the collector turns to meet it, as an arterial does (`without`), and what's left between that's too small
+  and thin for a lot joins the street.
+
+And some collectors lay on each other: an edge was judged by its midpoint, so one facing a neighbor for part of its length and
+open land for the rest got a whole street all along, over the shared one. Edges are now divided where what's beyond changes, and a
+hairline left by cutting, with no land behind it, gets none.
+
+Measured: 12.3 km down to 0.4 km beside arterials, none beside each other; no dead ends added in 100 cities.

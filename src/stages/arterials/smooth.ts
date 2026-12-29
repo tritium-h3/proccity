@@ -37,7 +37,8 @@ export function smoothRoad(line: Point2[], radius: number, simplify = SIMPLIFY):
     }
   }
   out.push(p[p.length - 1]);
-  return out;
+  // Two arcs that meet in the middle of a segment both end there: a point twice, turning every which way.
+  return out.filter((q, i) => !i || i === out.length - 1 || Math.hypot(q[0] - out[i - 1][0], q[1] - out[i - 1][1]) > 0.01);
 }
 
 /** Interior vertices whose bend (circumradius through their neighbours) is tighter than radius. */
