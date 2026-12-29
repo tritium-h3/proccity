@@ -218,9 +218,13 @@ export interface RuleKit {
   declared(name: string): Declared | undefined;
   /** make the decision `level.value` among candidates computed from the context: one made above
    *  if there is one (refusing if it isn't a candidate), else the stored value if it still fits
-   *  (else the nearest), else drawn, else the fallback. It becomes an attribute of this piece. No
+   *  (else the nearest), else drawn, else the fallback. `options`: all it could be with what's declared, where
+   *  the candidates also depend on what was drawn before it (for the inspector). It becomes an attribute of this piece. No
    *  candidate: the piece refuses. When a piece below refuses, this piece tries its decisions again. */
-  decide(name: string, candidates: Candidates): Decision;
+  decide(name: string, candidates: Candidates, options?: Candidates): Decision;
+  /** a decision that's what the others in its sum leave (`sum.ts`): its value, neither drawn nor stored. Refuses if
+   *  something else is declared for it. */
+  left(name: string, value: number, options: Candidates): void;
   /** this piece can't be built: why */
   refuse(reason: string): never;
   /** hand a piece to a rule (`void` draws nothing), setting attributes on it */

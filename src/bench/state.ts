@@ -198,7 +198,7 @@ export const benchRng = (seed: number) => mulberry32(seed * 7919 + 17);
 /** The decisions made at a node and below it (not those only checked there, made above). */
 export function decisionsBelow(n: DerivationNode): Set<string> {
   const out = new Set<string>();
-  for (const x of nodes(n)) for (const d of x.decided) if (!d.above) out.add(d.name);
+  for (const x of nodes(n)) for (const d of x.decided) if (!d.above && !d.left) out.add(d.name);
   return out;
 }
 

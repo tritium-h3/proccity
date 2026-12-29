@@ -6,7 +6,7 @@
 
 import { isLevel } from './city.js';
 import { compact } from './compact.js';
-import { answerOf, choose, declaredAs, effective, fits, isSeveral, isName, levelOf, nearest, nearestStep, options as optionsOf, Refusal, usualOf } from './decide.js';
+import { answerOf, choose, declaredAs, effective, fits, isRange, isSeveral, isName, levelOf, nearest, nearestStep, options as optionsOf, Refusal, showDeclared, usualOf } from './decide.js';
 import { LEVELS, QUIET_LEVELS } from './library.js';
 import { frontOf, joinPath, stepsOf } from './parts.js';
 import { ModelBuilder, toModel } from './mesh.js';
@@ -21,6 +21,8 @@ export interface Decided {
   candidates: Candidates;
   adjusted: boolean;
   above: boolean;
+  /** it's what the others in its sum left */
+  left?: true;
   /** the user's declaration it kept to: its answer, or a limit it chose within */
   user?: Declaration;
 }
@@ -119,24 +121,24 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
       const refuse = (reason: string): never => { throw new Refusal(rule, reason); };
       // (not what a level above drew in this derivation: that's settled, and read as an attribute)
       const declared = (name: string): Declared | undefined => set?.[name] as Decision ?? attrs0[name] as Decision ?? declaredAs(chains.get(name));
-      const decide = (name: string, c: Candidates): Decision => {
+      const decide = (name: string, c: Candidates, open?: Candidates): Decision => {
         if (!isName(name) || !isLevel(levelOf(name), levels)) throw new Error(`${rule}: a decision is named level.value, for a known level: ${JSON.stringify(name)}`);
         // Made above: it holds, and this piece can only check it (the kernel refuses what doesn't fit).
         const above = parent ? attrOf(parent, name) : undefined, given = name in attrs ? attrs[name] : above;
         if (given !== undefined) {
           const { value } = choose(rule, name, c, { declared: [{ value: given as Decision, by: 'rule' }] });
           node.attrs[name] = value;
-          node.decided.push({ name, value, candidates: c, adjusted: false, above: true });
+          node.decided.push({ name, value, candidates: open ?? c, adjusted: false, above: true });
           return value;
         }
         // Declared above the structure, by a user perhaps: an answer holds, a limit narrows the choice.
-        const declared = chains.get(name), possible = c;
+        const declared = chains.get(name), possible = open ?? c;
         let user: Declaration | undefined;
         if (declared) {
           const r = choose(rule, name, c, { declared });
           if (r.source === 'user' || r.source === 'above') {
             node.attrs[name] = r.value;
-            node.decided.push({ name, value: r.value, candidates: c, adjusted: false, above: true, user: r.user });
+            node.decided.push({ name, value: r.value, candidates: possible, adjusted: false, above: true, user: r.user });
             return r.value;
           }
           c = r.candidates; user = r.user;
@@ -154,8 +156,15 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
         node.decided.push({ name, value, candidates: possible, adjusted: k === 0 && have !== undefined && opts[0] !== have, above: false, ...(user ? { user } : {}) });
         return value;
       };
+      const left = (name: string, value: number, options: Candidates): void => {
+        const d = declared(name), ds = chains.get(name), by = ds && effective(ds).findLast(x => x.by === 'user');
+        const off = (x: number) => Math.abs(x - value) > 0.05;
+        if (typeof d === 'number' ? off(d) : isRange(d) && (value < d.min - 0.05 || value > d.max + 0.05)) refuse(`${name} was declared as ${showDeclared(d!)}, and ${value.toFixed(1)} is left`);
+        node.attrs[name] = value;
+        node.decided.push({ name, value: typeof d === 'number' ? d : value, candidates: options, adjusted: false, above: typeof d === 'number', left: true, ...(by ? { user: by } : {}) });
+      };
       const kit = {
-        plinth: input.plinth, attr: (k: string) => attrOf(node, k), decide, refuse, declared, m, detail: input.detail ?? 'full',
+        plinth: input.plinth, attr: (k: string) => attrOf(node, k), decide, left, refuse, declared, m, detail: input.detail ?? 'full',
         add: (r: string, s: Shape, a: Attrs = {}) => { if (!isEmpty(s)) pending.push([r, s, a]); },
       };
       try {

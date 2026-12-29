@@ -4,7 +4,7 @@
 // is found by the walk down, `declared.ts`; a lot's or building's answers by deriving it again).
 
 import type { CityDoc, Override, RegionNode, SettingValue } from '../doc/types.js';
-import { heightOn } from '../stages/blocks/relief.js';
+import { heightOn, plinthOf } from '../stages/blocks/relief.js';
 import { ancestry, near, walk } from '../doc/tree.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { declaredAs, effective, isSeveral, isRange, levelOf } from '../levels/decide.js';
@@ -15,10 +15,11 @@ import type { BlockPart, JunctionPart, SidePart, StreetPart } from '../naming/st
 import type { DeclaredOn } from '../pipeline/declaredIn.js';
 import { pieceUnder } from '../pipeline/edit.js';
 import { describe } from '../stages/buildings/describe.js';
-import { plinthOf } from '../stages/buildings/stage.js';
 import { PARAMETER } from '../stages/declared.js';
 import { STAGES } from '../stages/index.js';
 import { givenOn, layLot, RULED, without } from '../stages/layout/stage.js';
+import { FOOTPRINT_PARTS } from '../levels/layout.js';
+import { LINKED } from '../levels/links.js';
 import { heightNeeds, HEIGHT_PARTS } from '../levels/stories.js';
 import { optionsAt, storyOptions } from '../stages/options.js';
 import { BY_STREET, curbsideCandidates, DISTRICTS, onSide, POWER_SIDE } from '../stages/furniture/rules.js';
@@ -53,6 +54,8 @@ export interface Row {
   wider?: Candidates;
   /** those declared that hold it back: a height, for its stories */
   linked?: { name: string; value: Declared; from: From }[];
+  /** it wasn't chosen: it's what the others in its sum left */
+  left?: true;
   /** it's settled above, and this piece can't hold one of its own: it's changed on one above (`holderOf`) */
   there?: true;
 }
@@ -89,7 +92,7 @@ export function derivationOf(doc: CityDoc, path: RegionNode[], declared: Declare
 const levelRank = (key: string) => (LEVEL_ORDER as readonly string[]).indexOf(levelOf(key));
 
 /** One decision on a piece, from the chain of what's declared on the way down to it. */
-export function rowOf(entry: Row['entry'], path: RegionNode[], chain: Declaration[], made?: Pick<Decided, 'value' | 'candidates'>, gone: { id: string; value: Declared }[] = [],
+export function rowOf(entry: Row['entry'], path: RegionNode[], chain: Declaration[], made?: Pick<Decided, 'value' | 'candidates' | 'left'>, gone: { id: string; value: Declared }[] = [],
   /** where a piece that isn't a region is, and its declarations come from */ at?: { depth: number; whence(d: Declaration): From }): Row {
   chain = chain.filter(d => !d.piece);
   const depth = at?.depth ?? path.length, whence = at?.whence ?? ((d: Declaration): From => ({ id: d.depth ? path[d.depth - 1]?.id ?? null : null, by: d.by }));
@@ -109,6 +112,8 @@ export function rowOf(entry: Row['entry'], path: RegionNode[], chain: Declaratio
     // an answer declared (not a limit it was drawn within) came from there
     const d = inForce.findLast(x => x !== ruled && !isSeveral(x.value) && x.value === answer);
     if (d) { row.source = d === mine ? 'here' : 'above'; if (d !== mine) row.from = whence(d); }
+    // (to the centimeter: it's whatever the lot's own size leaves)
+    else if (made?.left) { row.left = true; row.value = Math.round(Number(answer) * 100) / 100; }
   } else if (mine && mine !== lost) { row.value = mine.value; row.source = 'here'; }
   else if (limit && limit !== lost) { row.value = limit.value; row.source = 'above'; row.from = whence(limit); }
   else { row.source = 'undeclared'; if (entry.default !== undefined) row.value = entry.default; }
@@ -142,6 +147,7 @@ export function sheetOf(doc: CityDoc, node: RegionNode, declared: DeclaredOn): S
   for (const [name, value] of Object.entries(streets)) made.set(name, { name, value, candidates: curbsideCandidates(String(path.find(p => p.kind === 'district')?.attrs['district.type']), name) } as Decided);
   // A building's stories are held on its lot, with the height they add up to.
   const linkedOn = node.kind === 'lot' && tree ? storiesOn(doc, node, path, declared, made, given) : undefined;
+  const standsOn = node.kind === 'lot' && tree ? footprintOn(node, path, given) : undefined;
   const here: Row[] = [], inside: Row[] = [], seen = new Set<string>();
   for (const { field } of settable(STAGES, node.kind)) {
     if (seen.has(field.key)) continue;
@@ -149,6 +155,7 @@ export function sheetOf(doc: CityDoc, node: RegionNode, declared: DeclaredOn): S
     const g = given[field.key], chain = Array.isArray(g) ? g : [];
     const row = rowOf(field, path, chain, made.get(field.key), (node.data?.gaveWay ?? []).filter(x => x.name === field.key));
     linkedOn?.(row);
+    standsOn?.(row);
     if (!row.options) { const o = optionsAt(path, field.key); if (o) row.options = o; }
     // its own level's, those a structure's derivation made, and a block's row
     const own = tree ? made.has(field.key) : field.key in streets || levelOf(field.key) === level || (node.data?.row !== undefined && field.key in node.data.row);
@@ -190,6 +197,29 @@ function storiesOn(doc: CityDoc, lot: RegionNode, path: RegionNode[], declared: 
       return d ? [{ name: n, value: d.value, from: { id: d.depth ? path[d.depth - 1]?.id ?? null : null, by: d.by } }] : [];
     });
     if (!row.linked.length) delete row.linked;
+  };
+}
+
+/** Tells what holds back where a lot's building stands and how large it is: what's declared above the lot on decisions linked
+ *  to each, and what it could be if those gave way (from laying the lot out without them). */
+function footprintOn(lot: RegionNode, path: RegionNode[], given: Given): ((row: Row) => void) | undefined {
+  const depth = path.length, under = without(given, (lot.data?.gaveWay ?? []).filter(g => g.id !== RULED));
+  const above = FOOTPRINT_PARTS.flatMap(name => { const ds = under[name], d = Array.isArray(ds) ? effective(ds.filter(x => (x.depth ?? 0) < depth)).at(-1) : undefined; return d ? [{ name, d }] : []; });
+  if (!above.length) return undefined;
+  const own: Given = Object.fromEntries(Object.entries(under).flatMap(([name, ds]) => {
+    if (!FOOTPRINT_PARTS.includes(name) || !Array.isArray(ds)) return [[name, ds]];
+    const mine = ds.filter(x => x.depth === depth);
+    return mine.length ? [[name, mine]] : [];
+  }));
+  const free = new Map<string, Candidates>();
+  try { for (const n of nodes(layLot(lot, own, 0, lot.data!.layout)!.tree)) for (const d of n.decided) free.set(d.name, d.candidates); } catch (e) { if (!(e instanceof Refusal)) throw e; }
+  return row => {
+    const name = row.entry.key, wider = free.get(name);
+    if (!FOOTPRINT_PARTS.includes(name) || !row.options || !wider || size(wider) <= size(row.options) + 1e-6) return;
+    const held = above.filter(x => LINKED[name].includes(x.name));
+    if (!held.length) return;
+    row.wider = wider;
+    row.linked = held.map(({ name: n, d }) => ({ name: n, value: d.value, from: { id: d.depth ? path[d.depth - 1]?.id ?? null : null, by: d.by } }));
   };
 }
 const size = (c: Candidates) => ('values' in c ? c.values.length : c.max - c.min);

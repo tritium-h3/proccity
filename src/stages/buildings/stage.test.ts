@@ -64,8 +64,6 @@ describe('buildings stage', () => {
     expect(gaveUp.filter(g => g.stage === 'buildings').map(g => g.piece).sort()).toEqual(undescribed.sort());
     const known = [
       /^buildings: [LH]R main: building: a house on several parts waits for wings$/,
-      /^buildings: HR main: building: building\.style was made above as [\w-]+, which this building can't take$/, // its row's
-      /^buildings: [LH]R garage: building: building\.style was made above as [\w-]+, which this building can't take$/, // its house's
       /^blocks: [\w-]+ block: no zone of its district may face its roads$/,
     ];
     expect(kindsOf(gaveUp).filter(k => !known.some(r => r.test(k.kind)))).toEqual([]);

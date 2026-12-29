@@ -16,11 +16,11 @@ import { givingWay, pieceStream, withoutUsers } from '../../levels/decide.js';
 import { derive, nodes, Refusal, type DerivationNode } from '../../levels/derive.js';
 import { houseDecisions } from '../../levels/house.js';
 import type { Decision, Decisions, Given, Shape } from '../../levels/types.js';
-import { heightOn } from '../blocks/relief.js';
+import { heightOn, plinthOf } from '../blocks/relief.js';
 import { blockStream } from '../layout/rows.js';
 import { drawnUnder, fare, givenOn, LAYOUT_DECISIONS, layLot, noted, piecesOf, without } from '../layout/stage.js';
 import { forRole } from './describe.js';
-import { LINKED } from '../../levels/stories.js';
+import { LINKED } from '../../levels/links.js';
 import { chained, ownOf } from '../declared.js';
 import type { BlockKit, BlockMade, Stage } from '../types.js';
 
@@ -37,12 +37,6 @@ export function roundShape(s: Shape): Shape {
     ...(s.parts ? { parts: s.parts.map(roundShape) } : {}),
   };
 }
-
-/** How far the ground falls under a footprint: highest to lowest. */
-export const plinthOf = (pts: [number, number][], at: (x: number, z: number) => number) => {
-  const hs = pts.map(([x, z]) => at(x, z));
-  return Math.max(0, mm(Math.max(...hs) - Math.min(...hs)));
-};
 
 /** Declared on the building itself, not on a piece inside it. */
 const ownHere = (g: Given[string] | undefined) => Array.isArray(g) && g.some(d => !d.piece);

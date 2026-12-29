@@ -6,12 +6,15 @@
 // (one style and its colors, one terrace), one style (each building its own colors) or eclectic (each
 // its own style). Named `level.value`, they reach each lot's layout as decisions made above it.
 //
-// It's the block's level running first in the layout stage, so a row its lots refuse is retried before
-// any lot falls back to empty: a shallower building, a shallower setback, then no row. Each decision is
-// the kernel's, from the block's own stream; one a user set (no rows in this block) holds.
+// It's the block's level running first in the layout stage. A row's depth is one sum over all its lots: what it draws fits
+// the shallowest of them. Where a lot refuses it anyway (too skewed), there's no row. Each decision is the kernel's, from
+// the block's own stream; one a user set (no rows in this block) holds. Its look is decided last, once its buildings'
+// shapes are known (`rowLook`): never a house style where one of them can't take it.
 
 import type { Decisions } from '../../levels/types.js';
 import { rowStyles } from '../../levels/building.js';
+import { profileOf } from '../../levels/layout.js';
+import { heldTo, type Part } from '../../levels/sum.js';
 import { houseRoof, STYLES } from '../../levels/house.js';
 import { none } from '../../levels/decide.js';
 import { heightNeeds, withStories } from '../../levels/stories.js';
@@ -26,11 +29,10 @@ const ROW: Record<string, { setback: [number, number]; depth: [number, number]; 
   HO: { setback: [0, 3], depth: [11, 15], height: [8, 12] },
   HR: { setback: [2, 4], depth: [9, 12], height: [8, 11] },
 };
+/** the least back yard behind a row, by zone */
+const BACK: Record<string, number> = Object.fromEntries(['HR', 'HC', 'HO', 'HCR', 'HCO'].map(z => [z, profileOf(z).back]));
 /** How alike a row's buildings are, by weight. */
 const ROWS: Record<string, number> = { uniform: 0.3, 'one-style': 0.4, eclectic: 0.3 };
-/** The tries after the first: shallower, then no row. */
-export const ROW_TRIES = 4;
-
 const weighted = (w: Record<string, number>): Candidates => ({ values: Object.entries(w).map(([value, weight]) => ({ value, weight })) });
 /** The usual range on half meters, and how far beyond it a user may go. */
 const halfMeters = (usual: [number, number], [min, max]: [number, number]): Candidates => ({ min: Math.min(min, usual[0]), max: Math.max(max, usual[1]), step: 0.5, usual });
@@ -47,42 +49,49 @@ export function blockStream(seed: number, id: string): () => number {
 export const rowCandidates = (zone: string, share = 0.5): Candidates =>
   (zone[0] === 'H' ? { values: [{ value: 'both', weight: share }, { value: 'none', weight: 1 - share }] } : { values: [{ value: 'none' }] });
 
-/** The row a block of this zone decides at try `k` (0 the first; later tries shallower, the last no
- *  row), with whether it was declared (then it's retried shallower, never given up for
- *  the whole block). Outside the H zones: no row. */
-export function blockRow(zone: string, block: Piece, kernel: CityKernel, shares: RowShares, k = 0): { row: Decisions; mandated: boolean } {
+/** The row a block of this zone decides, for lots at least `least` deep, with whether it was declared (then it's
+ *  never given up for the whole block). Outside the H zones: no row. */
+export function blockRow(zone: string, block: Piece, kernel: CityKernel, shares: RowShares, least = Infinity): { row: Decisions; mandated: boolean } {
   const h = zone[0] === 'H', storefront = zone === 'HC' || zone === 'HCR' || zone === 'HCO';
   const share = !h ? 0 : storefront ? shares.storefront : shares.other;
   const party = rowCandidates(zone, share);
   const mandated = kernel.given(block, 'layout.party-wall', party) !== undefined;
   if (!h) return { row: {}, mandated };
   const wall = kernel.decide(block, 'layout.party-wall', party);
-  if (wall !== 'both' || (k >= ROW_TRIES - 1 && !mandated)) return { row: { 'layout.party-wall': 'none' }, mandated };
+  if (wall !== 'both') return { row: { 'layout.party-wall': 'none' }, mandated };
   const t = ROW[storefront ? 'storefront' : zone];
-  // what a user declared holds through the retries
-  const held = (name: string, c: Candidates) => kernel.given(block, name, c) !== undefined;
-  const setback = kernel.decide(block, 'layout.setback', halfMeters(t.setback, [0, 20]));
-  const depth = kernel.decide(block, 'layout.building-depth', halfMeters(t.depth, [6, 60]));
+  // The lots' depth: the setback, the building and the back yard, whichever are declared leaving room for the rest.
+  const says = (name: string) => kernel.declared(block, name), part = (name: string, usual: [number, number], possible: [number, number]): Part => ({ name, possible, usual, step: 0.5 });
+  const back = heldTo(part('layout.back-yard', [0, 0], [0, Infinity]), says('layout.back-yard'))[0], room = Math.floor((least - Math.max(back, BACK[zone] ?? 0)) * 2) / 2;
+  const front = part('layout.setback', t.setback, [0, 20]), body = part('layout.building-depth', t.depth, [6, 60]);
+  /** as usual, or as near as what's left for it allows */
+  const within = (p: Part, most: number): Candidates => halfMeters([Math.min(p.usual[0], Math.max(p.possible[0], most)), Math.min(p.usual[1], Math.max(p.possible[0], most))], [p.possible[0], p.possible[1]]);
+  const low = (p: Part) => { const d = says(p.name), h = heldTo(p, d); return d === undefined || h[0] > h[1] ? p.usual[0] : h[0]; };
+  const depth = Number(kernel.decide(block, 'layout.building-depth', within(body, room - low(front))));
+  const setback = Number(kernel.decide(block, 'layout.setback', within(front, room - depth)));
   // High enough for the stories declared above, unless the height is declared too: then each lot says which gives way.
-  const usual = halfMeters(t.height, [4, 40]), sees = (name: string) => kernel.declared(block, name);
+  const usual = halfMeters(t.height, [4, 40]), sees = says;
   const needs = sees('layout.height') === undefined ? heightNeeds(zone, sees, zone === 'HR' ? { roof: houseRoof(t.depth[0], sees) } : undefined) : null;
   const tall = withStories(usual, needs), height = kernel.decide(block, 'layout.height', none(tall) ? usual : tall);
   const alike = String(kernel.decide(block, 'building.row', weighted(ROWS)));
   const row: Decisions = {
     'layout.party-wall': 'both',
-    // retries: the shallowest building, then the shallowest setback too
-    'layout.setback': k >= 2 && !held('layout.setback', halfMeters(t.setback, [0, 20])) ? t.setback[0] : setback,
-    'layout.building-depth': k >= 1 && !held('layout.building-depth', halfMeters(t.depth, [6, 60])) ? t.depth[0] : depth,
+    'layout.setback': setback,
+    'layout.building-depth': depth,
     'layout.height': height,
     'building.row': alike,
   };
-  if (alike !== 'eclectic') {
-    const style = String(kernel.decide(block, 'building.style', rowStyles(zone)));
-    row['building.style'] = style;
-    if (alike === 'uniform' && STYLES[style]) {
-      row['wall.color'] = kernel.decide(block, 'wall.color', weighted(STYLES[style].walls));
-      row['roof.color'] = kernel.decide(block, 'roof.color', weighted(STYLES[style].roofColors));
-    }
-  }
   return { row, mandated };
+}
+
+/** What a row's buildings share of their look, as `building.row` has it. `houses`: the house styles every one of
+ *  them can take; without any, the row is one of flat roofs. */
+export function rowLook(zone: string, block: Piece, kernel: CityKernel, row: Decisions, houses: string[]): Decisions {
+  if (row['building.row'] === undefined || row['building.row'] === 'eclectic') return {};
+  const style = String(kernel.decide(block, 'building.style', rowStyles(zone, houses))), look: Decisions = { 'building.style': style };
+  if (row['building.row'] === 'uniform' && STYLES[style]) {
+    look['wall.color'] = kernel.decide(block, 'wall.color', weighted(STYLES[style].walls));
+    look['roof.color'] = kernel.decide(block, 'roof.color', weighted(STYLES[style].roofColors));
+  }
+  return look;
 }

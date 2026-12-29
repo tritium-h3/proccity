@@ -156,6 +156,19 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
     expect(at(doc, b.id).data).toEqual(at(base, b.id).data);
   });
 
+  it('shows what a lot’s yards leave, and what holds them back', () => {
+    const block = gather(base.tree, 'block').find(b => b.attrs['block.zone'] === 'LR' && b.children.some(c => c.children.some(x => x.kind === 'building')))!;
+    const held = on(block, { 'layout.setback': 5, 'layout.building-depth': 9 }, 'far'), doc = run([held]);
+    const lot = at(doc, block.id).children.find(c => c.children.some(x => x.kind === 'building') && !c.data?.gaveWay)!, back = row(sheet(doc, lot.id), 'layout.back-yard');
+    expect(back).toMatchObject({ source: 'drawn', left: true });
+    expect(lot.data!.layout!['layout.back-yard']).toBeUndefined();
+    expect(back.linked).toEqual(['layout.setback', 'layout.building-depth'].map((name, i) => ({ name, value: [5, 9][i], from: { id: block.id, by: 'user' } })));
+    // Override: one of those gives way there, and the back yard holds
+    const over = run([held, on(lot, { 'layout.back-yard': Math.round(Number(back.value)) - 2 }, 'near', 5)]), there = row(sheet(over, lot.id), 'layout.back-yard');
+    expect(there).toMatchObject({ source: 'here' });
+    expect(there.gaveWay).toBeUndefined();
+  });
+
   it('a value set on a building or a lot moves only what it makes impossible', () => {
     const lots = gather(base.tree, 'lot').filter(l => l.data?.layout && l.children.some(c => c.data?.building && c.attrs.role === 'main')).slice(0, 25);
     const main = (doc: CityDoc, l: RegionNode) => at(doc, l.id).children.find(c => c.data?.building && c.attrs.role === 'main')!;
@@ -195,7 +208,9 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
           // allowed only if they can't all be had together
           const split = (own: boolean) => Object.fromEntries(kept.filter(([k]) => (k in building(l)) === own));
           const both = run([on(at(base, l.id), { ...split(false), ...(onLot ? o.settings : {}) }, 'lot'), on(main(base, l), { ...split(true), ...(onLot ? {} : o.settings) }, 'own')]);
-          if (main(both, l) && !at(both, l.id).data?.gaveWay && !main(both, l).data!.gaveWay) bad.push(...moved.map(([k, v]) => `${name} on ${l.id}: ${k} ${v} → ${now[k]}`));
+          // (one that held nowhere is gone altogether)
+          const all = both.overrides.reduce((n, x) => n + Object.keys(x.settings).length, 0) === kept.length + 1;
+          if (all && main(both, l) && !at(both, l.id).data?.gaveWay && !main(both, l).data!.gaveWay) bad.push(...moved.map(([k, v]) => `${name} on ${l.id}: ${k} ${v} → ${now[k]}`));
         }
       }
     }
