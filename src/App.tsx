@@ -18,8 +18,14 @@ export default function App() {
   const sceneRef = useRef<CityScene | null>(null);
   const [backend, setBackend] = useState<string | null>(null);
   // Display-only height stretch, remembered in this browser (not part of the city).
-  const [exaggeration, setExaggeration] = useState(() => Number(localStorage.getItem('proccity.exaggeration')) || 2);
-  useEffect(() => { localStorage.setItem('proccity.exaggeration', String(exaggeration)); }, [exaggeration]);
+  const [exaggeration, setExaggeration] = useState(() => Number(localStorage.getItem('proccity.height')) || 1);
+  // Another height draws the whole city again, a few seconds: once the slider rests, not at every step.
+  const [drawnAt, setDrawnAt] = useState(exaggeration);
+  useEffect(() => {
+    localStorage.setItem('proccity.height', String(exaggeration));
+    const rest = setTimeout(() => setDrawnAt(exaggeration), 300);
+    return () => clearTimeout(rest);
+  }, [exaggeration]);
   const [mode, setMode] = useState<ViewMode>('fly');
   const [walking, setWalking] = useState(false);
   const [place, setPlace] = useState<WalkPlace | null>(null);
@@ -29,7 +35,7 @@ export default function App() {
   useEffect(() => { sceneRef.current?.setMode(mode); }, [mode]);
   // Walking is for a finished city: one generated through the last stage.
   // Walking is at true heights: doubled hills look wrong from eye level.
-  const shownHeight = mode === 'walk' ? 1 : exaggeration;
+  const shownHeight = mode === 'walk' ? 1 : drawnAt;
   const walkable = doc && doc.generatedThrough >= STAGES.length - 1 ? null : `Generate the city through ${STAGES[STAGES.length - 1].title} to walk it`;
   // The city under the walker changed (regenerated, another stage shown, another city): fly.
   // The tree, not the doc: renaming the city replaces the doc but not what you're walking on.
