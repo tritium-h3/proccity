@@ -4,7 +4,7 @@
 
 import type { Developed } from '../../stages/blocks/rules.js';
 import { STEPS } from '../../stages/subdistricts/rules.js';
-import { addBridges, ASPHALT } from './arterials.js';
+import { addBridges, ASPHALT, COLLECTOR } from './arterials.js';
 import type { StageRenderer } from './index.js';
 import { DISTRICT_COLOUR, passOf, rgbaOf, tintedTerrain, type Rgba } from './tint.js';
 
@@ -15,7 +15,9 @@ const towardsWhite = ([r, g, b, a]: Rgba, k: number): Rgba => [r + (255 - r) * k
 
 export const renderSubdistricts: StageRenderer = (nodes, ctx) => addBridges(tintedTerrain(ctx, (n, above) => {
   // (as the arterials view; the streets later stages lay inside aren't shown)
-  if (n.kind === 'arterial' || (n.kind === 'collector' && n.stage === 'subdistricts')) return [{ footprint: n.geometry.footprint, rgba: rgbaOf(ASPHALT, 0.9), pass: passOf(n) }];
+  if (n.kind === 'arterial') return [{ footprint: n.geometry.footprint, rgba: rgbaOf(ASPHALT, 0.9), pass: passOf(n) }];
+  // In their own shade, as the blocks view has them: black, they read as arterials.
+  if (n.kind === 'collector' && n.stage === 'subdistricts') return [{ footprint: n.geometry.footprint, rgba: rgbaOf(COLLECTOR, 1), pass: passOf(n) }];
   if (n.kind !== 'subdistrict') return [];
   const t = above.find(x => x.kind === 'district')?.attrs['district.type'] as Developed, step = Number(n.attrs['subdistrict.step']), hex = DISTRICT_COLOUR[t];
   if (step === 0 || !hex) return [];

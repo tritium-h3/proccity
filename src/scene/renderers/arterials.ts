@@ -13,7 +13,8 @@ import { deckOf } from '../streets/deck.js';
 import type { RenderContext, StageRenderer } from './index.js';
 import { aboveBlocks, DISTRICT_COLOUR, passOf, rgbaOf, tintedTerrain, type Tinted } from './tint.js';
 
-export const ASPHALT = '#1c1c1e'; // near-black: arterials, darkest of the road shades (collectors, locals: blocks.ts)
+export const ASPHALT = '#1c1c1e'; // near-black: arterials, darkest of the road shades
+export const COLLECTOR = '#4c4c52'; // dark gray (locals: blocks.ts)
 const DECK: Rgba = [85, 85, 90, 255];
 
 export const renderArterials: StageRenderer = (nodes, ctx) => addBridges(tintedTerrain(ctx, (n, above) => {
