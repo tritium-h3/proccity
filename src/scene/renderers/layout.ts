@@ -6,17 +6,14 @@
 // building shows its ground floor's use in a band below the floors above.
 
 import * as THREE from 'three/webgpu';
-import { groundHeightAt } from '../../doc/ground.js';
-import { walk } from '../../doc/tree.js';
 import type { RegionNode, Ring } from '../../doc/types.js';
-import { bounds } from '../../grammar/polygon.js';
 import type { Zone } from '../../stages/blocks/rules.js';
-import type { Painted } from '../paint/index.js';
-import { heightSampler } from '../heightSampler.js';
+import { BuildingDetail, type Look, type Stood } from '../buildings/detail.js';
+import type { Keyed } from '../paint/picture.js';
 import { addBridges } from './arterials.js';
 import { ZONE_COLOUR } from './blocks.js';
 import type { PickableMesh, RenderContext, StageRenderer } from './index.js';
-import { rgbaOf, tintedTerrain, type Rgba } from './tint.js';
+import { passOf, rgbaOf, tintedTerrain, touched, visit, type Paints, type Tinted } from './tint.js';
 
 const ARTERIAL = '#1c1c1e', COLLECTOR = '#4c4c52', LOCAL = '#a8a8ac', OPEN = '#9aa67e', UNZONED = '#d8d4c8';
 const PIECE: Record<string, string> = {
@@ -29,56 +26,48 @@ const ALPHA = 0.95;
 
 type V3 = [number, number, number];
 
-type Poly = Painted & { footprint: RegionNode['geometry']['footprint']; rgba: Rgba };
-const laid = (n: RegionNode): Poly => ({ footprint: n.geometry.footprint, rgba: rgbaOf(PIECE[n.kind], ALPHA) });
-/** A lot the layout couldn't use keeps its zone's color. */
-const unlaid = (lot: RegionNode, zone: string): Poly => ({ footprint: lot.geometry.footprint, rgba: rgbaOf(ZONE_COLOUR[zone as Zone] ?? UNZONED, ALPHA) });
-/** What the layout painted on a lot. */
-export const paintedOn = (lot: RegionNode, zone: string): Poly[] => (lot.children.length ? lot.children.filter(c => PIECE[c.kind]).map(laid) : [unlaid(lot, zone)]);
-
-/** What's painted within a block: its lots' pieces, and open ground. Keyed by piece. */
-export const paintedIn = (block: RegionNode): Map<string, Poly[]> => new Map(block.children.flatMap(c =>
-  c.kind === 'lot' ? [[c.id, paintedOn(c, String(block.attrs['block.zone'] ?? 'LR'))] as const] : c.kind === 'open' ? [[c.id, [openGround(c)]] as const] : []));
-const openGround = (n: RegionNode): Poly => ({ footprint: n.geometry.footprint, rgba: rgbaOf(OPEN, ALPHA) });
-
-/** The lots view with the layout's pieces painted, and what drawing buildings on it needs: the
- *  buildings, each one's zone, and the ground's height as drawn. */
-export function paintLayout(nodes: RegionNode[], ctx: RenderContext, /** painted over it all */ over: Painted[] = [], streets = false) {
-  const polys: Poly[] = [];
-  const zoneOf = new Map<string, string>();
-  walk(ctx.tree, n => {
-    if (n.kind === 'arterial') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(ARTERIAL, 0.9) });
-    else if (n.kind === 'collector') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(COLLECTOR, 1) });
-    else if (n.kind === 'local') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(LOCAL, 1) });
-    else if (n.kind === 'open' && n.stage === 'lots') polys.push(openGround(n));
-    else if (n.kind === 'block') {
-      if (!n.children.length) polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(UNZONED, ALPHA) });
-      for (const lot of n.children) if (typeof n.attrs['block.zone'] === 'string') {
-        zoneOf.set(lot.id, n.attrs['block.zone']);
-        if (lot.kind === 'lot' && !lot.children.length) polys.push(unlaid(lot, n.attrs['block.zone']));
-      }
-    }
-  });
-  const buildings: RegionNode[] = [];
-  for (const n of nodes) {
-    if (PIECE[n.kind]) polys.push(laid(n));
-    if (n.kind === 'building') buildings.push(n);
+/** What's painted of a city laid out: streets, open ground, and each lot's pieces. */
+const paints: Paints = (n, above) => {
+  const paint = (hex: string, alpha: number) => [{ footprint: n.geometry.footprint, rgba: rgbaOf(hex, alpha), pass: passOf(n) }];
+  switch (n.kind) {
+    case 'arterial': return paint(ARTERIAL, 0.9);
+    case 'collector': return paint(COLLECTOR, 1);
+    case 'local': return paint(LOCAL, 1);
+    case 'open': return n.stage === 'lots' ? paint(OPEN, ALPHA) : [];
+    case 'block': return n.children.length ? [] : paint(UNZONED, ALPHA);
+    // a lot the layout couldn't use keeps its zone's color
+    case 'lot': return n.children.length ? [] : paint(ZONE_COLOUR[zoneOf(above) as Zone] ?? UNZONED, ALPHA);
+    default: return n.stage === 'layout' && PIECE[n.kind] ? paint(PIECE[n.kind], ALPHA) : [];
   }
-  for (const p of over) polys.push(p); // (too many to spread: a city's streets are over 100,000)
-  const out = addBridges(tintedTerrain(ctx, polys, nodes, 4096), ctx, streets);
+};
+const zoneOf = (above: readonly RegionNode[]) => String(above.find(x => x.kind === 'block')?.attrs['block.zone'] ?? 'LR');
 
-  const sb = bounds(ctx.tree.geometry.footprint), size = Math.max(sb.maxX - sb.minX, sb.maxZ - sb.minZ);
-  const heightAt = out.ground ? heightSampler(out.ground.pos, out.ground.tris, { minX: sb.minX, minZ: sb.minZ, size }, size / 1500)
-    : (x: number, z: number) => groundHeightAt(ctx.tree, x, z) * ctx.exaggeration;
-  return { out, buildings, heightAt, zoneOf, zone: (n: RegionNode) => zoneOf.get(n.id.slice(0, n.id.lastIndexOf('/'))) ?? 'LR' };
+/** A city laid out: the lots' pieces painted on the ground, and its buildings standing on it, in chunks. */
+export interface Standing extends Tinted { detail: BuildingDetail }
+
+/** `look`: how a building on a lot is drawn, given its zone. */
+export function standing(nodes: RegionNode[], ctx: RenderContext, look: (b: RegionNode, lot: RegionNode, zone: string, heightAt: Tinted['heightAt']) => Look, /** painted over it all */ over?: Keyed, streets = false): Standing {
+  const out = addBridges(tintedTerrain(ctx, paints, nodes[0]?.stage, 4096, over), ctx, streets), below = out.update;
+  const stood = (n: RegionNode, above: readonly RegionNode[], to: Stood[]) => { if (n.kind === 'building') to.push({ building: n, look: look(n, above.at(-1)!, zoneOf(above), out.heightAt) }); };
+  const all: Stood[] = [];
+  visit(ctx.tree, [], (n, above) => stood(n, above, all));
+  const detail = new BuildingDetail(all, bs => boxMesh(bs, out.heightAt));
+  out.object.add(detail.group);
+  let ground = out.pickables;
+  out.pickables = [...detail.pickables, ...ground];
+  out.update = (changed, more) => {
+    const gone = new Set<string>(), made: Stood[] = [];
+    touched(ctx.tree, changed, n => { if (n.kind === 'building') gone.add(n.id); }, (n, above) => stood(n, above, made));
+    out.pickables = ground;
+    below(changed, more);
+    ground = out.pickables;
+    detail.replace(gone, made);
+    out.pickables = [...detail.pickables, ...ground];
+  };
+  return Object.assign(out, { detail, live: detail });
 }
 
-export const renderLayout: StageRenderer = (nodes, ctx) => {
-  const { out, buildings, heightAt, zone } = paintLayout(nodes, ctx);
-  const boxes = boxMesh(buildings, b => bandsByUse(b, zone(b)), heightAt);
-  if (boxes) { out.object.add(boxes.mesh); out.pickables.unshift(boxes); }
-  return out;
-};
+export const renderLayout: StageRenderer = (nodes, ctx) => standing(nodes, ctx, (b, _lot, zone) => ({ item: null, bands: bandsByUse(b, zone) }));
 
 /** A box's bands from the ground up, by use (a mixed-use building shows its ground floor's use below
  *  the rest), and its top's color. */
@@ -92,7 +81,7 @@ export function bandsByUse(b: RegionNode, zone: string): Bands {
 
 /** One merged mesh of boxes, with a face → building lookup for picking: each box from the lowest ground
  *  under it to its height above the highest, in bands (`to`: meters above that floor; null, the top). */
-export function boxMesh(buildings: RegionNode[], bandsOf: (n: RegionNode) => Bands, heightAt: (x: number, z: number) => number): PickableMesh | null {
+export function boxMesh(buildings: Stood[], heightAt: (x: number, z: number) => number): PickableMesh | null {
   if (!buildings.length) return null;
   const pos: number[] = [], col: number[] = [], starts: number[] = [], ids: string[] = [];
   const colour = new THREE.Color();
@@ -111,11 +100,11 @@ export function boxMesh(buildings: RegionNode[], bandsOf: (n: RegionNode) => Ban
       tri([ax, lo, az], [bx, hi, bz], [ax, hi, az], want);
     }
   };
-  for (const b of buildings) {
+  for (const { building: b, look: { bands: look } } of buildings) {
     starts.push(pos.length / 9);
     ids.push(b.id);
     const pts = b.geometry.footprint.flat(2), hs = pts.map(([x, z]) => heightAt(x, z));
-    const look = bandsOf(b), floor = Math.max(...hs), base = Math.min(...hs) - 0.3, top = floor + Math.min(Number(b.attrs.height ?? 6), look.height ?? Infinity);
+    const floor = Math.max(...hs), base = Math.min(...hs) - 0.3, top = floor + Math.min(Number(b.attrs.height ?? 6), look.height ?? Infinity);
     let lo = base;
     for (const band of look.bands) {
       const hi = band.to === null ? top : Math.min(top, floor + band.to);

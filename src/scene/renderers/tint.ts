@@ -3,13 +3,17 @@
 // add no triangles and follow the ground exactly.
 
 import * as THREE from 'three/webgpu';
-import { pathAt, walk } from '../../doc/tree.js';
+import { groundHeightAt } from '../../doc/ground.js';
+import { ancestry, pathAt, walk } from '../../doc/tree.js';
 import type { Point2, RegionNode } from '../../doc/types.js';
 import { bounds } from '../../grammar/polygon.js';
 import type { DistrictType } from '../../stages/districts/rules.js';
 import type { Painted } from '../paint/index.js';
-import { paintOver, rasterise } from '../rasterise.js';
-import type { RenderContext, Rendered } from './index.js';
+import { Picture, type Keyed } from '../paint/picture.js';
+import { heightSampler } from '../heightSampler.js';
+import { putTiles } from '../paint/tiles.js';
+import { rasterise } from '../rasterise.js';
+import type { Changed, RenderContext, Rendered } from './index.js';
 import { buildTerrain } from './terrain.js';
 
 export const DISTRICT_COLOUR: Record<DistrictType, string | null> = {
@@ -25,14 +29,56 @@ export const rgbaOf = (hex: string, alpha: number): Rgba => {
   return [v >> 16, (v >> 8) & 255, v & 255, Math.round(alpha * 255)];
 };
 
-/** The terrain, tinted by `polys` (later ones paint over earlier), picking `pick` nodes first. */
-export function tintedTerrain(ctx: RenderContext, polys: Painted[], pick: RegionNode[], px = 1024): Rendered {
-  const terrainNodes: RegionNode[] = [];
-  walk(ctx.tree, n => { if (n.stage === 'terrain') terrainNodes.push(n); });
+/** What a view paints for a piece, which lies in `above` (from the site down). */
+export type Paints = (n: RegionNode, above: readonly RegionNode[]) => Painted[];
+
+/** Streets, larger ones first: a lesser one lies over them where they meet, and what's between them over those. */
+const STREET: Record<string, number> = { arterial: 0, collector: 1, local: 2 };
+export const passOf = (n: RegionNode): number => STREET[n.kind] ?? 3;
+
+/** Goes through a piece and all in it, telling each what it lies in (`above`, only while it's told). */
+export function visit(n: RegionNode, above: RegionNode[], fn: (n: RegionNode, above: readonly RegionNode[]) => void) {
+  fn(n, above);
+  above.push(n);
+  for (const c of n.children) visit(c, above, fn);
+  above.pop();
+}
+/** The pieces an edit may have changed the look of: with one that changed, all that's in it, as what a piece looks
+ *  like may come from what it lies in. (What a piece above the blocks holds says nothing of those in it.) */
+export function touched(tree: RegionNode, changed: Changed[], gone: (n: RegionNode) => void, made: (n: RegionNode, above: readonly RegionNode[]) => void) {
+  const all = changed.filter(({ before: a, after: b, own }) => !own || a!.geometry !== b!.geometry || a!.attrs !== b!.attrs);
+  // (each once: one told of may lie in another)
+  const seen = new Set<RegionNode>(), once = (n: RegionNode) => !seen.has(n) && !!seen.add(n);
+  for (const { before } of all) if (before) walk(before, n => { if (once(n)) gone(n); });
+  seen.clear();
+  for (const { after } of all) if (after) visit(after, ancestry(tree, after.id).slice(0, -1), (n, above) => { if (once(n)) made(n, above); });
+}
+
+/** Whether a change is to a piece that lies above the blocks, not to a block or in one. */
+export const aboveBlocks = ({ before, after }: Changed): boolean => { const n = (after ?? before)!; return n.kind !== 'block' && !n.id.includes('/block:'); };
+
+/** The terrain with a view's paint on it. */
+export interface Tinted extends Rendered {
+  /** the ground's height as drawn */
+  heightAt(x: number, z: number): number;
+  /** `more`: whatever else is painted otherwise */
+  update(changed: Changed[], more?: Keyed): void;
+}
+
+/** The terrain, tinted by what each piece paints and `more`, picking the regions of the stage `first` first. */
+export function tintedTerrain(ctx: RenderContext, paints: Paints, first: string | undefined, px = 4096, more?: Keyed): Tinted {
+  const terrainNodes: RegionNode[] = [], all: Keyed = new Map();
+  visit(ctx.tree, [], (n, above) => {
+    if (n.stage === 'terrain') terrainNodes.push(n);
+    const items = paints(n, above);
+    if (items.length) all.set(n.id, items);
+  });
+  for (const [k, items] of more ?? []) all.set(k, items);
+  const picture = new Picture(all), list = picture.list;
   const b = bounds(ctx.tree.geometry.footprint);
   const size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
   const seen = (ps: Painted[]) => ps.filter(p => size / px <= (p.upTo ?? Infinity));
-  const pixels = rasterise(seen(polys), b.minX, b.minZ, size, px);
+  const pixels = rasterise(seen(list), b.minX, b.minZ, size, px);
   const tex = new THREE.DataTexture(pixels, px, px, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.LinearFilter;
@@ -40,10 +86,9 @@ export function tintedTerrain(ctx: RenderContext, polys: Painted[], pick: Region
   tex.generateMipmaps = true;
   tex.anisotropy = 8;
   tex.needsUpdate = true;
-  ctx.cascade?.setPolys(polys);
+  ctx.cascade?.setPolys(list, { minX: b.minX, minZ: b.minZ, size, px }, (tiles, painted) => { putTiles(pixels, tiles, painted, px); tex.needsUpdate = true; });
   const base = buildTerrain(terrainNodes, { tint: { texture: tex, minX: b.minX, minZ: b.minZ, size, cascade: ctx.cascade }, exaggeration: ctx.exaggeration });
   // The regions picked first are one stage's: on the way down to the point, not one by one.
-  const first = pick[0]?.stage;
   const pickables = base.pickables.map(p => ({
     mesh: p.mesh,
     nodeIdAt: (pt: Point2) => { const path = pathAt(ctx.tree, pt); return (path.find(n => n.stage === first) ?? path.at(-1))?.id ?? null; },
@@ -51,12 +96,17 @@ export function tintedTerrain(ctx: RenderContext, polys: Painted[], pick: Region
   // Materials don't dispose their textures: without this each rebuild (every slider drag)
   // stranded another texture on the GPU.
   base.object.userData.dispose = () => tex.dispose();
-  return {
+  base.object.userData.tint = pixels; // (for tests)
+  let sampler: Tinted['heightAt'] | undefined;
+  const out: Tinted = {
     object: base.object, pickables, ground: base.ground,
-    paintOver(more) {
-      paintOver(pixels, seen(more), b.minX, b.minZ, size, px);
-      tex.needsUpdate = true;
-      ctx.cascade?.paintOver(more);
+    heightAt: (x, z) => (sampler ??= base.ground ? heightSampler(base.ground.pos, base.ground.tris, { minX: b.minX, minZ: b.minZ, size }, size / 1500) : (x, z) => groundHeightAt(ctx.tree, x, z) * ctx.exaggeration)(x, z),
+    update(changed, more) {
+      const next: Keyed = new Map();
+      touched(ctx.tree, changed, n => next.set(n.id, []), (n, above) => next.set(n.id, paints(n, above)));
+      for (const [k, items] of more ?? []) next.set(k, items);
+      ctx.cascade?.change(picture.change(next));
     },
   };
+  return out;
 }

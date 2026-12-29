@@ -2,7 +2,7 @@
 // stage's regions (the newest leaves); earlier stages are hidden.
 
 import * as THREE from 'three/webgpu';
-import { findById, onlyData, UNSEEN, walk } from '../doc/tree.js';
+import { findById, UNSEEN, walk, type Changed } from '../doc/tree.js';
 import { groundHeightAt } from '../doc/ground.js';
 import type { MultiPolygon, Point2, RegionData, RegionNode } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
@@ -10,11 +10,11 @@ import { partsOf } from '../levels/shape.js';
 import type { Shape } from '../levels/types.js';
 import type { Stage } from '../stages/types.js';
 import type { DisplayNames } from '../naming/display.js';
-import { declaredIn, type DeclaredOn } from '../pipeline/declaredIn.js';
+import { declaredAnew, declaredIn, type DeclaredOn } from '../pipeline/declaredIn.js';
 import type { Cascade } from './cascade/cascade.js';
 import { rasterise } from './rasterise.js';
 import { heightSampler } from './heightSampler.js';
-import { RENDERERS, type Changed, type Live, type PickableMesh, type RenderContext, type Rendered } from './renderers/index.js';
+import { RENDERERS, type Live, type PickableMesh, type RenderContext, type Rendered } from './renderers/index.js';
 import { waterSurfaceAt } from './renderers/terrain.js';
 
 export interface ViewState {
@@ -42,7 +42,7 @@ export interface BuiltView {
   floorAt?: (x: number, z: number) => number;
   /** drawing that follows the camera */
   live?: Live;
-  /** draws only some pieces again, after an edit to them alone; false if it can't */
+  /** draws again only what looks otherwise, given the pieces that changed; false if the ground did, and with it everything */
   update(v: ViewState, changed: Changed[]): boolean;
 }
 
@@ -58,7 +58,6 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
   const group = new THREE.Group();
   const pickables: PickableMesh[] = [];
   let drawn: { pos: ArrayLike<number>; tris: ArrayLike<number> } | undefined;
-  let decks: NonNullable<Rendered['decks']> = [];
   let raisedAt: Rendered['raisedAt'];
   let live: Live | undefined;
   const declared = v.declared ?? declaredIn({ tree: v.tree, parameters: {}, overrides: [] }, v.stages);
@@ -72,7 +71,6 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
     group.add(r.object);
     pickables.push(...r.pickables);
     drawn = r.ground ?? drawn;
-    decks = r.decks ?? decks;
     raisedAt = r.raisedAt ?? raisedAt;
     live = r.live ?? live;
   };
@@ -94,7 +92,7 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
   const half = Math.max(0, ...b.map(p => Math.abs(p[0])));
   let sampler: ((x: number, z: number) => number) | undefined;
   const groundAt = drawn ? (x: number, z: number) => (sampler ??= heightSampler(drawn!.pos, drawn!.tris, { minX: -half, minZ: -half, size: 2 * half }, (2 * half) / 1500))(x, z) : undefined;
-  const surfaceAt = groundAt && ((x: number, z: number) => decks.find(d => containsPoint(d.footprint, [x, z]))?.topAt(x, z) ?? groundAt(x, z) + (raisedAt?.(x, z) ?? 0));
+  const surfaceAt = groundAt && ((x: number, z: number) => shown?.r.decks?.find(d => containsPoint(d.footprint, [x, z]))?.topAt(x, z) ?? groundAt(x, z) + (raisedAt?.(x, z) ?? 0));
   // Water regions by point, rasterised once (an index per pixel; 20 m pixels at 10 km are plenty
   // for keeping a camera out of the water): the camera's floor was the riverbed.
   let waterAt: ((x: number, z: number) => number) | undefined;
@@ -122,21 +120,12 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
     floorAt,
     live,
     update(next, changed) {
-      if (!shown || changed.length > MANY) return false;
-      // Above the blocks, only what a piece holds may differ (its streets' answers), and only the views of the stage that
-      // settled it and later ones show it. Anything else redraws it all.
-      const inside = (c: Changed) => c.after.kind === 'block' || c.after.kind === 'lot' || c.after.id.includes('/block:');
-      if (!changed.every(c => inside(c) || onlyData(c))) return false;
-      const at = (id: string | undefined) => next.stages.findIndex(s => s.id === id), blocks = at('blocks');
-      const shows = ({ before: a, after: b }: Changed) => (Object.keys({ ...a.data, ...b.data }) as (keyof RegionData)[]).some(k => !UNSEEN.has(k) && a.data?.[k] !== b.data?.[k] && at(b.dataStage?.[k] ?? a.dataStage?.[k]) <= next.currentStage);
-      // Only the stages after the blocks make pieces in them: a view of an earlier one shows nothing of theirs
-      // (but for what the blocks' own stage settled again on one: its zone, tinted there).
-      const seen = changed.filter(c => (!inside(c) ? shows(c) : next.currentStage > blocks || JSON.stringify(c.before.attrs) !== JSON.stringify(c.after.attrs)));
-      const { ctx, r } = shown, before = { tree: ctx.tree, declared: ctx.declared };
+      if (!shown || changed.some(c => groundMoved(c, next.stages))) return false;
+      const { ctx, r } = shown, before = ctx.tree, again = declaredAnew(ctx.declared, next.declared);
       ctx.tree = next.tree;
       ctx.declared = next.declared ?? ctx.declared;
-      if (!seen.length) return true;
-      if (!r.update?.(seen)) { Object.assign(ctx, before); return false; }
+      const also = again.flatMap((id): Changed[] => { const a = findById(before, id), b = findById(next.tree, id); return a || b ? [{ before: a, after: b }] : []; });
+      if (changed.length || also.length) r.update?.([...changed, ...also]);
       pickables.splice(0, pickables.length, ...r.pickables);
       return true;
     },
@@ -154,8 +143,13 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
   };
 }
 
-/** More pieces changed than this, and drawing it all again is sooner. */
-const MANY = 1000;
+/** Whether a change is to the land itself: a region of the terrain, or the site, and what made them. */
+function groundMoved({ before: a, after: b, own }: Changed, stages: Stage[]): boolean {
+  const first = (n: RegionNode | undefined) => !!n && stages.findIndex(s => s.id === n.stage) <= 0;
+  if (!first(a) && !first(b)) return false;
+  if (!own || !a || !b || a.geometry !== b.geometry || a.attrs !== b.attrs) return true;
+  return (Object.keys({ ...a.data, ...b.data }) as (keyof RegionData)[]).some(k => !UNSEEN.has(k) && a.data?.[k] !== b.data?.[k] && stages.findIndex(s => s.id === (b.dataStage?.[k] ?? a.dataStage?.[k])) <= 0);
+}
 
 export { groundHeightAt };
 

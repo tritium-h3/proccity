@@ -7,9 +7,10 @@ import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { UniformNode } from 'three/webgpu';
 import { bounds } from '../../grammar/polygon.js';
-import { pack, type Painted } from '../paint/index.js';
+import { buffersOf, pack, type Painted } from '../paint/index.js';
+import { tilesUnder, type Frame } from '../paint/tiles.js';
 import { Sharp } from './sharp.js';
-import type { MeshReply, PaintReply, PaintRequest } from '../paint/protocol.js';
+import type { MeshReply, PaintReply, PaintRequest, TilesReply } from '../paint/protocol.js';
 import { accepts, cascadeSizes, liveLevels, place, PX, SS, type LevelPlace } from './layout.js';
 
 export interface CascadeLevel {
@@ -31,6 +32,11 @@ export class Cascade {
   private worker: Worker;
   private view = 0;
   private hasPolys = false;
+  /** the site's own picture, beyond the levels: which of its squares are to be painted again, and where they go */
+  private far: { frame: Frame; put(tiles: Uint32Array, pixels: Uint8Array): void; want: Set<number>; pending: boolean } | null = null;
+  /** which each of the footprints is to the worker: they're counted as they come */
+  private numbers = new Map<Painted, number>();
+  private count = 0;
   private focus: [number, number] = [0, 0];
 
   constructor(siteSize: number) {
@@ -47,35 +53,50 @@ export class Cascade {
       return { texture, place: uniform(new THREE.Vector4(0, 0, 1, 0)) };
     });
     this.worker = new Worker(new URL('../paint/worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = (e: MessageEvent<PaintReply | MeshReply>) => (e.data.type === 'mesh' ? this.receiveMesh(e.data) : this.receive(e.data));
+    this.worker.onmessage = (e: MessageEvent<PaintReply | MeshReply | TilesReply>) => {
+      const r = e.data;
+      if (r.type === 'mesh') this.receiveMesh(r);
+      else if (r.type === 'paint') this.receive(r);
+      else if (r.view === this.view && this.far) { this.far.pending = false; this.far.put(r.tiles, r.pixels); }
+    };
   }
 
   /** Forget everything painted: the next view may not be tinted at all. */
   clear() {
     this.view++;
     this.hasPolys = false;
+    this.numbers.clear();
+    this.far = null;
     this.near = { pending: false, stale: false, want: null, pixel: 0 };
     this.sharp.drop();
     this.states.forEach((s, i) => { s.shown = null; s.pending = false; s.stale = false; this.levels[i].place.value.w = 0; });
   }
 
-  setPolys(polys: Painted[]) {
+  /** What's painted, and the site's own picture of it: `put` takes the squares of it that are painted again. */
+  setPolys(polys: Painted[], frame: Frame, put: (tiles: Uint32Array, pixels: Uint8Array) => void) {
     this.clear();
+    this.far = { frame, put, want: new Set(), pending: false };
     const packed = pack(polys);
     const msg: PaintRequest = { type: 'polys', view: this.view, polys: packed };
-    this.worker.postMessage(msg, [packed.coords.buffer, packed.rings.buffer, packed.polys.buffer, packed.footprints.buffer, packed.rgba.buffer]);
+    this.worker.postMessage(msg, buffersOf(packed) as ArrayBuffer[]);
+    this.numbers = new Map(polys.map((p, i) => [p, i]));
+    this.count = polys.length;
     this.hasPolys = true;
   }
 
-  /** Paints more footprints over those already there: what's shown stays until it's repainted. */
-  paintOver(polys: Painted[]) {
-    if (!this.hasPolys || !polys.length) return;
-    const packed = pack(polys), b = bounds(polys.flatMap(p => p.footprint));
-    const msg: PaintRequest = { type: 'over', view: this.view, polys: packed };
-    this.worker.postMessage(msg, [packed.coords.buffer, packed.rings.buffer, packed.polys.buffer, packed.footprints.buffer, packed.rgba.buffer]);
-    const over = (at: LevelPlace | null) => !!at && at.minX < b.maxX && at.minZ < b.maxZ && at.minX + at.size > b.minX && at.minZ + at.size > b.minZ;
+  /** Takes some footprints away and paints others: what's shown stays until it's repainted. */
+  change({ gone, made }: { gone: Painted[]; made: Painted[] }) {
+    if (!this.hasPolys || !(gone.length + made.length)) return;
+    const packed = pack(made), boxes = [...gone, ...made].map(p => bounds(p.footprint));
+    const msg: PaintRequest = { type: 'change', view: this.view, gone: Uint32Array.from(gone, p => this.numbers.get(p)!), made: packed };
+    this.worker.postMessage(msg, [msg.gone.buffer, ...buffersOf(packed)] as ArrayBuffer[]);
+    for (const p of gone) this.numbers.delete(p);
+    for (const p of made) this.numbers.set(p, this.count++);
+    const over = (at: LevelPlace | null) => !!at && boxes.some(b => at.minX < b.maxX && at.minZ < b.maxZ && at.minX + at.size > b.minX && at.minZ + at.size > b.minZ);
     for (const s of this.states) if (s.pending || over(s.shown)) s.stale = true;
     if (this.near.pending || over(this.sharp.shown)) this.near.stale = true;
+    const { frame, want } = this.far!, pixel = frame.size / frame.px;
+    tilesUnder([...gone, ...made].filter(p => pixel <= (p.upTo ?? Infinity)), frame, want);
   }
 
   update(focus: [number, number], groundPerScreenPixel: number) {
@@ -91,6 +112,14 @@ export class Cascade {
       s.pending = true;
       s.stale = false;
       const msg: PaintRequest = { type: 'paint', view: this.view, level: i, place: want, px: PX, ss: SS };
+      this.worker.postMessage(msg);
+    }
+    // The site's own, seen least, once those are done.
+    const far = this.far;
+    if (far?.want.size && !far.pending && !this.near.pending && !this.states.some(s => s.pending)) {
+      const msg: PaintRequest = { type: 'tiles', view: this.view, tiles: Uint32Array.from(far.want), frame: far.frame };
+      far.want.clear();
+      far.pending = true;
       this.worker.postMessage(msg);
     }
   }

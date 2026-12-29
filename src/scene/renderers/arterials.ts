@@ -4,69 +4,63 @@
 // river, meeting the bank at each end (`streets/deck.ts`).
 
 import * as THREE from 'three/webgpu';
-import { groundHeightAt } from '../../doc/ground.js';
 import { walk } from '../../doc/tree.js';
 import type { RegionNode } from '../../doc/types.js';
-import { bounds } from '../../grammar/polygon.js';
 import type { DistrictType } from '../../stages/districts/rules.js';
 import { blocksOf } from '../../stages/streets/links.js';
-import { heightSampler } from '../heightSampler.js';
 import type { Rgba } from '../paint/index.js';
 import { deckOf } from '../streets/deck.js';
-import type { RenderContext, Rendered, StageRenderer } from './index.js';
-import { DISTRICT_COLOUR, rgbaOf, tintedTerrain } from './tint.js';
+import type { RenderContext, StageRenderer } from './index.js';
+import { aboveBlocks, DISTRICT_COLOUR, passOf, rgbaOf, tintedTerrain, type Tinted } from './tint.js';
 
 export const ASPHALT = '#1c1c1e'; // near-black: arterials, darkest of the road shades (collectors, locals: blocks.ts)
 const DECK: Rgba = [85, 85, 90, 255];
 
-export const renderArterials: StageRenderer = (nodes, ctx) => {
-  const byId = new Map<string, RegionNode>();
-  walk(ctx.tree, n => byId.set(n.id, n));
-  const parentOf = (n: RegionNode) => byId.get(n.id.slice(0, n.id.lastIndexOf('/')));
-  const blocks = nodes.flatMap(n => {
-    if (n.kind === 'arterial') return [{ footprint: n.geometry.footprint, rgba: rgbaOf(ASPHALT, 0.9) }];
-    if (n.kind !== 'superblock') return [];
-    const hex = DISTRICT_COLOUR[parentOf(n)?.attrs['district.type'] as DistrictType];
-    return hex ? [{ footprint: n.geometry.footprint, rgba: rgbaOf(hex, 0.85) }] : [];
-  });
-  const bridges = nodes.filter(n => n.kind === 'bridge');
-  const out = tintedTerrain(ctx, blocks, [...bridges, ...nodes.filter(n => n.kind !== 'bridge')], 4096);
-  return addBridges(out, ctx);
-};
+export const renderArterials: StageRenderer = (nodes, ctx) => addBridges(tintedTerrain(ctx, (n, above) => {
+  if (n.kind === 'arterial') return [{ footprint: n.geometry.footprint, rgba: rgbaOf(ASPHALT, 0.9), pass: passOf(n) }];
+  const hex = n.kind === 'superblock' && DISTRICT_COLOUR[above.at(-1)?.attrs['district.type'] as DistrictType];
+  return hex ? [{ footprint: n.geometry.footprint, rgba: rgbaOf(hex, 0.85), pass: passOf(n) }] : [];
+}, nodes[0]?.stage), ctx);
 
 /** Bridge decks on top of a drawn terrain (shared with later stages, whose roads are only painted
  *  into the ground). Arterials were ribbons draped on the ground until the cascade made painted
  *  strips sharp up close; sampled every site/300, ribbons floated over or sank into the curved
  *  ground at eye level. Decks are real structures over water, so they stay geometry. */
-export function addBridges(out: Rendered, ctx: RenderContext, withStreets = false): Rendered {
-  const pick = out.pickables[0]?.nodeIdAt;
-  const bridges: RegionNode[] = [];
-  walk(ctx.tree, n => { if (n.kind === 'bridge') bridges.push(n); });
-
-  const sb = bounds(ctx.tree.geometry.footprint);
-  const size = Math.max(sb.maxX - sb.minX, sb.maxZ - sb.minZ);
-  const heightAt = out.ground ? heightSampler(out.ground.pos, out.ground.tris, { minX: sb.minX, minZ: sb.minZ, size }, size / 1500) : (x: number, z: number) => groundHeightAt(ctx.tree, x, z) * ctx.exaggeration;
-  // Bridge decks, each along its road, as its street divides it where there are streets.
-  const lines = new Map((ctx.tree.data?.roads ?? []).map(r => [r.id, r.points])), roads = withStreets ? blocksOf(ctx.tree).net.roads : undefined;
-  const deck: number[] = [], shade: number[] = [], color = new THREE.Color();
-  out.decks = bridges.flatMap(b => {
-    const id = String(b.attrs.road), points = lines.get(id), at = roads?.get(id);
-    if (!points || points.length < 2) return [];
-    const d = deckOf(b.geometry.footprint, at?.line ?? points, at?.x ?? null, heightAt, DECK);
-    for (const p of d.pos) deck.push(p);
-    for (let i = 0; i < d.rgb.length; i += 3) { color.setRGB(d.rgb[i] / 255, d.rgb[i + 1] / 255, d.rgb[i + 2] / 255, THREE.SRGBColorSpace); shade.push(color.r, color.g, color.b); }
-    return [{ footprint: b.geometry.footprint, topAt: d.topAt }];
-  });
-  if (deck.length) {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(deck, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }));
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    out.object.add(mesh);
-    if (pick) out.pickables.unshift({ mesh, nodeIdAt: pick });
-  }
+export function addBridges(out: Tinted, ctx: RenderContext, withStreets = false): Tinted {
+  const ground = out.pickables, pick = ground[0]?.nodeIdAt, paint = out.update;
+  let shown: THREE.Mesh<THREE.BufferGeometry, THREE.Material> | null = null;
+  // Each along its road, as its street divides it where there are streets.
+  const draw = () => {
+    if (shown) { out.object.remove(shown); shown.geometry.dispose(); shown.material.dispose(); shown = null; }
+    const bridges: RegionNode[] = [];
+    walk(ctx.tree, n => { if (n.kind === 'bridge') bridges.push(n); });
+    const lines = new Map((ctx.tree.data?.roads ?? []).map(r => [r.id, r.points])), roads = withStreets ? blocksOf(ctx.tree).net.roads : undefined;
+    const deck: number[] = [], shade: number[] = [], color = new THREE.Color();
+    out.decks = bridges.flatMap(b => {
+      const id = String(b.attrs.road), points = lines.get(id), at = roads?.get(id);
+      if (!points || points.length < 2) return [];
+      const d = deckOf(b.geometry.footprint, at?.line ?? points, at?.x ?? null, out.heightAt, DECK);
+      for (const p of d.pos) deck.push(p);
+      for (let i = 0; i < d.rgb.length; i += 3) { color.setRGB(d.rgb[i] / 255, d.rgb[i + 1] / 255, d.rgb[i + 2] / 255, THREE.SRGBColorSpace); shade.push(color.r, color.g, color.b); }
+      return [{ footprint: b.geometry.footprint, topAt: d.topAt }];
+    });
+    if (deck.length) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(deck, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
+      geo.computeVertexNormals();
+      shown = new THREE.Mesh(geo, new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }));
+      shown.castShadow = true;
+      shown.receiveShadow = true;
+      out.object.add(shown);
+    }
+    out.pickables = shown && pick ? [{ mesh: shown, nodeIdAt: pick }, ...ground] : ground;
+  };
+  draw();
+  out.update = (changed, more) => {
+    // (a bridge lies above the blocks, and so does the street it carries)
+    if (changed.some(aboveBlocks)) draw();
+    paint(changed, more);
+  };
   return out;
 }

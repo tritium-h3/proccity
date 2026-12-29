@@ -807,8 +807,15 @@ update the document's list of departures.
     paints them all.
 
   `cityScene.ts` (renderer, cameras, modes, picking, outlines), `view.ts`
-  (**`setView` draws again only what changed**: a selection moves its outline; after a local edit `Rendered.update`
-  paints over the changed lots and rebuilds their 200 m chunks, old detail staying until the new is derived;
+  (**`setView` draws again only what looks otherwise**, whatever the edit; only the land itself changing (or another stage
+  or height shown) draws it all. `changedPieces` tells which pieces differ, are new or are gone, and `declaredAnew` where
+  users declare something else (a building may look otherwise though nothing stored on it differs). What's painted is a
+  `Picture` (`paint/picture.ts`), keyed by what it's of (a piece, a road, a junction): keys whose paint differs are
+  swapped, in the page and in the paint worker, and what overlaps is painted in an order that comes from the keys, never
+  from when it was made. **A renderer says what one piece paints** (`Paints`), and the same rule draws and updates. The
+  worker repaints the site texture's squares that were touched (`paint/tiles.ts`). Buildings' 200 m chunks are made again
+  where one looks otherwise, old detail staying until the new is derived. An updated view must be the very one drawn from
+  nothing: `update*.test.ts` compare them for real edits (paint, boxes, bridges, curbs, furniture) and their undoing;
   shows the site plus the current stage's regions; `groundHeightAt`; outlines drape over
   the ground), `slabMesh.ts` (merged mesh with a face → node lookup). The terrain renderer
   merges every region's `ground` into one mesh, then smooths it at draw time

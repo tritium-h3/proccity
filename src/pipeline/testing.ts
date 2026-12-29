@@ -50,6 +50,6 @@ export function checking(base: () => CityDoc, first: number) {
     expect(told(part.result)).toEqual(told(whole.result));
     // and nothing else is touched
     const made = new Set(part.result.made);
-    expect(changedPieces(was.tree, part.doc.tree).filter(c => ![...made].some(id => c.after.id === id || c.after.id.startsWith(`${id}/`)))).toEqual([]);
+    expect(changedPieces(was.tree, part.doc.tree).filter(c => { const at = (c.after ?? c.before)!.id; return ![...made].some(id => at === id || at.startsWith(`${id}/`)); })).toEqual([]);
   });
 }

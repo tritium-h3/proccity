@@ -9,7 +9,9 @@ import { attribute, clamp, float, fwidth, max, mix, smoothstep, step, vec3 } fro
 import type { RegionNode } from '../../doc/types.js';
 import { GLASS, TRIM } from '../../levels/palette.js';
 import type { Detail } from '../../levels/types.js';
+import { same } from '../../doc/same.js';
 import type { PickableMesh } from '../renderers/index.js';
+import type { Bands } from '../renderers/layout.js';
 import type { Built, BuildItem } from './build.js';
 import type { BuildRequest } from './worker.js';
 
@@ -21,10 +23,14 @@ const FULL_PX = 55, COARSE_PX = 5, HOLD = 0.8;
 /** at most this many chunks drawn in detail at once (the farthest go back to boxes) */
 const MAX_DETAILED = 120;
 
+/** How a building is drawn: its description, for detail (null: it's only ever a box), and its box's colors. */
+export interface Look { item: BuildItem | null; bands: Bands }
+export interface Stood { building: RegionNode; look: Look }
+
 type Level = 'box' | Detail;
-interface Chunk {
+export interface Chunk {
   key: string;
-  buildings: RegionNode[];
+  buildings: Stood[];
   center: THREE.Vector3;
   radius: number;
   items: BuildItem[];
@@ -97,36 +103,39 @@ export class BuildingDetail {
   /** called when what's drawn changes (the shadow map is redrawn) */
   onChange: (() => void) | null = null;
 
-  /** `boxesOf` makes a chunk's box mesh; `itemOf` a building's drawing input (null: never in detail). */
-  constructor(buildings: RegionNode[], boxesOf: (bs: RegionNode[]) => PickableMesh | null, itemOf: (b: RegionNode) => BuildItem | null) {
-    this.boxesOf = boxesOf;
-    this.itemOf = itemOf;
+  /** `boxesOf` makes a chunk's box mesh. */
+  constructor(buildings: Stood[], private boxesOf: (bs: Stood[]) => PickableMesh | null) {
+    this.group.userData.detail = this; // (for tests)
     this.replace(new Set(), buildings);
   }
-  private boxesOf: (bs: RegionNode[]) => PickableMesh | null;
-  private itemOf: (b: RegionNode) => BuildItem | null;
 
-  /** Takes some buildings away (by id) and adds others. Only their chunks are made again, and those in
-   *  detail stay as they are until they've been derived. */
-  replace(gone: Set<string>, made: RegionNode[]) {
-    const byKey = new Map<string, RegionNode[]>();
-    for (const b of made) {
-      const ring = b.geometry.footprint[0]?.[0];
-      if (!ring?.length) continue;
+  /** Takes some buildings away (by id) and adds others. Only the chunks of those that look otherwise are made
+   *  again, and those in detail stay as they are until they've been derived. */
+  replace(gone: Set<string>, made: Stood[]) {
+    const byKey = new Map<string, Stood[]>(), next = new Map(made.map(s => [s.building.id, s])), kept = new Set<string>();
+    if (gone.size) for (const c of this.chunks) for (const s of c.buildings) if (gone.has(s.building.id)) {
+      const now = next.get(s.building.id), a = s.building, b = now?.building;
+      if (b && same(a.geometry, b.geometry) && a.attrs.height === b.attrs.height && same(s.look, now.look)) kept.add(a.id);
+    }
+    for (const [id, s] of next) {
+      const ring = s.building.geometry.footprint[0]?.[0];
+      if (!ring?.length || kept.has(id)) continue;
       const x = ring.reduce((t, p) => t + p[0], 0) / ring.length, z = ring.reduce((t, p) => t + p[1], 0) / ring.length;
       const key = `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`, l = byKey.get(key);
-      if (l) l.push(b); else byKey.set(key, [b]);
+      if (l) l.push(s); else byKey.set(key, [s]);
     }
     const has = new Set(this.chunks.map(c => c.key));
     for (const key of byKey.keys()) if (!has.has(key))
       this.chunks.push({ key, buildings: [], center: new THREE.Vector3(), radius: 0, items: [], box: null, shown: 'box', stale: false, meshes: [], pending: null, want: 'box', near: Infinity });
+    let changed = false;
     for (const c of this.chunks) {
-      const more = byKey.get(c.key) ?? [], kept = gone.size ? c.buildings.filter(b => !gone.has(b.id)) : c.buildings;
-      if (!more.length && kept.length === c.buildings.length) continue;
-      c.buildings = [...kept, ...more];
+      const more = byKey.get(c.key) ?? [], stay = gone.size ? c.buildings.filter(s => !gone.has(s.building.id) || kept.has(s.building.id)) : c.buildings;
+      if (!more.length && stay.length === c.buildings.length) continue;
+      changed = true;
+      c.buildings = [...stay, ...more];
       if (c.box) { this.group.remove(c.box.mesh); c.box.mesh.geometry.dispose(); (c.box.mesh.material as THREE.Material).dispose(); }
       c.box = this.boxesOf(c.buildings);
-      c.items = c.buildings.map(this.itemOf).filter((x): x is BuildItem => !!x);
+      c.items = c.buildings.flatMap(s => s.look.item ?? []);
       const g = c.box?.mesh.geometry;
       g?.computeBoundingSphere();
       const sphere = g?.boundingSphere ?? new THREE.Sphere();
@@ -137,7 +146,7 @@ export class BuildingDetail {
       if (c.pending) { owners.delete(c.pending.job); c.pending = null; }
       c.stale = c.shown !== 'box';
     }
-    this.onChange?.();
+    if (changed) this.onChange?.();
   }
 
   /** The chunks' box meshes, for picking (a hidden one still picks its building). */
@@ -161,7 +170,7 @@ export class BuildingDetail {
     for (const c of this.chunks) if (c.want === 'box' && c.shown !== 'box') { this.show(c, 'box', []); changed = true; }
     if (changed) this.onChange?.();
     // queue: nearest first, to idle workers
-    const pool = workers();
+    const pool = detailed.length ? workers() : [];
     for (const c of detailed) {
       if (c.want === 'box' || (c.want === c.shown && !c.stale) || c.pending?.level === c.want) continue;
       const free = pool.find(w => !w.busy);

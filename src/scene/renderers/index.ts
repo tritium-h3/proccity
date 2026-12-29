@@ -1,10 +1,10 @@
 // How each stage's regions look, keyed by stage id. Kept out of the stage
 // modules so the generation worker never bundles Three.js.
 
+import type { Changed } from '../../doc/tree.js';
 import type { DeclaredOn } from '../../pipeline/declaredIn.js';
 import type * as THREE from 'three/webgpu';
 import type { DrawnGround } from '../streets/drape.js';
-import type { Painted } from '../paint/index.js';
 import type { Cascade } from '../cascade/cascade.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
 import { renderArterials } from './arterials.js';
@@ -18,6 +18,7 @@ import { renderFurniture, renderStreets } from './streets.js';
 import { renderSubdistricts } from './subdistricts.js';
 import { renderTerrain } from './terrain.js';
 
+export type { Changed };
 export interface RenderContext {
   tree: RegionNode; isCurrent: boolean;
   /** ground heights are drawn × this; anything built on the ground keeps its own height */
@@ -27,8 +28,6 @@ export interface RenderContext {
   /** painted levels around the camera; tinted stages hand it their footprints */
   cascade?: Cascade;
 }
-/** A piece as it was drawn and as it is now. */
-export interface Changed { before: RegionNode; after: RegionNode }
 /** `tree` and `declared` move on with the city when a view is updated: read them when they're needed. */
 export interface PickableMesh {
   mesh: THREE.Mesh;
@@ -45,11 +44,8 @@ export interface Rendered {
   decks?: { footprint: MultiPolygon; topAt(x: number, z: number): number | null }[];
   /** how far what's drawn on the ground stands over it (sidewalks), for walking on */
   raisedAt?(x: number, z: number): number;
-  /** draws some pieces again after an edit to them alone (`ctx` holds the new tree by then), if it can:
-   *  false, and everything is drawn again */
-  update?(changed: Changed[]): boolean;
-  /** paints more footprints over the ground (tinted stages) */
-  paintOver?(polys: Painted[]): void;
+  /** after an edit that left the ground as it was, draws again what looks otherwise (`ctx` holds the new tree by then) */
+  update?(changed: Changed[]): void;
   /** what's drawn changes with the camera (buildings in detail where they're seen) */
   live?: Live;
 }

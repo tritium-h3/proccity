@@ -143,4 +143,4 @@ Each part is merged on its own.
 4. **Streets' answers on their pieces**: lanes, sections, junctions and furniture move off the site and onto the street pieces, and a junction is no longer found by its
    position. `overlay` goes.
 
-Step 6, the view redrawing only what changed, comes after. Until then an edit higher up still redraws the whole view, on top of the times above.
+Step 6, the view redrawing only what changed, came after (built 2026-12-29).

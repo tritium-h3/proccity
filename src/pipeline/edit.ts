@@ -55,10 +55,10 @@ export function ask(doc: CityDoc, { run, pieces }: Work, stages: Stage[]): Asked
         const gather = (n: RegionNode) => { if (n.kind === 'block') old.set(n.id, n); else n.children.forEach(gather); };
         gather(before);
         const put = (n: RegionNode): RegionNode => (n.kind === 'block' ? made.get(n.id) ?? renumbered(old.get(n.id)!, n) : { ...n, children: n.children.map(put) });
-        return put(a.tree);
+        return sharing(before, put(a.tree)) as RegionNode;
       }
       const put = (n: RegionNode): RegionNode => {
-        if (n.kind === 'block') { const m = made.get(n.id); return m ? (part ? sharing(n, m) as RegionNode : m) : n; }
+        if (n.kind === 'block') { const m = made.get(n.id); return m ? sharing(n, m) as RegionNode : n; }
         const children = n.children.map(put);
         return children.every((c, i) => c === n.children[i]) ? n : { ...n, children };
       };
