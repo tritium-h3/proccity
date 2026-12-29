@@ -827,6 +827,7 @@ update the document's list of departures.
   worker repaints the site texture's squares that were touched (`paint/tiles.ts`). Buildings' 200 m chunks are made again
   where one looks otherwise, old detail staying until the new is derived. An updated view must be the very one drawn from
   nothing: `update*.test.ts` compare them for real edits (paint, boxes, bridges, curbs, furniture) and their undoing;
+  a stage's first pieces make another view (`stageShown`: the page shows a stage before it's made); a cascade level painted before an edit and now too fine to repaint is hidden;
   shows the site plus the current stage's regions; `groundHeightAt`; outlines drape over
   the ground), `slabMesh.ts` (merged mesh with a face → node lookup). The terrain renderer
   merges every region's `ground` into one mesh, then smooths it at draw time

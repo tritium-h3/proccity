@@ -3,13 +3,14 @@
 import * as THREE from 'three/webgpu';
 import { expect, it, vi } from 'vitest';
 import { changedPieces, walk } from '../doc/tree.js';
+import { createCityDoc } from '../doc/create.js';
 import type { CityDoc, RegionNode } from '../doc/types.js';
 import { pointIn } from '../editor/reselect.js';
 import { DECISIONS } from '../levels/library.js';
 import type { Declared } from '../levels/types.js';
 import { edits, smallCity, type Edit } from '../pipeline/anyEdit.js';
 import { declaredIn } from '../pipeline/declaredIn.js';
-import { edited } from '../pipeline/testing.js';
+import { edited, remade } from '../pipeline/testing.js';
 import { STAGES } from '../stages/index.js';
 import type { Chunk } from './buildings/detail.js';
 import { Cascade } from './cascade/cascade.js';
@@ -125,6 +126,16 @@ export const twice = (name: string, on: string, first: Declared, then: Declared)
   v.dispose();
 }, 60_000);
 const holds = (n: RegionNode, name: string): boolean => name in (n.data?.building?.decisions ?? {}) || n.children.some(c => holds(c, name));
+
+/** Going on to a stage: the page shows it at once, on the city as it still is, and then with what it makes. */
+export const arriving = (...stages: string[]) => it.each(stages)('the %s view once its pieces are made', stage => {
+  const at = STAGES.findIndex(s => s.id === stage), bare = { ...createCityDoc({ name: 'next', seed: 2, now: 'n', id: 'n', size: 3000, stages: STAGES }), generatedThrough: at - 1 };
+  const was = remade(bare).doc, doc = edited(was, { ...was, generatedThrough: at })!.doc, { v, update } = viewing(was, at);
+  let shown = v;
+  if (!update(was, doc)) { v.dispose(); shown = viewing(doc, at).v; }
+  matches(shown, doc, at, looking(was, doc));
+  shown.dispose();
+}, 60_000);
 
 export const named = (...names: string[]) => (all: Edit[]) => all.filter(e => names.includes(e.name));
 

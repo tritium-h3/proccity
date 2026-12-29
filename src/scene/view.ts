@@ -42,7 +42,7 @@ export interface BuiltView {
   floorAt?: (x: number, z: number) => number;
   /** drawing that follows the camera */
   live?: Live;
-  /** draws again only what looks otherwise, given the pieces that changed; false if the ground did, and with it everything */
+  /** draws again only what looks otherwise, given the pieces that changed; false if all is to be drawn: the ground changed, or a stage's first pieces were made */
   update(v: ViewState, changed: Changed[]): boolean;
 }
 
@@ -50,6 +50,14 @@ function nodesOfStage(tree: RegionNode, stageId: string): RegionNode[] {
   const out: RegionNode[] = [];
   walk(tree, n => { if (n.stage === stageId) out.push(n); });
   return out;
+}
+
+/** The stage whose pieces a view shows: the current one, or, where that has none (it adds none, or they're still being
+ *  made), the newest before it. */
+function stageShown(v: ViewState): string | null {
+  const has = (n: RegionNode, id: string): boolean => n.stage === id || n.children.some(c => has(c, id));
+  if (v.currentStage <= v.generatedThrough) for (let i = Math.min(v.currentStage, v.stages.length - 1); i >= 0; i--) if (has(v.tree, v.stages[i].id)) return v.stages[i].id;
+  return null;
 }
 
 export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
@@ -75,15 +83,12 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
     live = r.live ?? live;
   };
 
-  // The current stage's regions partition the site, so they cover it completely:
+  // The stage's regions partition the site, so they cover it completely:
   // drawing the site ground underneath as well only z-fights with them.
   // A stage that only annotates (buildings adds descriptions, no regions) shows the newest regions
   // before it, through its own renderer.
-  const current = v.stages[v.currentStage];
-  let currentNodes: RegionNode[] = [];
-  if (current && v.currentStage <= v.generatedThrough)
-    for (let i = v.currentStage; i >= 0 && !currentNodes.length; i--) currentNodes = nodesOfStage(v.tree, v.stages[i].id);
-  if (currentNodes.length) add(current.id, currentNodes, true);
+  const of = stageShown(v);
+  if (of) add(v.stages[v.currentStage].id, nodesOfStage(v.tree, of), true);
   else add('site', [v.tree], true);
 
   // Outlines drape on the ground as drawn: the curve lifts it up to several metres at 30 km
@@ -120,7 +125,8 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
     floorAt,
     live,
     update(next, changed) {
-      if (!shown || changed.some(c => groundMoved(c, next.stages))) return false;
+      // (a stage's first pieces take the place of those before them: another view, not this one changed)
+      if (!shown || stageShown(next) !== of || changed.some(c => groundMoved(c, next.stages))) return false;
       const { ctx, r } = shown, before = ctx.tree, again = declaredAnew(ctx.declared, next.declared);
       ctx.tree = next.tree;
       ctx.declared = next.declared ?? ctx.declared;
