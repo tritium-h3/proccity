@@ -97,7 +97,8 @@ It's a usual value, drawn from 80–120% of that.
 **Declared spaces are always met**, in any zone: the yard they're in is made large enough, and the building takes what's left. 0 spaces
 means no parking area, so it goes with `layout.parking: none`.
 
-**Fewer apartment lots without parking**: MR and MCR draw `none` one time in ten, not two in five.
+**Fewer apartment lots without parking**: MR and MCR draw `none` about one time in ten. Now it's one in four for MR and one in two for MCR, and more
+lots end up without, because nothing else fits them.
 
 A parking area is still a rectangle reaching the street, as now. Its size comes from the spaces: rounding up to a row, not
 stopping at the edge of a yard.
