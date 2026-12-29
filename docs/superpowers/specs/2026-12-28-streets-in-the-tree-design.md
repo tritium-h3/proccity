@@ -1,6 +1,6 @@
 # Streets in the tree
 
-Status: agreed (the owner, 2026-12-28), being built. Done: steps 1 and 2. Next: crossings, looked at with the owner.
+Status: agreed (the owner, 2026-12-28), being built. Done: all three steps, but for what "Not yet" says below.
 
 It builds on `2026-12-28-handed-down-design.md`: a piece knows only what the piece above hands it. A street has no piece above it today, so it
 can't be handed anything, and everything about streets is found, stored and edited in its own way.
@@ -154,3 +154,18 @@ alleys, pedestrian streets and squares become levels like any other. None of it 
    - *Not yet:* the answers are still kept on the site (`data.sections`, `data.junctions`, `data.furniture`), and streets and furniture are still `overlay` stages. Both go with the handed-down
      steps that make a piece again only when what it's handed changed: until then `overlay` is what keeps an edit to a street from making the lots again.
 3. **Crossings**, each sub-district laying its own streets. This is the one that changes the city, and it's looked at with the owner.
+   - *Built, and looked at with the owner.* `blocks/crossings.ts` places them, before any sub-district is divided, on every road with a sub-district on each side: as far apart as the sparser
+     side's blocks are deep (or half its collector spacing, over an arterial), every few of them major, a block's length apart. Each has a heading, between the two sides' grids; without
+     it both sides met at the crossing and the street still bent there. Each sub-district is then divided **on its own** (`divideAll`, once each), its cuts trying the crossings on its
+     outline first, and a cut ending on such a road anywhere else costs. So changing one sub-district moves only those touching it.
+   - *Not as planned:* streets aren't paired crossing to crossing through a sub-district first. A cut starts at one crossing and its far end moves to line up with another where one is near, which does it.
+   - Measured over seeds 1–6, streets along land that stays open left out:
+
+     | | before | after |
+     |---|---|---|
+     | carry on across a border street | 777 of 1,577 (49%) | 873 of 1,647 (53%) |
+     | carry on across an arterial | 228 of 1,103 (21%) | 272 of 1,008 (27%) |
+     | the same, across a collector inside a sub-district | 60% | 63% |
+     | blocks filling under 70% of their box | 2,218 of 20,563 | 1,812 of 20,455 |
+
+     A border still stops a few more streets than an ordinary collector does, about as much as before. In seeds 1–4 the median street is 7–23% longer. Lots, empty lots and time are about the same.

@@ -13,6 +13,7 @@ import { junctionCost, snapEnds, type Junctions } from './junctions.js';
 import { traceCut } from './trace.js';
 import { spacing, type SpacingSettings } from '../subdistricts/rules.js';
 import type { Family } from './rules.js';
+import type { Offer } from './crossings.js';
 
 export interface BlockSettings extends SpacingSettings {
   collectorWidth: number; localWidth: number;
@@ -45,6 +46,8 @@ export interface DivideCtx {
   field?: Field;
   /** the ground, for the grade check; none = flat */
   height?: HeightRaster;
+  /** where streets may carry on across the roads round the sub-district */
+  offers?: Offer[];
 }
 
 /** Why a cut's line won't do as a road, or null: a turn over 120° (also on the line simplified as
@@ -174,12 +177,13 @@ export function divideSuperblock(pieces: MultiPolygon[], ctx: DivideCtx): Divide
   return { ...(out.byOwner.get('') ?? { streets: [], strips: [], blocks: [] }), stats: out.stats };
 }
 
-/** Divide every piece of the site in one queue, largest first, each by its own context (step,
- *  family, field, lot size), so a street can carry on from one sub-district into the next. */
+/** Divide pieces in one queue, largest first, each by its own context (step, family, field, lot size), so a street can
+ *  carry on from one into the next. The stage divides each sub-district on its own, from the crossings it's handed. */
 export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats: Record<string, number> } {
   const byOwner = new Map<string, Divided>();
   const stats: Record<string, number> = { rejectedEnds: 0, rejectedSplit: 0, rejectedSize: 0, collectorsSkipped: 0, rejectedCheck: 0, rejectedThin: 0, rejectedSquare: 0, rejectedAngle: 0, edgeRuns: 0, edgeRunM: 0, openEnds: 0, junctionsClose: 0, continued: 0, localOnArterial: 0, crossroads: 0 };
   let routes = 0;
+  const mark = items[0]?.owner ?? '';
   const outOf = (owner: string) => {
     let o = byOwner.get(owner);
     if (!o) byOwner.set(owner, (o = { streets: [], strips: [], blocks: [] }));
@@ -201,7 +205,7 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
   function tryCut(it: Item): boolean {
     const box = obb(it.piece), t = targets(it.ctx);
     if (box.long > t.collectors) {
-      const b = best(it.piece, 'C', candidates(it.piece, box, it.ctx, t), it.ctx);
+      const b = best(it.piece, 'C', candidates(it.piece, box, it.ctx, t, 'C'), it.ctx);
       if (b) { commit(it, b, 'C'); return true; }
       stats.collectorsSkipped++;
     }
@@ -209,8 +213,8 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
     // other way and is big (over ARTERIAL_FALLBACK target blocks): the owner's notes disfavour a
     // local road meeting an arterial, but allow it. Allowed whenever no other cut fitted, it put
     // 130–200 local ends a city back on the arterials; never, it left Rural blocks too big.
-    const b = best(it.piece, 'L', candidates(it.piece, box, it.ctx, t), it.ctx, false)
-      ?? (area(it.piece) > ARTERIAL_FALLBACK * t.depth * t.length || box.long > ARTERIAL_LONG * t.length ? best(it.piece, 'L', candidates(it.piece, box, it.ctx, t), it.ctx, true) : null);
+    const b = best(it.piece, 'L', candidates(it.piece, box, it.ctx, t, 'L'), it.ctx, false)
+      ?? (area(it.piece) > ARTERIAL_FALLBACK * t.depth * t.length || box.long > ARTERIAL_LONG * t.length ? best(it.piece, 'L', candidates(it.piece, box, it.ctx, t, 'L'), it.ctx, true) : null);
     if (b) { if (b.line.some((_, i, l) => (i === 0 || i === l.length - 1) && it.ctx.roads.at(l[i])?.category === 'A')) stats.localOnArterial++; commit(it, b, 'L'); }
     return !!b;
   }
@@ -225,7 +229,7 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
     const w = category === 'C' ? ctx.s.collectorWidth : ctx.s.localWidth, maxRun = EDGE_RUN * t.length;
     const minSide = category === 'C' ? 2 * t.depth + ctx.s.localWidth : 0;
     let top: Best | null = null;
-    for (let line of withCrossroads(cands, ctx, t)) {
+    for (let line of cands) {
       const lineIn = line;
       const ends = [line[0], line[line.length - 1]];
       const onRoad = ends.map(e => !!ctx.roads.at(e)), open = ends.map((e, i) => !onRoad[i] && ctx.openAt(e));
@@ -236,7 +240,7 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
       const cats = ends.map(e => ctx.roads.at(e)?.category);
       if (category === 'C' && (!onRoad.every(o => o) || !cats.some(c => c === 'A' || c === 'C'))) { stats.rejectedEnds++; continue; }
       if (!onArterial && cats.some(c => c === 'A') && category === 'L') { stats.rejectedEnds++; continue; }
-      const run = walks.reduce((m, wk) => m + (wk?.length ?? 0), 0) + open.filter(o => o).length * OPEN_COST;
+      const run = walks.reduce((m, wk) => m + (wk?.length ?? 0), 0) + open.filter(o => o).length * OPEN_COST + ends.filter((e, i) => onRoad[i] && missesOffer(e, ctx)).length * MISS_COST;
       if (top && run >= top.run) continue;
       // A traced cut meeting its road at a slant gets a short square stub there instead, unless
       // the stub itself is too steep (on very steep ground it points straight up the slope).
@@ -279,7 +283,7 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
 
   /** Make the cut, then carry the street on across the roads its ends meet (all but `from`, the
    *  end it arrived by). */
-  function commit(it: Item, b: Best, category: 'C' | 'L', route = `r${routes++}`, from = -1): void {
+  function commit(it: Item, b: Best, category: 'C' | 'L', route = `${mark}r${routes++}`, from = -1): void {
     const { ctx } = it, t = targets(ctx), o = outOf(it.owner);
     const { line, walks, split } = b;
     if (b.snapped) stats.crossroads++;
@@ -341,7 +345,7 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
       if (c) yield c;
     }
     for (const cat of category === 'C' && box.long > t.collectors ? (['C', 'L'] as const) : (['L'] as const)) {
-      const b = best(q.piece, cat, cands(), q.ctx, false);
+      const b = best(q.piece, cat, withCrossroads(cands(), q.ctx, t), q.ctx, false);
       if (!b) continue;
       queue.splice(k, 1);
       stats.continued++;
@@ -358,9 +362,60 @@ const lineDiffAngle = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math
 /** The cut lines to try, best first: each planned line (every stretch of it across the piece, as
  *  an odd-shaped piece can have several), then lines square off the piece's road edges, nearest
  *  its middle first. A piece with a road on one side only can be cut no other way. */
-function* candidates(piece: MultiPolygon, box: Box, ctx: DivideCtx, t: { depth: number; length: number }): Generator<Point2[]> {
+function* candidates(piece: MultiPolygon, box: Box, ctx: DivideCtx, t: { depth: number; length: number }, category: 'C' | 'L'): Generator<Point2[]> {
   const ps = plans(box, t);
   if (!ps.length) return; // small enough: a block
+  yield* fromOffers(piece, box, ctx, t, category);
+  yield* withCrossroads(planned(piece, box, ctx, t, ps), ctx, t);
+}
+
+/** Cuts from the crossings on the piece's outline, those nearest where it would be cut first. */
+function* fromOffers(piece: MultiPolygon, box: Box, ctx: DivideCtx, t: { depth: number; length: number }, category: 'C' | 'L'): Generator<Point2[]> {
+  const along: Point2 = [Math.cos(box.axis), Math.sin(box.axis)], perp: Point2 = [-along[1], along[0]];
+  const offers = (ctx.offers ?? []).filter(o => o.category === 'L' || category === 'C').flatMap(o => {
+    const l = Math.hypot(o.p[0] - o.across[0], o.p[1] - o.across[1]) || 1, n: Point2 = [(o.p[0] - o.across[0]) / l, (o.p[1] - o.across[1]) / l], seed: Point2 = [o.p[0] + n[0] * 0.5, o.p[1] + n[1] * 0.5];
+    return containsPoint(piece, seed) ? [{ o, n, seed }] : [];
+  });
+  if (!offers.length) return;
+  for (const [dir, cut, dim, target] of [[along, perp, box.long, t.length], [perp, along, box.short, t.depth]] as const) {
+    if (dim <= SLACK * target) continue;
+    const best = offers.flatMap(x => {
+      const c = x.n[0] * cut[0] + x.n[1] * cut[1], pos = (x.o.p[0] - box.centre[0]) * dir[0] + (x.o.p[1] - box.centre[1]) * dir[1];
+      return Math.abs(c) >= Math.SQRT1_2 && dim / 2 - Math.abs(pos) >= OFFER_ROOM * target ? [{ ...x, way: (c > 0 ? cut : [-cut[0], -cut[1]]) as Point2, pos: Math.abs(pos) + (x.o.major ? 0 : target) }] : [];
+    }).sort((a, b) => a.pos - b.pos);
+    for (const { o, way } of best) for (const line of fromPoint(piece, ctx, o, way, 3 * box.long)) {
+      const moved = snapEnds(line, ctx.roads, ctx.junctions, SNAP * t.length);
+      if (moved) yield moved;
+      yield line;
+    }
+  }
+}
+// A cut from a crossing leaves this much of a target on each side; its far end moves this share of a block's length to
+// line up with another; and one ending on a road with crossings, but at none of them, costs this many meters.
+const OFFER_ROOM = 0.6, SNAP = 0.3, MISS_COST = 150;
+/** Whether a cut ends on a road with crossings, but not at one. */
+function missesOffer(e: Point2, ctx: DivideCtx): boolean {
+  const near = (ctx.offers ?? []).filter(o => dist2(o.p, e) < 150 ** 2);
+  if (!near.length || near.some(o => dist2(o.p, e) < 4)) return false;
+  const host = ctx.roads.at(e);
+  return near.some(o => ctx.roads.at(o.p) === host);
+}
+/** A cut from a crossing: a stub along its heading, then on the piece's own way, along the field or straight. */
+function* fromPoint(piece: MultiPolygon, ctx: DivideCtx, { p, heading }: Offer, way: Point2, long: number): Generator<Point2[]> {
+  const seed: Point2 = [p[0] + heading[0] * STUB, p[1] + heading[1] * STUB];
+  if (!containsPoint(piece, seed)) return;
+  // (of a line both ways through the stub's end, the half going on)
+  const on = (l: Point2[]): Point2[] => { const i = l.findIndex(q => dist2(q, seed) < 1e-6); return [p, seed, ...l.slice(i + 1)]; };
+  if (ctx.field) {
+    const traced = traceCut(piece, ctx.field, seed, Math.atan2(way[1], way[0]), TRACE_STEP, long);
+    if (traced) { const l = on(traced); if (l.length > 2) yield [p, ...simplifyLine(l.slice(1), 1)]; }
+  }
+  const c = chordThrough(piece, seed, way);
+  if (c) yield [p, seed, c[1]];
+}
+
+/** The planned lines, and those square off its roads. */
+function* planned(piece: MultiPolygon, box: Box, ctx: DivideCtx, t: { depth: number; length: number }, ps: Plan[]): Generator<Point2[]> {
   for (const p of ps) {
     const dir: Point2 = [Math.cos(p.across), Math.sin(p.across)];
     const chords = chordsAlong(piece, p.origin, dir)
