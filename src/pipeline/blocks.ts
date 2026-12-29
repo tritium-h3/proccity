@@ -4,7 +4,7 @@
 // (`anyEdit.ts`).
 
 import { ancestry, attachTo, near, walk } from '../doc/tree.js';
-import type { CityDoc, Override, Point2, RegionData, RegionNode, StageReport } from '../doc/types.js';
+import type { CityDoc, OutlineSide, Override, Point2, RegionData, RegionNode, StageReport } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { makeSlab } from '../grammar/slab.js';
 import { declarer, type Layer } from '../stages/declared.js';
@@ -43,6 +43,13 @@ function namesOf(stages: Stage[]): ReadonlySet<string> {
 }
 const only = <T>(names: ReadonlySet<string>, o: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(o).filter(([k]) => names.has(k)));
 
+/** A block's sides, without what only its lots' addresses use (they're given again where that moved): the streets' names and
+ *  numbers. Which street is which doesn't matter either, only which sides are on the same one. */
+function facing(sides: OutlineSide[]): unknown {
+  const roads = [...new Set(sides.map(s => s.road))];
+  return sides.map(({ from, to, facing, rank, road, street, numbers }) => [from, to, facing, rank, road === undefined ? -1 : roads.indexOf(road), !!street && !!numbers]);
+}
+
 /** A block being made: with a stand-in for the way down to it, holding only what's declared there. */
 export class Made {
   readonly dropped: DroppedOverride[] = [];
@@ -69,8 +76,7 @@ export class Made {
     const { block, all } = this, { sides, relief } = block.data ?? {}, above = ancestry(this.top, block.id).slice(0, -1);
     const given = Object.entries(declarer(all.parameters, this.layer).on(above)).sort(([a], [b]) => (a < b ? -1 : 1));
     const inside = this.overrides.filter(o => Object.keys(o.settings).some(k => k !== 'name')).sort((a, b) => a.id.localeCompare(b.id));
-    // (its lots' numbers aren't in it: they're given again where the street's have moved)
-    return digest(JSON.stringify([all.common, block.geometry.footprint, sides?.map(s => ({ ...s, numbers: undefined })), relief ?? null, given, inside]));
+    return digest(JSON.stringify([all.common, block.geometry.footprint, sides && facing(sides), relief ?? null, given, inside]));
   }
 
   /** The pieces a stage before made in it, with what users declared on them. */

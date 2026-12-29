@@ -1,3 +1,4 @@
+import { countsOf } from '../../pipeline/reports.js';
 import { facesOn } from './sides.js';
 import { describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
@@ -77,7 +78,7 @@ describe('blocks stage', () => {
     }
     const L = [...routes.values()].sort((a, b) => a - b);
     expect(L[L.length >> 1]).toBeGreaterThan(1.3 * 220);
-    expect(tree.data!.blockStats!.continued).toBeGreaterThan(0);
+    expect(countsOf(tree, 'blocks').continued).toBeGreaterThan(0);
     // A route with segments under two different sub-districts.
     const owners = new Map<string, Set<string>>();
     walk(tree, n => {
@@ -182,7 +183,7 @@ describe('blocks at 30 km', () => {
     const L = LARGE_SCALE as unknown as Record<string, Record<string, number>> & { site: number };
     const base = createCityDoc({ name: '30', seed: 1, now: 'n', id: 'o', stages: STAGES });
     const doc = { ...base, site: { size: L.site }, parameters: Object.assign({}, ...STAGES.map(st => L[st.id])), generatedThrough: THROUGH };
-    const stats = generate({ doc, fromStage: 0, stages: STAGES }).tree.data!.blockStats!;
+    const stats = countsOf(generate({ doc, fromStage: 0, stages: STAGES }).tree, 'blocks');
     expect(stats.blocks).toBeGreaterThan(5000);
   }, 300_000);
 });

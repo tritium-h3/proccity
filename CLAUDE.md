@@ -337,7 +337,7 @@ update the document's list of departures.
     dropped (more blocks, no fewer arterial junctions).
   - `crossings.ts`: **where streets may carry on between sub-districts**, placed on the roads between them before either is divided; each sub-district is handed those on its
     outline (`Offer`: a point, a heading shared by both sides, `major` or not). An offer: a side that can't use one leaves the other's street ending there.
-  - `divide.ts`: **each sub-district is divided on its own** (`divideAll`, one queue each), so what one does never depends on the next. Cuts from its crossings are tried first (`fromOffers`), and
+  - `divide.ts`: **each sub-district is divided on its own** (`subdistrict.ts`, by `divideAll`), from what it's handed, so what one does never depends on the next. Cuts from its crossings are tried first (`fromOffers`), and
     a cut ending elsewhere on a road that has some costs (`MISS_COST`). Largest piece first, cut across its long side while it's long, then
     along it while it's deep, positioned so blocks come out near the target size. **A cut that
     meets a collector or local road carries on** into the queued piece beyond (`carryOn`), judged
@@ -710,20 +710,25 @@ update the document's list of departures.
   node's subtree; levels never see randomness), triangle count and build time. **All state is in the
   URL** (`start`, `dec`, …): use it to screenshot a structure. `scene/look.ts` holds the lights and model materials the city and the
   bench share.
-- **`pipeline/`** (`2026-12-28-own-rules-design.md`; parts 1 and 2 built): `generate.ts` takes away what's to be made again and runs the
+- **`pipeline/`** (`2026-12-28-own-rules-design.md`; parts 1–3 built): `generate.ts` takes away what's to be made again and runs the
   stages' rules in order, through `generatedThrough`. Each stage gets its own seed (`stageSeed(citySeed, id, seedOffset)`),
   so regenerating stage k never disturbs earlier stages and undo is exact.
-  **A stage is a place to stop and look; its rules are for a kind of piece**: `run` for the whole site, `block` (`BlockRule`) for one block, or
-  both (blocks: the streets, then each block's zone). A block's rule gets the block and a kit, never the tree: the way down to it is a stand-in
+  **A stage is a place to stop and look; its rules are for a kind of piece**: `run` for the whole site, `subdistrict` for one
+  sub-district, `block` (`BlockRule`) for one block. The blocks stage has all three: each sub-district's streets and blocks (`blocks/subdistrict.ts`), then
+  the streets joined up and named over the site, then each block's zone.
+  **A sub-district's rule is handed plain data** (`hand`: its shape, the roads beside it, what's open beyond it, its crossings, the ground's slope, its settings) and
+  sees nothing else; the digest is of all of that, so nothing has to be listed. Handed the same, it's kept: what was made of it is read back from the tree (`made`).
+  A block's rule gets the block and a kit, never the tree: the way down to it is a stand-in
   holding only the names the rules list (`reads`, `settles`, their settings).
   **A block is made again only if what it's handed changed** (`blocks.ts`; the owner: changes are minimized, but correct): it keeps a digest of
   that (`data.handed`: its shape, sides, relief, what's declared above it and in it). **Anything new a block's rules are to know must be
-  handed to it, and be in the digest.** Its streets' numbers aren't: where only those moved, the page numbers its lots again (`readdressed`).
+  handed to it, and be in the digest.** Its streets' names, numbers
+  and ids aren't (only its lots' addresses use them): where only those moved, the page gives its lots their addresses again (`readdressed`).
   What a piece draws comes from its own stream, never from how many were made before it.
   **An edit has one path**: `rework` (`editor/history.ts`) says which rules run again (`Run`, `run.ts`: the site's from a stage, the blocks', the
   streets') and on which edits' account; `ask` (`edit.ts`) sends only what that needs, and `put` puts back what's made. Everything else stays the
   very same object, which `changedPieces` relies on: **never change a tree in place on the page**. Seed 1: a block's zone 0.03 s, a sub-district's
-  heights 1.2 s, a value the streets are cut by about 3.5 s and then its changed blocks. Sliders generate once they rest.
+  heights 1.2 s, a value the streets are cut by 2–3 s. Sliders generate once they rest.
   **Each piece tells how it went** (`data.report`, `reports.ts`): each block, and the site for the stages that make the whole of it, keeps what each
   stage counted and how users' values fared. The city's (`countsOf`) is the sum, over blocks kept and made alike, so a partial run judges a value
   as a whole one does. The user is told only of what misses more than it did (`told`).

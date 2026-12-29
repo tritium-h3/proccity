@@ -4,9 +4,9 @@
 
 import type { Fared, RegionNode, StageReport } from '../doc/types.js';
 
-/** Every piece that tells: the site, and the blocks. */
+/** Every piece that tells: the site, the sub-districts and the blocks. */
 export function telling(tree: RegionNode, fn: (n: RegionNode) => void): void {
-  if (tree.kind === 'site' || tree.kind === 'block') fn(tree);
+  if (tree.kind === 'site' || tree.kind === 'subdistrict' || tree.kind === 'block') fn(tree);
   if (tree.kind !== 'block') for (const c of tree.children) telling(c, fn);
 }
 

@@ -7,7 +7,7 @@ import { containsPoint } from '../grammar/polygon.js';
 import { readdressed } from '../stages/lots/address.js';
 import type { Stage } from '../stages/types.js';
 import { hadOf } from './blocks.js';
-import type { GenerateRequest, GenerateResult } from './generate.js';
+import { beforeOf, type GenerateRequest, type GenerateResult } from './generate.js';
 import { toldOf } from './reports.js';
 import { runsBlock, runsSite, type Run } from './run.js';
 
@@ -47,7 +47,7 @@ export function ask(doc: CityDoc, { run, pieces }: Work, stages: Stage[]): Asked
   const gone = new Set(stages.filter((s, i) => (whole ? i >= run.site! : s.overlay ? runsSite(run, stages, i) : s.block && !s.run && (!blocks || runsBlock(run, stages, i)))).map(s => s.id));
   const tree = whole && run.site === 0 ? { ...bare, children: [] } : pruneStages(start, gone);
   return {
-    send: { doc: { ...doc, tree }, run, had, told: toldOf(before), ...(part ? { part } : {}) },
+    send: { doc: { ...doc, tree }, run, had, ...(whole ? { before: beforeOf(before, run, stages) } : {}), told: toldOf(before), ...(part ? { part } : {}) },
     put(a) {
       const made = new Map(a.blocks.map(b => [b.id, b])), old = new Map<string, RegionNode>();
       if (whole) {

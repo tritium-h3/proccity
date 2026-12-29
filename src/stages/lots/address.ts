@@ -27,9 +27,10 @@ export function addressed(sides: OutlineSide[], lots: { at: Point2; road?: strin
   return out;
 }
 
-/** A block's lots with their addresses from sides numbered anew: the same block where none moves. */
+/** A block's lots with their addresses from its sides as they are now, the same stretches with their streets named or
+ *  numbered anew: each lot fronts the side it did. */
 export function readdressed(block: RegionNode, sides: OutlineSide[]): RegionNode {
-  const lots = block.children.filter(c => c.kind === 'lot'), nameOf = (l: RegionNode) => String(l.attrs.address ?? '').replace(/^\d+ /, ''), roads = new Map(sides.map(s => [s.street, s.road]));
+  const lots = block.children.filter(c => c.kind === 'lot'), nameOf = (l: RegionNode) => String(l.attrs.address ?? '').replace(/^\d+ /, ''), roads = new Map(block.data!.sides!.map((s, i) => [s.street, sides[i].road]));
   const now = addressed(sides, lots.map(l => ({ at: centroid(l.geometry.footprint), road: roads.get(nameOf(l)) }))), of = new Map(lots.map((l, i) => [l, now[i]]));
   return { ...block, data: { ...block.data, sides }, children: block.children.map(c => { const a = of.get(c); return !a || a === c.attrs.address ? c : { ...c, attrs: { ...c.attrs, address: a } }; }) };
 }

@@ -136,6 +136,9 @@ Each part is merged on its own.
    Two things differ from the design. A rule still lists what it `settles`, as that's how a change to a zone is known to start at the block and not at the streets.
    And a name a rule doesn't list isn't refused: it reads as undeclared, since the way down holds only the names listed.
 3. **The sub-district's rule**, handed its sides, its crossings and the ground's slope, and kept when they're the same.
+   **Built**: `blocks/subdistrict.ts`. Seeds 2 and 3 are the same cities. In seed 1 three blocks differ: a street there had ended on a neighbor's street, not on its own road.
+   A block no longer counts as different when only its streets' names changed. Seed 1, whole edits: block size on one sub-district 2.0–2.9 s (6.5–9.0 before), a step 2.6 s (6.9),
+   a flat's level 2.1 s where no road moves (4.8). A district's type is no faster, as expected.
 4. **Streets' answers on their pieces**: lanes, sections, junctions and furniture move off the site and onto the street pieces, and a junction is no longer found by its
    position. `overlay` goes.
 

@@ -3,27 +3,23 @@
 // gets a zone.
 // Design: docs/superpowers/specs/2026-11-25-blocks-design.md (zones: docs/notes/zoningBlocks.md)
 
-import { settingsAt, settingsFrom, type Names } from '../settings.js';
+import { settingsFrom } from '../settings.js';
 import { NAME_FIELD } from '../../naming/fields.js';
 import { nameStreets, type StreetToName } from './names.js';
 import { chainRoutes } from '../../naming/routes.js';
 import { ancestry, childId, heldBy, walk } from '../../doc/tree.js';
-import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
-import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js';
+import type { MultiPolygon, Point2, RegionData, RegionNode, Settings } from '../../doc/types.js';
+import { area, bounds, centroid } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { TYPE_LABEL } from '../districts/rules.js';
-import { digest } from '../../pipeline/seeds.js';
 import type { BlockRule, SettingField, Stage } from '../types.js';
 import { STEP_BLOCKS, STEPS } from '../subdistricts/rules.js';
-import { divideAll, HARD_GRADE, targets, type BlockSettings, type DivideCtx, type Divided, type Item } from './divide.js';
-import { Junctions } from './junctions.js';
-import { placeCrossings } from './crossings.js';
-import { classifyBoundary, runsOf } from './edges.js';
-import { makeField } from './field.js';
+import type { BlockSettings } from './divide.js';
 import { heightRaster } from './height.js';
-import { obb } from './geometry.js';
+import { developed, laidBefore, streetIds, subdistrict, type Cut, type Handed } from './subdistrict.js';
+import { BLOCKS_NAMES } from './settings.js';
 import { RoadIndex } from './roads.js';
-import { familyOf, smallestLot, ZONES, type Developed } from './rules.js';
+import { ZONES, type Developed } from './rules.js';
 import { rankedRoads } from './rank.js';
 import { facesOn, sidesOf } from './sides.js';
 import { numberSides, type NumberedRoute } from './numbers.js';
@@ -31,7 +27,7 @@ import { reliefOf } from './relief.js';
 import { zoneCandidates } from './zones.js';
 import { none } from '../../levels/decide.js';
 import { joinStreets, streetScope } from '../streets/declared.js';
-import { areaAt, areaOf, beyond, COLLECTOR_WIDTH, type Area } from '../subdistricts/borders.js';
+import { COLLECTOR_WIDTH } from '../subdistricts/borders.js';
 import { STREET_JOG, STREET_TURN } from '../subdistricts/stage.js';
 
 /** Each density step's block depth, length and collector spacing, densest first, grouped per step
@@ -51,19 +47,7 @@ function stepFields(): SettingField[] {
 }
 
 
-export interface StreetData { id: string; points: Point2[]; category: 'C' | 'L'; width: number; route?: string; name?: string }
-
-/** This stage's settings under the names they go by (`level.value`: the level that uses each), the
- *  per-step table's included (`depth5` is `subdistrict.block-depth-5`). */
-export const BLOCKS_NAMES: Names = {
-  collectorWidth: 'subdistrict.collector-width',
-  localWidth: 'subdistrict.local-width',
-  blockSize: 'subdistrict.block-size',
-  localGrade: 'subdistrict.max-grade',
-  ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => i + 1).flatMap(k => [
-    [`depth${k}`, `subdistrict.block-depth-${k}`], [`length${k}`, `subdistrict.block-length-${k}`], [`collectors${k}`, `subdistrict.collector-spacing-${k}`],
-  ])),
-};
+export type StreetData = NonNullable<RegionData['streets']>[number];
 
 const NONE: Settings = {};
 /** A block's zone, among its district's zones whose lots may face a road it borders: the user's holds only where the
@@ -96,135 +80,59 @@ export const blocks: Stage = {
     return streetScope(node, keys);
   },
 
+  subdistrict,
   block: zone,
   decisions: [{ key: 'block.zone', label: 'Zone', type: 'choice', options: ZONES.map(z => ({ value: z, label: z })) }],
 
   run(input) {
-    const { tree, leaves, settings, rng, attr, naming } = input;
-    // Zones are the kernel's, each block's from its own stream, so they never move the cuts.
-    rng(); // (the rows' seed, drawn here before rows moved to the layout stage: the cuts keep theirs)
+    // Each sub-district is divided already, by its own rule (`subdistrict.ts`). Here the streets are joined up across
+    // them and named, and each block is handed what it faces.
+    const { tree, leaves, settings, attr, naming } = input, divided = input.parts as Map<string, { handed: Handed; made: Cut }>;
     const t0 = performance.now();
     const s = settingsFrom(settings, BLOCKS_NAMES) as Settings & BlockSettings;
-    const children = new Map<string, RegionNode[]>();
-
-    // Arterials, as the roads every first cut must end on.
-    let arterialHalf = 12.5;
-    walk(tree, n => { if (n.kind === 'arterial' && typeof n.attrs.width === 'number') arterialHalf = n.attrs.width / 2; });
-    const site0 = bounds(tree.geometry.footprint);
-    const height = heightRaster(tree, (site0.maxX - site0.minX) / 500);
-    const roads = new RoadIndex();
-    for (const r of tree.data?.roads ?? []) roads.add({ points: r.points, category: 'A', half: arterialHalf });
-
-    const streets: StreetData[] = [];
+    const children = new Map<string, RegionNode[]>(), superblocks = developed(leaves);
+    const site = bounds(tree.geometry.footprint), height = heightRaster(tree, (site.maxX - site.minX) / 500);
+    const { arterialHalf, along } = laidBefore(tree), names0 = new Set([...along.values()].map(st => st.name));
+    const streets: StreetData[] = [...along.values()].map(st => ({ ...st }));
     const routeIds = new Map<string, string>();
     const toName: StreetToName[] = [];
-    const stats: Record<string, number> = { subdistricts: 0, blocks: 0, collectors: 0, locals: 0, withCollectors: 0, roadless: 0, roadlessHa: 0 };
-    const superblocks = leaves
-      .filter(n => n.kind === 'subdistrict' && n.attrs['subdistrict.step'] !== 0)
-      .sort((a, b) => a.id.localeCompare(b.id));
-
-    // 1. The streets along the borders are laid already. What's open round each sub-district: water, the site's edge,
-    //    Undeveloped land with no street beside it.
-    const along = new Map<string, StreetData>(), names0 = new Set<string>();
-    walk(tree, n => {
-      if (n.kind !== 'collector') return;
-      const route = String(n.attrs.route), name = String(n.attrs.roadName);
-      for (const { road: id, points } of n.data?.along ?? []) if (points && !along.has(id)) along.set(id, { id, points, category: 'C', width: Number(n.attrs.width), route, name });
-      names0.add(name);
-    });
-    for (const st of along.values()) { streets.push({ ...st }); roads.add({ points: st.points, category: 'C', half: st.width / 2 }); }
-    const dists: (Area & { developed: boolean })[] = [], subs: (Area & { developed: boolean })[] = [];
-    walk(tree, n => {
-      if (n.kind === 'district') dists.push({ ...areaOf(n.geometry.footprint), developed: n.attrs['district.type'] !== 'undeveloped' });
-      if (n.kind === 'subdistrict') subs.push({ ...areaOf(n.geometry.footprint), developed: n.attrs['subdistrict.step'] !== 0 });
-    });
-    const site = bounds(tree.geometry.footprint);
-    const offSite = (p: Point2) => p[0] < site.minX || p[0] > site.maxX || p[1] < site.minZ || p[1] > site.maxZ;
-    const water = tree.children.filter(n => ['sea', 'river', 'pond'].includes(n.kind)).map(n => n.geometry.footprint);
-    const openRound = new Map<string, RoadIndex>();
-    for (const sb of superblocks) {
-      const runs = classifyBoundary(sb.geometry.footprint, (mid, out) => {
-        if (roads.at(mid)) return 'road';
-        const p = beyond(mid, out);
-        if (offSite(p) || water.some(w => containsPoint(w, p))) return 'open';
-        const land = areaAt(subs, p) ?? areaAt(dists, p);
-        return land && !land.developed ? 'open' : 'none';
-      });
-      // No road anywhere round it (a district the arterials never reached): any road here would join
-      // nothing, so it stays one block.
-      if (!runs.flat().some(r => r.kind === 'road')) { stats.roadless++; stats.roadlessHa += Math.round(area(sb.geometry.footprint) / 1e4); }
-      const open = new RoadIndex();
-      for (const line of runsOf(runs, 'open')) open.add({ points: line, category: 'L', half: 0 });
-      openRound.set(sb.id, open);
-    }
-
-    // 2. Place the crossings on the roads between sub-districts, then divide each on its own, handed those along it: what
-    //    one does never depends on the next.
-    const fields = new Map<string, ReturnType<typeof makeField>>();
-    const plans: { sb: RegionNode; ctx: DivideCtx }[] = [];
-    // Each sub-district's settings: set on it or above it (Block size for one district), else the site's.
-    const own = new Map(superblocks.map(sb => [sb.id, settingsAt(k => attr(sb, k), BLOCKS_NAMES, s) as Settings & BlockSettings]));
-    for (const sb of superblocks) {
-      const type = attr(sb, 'district.type') as Developed, family = familyOf(type);
-      const step = Number(sb.attrs['subdistrict.step']), mine = own.get(sb.id)!;
-      const fieldKey = `${family}|${mine.localGrade}`;
-      if (!fields.has(fieldKey)) fields.set(fieldKey, makeField(height, family, mine.localGrade / 100, (HARD_GRADE * mine.localGrade) / 100));
-      // A block must hold one lot of its district's smallest zone (the lots stage's table).
-      const lot = smallestLot(type, step);
-      const open = openRound.get(sb.id)!;
-      const ctx: DivideCtx = {
-        family, step, s: mine, minBlockArea: lot.area, minDepth: lot.depth, rng, roads, junctions: new Junctions(),
-        field: fields.get(fieldKey), height, openAt: p => !!open.at(p),
-      };
-      plans.push({ sb, ctx });
-    }
-    const between = [...(tree.data?.roads ?? []).map(r => ({ points: r.points, half: arterialHalf, category: 'A' as const })), ...[...along.values()].map(st => ({ points: st.points, half: st.width / 2, category: 'C' as const }))];
-    const offers = placeCrossings(between, plans.map(({ sb, ctx }) => { const t = targets(ctx); return { id: sb.id, fp: sb.geometry.footprint, depth: t.depth, length: t.length, collectors: t.collectors, axis: obb(sb.geometry.footprint).axis }; }));
-    const divided = new Map<string, Divided>();
-    for (const { sb, ctx } of plans) {
-      ctx.offers = offers.get(sb.id) ?? [];
-      for (const o of ctx.offers) { const host = roads.at(o.across); if (host) ctx.junctions.add(host, o.across); }
-      const out = divideAll(sb.geometry.footprint.map((poly): Item => ({ owner: sb.id, piece: [poly], ctx })));
-      divided.set(sb.id, out.byOwner.get(sb.id)!);
-      for (const [k, v] of Object.entries(out.stats)) stats[k] = (stats[k] ?? 0) + v;
-    }
+    const stats: Record<string, number> = { roadless: 0, roadlessHa: 0 };
+    // No road anywhere round one (a district the arterials never reached): any road here would join nothing, so it
+    // stays one block.
+    for (const { handed: h } of divided.values()) if (!h.roads.length) { stats.roadless++; stats.roadlessHa += Math.round(area(h.footprint) / 1e4); }
 
     // How the crossings were taken up: by both sides, one or neither.
-    const ends = new Set([...divided.values()].flatMap(d => d.streets.flatMap(st => [st.points[0], st.points.at(-1)!].map(p => p.map(Math.round).join()))));
+    const ends = new Set([...divided.values()].flatMap(({ made: d }) => d.streets.flatMap(st => [st.points[0], st.points.at(-1)!].map(p => p.map(Math.round).join()))));
     const used = (p: Point2) => [-1, 0, 1].some(x => [-1, 0, 1].some(z => ends.has([Math.round(p[0]) + x, Math.round(p[1]) + z].join())));
-    for (const l of offers.values()) for (const o of l) {
+    for (const { handed: { offers } } of divided.values()) for (const o of offers) {
       const kind = o.category === 'C' ? 'Arterial' : o.major ? 'Major' : 'Minor', by = used(o.p) ? (used(o.across) ? 'both' : 'one') : used(o.across) ? 'one' : 'none';
       stats[`${by}${kind}`] = (stats[`${by}${kind}`] ?? 0) + 0.5;
     }
 
     for (const sb of superblocks) {
       const type = attr(sb, 'district.type') as Developed;
-      const out = divided.get(sb.id) ?? { streets: [], strips: [], blocks: [] };
-      stats.subdistricts++;
+      const out = divided.get(sb.id)!.made;
       // A superblock no cut fits is still a block (one child), so it gets a zone like any other.
       const kids: RegionNode[] = [];
       const node = (name: string, kind: string, footprint: MultiPolygon, attrs: Settings): RegionNode =>
         ({ id: childId(sb.id, name), name, kind, stage: 'blocks', geometry: makeSlab(footprint), attrs, children: [] });
       const count = { collector: 0, local: 0 };
       // Streets are numbered within the sub-district that made them, so those of others keep their ids.
-      const mine = `st:${digest(sb.id).slice(0, 6)}`;
+      const mine = streetIds(sb.id);
       let made = 0;
       out.streets.forEach((st, i) => {
         const kind = st.category === 'C' ? 'collector' : 'local', id = `${mine}:${made++}`;
         // A route is named by its first recorded segment.
         let route: string | undefined;
-        if (st.route) { route = routeIds.get(st.route) ?? id; routeIds.set(st.route, route); }
-        streets.push({ id, points: st.points, category: st.category, width: st.width, ...(route ? { route } : {}) });
+        if (st.route) { const cut = `${sb.id}|${st.route}`; route = routeIds.get(cut) ?? id; routeIds.set(cut, route); }
+        streets.push({ id, points: st.points, category: st.category, width: st.width, ...(route ? { route, cut: route } : {}) });
         const stem = attr(sb, 'nameStem');
         toName.push({ id, route, category: st.category, points: st.points, type, stem: typeof stem === 'string' && stem ? stem : undefined });
         kids.push(node(`${kind}:${count[kind]++}`, kind, out.strips[i], { road: id, width: st.width }));
-        stats[st.category === 'C' ? 'collectors' : 'locals']++;
       });
-      if (out.streets.some(st => st.category === 'C')) stats.withCollectors++;
       out.blocks.forEach((b, i) => {
         kids.push(node(`block:${i}`, 'block', b, {}));
       });
-      stats.blocks += out.blocks.length;
       children.set(sb.id, kids);
     }
     // Routes for names and addresses: a cut's carried-on segments, plus streets lined up across a
