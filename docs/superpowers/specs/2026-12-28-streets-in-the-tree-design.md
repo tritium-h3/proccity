@@ -1,6 +1,6 @@
 # Streets in the tree
 
-Status: agreed (the owner, 2026-12-28), being built. Done: steps 1 and 2. Next: crossings, looked at with the owner.
+Status: agreed (the owner, 2026-12-28), being built. Done: all three steps, but for what "Not yet" says below.
 
 It builds on `2026-12-28-handed-down-design.md`: a piece knows only what the piece above hands it. A street has no piece above it today, so it
 can't be handed anything, and everything about streets is found, stored and edited in its own way.
@@ -154,7 +154,7 @@ alleys, pedestrian streets and squares become levels like any other. None of it 
    - *Not yet:* the answers are still kept on the site (`data.sections`, `data.junctions`, `data.furniture`), and streets and furniture are still `overlay` stages. Both go with the handed-down
      steps that make a piece again only when what it's handed changed: until then `overlay` is what keeps an edit to a street from making the lots again.
 3. **Crossings**, each sub-district laying its own streets. This is the one that changes the city, and it's looked at with the owner.
-   - *Built, waiting for the owner to look at it.* `blocks/crossings.ts` places them, before any sub-district is divided, on every road with a sub-district on each side: as far apart as the sparser
+   - *Built, and looked at with the owner.* `blocks/crossings.ts` places them, before any sub-district is divided, on every road with a sub-district on each side: as far apart as the sparser
      side's blocks are deep (or half its collector spacing, over an arterial), every few of them major, a block's length apart. Each has a heading, between the two sides' grids; without
      it both sides met at the crossing and the street still bent there. Each sub-district is then divided **on its own** (`divideAll`, once each), its cuts trying the crossings on its
      outline first, and a cut ending on such a road anywhere else costs. So changing one sub-district moves only those touching it.
