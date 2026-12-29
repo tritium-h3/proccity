@@ -69,7 +69,12 @@ export class Cascade {
     this.far = null;
     this.near = { pending: false, stale: false, want: null, pixel: 0 };
     this.sharp.drop();
-    this.states.forEach((s, i) => { s.shown = null; s.pending = false; s.stale = false; this.levels[i].place.value.w = 0; });
+    this.states.forEach((s, i) => { s.pending = false; this.hide(i); });
+  }
+  private hide(level: number) {
+    const s = this.states[level];
+    s.shown = null; s.stale = false;
+    this.levels[level].place.value.w = 0;
   }
 
   /** What's painted, and the site's own picture of it: `put` takes the squares of it that are painted again. */
@@ -106,7 +111,12 @@ export class Cascade {
     // Coarse levels first: they cover more of the view and are seen sooner.
     for (let i = this.states.length - 1; i >= 0; i--) {
       const s = this.states[i];
-      if (!live[i] || s.pending) continue;
+      if (s.pending) continue;
+      if (!live[i]) {
+        // Too fine to be worth painting, but it's drawn over the coarser ones: not with what has since been painted over.
+        if (s.stale) this.hide(i);
+        continue;
+      }
       const want = place(s.size, focus);
       if (s.shown && !s.stale && accepts(s.shown, want)) continue;
       s.pending = true;
@@ -150,7 +160,8 @@ export class Cascade {
     this.times.push(r.ms);
     if (this.times.length > 50) this.times.shift();
     // The camera moved on while it was painting: drop it; the next update asks again.
-    if (!accepts(place(s.size, this.focus), r.place)) return;
+    // (What it shows is still from before it asked.)
+    if (!accepts(place(s.size, this.focus), r.place)) { s.stale = !!s.shown; return; }
     (lv.texture.image as { data: Uint8Array }).data = r.pixels;
     lv.texture.needsUpdate = true;
     lv.place.value.set(r.place.minX, r.place.minZ, r.place.size, 1);
