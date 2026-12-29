@@ -783,7 +783,9 @@ describe('lot layout: the layout level', () => {
       const r = row('LC', { 'layout.parking': parking }, sampleFootprint(60, 60));
       expect(reachesStreet(r.tree, 60), parking).toBe(true);
       const lot = groundOf(r.tree).filter(g => g.level === 'parking').reduce((a, g) => a + Math.abs(area(g.poly)), 0);
-      expect(lot, parking).toBeLessThan(0.3 * 60 * 60);
+      // (a space of 28 m² for every 25 m² of shop, or a fifth more, and a row's rounding)
+      const floor = [...nodes(r.tree)].filter(n => n.rule === 'massing').reduce((a, n) => a + partsOf(n.shape).reduce((t, p) => t + Math.abs(area(p.poly)), 0), 0) * Number(r.decisions['stack.shop-stories']);
+      expect(lot, parking).toBeLessThan(1.25 * 28 * floor / 25);
     }
   });
 

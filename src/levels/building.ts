@@ -12,8 +12,7 @@ import { choices, HOUSE_STYLES, margins, ROOFS, standsIn, STYLES, suits, WALLS, 
 import { GLASS } from './palette.js';
 import { partsOf, setback, splitHeight } from './shape.js';
 import { choice, number } from './entries.js';
-import { none } from './decide.js';
-import { countCandidates, countName, DECK, followsHeight, heightCandidates, heightName, partsFor, roofFor, STORY, usesOf } from './stories.js';
+import { countName, DECK, followsHeight, heightCandidates, heightName, roofFor, settleStories, STORY, usesOf } from './stories.js';
 import type { Candidates, Decisions, Declared, Entry, Level, RuleKit, Shape, Start } from './types.js';
 
 export const ROLES = ['main', 'garage'] as const;
@@ -70,7 +69,7 @@ export const buildingDecisions: Entry[] = [
   number('stack.office-height', 'Office story height', [STORY.office[0], STORY.office[1]], 0.1, 'm', ON_LOT),
   number('stack.home-height', 'Apartment story height', [STORY.home[0], STORY.home[1]], 0.1, 'm', ON_LOT),
   // (the layout needs these for the height: they're held on the lot)
-  number('stack.shop-stories', 'Shop stories', [0, 30], 1, undefined, ON_LOT),
+  number('stack.shop-stories', 'Shop stories', [0, 37], 1, undefined, ON_LOT),
   number('stack.office-stories', 'Office stories', [0, 42], 1, undefined, ON_LOT),
   number('stack.home-stories', 'Apartment stories', [0, 53], 1, undefined, ON_LOT),
 ];
@@ -107,18 +106,8 @@ export const buildingLevels: Record<string, Level> = {
       if (s.parts) partsOf(base).forEach(p => k.add('foundation', p));
       else k.add('base', base, { 'house.setback': ms });
     }
-    const b = pieces[0], room = b.high - b.low, roof = roofFor(k.declared), parts = partsFor(zoneOf(k), k.declared);
-    // How many stories each use takes, from the ground up: enough to fill the height, where they may.
-    const counts: number[] = [], follows = followsHeight(k.declared);
-    let settled = { n: 0, span: [0, 0] as [number, number] };
-    parts.forEach((p, i) => {
-      const c = countCandidates(p, room, roof, settled, parts.slice(i + 1));
-      if (none(c)) k.refuse(`no room for a story in ${room.toFixed(1)} m`);
-      const n = Number(k.decide(countName(p.use), { ...c, follows }));
-      counts.push(n);
-      settled = { n: settled.n + n, span: [settled.span[0] + n * p.h[0], settled.span[1] + n * p.h[1]] };
-    });
-    // Then how high they are, stretched to meet the roof.
+    // How many stories each use takes, then how high they are, stretched to meet the roof.
+    const b = pieces[0], room = b.high - b.low, roof = roofFor(k.declared), follows = followsHeight(k.declared), { parts, counts } = settleStories(k, zoneOf(k), room);
     const walls: [number, number] = [room - roof[1], room - roof[0]], hs: number[] = [];
     const rest = parts.map((p, i): [number, number] => [counts[i] * p.h[0], counts[i] * p.h[1]]);
     parts.forEach((p, i) => {

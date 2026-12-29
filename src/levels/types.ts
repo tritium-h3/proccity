@@ -223,8 +223,8 @@ export interface RuleKit {
    *  candidate: the piece refuses. When a piece below refuses, this piece tries its decisions again. */
   decide(name: string, candidates: Candidates, options?: Candidates): Decision;
   /** a decision that's what the others in its sum leave (`sum.ts`): its value, neither drawn nor stored. Refuses if
-   *  something else is declared for it. */
-  left(name: string, value: number, options: Candidates): void;
+   *  something else is declared for it (`within`: how near counts as the same, 0.05 unless given). */
+  left(name: string, value: number, options: Candidates, within?: number): void;
   /** this piece can't be built: why */
   refuse(reason: string): never;
   /** hand a piece to a rule (`void` draws nothing), setting attributes on it */

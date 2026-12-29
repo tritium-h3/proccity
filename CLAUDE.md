@@ -674,7 +674,10 @@ update the document's list of departures.
     declared an answer for isn't drawn or stored: it's what's left** (`kit.left`; the inspector says so). A **table** (`rows` in the
     rule) offers parking, garage and drive side only where both sums still work with all that's declared. Usually (the owner,
     2026-12-08: layouts crowded the front) a building stands back by a share of the depth it has to spare (`front`), and its preferred depth
-    is a share of its width (`square`: towers square); a row lines up on its block's setback. `links.ts` (`LINKED`): which decisions
+    is a share of its width (`square`: towers square); a row lines up on its block's setback. **How much is built** (`2026-12-29-how-much-is-built-design.md`,
+    `amounts.ts`): `layout.coverage` and `layout.floor-ratio` are what comes out, unless declared: then they narrow the depth, width and stories
+    (M lots only show them). `layout.spaces` (28 m² each) follows the real floor area, so **the lot settles its buildings' story counts** and hands
+    them down (`storiesFor`). Where cars don't fit, the building is smaller in L and M zones, the parking in H. `links.ts` (`LINKED`): which decisions
     settle each other, so a user's may override a row's. **M zones fill their lots**
     (`fill`, `2026-12-12-m-zone-fills-design.md`): `layout.fill` among `perimeter` (a U round a courtyard,
     open at the back), `bars` (2–4 slabs, `layout.spacing` by height), `strip` (a low strip mall at the back,
@@ -682,8 +685,7 @@ update the document's list of departures.
     `campus` (a grid of 2, 3, 4 or 6), weighted by zone; buildings are rectangles in the lot's frame and the
     lot is cut on every line they make, row by row, ground labeled around them; parking always reaches
     the street (driveways through the front strip, a drive lane down the side to parking behind). **Parking,
-    paths and gardens** (the owner, 2026-12-12): a lot's parking is as much as its building needs
-    (`parkingNeed`: floor area by use), not a band across the lot, and reaches the street itself or by the
+    paths and gardens** (the owner, 2026-12-12): a lot's parking is as much as its building needs, not a band across the lot, and reaches the street itself or by the
     drive (a corner lot's parking behind its building is reached from the side street, with no drive running
     along it; the stage gives slivers of yard under 0.9 m wide, where the layout's straightened corners leave
     a gap at a bending street, to the ground piece beside them; `scripts/parking-check.ts` finds parking

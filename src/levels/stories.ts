@@ -3,8 +3,8 @@
 // is left above it. The layout uses the sum to settle a height that holds the stories declared, and the
 // building to settle the stories in it.
 
-import { fits, isRange } from './decide.js';
-import type { Candidates, Decision, Declared } from './types.js';
+import { fits, isRange, none } from './decide.js';
+import type { Candidates, Decision, Declared, RuleKit } from './types.js';
 
 export type Use = 'shop' | 'office' | 'home';
 export type Span = readonly [number, number];
@@ -27,11 +27,13 @@ export const countName = (u: Use) => `stack.${u}-stories`;
 export const heightName = (u: Use) => `stack.${u}-height`;
 /** Everything a flat-roofed building's height depends on. */
 export const STACK_PARTS = (['shop', 'office', 'home'] as const).flatMap(u => [countName(u), heightName(u)]);
+/** How many stories: by use, and a house's (settled by its lot only where a floor area is declared). */
+export const STORY_COUNTS: ReadonlySet<string> = new Set([...(['shop', 'office', 'home'] as const).map(countName), 'body.stories']);
 /** What's linked to a height, whichever kind of building fills it. */
 export const HEIGHT_PARTS = [...STACK_PARTS, 'body.stories', 'body.story-height'];
 
 /** Whether a building's height or anything it adds up to is declared: then the rest follow it. */
-export const followsHeight = (declared: SeesDeclared): boolean => declared('layout.height') !== undefined || HEIGHT_PARTS.some(n => declared(n) !== undefined);
+export const followsHeight = (declared: SeesDeclared): boolean => declared('layout.height') !== undefined || declared('layout.floor-ratio') !== undefined || HEIGHT_PARTS.some(n => declared(n) !== undefined);
 
 /** What a rule sees declared, by name. */
 export type SeesDeclared = (name: string) => Declared | undefined;
@@ -53,6 +55,10 @@ const times = (n: Span, h: Span): [number, number] => [n[0] ? n[0] * h[0] : 0, n
 /** One use's part of the sum before it's settled: `usual`, how many stories it takes when nothing's said. */
 interface Part { use: Use; h: [number, number]; said: boolean; count: [number, number]; usual: [number, number] }
 
+/** A limit on a building's stories together: how much of it each use's story takes. `firm`: nothing past it can be built; else
+ *  it's only unusual. */
+export interface StoryLimit { per(use: Use): number; span: Span; firm: boolean }
+
 export function partsFor(zone: string, declared: SeesDeclared): Part[] {
   const uses = usesOf(zone);
   return uses.map(use => {
@@ -66,12 +72,22 @@ export const roofFor = (declared: SeesDeclared): [number, number] => spanOf(PARA
 /** How many stories a use may take in `room`, given what's settled below it and what's still to come above:
  *  any that fit are possible; usual are those from which the stories can still reach the roof, in the
  *  numbers its use takes. Where none do, the fullest. */
-export function countCandidates(p: Part, room: number, roof: Span, settled: { n: number; span: Span }, later: Part[]): Candidates {
+export function countCandidates(p: Part, room: number, roof: Span, settled: { n: number; span: Span; loads?: number[] }, later: Part[], limits: StoryLimit[] = []): Candidates {
+  const within = (n: number, x: StoryLimit, i: number) => {
+    const load = (settled.loads?.[i] ?? 0) + n * x.per(p.use), rest = (k: 0 | 1) => later.reduce((t, q) => t + (q.count[k] ? q.count[k] * x.per(q.use) : 0), 0);
+    // (and those still needed to reach its least have the height for it)
+    const short = x.span[0] - load, open = later.filter(q => q.count[1] > 0);
+    const tall = short > 1e-6 && open.length ? Math.min(...open.map(q => Math.ceil(short / x.per(q.use) - 1e-6) * q.h[0])) : 0;
+    return load + rest(0) <= x.span[1] + 1e-6 && load + rest(1) >= x.span[0] - 1e-6 && settled.span[0] + n * p.h[0] + tall <= room - roof[0] + 1e-6;
+  };
   const most = leftOf([room, room - roof[0]], [settled.span, ...later.map(x => times(x.count, x.h))])[1];
   const ns = Array.from({ length: Math.max(0, Math.min(99, Math.floor(most / p.h[0] + 1e-6)) + 1) }, (_, n) => n)
-    .filter(n => n > 0 || settled.n > 0 || later.some(x => x.count[1] > 0));
+    .filter(n => n > 0 || settled.n > 0 || later.some(x => x.count[1] > 0))
+    .filter(n => limits.every((x, i) => !x.firm || within(n, x, i)));
   // (what's declared narrows these when it's decided)
-  const allowed = ns.filter(n => n >= p.count[0] && n <= p.count[1]), some = allowed.filter(n => n > 0);
+  const held = ns.filter(n => n >= p.count[0] && n <= p.count[1]), eased = held.filter(n => limits.every((x, i) => within(n, x, i)));
+  // (past what the rest can go with, only where nothing else is possible: then the least)
+  const allowed = eased.some(n => n > 0) ? eased : held.length && eased.length < held.length ? held.filter(n => n > 0).slice(0, 1) : held, some = allowed.filter(n => n > 0);
   const roomy = some.filter(n => settled.span[0] + n * p.h[0] + later.reduce((t, x) => t + times(x.usual, x.h)[0], 0) + roof[0] <= room + 1e-6);
   const reach = (n: number, usual: boolean) => settled.span[1] + n * p.h[1] + later.reduce((t, x) => t + times(usual ? x.usual : x.count, x.h)[1], 0) + roof[1] >= room - 1e-6;
   const filling = roomy.filter(n => reach(n, true)), usual = filling.filter(n => n >= p.usual[0] && n <= p.usual[1]);
@@ -79,6 +95,21 @@ export function countCandidates(p: Part, room: number, roof: Span, settled: { n:
   // one story of shops under the rest is commoner than two
   const weight = (n: number) => (p.use === 'shop' && later.length ? (n === 1 ? 4 : 1) : 1);
   return { values: ns.map(value => (draw.has(value) ? { value, weight: weight(value) } : { value, unusual: true })) };
+}
+
+/** Settles how many stories each of a zone's uses takes in `room`, from the ground up: enough to fill it, where they may. The lot
+ *  does it, since its parking and its buildings must agree; a building handed its stories only checks them. */
+export function settleStories(k: RuleKit, zone: string, room: number, limits: StoryLimit[] = []): { parts: Part[]; counts: number[] } {
+  const roof = roofFor(k.declared), parts = partsFor(zone, k.declared), counts: number[] = [], follows = followsHeight(k.declared);
+  let settled = { n: 0, span: [0, 0] as [number, number], loads: limits.map(() => 0) };
+  parts.forEach((p, i) => {
+    const c = countCandidates(p, room, roof, settled, parts.slice(i + 1), limits);
+    if (none(c)) k.refuse(`no room for a story in ${room.toFixed(1)} m`);
+    const n = Number(k.decide(countName(p.use), { ...c, follows }));
+    counts.push(n);
+    settled = { n: settled.n + n, span: [settled.span[0] + n * p.h[0], settled.span[1] + n * p.h[1]], loads: settled.loads.map((x, j) => x + n * limits[j].per(p.use)) };
+  });
+  return { parts, counts };
 }
 
 const onGrid = (lo: number, hi: number, step: number): [number, number] => [Math.ceil(lo / step - 1e-6) * step, Math.floor(hi / step + 1e-6) * step].map(x => Number(x.toFixed(6))) as [number, number];
@@ -124,6 +155,15 @@ export function withStories(c: Candidates, needs: ReturnType<typeof heightNeeds>
   const least = Math.max(min, up(needs.fills[0])), most = Math.min(c.max, Math.max(least, down(needs.fills[1])));
   const usual: [number, number] = Math.max(lo, least) <= Math.min(hi, most) ? [Math.max(lo, least), Math.min(hi, most)] : hi < least ? [least, Math.min(most, Math.max(least, down(least * 1.15)))] : [most, most];
   return { ...c, min, usual, follows: true };
+}
+
+/** A height's candidates, for stories that take a height in `span`: at least its least, and usually no more than they fill. */
+export function heightIn(c: Candidates, [lo, hi]: Span): Candidates {
+  if ('values' in c) return c;
+  const up = (x: number) => Math.ceil(x / c.step - 1e-6) * c.step, down = (x: number) => Math.floor(x / c.step + 1e-6) * c.step;
+  const min = Math.max(c.min, up(lo)), most = Math.max(min, Math.min(c.max, down(hi))), [a, b] = c.usual ?? [c.min, c.max];
+  const usual: [number, number] = Math.max(a, min) <= Math.min(b, most) ? [Math.max(a, min), Math.min(b, most)] : b < min ? [min, Math.min(most, Math.max(min, down(min * 1.15)))] : [Math.max(min, up(most * 0.87)), most];
+  return { ...c, min, usual, ...(c.fallback === undefined ? {} : { fallback: Math.min(usual[1], Math.max(usual[0], c.fallback)) }) };
 }
 
 /** Whether a declared value (or none) goes with what an answer to a linked decision allows: one row of a table. */
