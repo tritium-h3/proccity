@@ -155,7 +155,7 @@ export function plans(box: Box, t: { depth: number; length: number }): Plan[] {
 
 export interface Item { owner: string; piece: MultiPolygon; ctx: DivideCtx }
 export interface Divided { streets: Street[]; strips: MultiPolygon[]; blocks: MultiPolygon[] }
-interface Best { run: number; line: Point2[]; walks: (ReturnType<typeof walkToRoad>)[]; split: [MultiPolygon, MultiPolygon, MultiPolygon]; snapped: boolean }
+interface Best { run: number; /** the street's centerline, edge runs included */ points: Point2[]; line: Point2[]; walks: (ReturnType<typeof walkToRoad>)[]; split: [MultiPolygon, MultiPolygon, MultiPolygon]; snapped: boolean }
 
 // Lines moved to line up with a street across the road (`snapEnds`), to count them.
 const snappedLines = new WeakSet<Point2[]>();
@@ -168,6 +168,33 @@ function* withCrossroads(cands: Iterable<Point2[]>, ctx: DivideCtx, t: { depth: 
     if (moved) { snappedLines.add(moved); yield moved; }
     yield line;
   }
+}
+
+/** A street's centerline: the cut, then each edge run half a width inside the outline. */
+function centerline(line: Point2[], walks: Best['walks'], w: number): Point2[] {
+  const offs = walks.map(wk => (wk ? offsetPath(wk.path, (wk.side * w) / 2) : null));
+  return [...(offs[0] ? [...offs[0]].reverse() : [line[0]]), ...line.slice(1, -1), ...(offs[1] ?? [line[line.length - 1]])];
+}
+
+const LOOK = 5; // m
+/** Whether a street lies on the land it's cut from, its whole width, but for its ends (they meet roads at a slant) and
+ *  a graze as long as it's wide. Its strip is clipped to that land, but it's drawn along its line: one that bent
+ *  outside ran into the water. */
+export function onLand(piece: MultiPolygon, points: Point2[], w: number): boolean {
+  const [first, last] = [points[0], points[points.length - 1]], b = bounds(piece);
+  const on = (x: number, z: number) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && containsPoint(piece, [x, z]);
+  let off = 0;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [p, q] = [points[i], points[i + 1]], L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.ceil(L / LOOK);
+    if (!n) continue;
+    const sx = (-(q[1] - p[1]) / L) * w * 0.45, sz = ((q[0] - p[0]) / L) * w * 0.45;
+    for (let k = 0; k < n; k++) {
+      const u = (k + 0.5) / n, x = p[0] + (q[0] - p[0]) * u, z = p[1] + (q[1] - p[1]) * u;
+      if ([first, last].some(e => Math.hypot(e[0] - x, e[1] - z) < w)) continue;
+      if (!on(x + sx, z + sz) || !on(x - sx, z - sz)) { off += L / n; if (off > w) return false; }
+    }
+  }
+  return true;
 }
 
 /** Divide the pieces of one superblock (what's left after its border streets). */
@@ -274,7 +301,9 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
       // worse than the piece it came from (superblocks can be odd shapes to begin with).
       const need = Math.min(SQUARE, SQUARE_KEEP * fill(piece));
       if (![split[1], split[2]].every(side => plans(obb(side), t).length > 0 || fill(side) >= need)) { stats.rejectedSquare++; continue; }
-      top = { run: cost, line, walks, split, snapped: snappedLines.has(line) || snappedLines.has(lineIn) };
+      const points = centerline(line, walks, w);
+      if (!onLand(piece, points, w)) { stats.rejectedOff = (stats.rejectedOff ?? 0) + 1; continue; }
+      top = { run: cost, points, line, walks, split, snapped: snappedLines.has(line) || snappedLines.has(lineIn) };
       if (cost === 0) break;
     }
     return top;
@@ -297,10 +326,7 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
       if (junctionCost(ctx.roads, ctx.junctions, at, t) > 0) { stats.junctionsClose++; stats[`close${host.category}`] = (stats[`close${host.category}`] ?? 0) + 1; }
       ctx.junctions.add(host, at);
     });
-    // The centreline: the cut, then each edge run half a width inside the outline.
-    const offs = walks.map(wk => (wk ? offsetPath(wk.path, (wk.side * w) / 2) : null));
-    const points: Point2[] = [...(offs[0] ? [...offs[0]].reverse() : [line[0]]), ...line.slice(1, -1), ...(offs[1] ?? [line[line.length - 1]])];
-    o.streets.push({ points, category, width: w, route });
+    o.streets.push({ points: b.points, category, width: w, route });
     o.strips.push(split[0]);
     ctx.roads.add({ points: line, category, half: w / 2 });
     for (const wk of walks) if (wk) { ctx.roads.add({ points: wk.path, category, half: w }); stats.edgeRuns++; stats.edgeRunM += Math.round(wk.length); }
