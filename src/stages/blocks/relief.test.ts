@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GroundSurface } from '../../doc/types.js';
 import { rect } from '../../grammar/polygon.js';
-import { heightOn, reliefOf } from './relief.js';
+import { groundUnder, heightOn, reliefOf } from './relief.js';
 
 /** Level to x = 100, then rising 1 in 10. */
 const ground = (up = 0): GroundSurface => ({
@@ -24,5 +24,11 @@ describe('reliefOf', () => {
   });
   it('takes the nearest corner’s height just off its triangles', () => {
     expect(heightOn(reliefOf(rect(200, 0, 300, 100), ground()))(300.5, 0)).toBeCloseTo(10, 2);
+  });
+  it('finds the lowest ground under a building along its sides and inside, not only at its corners', () => {
+    const fp = rect(0, 0, 400, 60), dip = (x: number) => Math.abs(x - 200) / 20;
+    expect(groundUnder(fp, dip)).toEqual({ high: 10, low: 0 });
+    const hole = (x: number, z: number) => (Math.hypot(x - 200, z - 30) < 15 ? -3 : 0); // (touches no side)
+    expect(groundUnder(fp, hole)).toEqual({ high: 0, low: -3 });
   });
 });

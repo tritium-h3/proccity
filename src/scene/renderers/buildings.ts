@@ -6,6 +6,7 @@
 
 import type { RegionNode } from '../../doc/types.js';
 import { answersOf } from '../../stages/declared.js';
+import { groundUnder } from '../../stages/blocks/relief.js';
 import { describe, type Described } from '../../stages/buildings/describe.js';
 import { appearance } from '../../levels/building.js';
 import type { Keyed } from '../paint/picture.js';
@@ -21,6 +22,6 @@ function decidedBands(d: Described | null): Bands | null {
 export const renderBuildings = (nodes: RegionNode[], ctx: RenderContext, over?: Keyed, streets = false): Standing => standing(nodes, ctx, (b, lot, zone, heightAt) => {
   const d = describe(b, lot, ctx.declared), bands = decidedBands(d) ?? bandsByUse(b, zone);
   if (!d) return { item: null, bands };
-  const hs = b.geometry.footprint.flat(2).map(([x, z]) => heightAt(x, z)), floor = Math.max(...hs);
-  return { bands, item: { id: b.id, origin: d.origin, shape: d.shape, given: d.given, decisions: d.decisions, height: Number(b.attrs.height ?? 6), floor, plinth: floor - Math.min(...hs) } };
+  const { high: floor, low } = groundUnder(b.geometry.footprint, heightAt);
+  return { bands, item: { id: b.id, origin: d.origin, shape: d.shape, given: d.given, decisions: d.decisions, height: Number(b.attrs.height ?? 6), floor, plinth: floor - low } };
 }, over, streets);

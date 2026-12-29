@@ -14,6 +14,7 @@ import { addBridges } from './arterials.js';
 import { ZONE_COLOUR } from './blocks.js';
 import type { PickableMesh, RenderContext, StageRenderer } from './index.js';
 import { passOf, rgbaOf, tintedTerrain, touched, visit, type Paints, type Tinted } from './tint.js';
+import { groundUnder } from '../../stages/blocks/relief.js';
 
 const ARTERIAL = '#1c1c1e', COLLECTOR = '#4c4c52', LOCAL = '#a8a8ac', OPEN = '#9aa67e', UNZONED = '#d8d4c8';
 const PIECE: Record<string, string> = {
@@ -103,8 +104,7 @@ export function boxMesh(buildings: Stood[], heightAt: (x: number, z: number) => 
   for (const { building: b, look: { bands: look } } of buildings) {
     starts.push(pos.length / 9);
     ids.push(b.id);
-    const pts = b.geometry.footprint.flat(2), hs = pts.map(([x, z]) => heightAt(x, z));
-    const floor = Math.max(...hs), base = Math.min(...hs) - 0.3, top = floor + Math.min(Number(b.attrs.height ?? 6), look.height ?? Infinity);
+    const { high: floor, low } = groundUnder(b.geometry.footprint, heightAt), base = low - 0.3, top = floor + Math.min(Number(b.attrs.height ?? 6), look.height ?? Infinity);
     let lo = base;
     for (const band of look.bands) {
       const hi = band.to === null ? top : Math.min(top, floor + band.to);

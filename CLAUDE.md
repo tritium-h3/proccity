@@ -460,7 +460,7 @@ update the document's list of departures.
   own style a user set is freed from them). A row
   block decides `building.row` (uniform, one style, eclectic) and so the style and colors for its lots. A
   building refusing everything keeps no description (drawn as the layout's box). Plinths from the block's
-  relief. Seed 1: 20.3k of 21.7k buildings described (L and T houses wait for wings), 7 s; the save grows
+  relief, asked all along a building's sides and inside (`groundUnder`, when drawn too): at its corners alone, long ones floated over dips. Seed 1: 20.3k of 21.7k buildings described (L and T houses wait for wings), 7 s; the save grows
   to 62 MB (6.9 MB gzipped). A stage adding no regions shows the newest
   regions before it (`view.ts`). Drawn by `scene/renderers/buildings.ts`: the layout's painted lots, and the
   buildings in 200 m chunks (`scene/buildings/detail.ts`), each boxes colored from the decisions
@@ -870,8 +870,8 @@ update the document's list of departures.
   (draped every site/300) were dropped once the cascade made painted strips sharp, since at eye
   level they floated over or sank into the curved ground. **Bridge decks** stay geometry
   (`addBridges`), and their heights feed `BuiltView.surfaceAt`.
-  **Height exaggeration** (the toolbar's Height ×, 1–4, default 2, kept in localStorage, not in
-  the city) stretches only the drawn ground and water (`RenderContext.exaggeration`). Anything
+  **Height exaggeration** (the toolbar's Height ×, 1–4, default 1 (the owner, 2026-12-29), kept in localStorage, not in
+  the city; drawn once the slider rests, since it draws the whole city again) stretches only the drawn ground and water (`RenderContext.exaggeration`). Anything
   built on the ground (bridge decks, outlines, later buildings) sits on the stretched
   ground at its real height above it, so structures are deliberately out of scale. That's the
   owner's call. Generation always uses real heights.
