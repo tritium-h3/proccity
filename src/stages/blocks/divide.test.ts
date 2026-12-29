@@ -1,10 +1,10 @@
 import { BLOCKS_NAMES } from './settings.js';
 import { settingsFrom } from '../settings.js';
 import { describe, expect, it } from 'vitest';
-import type { Point2 } from '../../doc/types.js';
+import type { MultiPolygon, Point2 } from '../../doc/types.js';
 import { rect } from '../../grammar/polygon.js';
 import { defaultsFor } from '../settings.js';
-import { divideAll, divideSuperblock, type BlockSettings, type DivideCtx } from './divide.js';
+import { divideAll, divideSuperblock, onLand, type BlockSettings, type DivideCtx } from './divide.js';
 import { Junctions } from './junctions.js';
 import { checkPartition } from '../../grammar/partition.js';
 import { makeSlab } from '../../grammar/slab.js';
@@ -123,5 +123,16 @@ describe('dividing the site in one queue', () => {
     ctx.step = 3;
     const out = divideAll([{ owner: '', piece: rect(0, 0, 900, 100), ctx }]);
     expect(out.byOwner.get('')!.streets.length).toBeGreaterThan(0);
+  });
+});
+
+describe('onLand', () => {
+  it('keeps a street on the land it’s cut from, its whole width, but for its ends', () => {
+    // a shore slanting across the far corner
+    const land: MultiPolygon = [[[[0, 0], [400, 0], [400, 100], [200, 300], [0, 300]]]];
+    expect(onLand(land, [[100, 0], [100, 300]], 12)).toBe(true);
+    expect(onLand(land, [[0, 150], [345, 150]], 12)).toBe(true); // (ends on the shore)
+    expect(onLand(land, [[0, 200], [370, 200], [390, 110]], 12)).toBe(false); // bends out over the water
+    expect(onLand(land, [[0, 2], [400, 2]], 12)).toBe(false); // half of it off the edge
   });
 });

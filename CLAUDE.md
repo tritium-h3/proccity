@@ -362,7 +362,7 @@ update the document's list of departures.
     stretch across an odd shape), traced along the field, then straight, then square off the
     piece's road edges. **The local Max grade is a preference** (`gradeCost`, the owner, after
     slope Town cores stayed as 100 ha blocks): metres over it cost, and only past 3× it is a road
-    refused. Rejected: kinks over 120°, self-crossing, a side under a lot (`smallestLot`), a side
+    refused. Rejected: a line leaving its land anywhere but at its ends (`onLand`: it's drawn along its line, and stubs bent out over the water), kinks over 120°, self-crossing, a side under a lot (`smallestLot`), a side
     narrow enough not to be cut lengthwise again (`rectWidth`, from area and outline: curved
     strips fooled the box) that isn't a lot deep throughout (`solidity`: erode, dilate; no worse
     than its parent will do), and, the owner's ask, wedges: a final block fills 70% of its box,
