@@ -40,9 +40,10 @@ describe('resolveOverrides', () => {
     expect(r.dropped[0].reason).toBe('no-region');
   });
 
-  it('drops invalid values and unknown keys', () => {
-    const r = resolveOverrides(debugGrid, cells, [ov([0, 0], { colour: 'pink' }), ov([0, 0], { height: 3 })]);
-    expect(r.dropped.map(d => d.reason)).toEqual(['invalid-setting', 'invalid-setting']);
+  it('drops invalid values, and keeps those by a name nothing knows', () => {
+    const r = resolveOverrides(debugGrid, cells, [ov([0, 0], { colour: 'pink' }), ov([0, 0], { 'window.shutters': 3 })]);
+    expect(r.dropped.map(d => d.reason)).toEqual(['invalid-setting']);
+    expect(r.kept.map(o => o.settings)).toEqual([{ 'window.shutters': 3 }]);
   });
 
   it('lets the newer of two overrides on the same region and key win', () => {

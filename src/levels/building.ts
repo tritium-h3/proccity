@@ -62,16 +62,16 @@ export const buildingStart: Start = {
 
 const ON_LOT = { setAt: 'layout' };
 export const buildingDecisions: Entry[] = [
-  choice('building.role', 'Role', ROLES, { labels: { main: 'Main building' } }),
-  choice('building.style', 'Style', Object.keys(STYLES)),
+  choice('building.role', 'Role', ROLES, { labels: { main: 'Main building' }, help: 'What the building is on its lot: the main one or a garage. The layout says; it isn\u2019t drawn' }),
+  choice('building.style', 'Style', Object.keys(STYLES), { help: 'The look everything below follows: its form, roof, colors and windows' }),
   choice('building.row', 'Row alike', ['uniform', 'one-style', 'eclectic'], { setAt: 'block', help: 'How alike a row\u2019s buildings are: one style and its colors, one style, or each its own' }),
-  number('stack.shop-height', 'Shop story height', [STORY.shop[0], STORY.shop[1]], 0.1, 'm', ON_LOT),
-  number('stack.office-height', 'Office story height', [STORY.office[0], STORY.office[1]], 0.1, 'm', ON_LOT),
-  number('stack.home-height', 'Apartment story height', [STORY.home[0], STORY.home[1]], 0.1, 'm', ON_LOT),
+  number('stack.shop-height', 'Shop story height', [STORY.shop[0], STORY.shop[1]], 0.1, 'm', { ...ON_LOT, help: 'Floor to floor, for stories of shops' }),
+  number('stack.office-height', 'Office story height', [STORY.office[0], STORY.office[1]], 0.1, 'm', { ...ON_LOT, help: 'Floor to floor, for stories of offices' }),
+  number('stack.home-height', 'Apartment story height', [STORY.home[0], STORY.home[1]], 0.1, 'm', { ...ON_LOT, help: 'Floor to floor, for stories of apartments' }),
   // (the layout needs these for the height: they're held on the lot)
-  number('stack.shop-stories', 'Shop stories', [0, 37], 1, undefined, ON_LOT),
-  number('stack.office-stories', 'Office stories', [0, 42], 1, undefined, ON_LOT),
-  number('stack.home-stories', 'Apartment stories', [0, 53], 1, undefined, ON_LOT),
+  number('stack.shop-stories', 'Shop stories', [0, 37], 1, undefined, { ...ON_LOT, help: 'How many stories are shops, from the ground up' }),
+  number('stack.office-stories', 'Office stories', [0, 42], 1, undefined, { ...ON_LOT, help: 'How many stories are offices, above any shops' }),
+  number('stack.home-stories', 'Apartment stories', [0, 53], 1, undefined, { ...ON_LOT, help: 'How many stories are apartments, above any shops and offices' }),
 ];
 
 export const buildingLevels: Record<string, Level> = {

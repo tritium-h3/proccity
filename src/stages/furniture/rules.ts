@@ -8,18 +8,18 @@ import type { Section } from '../streets/section.js';
 
 const choice = (key: string, label: string, options: [string, string][], help?: string): Entry => ({ key, label, type: 'choice', options: options.map(([value, l]) => ({ value, label: l })), ...(help ? { help } : {}) });
 export const CURBSIDE_DECISIONS: Entry[] = [
-  { key: 'curbside.trees', label: 'Trees', type: 'boolean' },
-  choice('curbside.tree-shape', 'Tree shape', [['round', 'Round'], ['cone', 'Cone'], ['column', 'Column']]),
-  { key: 'curbside.tree-spacing', label: 'Tree spacing', type: 'number', min: 5, max: 60, step: 0.5, unit: 'm' },
-  choice('curbside.lights', 'Street lights', [['along', 'Along the street'], ['junctions', 'At junctions'], ['none', 'None']]),
-  choice('curbside.light-style', 'Light style', [['modern', 'Modern'], ['plain', 'Plain'], ['old-fashioned', 'Old-fashioned']]),
-  { key: 'curbside.light-spacing', label: 'Light spacing', type: 'number', min: 10, max: 100, step: 1, unit: 'm' },
+  { key: 'curbside.trees', label: 'Trees', type: 'boolean', help: 'Whether trees line the street' },
+  choice('curbside.tree-shape', 'Tree shape', [['round', 'Round'], ['cone', 'Cone'], ['column', 'Column']], 'The shape of the trees\u2019 crowns'),
+  { key: 'curbside.tree-spacing', label: 'Tree spacing', type: 'number', min: 5, max: 60, step: 0.5, unit: 'm', help: 'From one tree to the next' },
+  choice('curbside.lights', 'Street lights', [['along', 'Along the street'], ['junctions', 'At junctions'], ['none', 'None']], 'Where street lights stand'),
+  choice('curbside.light-style', 'Light style', [['modern', 'Modern'], ['plain', 'Plain'], ['old-fashioned', 'Old-fashioned']], 'What the street lights look like'),
+  { key: 'curbside.light-spacing', label: 'Light spacing', type: 'number', min: 10, max: 100, step: 1, unit: 'm', help: 'From one street light to the next, where they stand along the street' },
   { key: 'curbside.power-lines', label: 'Power lines', type: 'boolean', help: 'Overhead, on poles; elsewhere they run underground' },
   choice('curbside.power-side', 'Power lines’ side', [['left', 'Left'], ['right', 'Right']], 'One side for the whole street'),
   { key: 'curbside.hydrants', label: 'Hydrants', type: 'boolean', help: 'Low-density suburbs and rural land draw on wells' },
-  { key: 'curbside.bus-shelters', label: 'Bus shelters', type: 'boolean' },
-  { key: 'curbside.benches', label: 'Benches', type: 'boolean' },
-  { key: 'curbside.trash-cans', label: 'Trash cans', type: 'boolean' },
+  { key: 'curbside.bus-shelters', label: 'Bus shelters', type: 'boolean', help: 'Whether buses stop here, with shelters to wait in' },
+  { key: 'curbside.benches', label: 'Benches', type: 'boolean', help: 'Whether there are benches along the sidewalk' },
+  { key: 'curbside.trash-cans', label: 'Trash cans', type: 'boolean', help: 'Whether there are trash cans along the sidewalk' },
 ];
 export const TREES = 'curbside.trees', HYDRANTS = 'curbside.hydrants', SHELTERS = 'curbside.bus-shelters', BENCHES = 'curbside.benches', CANS = 'curbside.trash-cans';
 type Chances = Record<string, Record<'A' | 'C' | 'L', number>>;

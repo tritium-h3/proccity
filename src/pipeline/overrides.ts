@@ -9,7 +9,7 @@ import { containsPoint } from '../grammar/polygon.js';
 import { isSeveral, showDeclared } from '../levels/decide.js';
 import type { Declarations } from '../levels/types.js';
 import { isValidValue } from '../stages/settings.js';
-import { settableOn, settingNamed } from '../stages/values.js';
+import { nameKnown, settableOn, settingNamed } from '../stages/values.js';
 import { pieceKey, type Layer } from '../stages/declared.js';
 import type { Stage } from '../stages/types.js';
 import { near } from '../doc/tree.js';
@@ -51,6 +51,7 @@ export function resolveOverrides(stage: Stage, created: RegionNode[], overrides:
     }
     const schema = stage.overridable?.[node.kind] ?? [];
     const bad = Object.entries(o.settings).find(([k, v]) => {
+      if (!nameKnown(stages, k)) return false; // kept, and read by nothing
       const field = schema.find(f => f.key === k) ?? valueField(k, node.kind);
       return !field || !isValidValue(field, v);
     });

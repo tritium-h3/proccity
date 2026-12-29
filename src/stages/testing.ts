@@ -84,7 +84,7 @@ export const SMALL_SCALE = {
   site: 2000,
   terrain: { 'site.cell-size': 120, 'site.region-size': 20, 'site.pond-size': 4, 'site.relief': 150, 'site.river-width': 40, 'site.flat-width': 2 },
   districts: { 'region.district-size': 8 },
-  arterials: { 'district.spacing': 700, 'district.usable-width': 60, 'district.curve-radius': 60 },
+  arterials: { 'district.gateway-spacing': 700, 'district.usable-width': 60, 'district.curve-radius': 60 },
 };
 
 /** The 30 km defaults before the 10 km defaults (2026-11-25), for tests of the 30 km scale. */
@@ -92,5 +92,5 @@ export const LARGE_SCALE = {
   site: 30000,
   terrain: { 'site.cell-size': 1800, 'site.region-size': 4500, 'site.pond-size': 900, 'site.relief': 600, 'site.river-width': 150, 'site.flat-width': 2 },
   districts: { 'region.district-size': 1800 },
-  arterials: { 'district.spacing': 2000, 'district.usable-width': 300, 'district.curve-radius': 150 },
+  arterials: { 'district.gateway-spacing': 2000, 'district.usable-width': 300, 'district.curve-radius': 150 },
 };

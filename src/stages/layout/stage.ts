@@ -185,7 +185,7 @@ export const layout: Stage = {
 };
 
 /** What a zoning rule says of how much is built on a lot. */
-const AMOUNTS = new Set(['layout.coverage', 'layout.floor-ratio', 'layout.spaces']);
+const AMOUNTS = new Set(['layout.coverage', 'layout.floor-area-ratio', 'layout.parking-spaces']);
 
 /** How deep a lot is behind its front, if its zone's building fits on it: at most, and on average across it. */
 function depthOf(lot: RegionNode, zone: string): [number, number] | null {

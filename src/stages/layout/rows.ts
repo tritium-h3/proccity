@@ -70,7 +70,7 @@ export function blockRow(zone: string, block: Piece, kernel: CityKernel, shares:
   const back = heldTo(part('layout.back-yard', [0, 0], [0, Infinity]), says('layout.back-yard'))[0], room = Math.floor((least - Math.max(back, BACK[zone] ?? 0)) * 2) / 2;
   const front = part('layout.setback', t.setback, [0, 20]), body = part('layout.building-depth', t.depth, [6, 60]);
   // and no more nor less of each lot than what's declared to be covered
-  const cover = spanDeclared(says('layout.coverage')), floors = spanDeclared(says('layout.floor-ratio')), covered = cover ? cover[1] * mean[0] : Infinity;
+  const cover = spanDeclared(says('layout.coverage')), floors = spanDeclared(says('layout.floor-area-ratio')), covered = cover ? cover[1] * mean[0] : Infinity;
   if (cover?.[0]) { const lo = Math.min(60, Math.ceil(cover[0] * mean[1] * 2) / 2); body.usual = [Math.max(body.usual[0], lo), Math.max(body.usual[1], lo)]; }
   /** as usual, or as near as what's left for it allows */
   const within = (p: Part, most: number): Candidates => halfMeters([Math.min(p.usual[0], Math.max(p.possible[0], most)), Math.min(p.usual[1], Math.max(p.possible[0], most))], [p.possible[0], p.possible[1]]);

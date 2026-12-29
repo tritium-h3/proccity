@@ -106,7 +106,7 @@ describe('a lot’s footprint', () => {
   it('leaves the drive the side with room for it', () => {
     for (let seed = 1; seed < 30; seed++) {
       const v = valuesOf(lay('LR', sampleFootprint(15, 40), user({ 'layout.left-yard': 2, 'layout.parking': 'drive', 'layout.garage': 'none' }), stream(seed)));
-      expect(v['layout.drive']).toBe('right');
+      expect(v['layout.drive-side']).toBe('right');
     }
   });
 

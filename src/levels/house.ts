@@ -238,19 +238,19 @@ const widest = (f: (s: Style) => readonly number[]): [number, number] => { const
 
 /** What the house, its body, walls and roof decide (a flat roof's too, whatever stands under it). */
 export const houseDecisions: Entry[] = [
-  number('house.overhang', 'Eaves overhang', widest(s => s.overhang), 0.05, 'm'),
-  number('body.stories', 'Stories', widest(s => s.stories), 1, undefined, { setAt: 'layout' }),
-  number('body.story-height', 'Story height', STORY, 0.1, 'm', { setAt: 'layout' }),
-  choice('wall.color', 'Wall color', Object.keys(WALLS)),
-  choice('wall.window-style', 'Windows', Object.keys(WINDOWS)),
-  choice('roof.form', 'Roof form', ['gable', 'hip', 'mansard', 'flat']),
-  choice('roof.color', 'Roof color', Object.keys(ROOFS)),
-  choice('roof.ridge', 'Ridge', ['along', 'across'], { labels: { along: 'Along the front', across: 'Front to back' } }),
-  number('roof.pitch', 'Roof pitch', widest(s => s.pitch), 1, '°'),
-  number('roof.lower-pitch', 'Mansard lower pitch', MANSARD.lower, 1, '°'),
-  number('roof.break', 'Mansard break', MANSARD.break, 0.1, 'm'),
-  number('roof.upper-pitch', 'Mansard upper pitch', MANSARD.upper, 1, '°'),
-  number('roof.parapet', 'Parapet', PARAPET, 0.1, 'm'),
+  number('house.overhang', 'Eaves overhang', widest(s => s.overhang), 0.05, 'm', { help: 'How far the eaves reach past the walls' }),
+  number('body.stories', 'Stories', widest(s => s.stories), 1, undefined, { setAt: 'layout', help: 'How many stories a house has below its roof' }),
+  number('body.story-height', 'Story height', STORY, 0.1, 'm', { setAt: 'layout', help: 'Floor to floor, in a house' }),
+  choice('wall.color', 'Wall color', Object.keys(WALLS), { help: 'The color of the outside walls' }),
+  choice('wall.window-style', 'Windows', Object.keys(WINDOWS), { help: 'How large the windows are, and how close together' }),
+  choice('roof.form', 'Roof form', ['gable', 'hip', 'mansard', 'flat'], { help: 'The shape of the roof' }),
+  choice('roof.color', 'Roof color', Object.keys(ROOFS), { help: 'The color of the roof' }),
+  choice('roof.ridge', 'Ridge', ['along', 'across'], { labels: { along: 'Along the front', across: 'Front to back' }, help: 'Which way the top of the roof runs' }),
+  number('roof.pitch', 'Roof pitch', widest(s => s.pitch), 1, '°', { help: 'How steep a gable or hip roof is' }),
+  number('roof.lower-pitch', 'Mansard lower pitch', MANSARD.lower, 1, '°', { help: 'How steep a mansard roof is below its break' }),
+  number('roof.break', 'Mansard break', MANSARD.break, 0.1, 'm', { help: 'How far up a mansard roof turns from steep to shallow' }),
+  number('roof.upper-pitch', 'Mansard upper pitch', MANSARD.upper, 1, '°', { help: 'How steep a mansard roof is above its break' }),
+  number('roof.parapet', 'Parapet', PARAPET, 0.1, 'm', { help: 'How high the wall round a flat roof stands above it' }),
 ];
 
 export const houseLevels: Record<string, Level> = {

@@ -679,7 +679,7 @@ describe('lot layout: the layout level', () => {
 
   it('puts a garage door where the drive meets the house, or on a detached garage', () => {
     for (const garage of ['house', 'detached']) {
-      const { tree } = lotOf({ 'layout.parking': 'drive', 'layout.drive': 'left', 'layout.garage': garage });
+      const { tree } = lotOf({ 'layout.parking': 'drive', 'layout.drive-side': 'left', 'layout.garage': garage });
       const doors = [...nodes(tree)].filter(n => n.rule === 'massing').flatMap(n => partsOf(n.shape).flatMap(p => p.sides.flatMap(s => s.entrances)));
       expect(doors.filter(e => e.kind === 'vehicle'), garage).toHaveLength(1);
     }
@@ -806,13 +806,13 @@ describe('lot layout: the layout level', () => {
     });
 
     it('puts several buildings on a lot for bars and campuses', () => {
-      expect(builds(fillOf('MR', 'bars', { 'layout.count': 3, 'layout.parking': 'none' }).tree)).toHaveLength(3);
-      expect(builds(fillOf('MO', 'campus', { 'layout.count': 4, 'layout.building-depth': 20 }).tree)).toHaveLength(4);
-      expect(builds(fillOf('MC', 'strip', { 'layout.count': 2 }).tree)).toHaveLength(3);
+      expect(builds(fillOf('MR', 'bars', { 'layout.building-count': 3, 'layout.parking': 'none' }).tree)).toHaveLength(3);
+      expect(builds(fillOf('MO', 'campus', { 'layout.building-count': 4, 'layout.building-depth': 20 }).tree)).toHaveLength(4);
+      expect(builds(fillOf('MC', 'strip', { 'layout.pad-count': 2 }).tree)).toHaveLength(3);
     });
 
     it('wraps a perimeter round a courtyard, open at the back: one building of three parts', () => {
-      const r = fillOf('MCR', 'perimeter', { 'layout.court': 'garden' });
+      const r = fillOf('MCR', 'perimeter', { 'layout.courtyard': 'garden' });
       const [b] = builds(r.tree);
       expect(builds(r.tree)).toHaveLength(1);
       expect(partsOf(b.shape)).toHaveLength(3);

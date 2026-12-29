@@ -31,8 +31,8 @@ Seeds 1 and 4, medians, first number seed 1:
 | decision | what it is |
 |---|---|
 | `layout.coverage` (new) | the share of the lot under a roof, garages included |
-| `layout.floor-ratio` (new) | the main buildings' floor area, all stories, ÷ the lot's area |
-| `layout.spaces` (new) | how many cars park on the lot, outside a drive or garage |
+| `layout.floor-area-ratio` (new) | the main buildings' floor area, all stories, ÷ the lot's area |
+| `layout.parking-spaces` (new) | how many cars park on the lot, outside a drive or garage |
 
     coverage × lot area    = building width × building depth (less an L's or T's notches, plus a detached garage)
     floor ratio × lot area = that footprint (no garage) × stories

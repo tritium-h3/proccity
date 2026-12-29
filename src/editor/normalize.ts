@@ -1,6 +1,5 @@
 import { pruneStages } from '../doc/tree.js';
 import type { CityDoc, StageState } from '../doc/types.js';
-import { settingNamed } from '../stages/values.js';
 import type { Stage } from '../stages/types.js';
 
 /** Align a document's stage states with the registry: registry stages in order (missing
@@ -14,8 +13,6 @@ export function normalizeStages(doc: CityDoc, stages: Stage[]): CityDoc {
   const known: StageState[] = stages.map(st => {
     return byId.get(st.id) ?? { id: st.id, seedOffset: 0 };
   });
-  // A parameter no rule uses any more (renamed, retired) is dropped: it's undeclared.
-  const parameters = Object.fromEntries(Object.entries(doc.parameters).filter(([k]) => settingNamed(stages, k)));
   const unknown = doc.stages.filter(s => !stages.some(st => st.id === s.id));
   let generatedThrough = Math.max(-1, Math.min(Math.trunc(doc.generatedThrough), stages.length - 1));
   let tree = doc.tree;
@@ -27,5 +24,5 @@ export function normalizeStages(doc: CityDoc, stages: Stage[]): CityDoc {
     generatedThrough = missing >= 0 ? missing - 1 : last;
     if (missing >= 0) tree = pruneStages(tree, new Set(stages.slice(missing).map(st => st.id)));
   }
-  return { ...doc, tree, parameters, stages: [...known, ...unknown], generatedThrough };
+  return { ...doc, tree, stages: [...known, ...unknown], generatedThrough };
 }

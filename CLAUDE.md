@@ -112,7 +112,8 @@ update the document's list of departures.
   `subdistrict.block-size`, `district.max-grade`; `2026-12-13-one-grammar-design.md`): a stage's
   `*_NAMES` maps its code's field names to them, and `settingsFrom` reads them at the stage's boundary,
   throwing on a name the stage doesn't use (a test on an old name would otherwise run on the default);
-  `byName` goes the other way for tests. A saved city's stale names are dropped on load (`normalize.ts`).
+  `byName` goes the other way for tests. A declared name nothing knows is kept, shown
+  (Not known here) and read by nothing (`nameKnown`; the owner, 2026-12-29: it may be a future module's).
   **One kind of value** (`2026-12-27-decisions-inspector-design.md`, built): every setting is a decision, listed
   once in the catalog (`stages/catalog.ts`; a structure's beside their rules, `levels/library.ts` `DECISIONS`) with
   its kind (number, choice, yes or no) and widest value. Undeclared is a real state: `doc.parameters` (the top of the
@@ -662,7 +663,7 @@ update the document's list of departures.
     layout**; no forms, only decisions. The start is `lot`, deciding only `lot.empty`, the fallback that always works
     and what a vacant lot mandates: the `layout` level below retries its own decisions first, and only its
     refusal, once they're spent, leaves the lot empty. `layout` decides `layout.front`, `block.zone` (given by the city), `layout.party-wall`
-    (none, left, right, both; H zones only), `layout.parking` (none, drive, front, side, rear), `layout.drive`
+    (none, left, right, both; H zones only), `layout.parking` (none, drive, front, side, rear), `layout.drive-side`
     (the lane's side), the footprint's six parts (below), `layout.plan`
     (rectangle, L, T; houses), `layout.height`, `layout.garage`, `layout.fence`, `layout.garden`,
     `layout.rear-path`, `layout.grounds` (lawn or plaza, M and U zones), each among candidates the zone
@@ -675,13 +676,13 @@ update the document's list of departures.
     rule) offers parking, garage and drive side only where both sums still work with all that's declared. Usually (the owner,
     2026-12-08: layouts crowded the front) a building stands back by a share of the depth it has to spare (`front`), and its preferred depth
     is a share of its width (`square`: towers square); a row lines up on its block's setback. **How much is built** (`2026-12-29-how-much-is-built-design.md`,
-    `amounts.ts`): `layout.coverage` and `layout.floor-ratio` are what comes out, unless declared: then they narrow the depth, width and stories
-    (M lots only show them). `layout.spaces` (28 m² each) follows the real floor area, so **the lot settles its buildings' story counts** and hands
+    `amounts.ts`): `layout.coverage` and `layout.floor-area-ratio` are what comes out, unless declared: then they narrow the depth, width and stories
+    (M lots only show them). `layout.parking-spaces` (28 m² each) follows the real floor area, so **the lot settles its buildings' story counts** and hands
     them down (`storiesFor`). Where cars don't fit, the building is smaller in L and M zones, the parking in H. `links.ts` (`LINKED`): which decisions
     settle each other, so a user's may override a row's. **M zones fill their lots**
     (`fill`, `2026-12-12-m-zone-fills-design.md`): `layout.fill` among `perimeter` (a U round a courtyard,
-    open at the back), `bars` (2–4 slabs, `layout.spacing` by height), `strip` (a low strip mall at the back,
-    parking in front, `layout.count` pads at the street corners), `box` (35–60% of the lot, centered) and
+    open at the back), `bars` (2–4 slabs, `layout.building-spacing` by height), `strip` (a low strip mall at the back,
+    parking in front, `layout.pad-count` pads at the street corners), `box` (35–60% of the lot, centered) and
     `campus` (a grid of 2, 3, 4 or 6), weighted by zone; buildings are rectangles in the lot's frame and the
     lot is cut on every line they make, row by row, ground labeled around them; parking always reaches
     the street (driveways through the front strip, a drive lane down the side to parking behind). **Parking,
@@ -770,7 +771,8 @@ update the document's list of departures.
   names and stored values, each listed once where it's set** (the owner, 2026-12-27; labels only in the details):
   Set here, Set above (all that each place above holds, `allAbove`; `there`: this piece can't hold it; its pencil changes it on the nearest that can, `holderOf`, or, ticked, where it was set, `setWhere`), what's inside, and what isn't set, folded by level. A building shows its levels
   as the grammar has them (`levelsIn`, `rowsByLevel`), wrappers like `body` included, whose values are held on the
-  building. Options come from `stages/options.ts` for city pieces, a derivation's candidates for lots and
+  building. A variable's details open with its **information box** (`about.ts`: what it means, its level, what it can be, where it's set, who reads it), all from the catalog, in code, never in the JSON;
+  a new decision needs its `help`, a new level its line in `LEVEL_IS`. Options come from `stages/options.ts` for city pieces, a derivation's candidates for lots and
   buildings; **Override** opens a control to what's above it. Pieces are outlined in the view (`setPart`). `declare` is the one action: a new value clears
   the user's own below it that it newly goes against, with an offer to keep them (`newlyConflicting`). `tell.ts`
   words toasts. `scripts/city-fingerprint.ts [seed]` shows whether a refactor left a city as it was.

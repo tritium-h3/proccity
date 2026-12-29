@@ -9,12 +9,12 @@ import type { RegionNode } from '../doc/types.js';
 const doc = () => createCityDoc({ name: 'x', seed: 1, now: 'n', id: 'i', stages: [] });
 
 describe('normalizeStages (review: Important 5)', () => {
-  it('adds missing registry stages, in registry order, and drops parameters nothing uses', () => {
+  it('adds missing registry stages, in registry order, and keeps parameters nothing knows', () => {
     const d = normalizeStages({ ...doc(), parameters: { heightLimit: 90, retired: 3 }, stages: [{ id: 'fake-split', seedOffset: 2 }] }, STAGES);
     expect(d.stages.map(s => s.id)).toEqual(['fake-grid', 'fake-split']);
     expect(d.stages[0]).toEqual({ id: 'fake-grid', seedOffset: 0 });
     expect(d.stages[1]).toEqual({ id: 'fake-split', seedOffset: 2 });
-    expect(d.parameters).toEqual({ heightLimit: 90 });
+    expect(d.parameters).toEqual({ heightLimit: 90, retired: 3 });
   });
 
   it('keeps unknown stage states after the registry ones', () => {

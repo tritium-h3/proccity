@@ -33,7 +33,7 @@ export const STORY_COUNTS: ReadonlySet<string> = new Set([...(['shop', 'office',
 export const HEIGHT_PARTS = [...STACK_PARTS, 'body.stories', 'body.story-height'];
 
 /** Whether a building's height or anything it adds up to is declared: then the rest follow it. */
-export const followsHeight = (declared: SeesDeclared): boolean => declared('layout.height') !== undefined || declared('layout.floor-ratio') !== undefined || HEIGHT_PARTS.some(n => declared(n) !== undefined);
+export const followsHeight = (declared: SeesDeclared): boolean => declared('layout.height') !== undefined || declared('layout.floor-area-ratio') !== undefined || HEIGHT_PARTS.some(n => declared(n) !== undefined);
 
 /** What a rule sees declared, by name. */
 export type SeesDeclared = (name: string) => Declared | undefined;
