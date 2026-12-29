@@ -1,3 +1,4 @@
+import { countsOf } from '../../pipeline/reports.js';
 import { describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
 import { walk } from '../../doc/tree.js';
@@ -7,7 +8,7 @@ import { derive, nodes } from '../../levels/derive.js';
 import { generate } from '../../pipeline/generate.js';
 import { declaredIn } from '../../pipeline/declaredIn.js';
 import { answersOf } from '../declared.js';
-import { again, on } from '../../pipeline/testing.js';
+import { edited, on } from '../../pipeline/testing.js';
 import { STAGES } from '../index.js';
 import { describe as describeBuilding } from './describe.js';
 
@@ -41,7 +42,7 @@ describe('buildings stage', () => {
   });
 
   it('describes most buildings, adding no regions', { timeout: 180_000 }, () => {
-    const s = city().data!.buildingStats!;
+    const s = countsOf(city(), 'buildings');
     expect(s.buildings).toBeGreaterThan(10_000);
     expect(s.threw).toBe(0);
     // houses on L and T plans wait for wings; little else refuses
@@ -102,9 +103,9 @@ describe('buildings stage', () => {
   it('lets a user give one building of a uniform row a style its row’s colors don’t go with', { timeout: 60_000 }, () => {
     const b = lotsOf().filter(x => x.block.data?.row?.['building.row'] === 'uniform').flatMap(x => x.buildings)
       .find(x => x.data?.building && valueOf(x, 'building.style') === 'concrete' && String(valueOf(x, 'wall.color')).includes('concrete'))!;
-    const o = on(b, { 'building.style': 'stucco' }, 'u'), doc = { ...createCityDoc({ name: 'buildings', seed: 1, now: 'n', id: 'o', stages: STAGES }), generatedThrough: STAGES.length - 1, tree: city(), overrides: [o] };
-    const { part, tree } = again(doc, [o], STAGES.findIndex(s => s.id === 'buildings'));
-    expect(part.dropped).toEqual([]);
+    const o = on(b, { 'building.style': 'stucco' }, 'u'), doc = { ...createCityDoc({ name: 'buildings', seed: 1, now: 'n', id: 'o', stages: STAGES }), generatedThrough: STAGES.length - 1, tree: city(), overrides: [] };
+    const { doc: { tree }, result } = edited(doc, { ...doc, overrides: [o] })!;
+    expect(result.dropped).toEqual([]);
     let now: RegionNode | undefined, lot: RegionNode | undefined;
     walk(tree, n => { if (n.kind === 'lot' && b.id.startsWith(`${n.id}/`)) lot = n; if (n.id === b.id) now = n; });
     const d = describeBuilding(now!, lot!, declaredIn({ tree, parameters: {}, overrides: [o] }, STAGES))!;

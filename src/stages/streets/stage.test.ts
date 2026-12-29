@@ -8,7 +8,9 @@ import type { Declarations } from '../../levels/types.js';
 import { streetParts } from '../../naming/streetParts.js';
 import { declaredIn } from '../../pipeline/declaredIn.js';
 import { generate } from '../../pipeline/generate.js';
-import { overlaid, reach, treeFor } from '../../pipeline/within.js';
+import { rework, editStateOf } from '../../editor/history.js';
+import { NOTHING } from '../../pipeline/run.js';
+import { ran } from '../../pipeline/testing.js';
 import { StreetPaint } from '../../scene/streets/paint.js';
 import { STAGES } from '../index.js';
 import { roadsOf, stripsOf } from './declared.js';
@@ -16,12 +18,8 @@ import { blocksOf } from './links.js';
 import { section } from './section.js';
 
 const BLOCKS = STAGES.findIndex(s => s.id === 'blocks'), LAST = STAGES.findIndex(s => s.id === 'streets');
-const streets = STAGES[LAST];
 let doc: CityDoc;
-const make = (d: CityDoc) => { // as the editor does: from a tree without the later stages
-  const r = generate({ doc: { ...d, tree: treeFor(d.tree, streets, STAGES) }, fromStage: LAST, stages: STAGES });
-  return { ...r, doc: { ...d, overrides: r.overrides, parameters: r.parameters, tree: overlaid(d.tree, r.tree, [streets]) } };
-};
+const make = (d: CityDoc) => { const r = ran(d, { run: { ...NOTHING, overlay: LAST }, pieces: null }); return { ...r.result, doc: r.doc }; };
 const on = (n: RegionNode, settings: Declarations, piece?: string, id = 'u'): Override => ({ id, ...(piece ? { piece } : {}), stage: n.stage, kind: n.kind, anchor: pointIn(n), settings, createdAt: '2026-12-27T00:00:00Z' });
 const sections = (d: CityDoc) => d.tree.data!.sections!;
 const holding = (d: CityDoc, n: RegionNode) => sections(d).find(s => s.roads.some(r => r.id === roadsOf(n)[0]))!;
@@ -35,7 +33,7 @@ beforeAll(() => {
 
 describe('the streets stage', () => {
   it('reads nothing the stages after the blocks make', () => {
-    expect(streets.overlay).toBe('blocks');
+    expect(STAGES[LAST].overlay).toBe('blocks');
   });
   it('gives every road one cross-section that fills it', () => {
     const seen = sections(doc).flatMap(s => s.roads.map(r => r.id));
@@ -147,10 +145,8 @@ describe('the streets stage', () => {
     expect(insideStreet(both.doc, at.road.home, part, declaredIn(both.doc, STAGES)).find(r => r.entry.key === 'junction.control')).toMatchObject({ value: 'stop', mine: 'stop', limit: { value: 'none', from: { id: at.road.home.id } } });
   });
   it('isn’t made again for an edit to a lot, nor lots for an edit to it', () => {
-    const at = STAGES.findIndex(s => s.id === 'layout');
-    const l = strips('local')[0];
-    expect(reach(doc, [on(l, { 'street.parking': 'none' })], at, STAGES)).toBeNull();
-    const b = strips('block')[0];
-    expect(reach(doc, [on(b, { 'layout.party-wall': 'none' })], at, STAGES)).toEqual([b.id]);
+    const run = (o: Override) => rework(editStateOf(doc), editStateOf({ ...doc, overrides: [...doc.overrides, o] }), STAGES)!.run, layout = STAGES.findIndex(s => s.id === 'layout');
+    expect(run(on(strips('local')[0], { 'street.parking': 'none' }))).toEqual({ site: null, block: null, overlay: LAST });
+    expect(run(on(strips('block')[0], { 'layout.party-wall': 'none' }))).toEqual({ site: null, block: layout, overlay: null });
   });
 });

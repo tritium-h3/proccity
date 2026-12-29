@@ -1,5 +1,6 @@
 // Density report: generate cities and summarise blocks and lots by district type and step.
 // Usage: npx tsx scripts/density-report.ts [seed ...]
+import { countsOf } from '../src/pipeline/reports.js';
 import { createCityDoc } from '../src/doc/create.js';
 import { walk } from '../src/doc/tree.js';
 import type { RegionNode } from '../src/doc/types.js';
@@ -37,7 +38,7 @@ for (const seed of seeds) {
     for (const k of n.children) visit(k, t, s);
   };
   visit(tree, undefined, undefined);
-  total += Number((tree.data?.lotStats as Record<string, number> | undefined)?.lots ?? 0);
+  total += countsOf(tree, 'lots').lots ?? 0;
 }
 
 console.log('type step | blocks | block ha (med) | lots/block (med) | lot m² (med) | open % | vacant % | lots/ha | zones');

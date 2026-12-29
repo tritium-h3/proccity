@@ -13,7 +13,7 @@ import type { Candidates, Declaration, Declared, Entry, Given } from '../levels/
 import type { LevelPiece, Part } from '../levels/parts.js';
 import type { BlockPart, JunctionPart, SidePart, StreetPart } from '../naming/streetParts.js';
 import type { DeclaredOn } from '../pipeline/declaredIn.js';
-import { pieceUnder } from '../pipeline/within.js';
+import { pieceUnder } from '../pipeline/edit.js';
 import { describe } from '../stages/buildings/describe.js';
 import { plinthOf } from '../stages/buildings/stage.js';
 import { PARAMETER } from '../stages/declared.js';

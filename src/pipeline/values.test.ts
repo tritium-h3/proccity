@@ -1,5 +1,6 @@
 // Values set anywhere (one-grammar spec, step 2): a setting set on a piece holds for every piece below
 // it, over the site's; it regenerates from the stage that uses it; one that doesn't fit is dropped.
+import { first } from './run.js';
 import { describe, it, expect } from 'vitest';
 import { createCityDoc } from '../doc/create.js';
 import { childId, walk } from '../doc/tree.js';
@@ -8,7 +9,7 @@ import { split } from '../grammar/ops.js';
 import { settingsAt } from '../stages/settings.js';
 import type { Stage } from '../stages/types.js';
 import { settable, settableOn } from '../stages/values.js';
-import { regenerateFrom, editStateOf } from '../editor/history.js';
+import { runBetween, editStateOf } from '../editor/history.js';
 import { generate } from './generate.js';
 
 const NAMES = { limit: 'block.height-limit' } as const;
@@ -67,6 +68,7 @@ const limits = (tree: RegionNode) => {
   return out;
 };
 
+const from = (...x: Parameters<typeof runBetween>) => first(runBetween(...x));
 describe('values set anywhere', () => {
   it('settable: at or above the level that uses it, never the site (the panel)', () => {
     const f = blocks.settings[0];
@@ -107,7 +109,7 @@ describe('values set anywhere', () => {
 
   it('regenerates from the stage that uses it, not the stage of the piece it is on', () => {
     const a = editStateOf(doc()), b = editStateOf(doc([onDistrict(-500, 120)]));
-    expect(regenerateFrom(a, b, STAGES)).toBe(1);
+    expect(from(a, b, STAGES)).toBe(1);
   });
 
   it('a decision set on a district holds on its blocks', () => {
@@ -115,7 +117,7 @@ describe('values set anywhere', () => {
     const r = generate({ doc: doc([o]), fromStage: 0, stages: STAGES });
     expect(r.dropped).toEqual([]);
     expect(uses(r.tree)).toMatchObject({ 'site/district:0/block:0': 'a', 'site/district:0/block:1': 'a', 'site/district:1/block:0': 'b' });
-    expect(regenerateFrom(editStateOf(doc()), editStateOf(doc([o])), STAGES)).toBe(1);
+    expect(from(editStateOf(doc()), editStateOf(doc([o])), STAGES)).toBe(1);
   });
 
   it('removes a decision that holds nowhere, and says so', () => {

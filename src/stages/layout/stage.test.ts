@@ -1,3 +1,4 @@
+import { countsOf } from '../../pipeline/reports.js';
 import { describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
 import { walk } from '../../doc/tree.js';
@@ -39,7 +40,7 @@ describe('layout stage', () => {
       const r = checkPartition(lot.geometry, lot.children.map(c => c.geometry), Math.max(1e-4, (1e-3 * outline) / area(lot.geometry.footprint)));
       expect(r.problems, lot.id).toEqual([]);
     }
-    const s = city().data!.layoutStats!;
+    const s = countsOf(city(), 'layout');
     expect(s.threw).toBe(0);
     expect(s.empty / s.lots).toBeLessThan(0.06);
   });

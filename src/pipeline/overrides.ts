@@ -4,7 +4,7 @@
 // An override holds pins and renames (the stage's `overridable` fields: written into the region's attrs)
 // and values of any setting used at or below the region (`values.ts`: held in a layer beside the tree).
 
-import type { Override, RegionNode, Settings } from '../doc/types.js';
+import type { Fared, Override, RegionNode, Settings } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { isSeveral, showDeclared } from '../levels/decide.js';
 import type { Declarations } from '../levels/types.js';
@@ -109,4 +109,15 @@ export function layerOf(tree: RegionNode, overrides: Override[], stages: Stage[]
     for (const [id, v] of r.edits) edits.set(id, v);
   }
   return { values, edits };
+}
+
+/** What a kernel reports, parted: the values the very pieces they're on can't take, dropped at once, and how the others fared. */
+export function refusedIn(report: Fared[], overrides: Override[]): { refused: DroppedOverride[]; fared: Fared[] } {
+  const refused = new Map<Override, DroppedOverride>(), fared: Fared[] = [];
+  for (const f of report) {
+    const o = overrides.find(x => x.id === f.override);
+    if (!f.own) fared.push(f);
+    else if (f.missed && o && !refused.has(o)) refused.set(o, { override: o, reason: 'invalid-setting', detail: `${f.name}: ${showDeclared(f.value)}${f.why ? ` ${f.why}` : ''}` });
+  }
+  return { refused: [...refused.values()], fared };
 }

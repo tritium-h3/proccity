@@ -1,7 +1,8 @@
+import { first, NOTHING, together } from '../pipeline/run.js';
 import { describe, it, expect } from 'vitest';
 import type { Override } from '../doc/types.js';
 import { FAKE_STAGES as STAGES } from '../stages/testing.js';
-import { clearAfter, History, regenerateFrom, type EditState } from './history.js';
+import { clearAfter, History, runBetween, type EditState } from './history.js';
 
 const base = (): EditState => ({
   seed: 1, site: { size: 2000 }, generatedThrough: 1, overrides: [],
@@ -59,7 +60,8 @@ describe('History', () => {
   });
 });
 
-describe('regenerateFrom', () => {
+const regenerateFrom = (...x: Parameters<typeof runBetween>) => first(runBetween(...x));
+describe('runBetween', () => {
   it('regenerates nothing for a rename (a display-only setting)', () => {
     const stages = STAGES.map(st => st.id === 'fake-grid' ? { ...st, overridable: { cell: [{ key: 'name', label: 'Name', type: 'text' as const, default: '', display: true }, { key: 'colour', label: 'Colour', type: 'choice' as const, default: 'red', options: [{ value: 'violet', label: 'v' }] }] } } : st);
     const rename: Override = { ...O, id: 'o2', settings: { name: 'Berkowitz Building' } };
@@ -97,15 +99,12 @@ describe('regenerateFrom', () => {
   });
 });
 
-import { combineFrom } from './history.js';
-
-describe('combineFrom (review: Critical 1)', () => {
-  it('keeps an unapplied earlier stage when a later edit supersedes it', () => {
+describe('together', () => {
+  it('keeps what an unapplied earlier edit was to make when a later one overtakes it', () => {
     // 6→8 cells (from 0) still in flight, then a height edit (from 1): must rebuild from 0.
-    expect(combineFrom(0, 1)).toBe(0);
-    expect(combineFrom(null, 1)).toBe(1);
-    expect(combineFrom(2, null)).toBe(2);
-    expect(combineFrom(null, null)).toBeNull();
+    expect(together({ ...NOTHING, site: 0 }, { ...NOTHING, site: 1 })).toEqual({ ...NOTHING, site: 0 });
+    expect(together(NOTHING, { ...NOTHING, site: 1 })).toEqual({ ...NOTHING, site: 1 });
+    expect(together({ ...NOTHING, block: 6 }, { ...NOTHING, overlay: 8 })).toEqual({ site: null, block: 6, overlay: 8 });
   });
 });
 

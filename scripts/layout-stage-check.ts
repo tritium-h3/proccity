@@ -1,5 +1,6 @@
 // Runs the whole pipeline on a seed and checks the layout stage: time, counts, region total, the
 // partition of a sample of lots, and the saved size. Usage: npx tsx scripts/layout-stage-check.ts [seed]
+import { countsOf } from '../src/pipeline/reports.js';
 import { createCityDoc } from '../src/doc/create.js';
 import { walk } from '../src/doc/tree.js';
 import { checkPartition } from '../src/grammar/partition.js';
@@ -11,7 +12,7 @@ const base = createCityDoc({ name: 'r', seed, now: 'n', id: 'o', stages: STAGES 
 const t0 = performance.now();
 const doc = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES });
 console.log(`generated in ${Math.round(performance.now() - t0)} ms`);
-console.log('layoutStats', doc.tree.data?.layoutStats);
+console.log('layout', countsOf(doc.tree, 'layout'));
 let regions = 0, bad = 0, checked = 0, laid = 0;
 const kinds: Record<string, number> = {};
 walk(doc.tree, n => {

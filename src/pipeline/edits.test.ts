@@ -7,10 +7,10 @@ import { STAGES } from '../stages/index.js';
 import { possible, sheetOf } from '../editor/decisions.js';
 import { declaredIn } from './declaredIn.js';
 import { generate } from './generate.js';
-import { pieceUnder, reach } from './within.js';
-import { both, checking, gather, on } from './testing.js';
+import { pieceUnder } from './edit.js';
+import { checking, edited, gather, on, remade } from './testing.js';
 
-const LAYOUT = STAGES.findIndex(s => s.id === 'layout'), BUILDINGS = LAYOUT + 1, LOTS = LAYOUT - 1, BLOCKS = LAYOUT - 2;
+const LAYOUT = STAGES.findIndex(s => s.id === 'layout'), BUILDINGS = LAYOUT + 1, LOTS = LAYOUT - 1;
 let base: CityDoc;
 beforeAll(() => {
   const d = { ...createCityDoc({ name: 'd', seed: 1, now: 'n', id: 'o', size: 5000, stages: STAGES }), generatedThrough: STAGES.length - 1 };
@@ -46,9 +46,8 @@ describe('making part of the city again', { timeout: 120_000 }, () => {
   it('builds the stories declared on a row’s lot over the row’s height, and touches no other lot', () => {
     const lot = gather(base.tree, 'block').filter(b => /R$/.test(String(b.attrs['block.zone'])) && String(b.attrs['block.zone']).startsWith('HC') && b.data?.row?.['layout.party-wall'] === 'both')
       .flatMap(b => b.children).find(l => l.children.some(c => c.data?.building))!;
-    const o = on(lot, { 'stack.home-stories': 6 }, 'u'), { part, tree } = both({ ...base, overrides: [o] }, [o], LAYOUT);
+    const o = on(lot, { 'stack.home-stories': 6 }, 'u'), part = edited(base, { ...base, overrides: [o] })!.doc, tree = part.tree;
     expect(part.overrides).toHaveLength(1);
-    expect(part.dropped).toEqual([]);
     const after = gather(tree, 'lot').find(l => l.id === lot.id)!, was = Number(lot.children.find(c => c.kind === 'building')!.attrs.height);
     const tall = Number(after.children.find(c => c.kind === 'building')!.attrs.height);
     expect(was).toBeLessThan(14);
@@ -66,18 +65,8 @@ describe('making part of the city again', { timeout: 120_000 }, () => {
 
   it('leaves no note of a value it removed', () => {
     const o = on(withBuilding('garage')[0], { 'roof.parapet': 0.5 }, 'u');
-    const { part, whole, tree } = both({ ...base, overrides: [o] }, [o], BUILDINGS);
-    for (const [r, t] of [[part, tree], [whole, whole.tree]] as const) if (!r.overrides.length)
-      walk(t, n => expect(n.data?.gaveWay ?? []).toEqual([]));
-  });
-
-  it('makes the whole city again where an edit reaches past its blocks', () => {
-    const block = on(gather(base.tree, 'block')[0], { 'layout.party-wall': 'none' }, 'u');
-    // the size of blocks cuts streets again, so it's never settled in place, alone or with a zone
-    const cut = on(gather(base.tree, 'subdistrict').find(s => s.children.length)!, { 'subdistrict.block-size': 1.2 }, 'c');
-    expect(reach(base, [cut], BLOCKS, STAGES)).toBeNull();
-    expect(reach(base, [on(gather(base.tree, 'block')[0], { 'block.zone': 'HC' }, 'u'), cut], BLOCKS, STAGES)).toBeNull();
-    expect(reach(base, [{ ...block, anchor: [1e6, 0] }], LAYOUT, STAGES)).toBeNull();
+    const next = { ...base, overrides: [o] };
+    for (const { doc } of [edited(base, next)!, remade(next, base, BUILDINGS)]) if (!doc.overrides.length) walk(doc.tree, n => expect(n.data?.gaveWay ?? []).toEqual([]));
   });
 
   it('finds the piece an edit is on without going through the whole tree', () => {

@@ -122,7 +122,7 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
     floorAt,
     live,
     update(next, changed) {
-      if (!shown) return false;
+      if (!shown || changed.length > MANY) return false;
       // An edit made on the site itself: only its data differs when a stage that writes just that ran again
       // (the streets), which only its own view shows. Anything else redraws it all.
       const site = changed.find(c => c.after === next.tree), current = next.stages[next.currentStage];
@@ -132,7 +132,7 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
       ctx.declared = next.declared ?? ctx.declared;
       // Only the last stages make a few pieces again; a view of an earlier one shows nothing of theirs.
       // (but for what a stage settled again on a piece it had made: a block's zone, tinted by the blocks' view)
-      if (site ? !current?.overlay : !current?.local && !current?.overlay) {
+      if (site ? !current?.overlay : !current || (!!current.run && !current.overlay)) {
         if (site || changed.every(c => JSON.stringify(c.before.attrs) === JSON.stringify(c.after.attrs))) return true;
         Object.assign(ctx, before);
         return false;
@@ -154,6 +154,9 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
     },
   };
 }
+
+/** More pieces changed than this, and drawing it all again is sooner. */
+const MANY = 1000;
 
 export { groundHeightAt };
 

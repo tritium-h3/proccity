@@ -8,7 +8,7 @@ import { pathLabel } from '../levels/parts.js';
 import type { Declared, Entry } from '../levels/types.js';
 import { pieceNames, type PieceNames } from '../naming/nameOf.js';
 import type { DroppedOverride } from '../pipeline/overrides.js';
-import { pieceUnder } from '../pipeline/within.js';
+import { pieceUnder } from '../pipeline/edit.js';
 import { CATALOG } from '../stages/catalog.js';
 
 export const list = (xs: string[], last = 'or') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${last} ${xs.at(-1)}`);

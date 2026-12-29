@@ -11,7 +11,8 @@ import type { Declared } from '../levels/types.js';
 import { CityDocError } from '../doc/validate.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { createGeneratorClient, type GeneratorClient } from '../pipeline/client.js';
-import { reach } from '../pipeline/within.js';
+import { piecesUnder, type Work } from '../pipeline/edit.js';
+import { first, NOTHING, together } from '../pipeline/run.js';
 import { describeDrop, labelFor, list, pieceOf, told } from './tell.js';
 import { newlyConflicting, onRoute } from './decisions.js';
 import { STREET_KINDS } from '../stages/streets/declared.js';
@@ -23,7 +24,7 @@ import { STAGES } from '../stages/index.js';
 import { createAutosaver, type SaveState } from '../storage/autosave.js';
 import * as db from '../storage/db.js';
 import { downloadCity, importCityAndSave, readFileText } from '../storage/file.js';
-import { clearAfter as clearAfterState, combineFrom, editStateOf, heldOf, History, putBack, rework, type Held, type EditState } from './history.js';
+import { clearAfter as clearAfterState, editStateOf, heldOf, History, putBack, rework, type Held, type EditState } from './history.js';
 import { isTextEntry } from './keys.js';
 import { normalizeStages } from './normalize.js';
 import { pointIn, reselect } from './reselect.js';
@@ -83,9 +84,8 @@ export function useCityEditor() {
   const clientRef = useRef<GeneratorClient | null>(null);
   const lastPickRef = useRef<Point2 | null>(null);
   const selectedRef = useRef<string | null>(null);
-  /** What superseded or failed requests were meant to rebuild but never applied: from the earliest stage,
-   *  and the pieces they reach (null: the whole city). */
-  const pendingRef = useRef<{ from: number; pieces: string[] | null } | null>(null);
+  /** What superseded or failed requests were meant to rebuild but never applied. */
+  const pendingRef = useRef<Work | null>(null);
   /** Counts edits: a result is applied only while its edit is still the latest. */
   const editRef = useRef(0);
   /** Bumped whenever a city is opened (or deleted); results from an older session are discarded. */
@@ -147,29 +147,26 @@ export function useCityEditor() {
     const updated: CityDoc = { ...base, ...structuredClone(next), modifiedAt: now() };
     // The tree only reflects applied results: if an earlier request was superseded (or
     // failed), its stages were never rebuilt, so regenerate from the earliest of them.
-    const work = rework(prev, next, STAGES), pending = pendingRef.current;
-    const from = combineFrom(pending?.from ?? null, work?.from ?? null);
-    if (from === null) {
+    const mine = rework(prev, next, STAGES), pending = pendingRef.current;
+    if (!mine && !pending) {
       setDoc(updated);
       autosaver.schedule(updated);
       return;
     }
     // Only the pieces the edits reach are made again, where they reach nothing else.
-    let pieces = pending ? pending.pieces : [];
-    if (pieces && work) {
-      const more = work.overrides && reach(base, work.overrides, from, STAGES);
-      pieces = more && [...new Set([...pieces, ...more])];
-    }
-    pendingRef.current = { from, pieces };
+    const more = mine ? mine.overrides && piecesUnder(base.tree, mine.overrides) : [];
+    const pieces = (!pending || pending.pieces) && more ? [...new Set([...(pending?.pieces ?? []), ...more])] : null;
+    const work: Work = { run: together(pending?.run ?? NOTHING, mine?.run ?? NOTHING), pieces }, few = pieces !== null && work.run.site === null && work.run.overlay === null;
+    pendingRef.current = work;
     setDoc(updated);
     const overtaken = () => session !== sessionRef.current || latestEdit !== editRef.current; // another city, or a newer edit
     if (dragging) {
-      await new Promise(r => setTimeout(r, pieces ? REST.part : REST.whole));
+      await new Promise(r => setTimeout(r, few ? REST.part : REST.whole));
       if (overtaken()) return;
     }
-    let stageAt = from;
-    const brief = pieces ? setTimeout(() => setGenerating({ stageIndex: stageAt }), BRIEF) : undefined;
-    const outcome = await clientRef.current!.run(updated, from, pieces, stageIndex => { stageAt = stageIndex; if (!pieces) setGenerating({ stageIndex }); });
+    let stageAt = first(work.run)!;
+    const brief = few ? setTimeout(() => setGenerating({ stageIndex: stageAt }), BRIEF) : undefined;
+    const outcome = await clientRef.current!.run(updated, work, few, stageIndex => { stageAt = stageIndex; if (!few) setGenerating({ stageIndex }); });
     clearTimeout(brief);
     if (outcome.status === 'superseded' || overtaken()) return;
     setGenerating(null);

@@ -6,17 +6,16 @@ import { STAGES } from '../stages/index.js';
 import type { GenerateResult } from './generate.js';
 import { createLatestGate } from './gate.js';
 import type { WorkerReply, WorkerRequest } from './protocol.js';
-import { ask, type Asked } from './edit.js';
+import { ask, type Asked, type Work } from './edit.js';
 
 export type GenerateOutcome =
-  | { status: 'done'; result: GenerateResult }
+  | { status: 'done'; result: Omit<GenerateResult, 'made' | 'kept'> }
   | { status: 'superseded' }
   | { status: 'error'; message: string };
 
 export interface GeneratorClient {
-  /** `pieces`: the only ones an edit reaches (`within.ts`), if it doesn't reach the whole city. The rest of
-   *  the tree comes back as the very same objects. */
-  run(doc: CityDoc, fromStage: number, pieces: string[] | null, onProgress?: (stageIndex: number) => void): Promise<GenerateOutcome>;
+  /** `few`: it's soon done. What it doesn't reach comes back as the very same objects. */
+  run(doc: CityDoc, work: Work, few: boolean, onProgress?: (stageIndex: number) => void): Promise<GenerateOutcome>;
   dispose(): void;
 }
 
@@ -46,7 +45,7 @@ export function createGeneratorClient(): GeneratorClient {
       case 'progress': pending.get(msg.ticket)?.onProgress?.(msg.stageIndex); break;
       case 'done': {
         const on = pending.get(msg.ticket);
-        if (on) settle(msg.ticket, { status: 'done', result: { ...msg.result, tree: on.put(msg.result) } });
+        if (on) settle(msg.ticket, { status: 'done', result: { ...msg.answer, tree: on.put(msg.answer) } });
         break;
       }
       case 'error': settle(msg.ticket, { status: 'error', message: msg.message }); break;
@@ -59,13 +58,13 @@ export function createGeneratorClient(): GeneratorClient {
   start();
 
   return {
-    run(doc, fromStage, pieces, onProgress) {
+    run(doc, work, few, onProgress) {
       const ticket = gate.next();
       if ([...pending.values()].some(p => !p.part || performance.now() - p.since > 500)) { worker.terminate(); start(); }
       for (const older of [...pending.keys()]) settle(older, { status: 'superseded' });
       return new Promise(resolve => {
-        const { send, put } = ask(doc, fromStage, pieces, STAGES);
-        pending.set(ticket, { put, since: performance.now(), part: !!pieces, resolve, onProgress });
+        const { send, put } = ask(doc, work, STAGES);
+        pending.set(ticket, { put, since: performance.now(), part: few, resolve, onProgress });
         worker.postMessage({ type: 'generate', ticket, ...send } satisfies WorkerRequest);
       });
     },

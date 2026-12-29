@@ -89,27 +89,12 @@ export const attachChildren = (root: RegionNode, children: Map<string, RegionNod
 /** Whether one of two pieces is the other or lies inside it (ids are paths). */
 export const related = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
-/** The tree with some of its pieces replaced (each by the one of its id). Only the pieces on the way down
- *  to them are new: everything else is the very same object, so what's unchanged can be told at a glance. */
-export function graft(root: RegionNode, pieces: RegionNode[]): RegionNode {
-  if (!pieces.length) return root;
-  const own = pieces.find(p => p.id === root.id);
-  if (own) return own;
-  const left = new Set(pieces);
-  const children = root.children.map(c => {
-    const mine = [...left].filter(p => p.id === c.id || p.id.startsWith(`${c.id}/`));
-    mine.forEach(p => left.delete(p));
-    return graft(c, mine);
-  });
-  if (left.size) throw new Error(`no piece ${[...left][0].id} to replace`);
-  return { ...root, children };
-}
-
-/** (what a block was made from says nothing about how it is) */
+/** (what a piece was made from, and what's told of making it, says nothing about how it is) */
+const UNSEEN: ReadonlySet<string> = new Set(['handed', 'report']);
 const sameData = (a: RegionData | undefined, b: RegionData | undefined) => a === b
-  || (Object.keys({ ...a, ...b }) as (keyof RegionData)[]).every(k => k === 'made' || a?.[k] === b?.[k]);
+  || (Object.keys({ ...a, ...b }) as (keyof RegionData)[]).every(k => UNSEEN.has(k) || a?.[k] === b?.[k]);
 
-/** The pieces that differ between a tree and one grafted from it: the highest whose own contents changed. */
+/** The pieces that differ between a tree and one made from it by an edit: the highest whose own contents changed. */
 export function changedPieces(a: RegionNode, b: RegionNode): { before: RegionNode; after: RegionNode }[] {
   if (a === b) return [];
   const same = a.id === b.id && a.geometry === b.geometry && a.attrs === b.attrs && sameData(a.data, b.data) && a.children.length === b.children.length && a.children.every((c, i) => c.id === b.children[i].id);

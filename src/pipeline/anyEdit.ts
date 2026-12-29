@@ -5,7 +5,6 @@
 import { createCityDoc } from '../doc/create.js';
 import { ancestry, walk } from '../doc/tree.js';
 import type { CityDoc, Override, RegionNode } from '../doc/types.js';
-import { editStateOf, rework } from '../editor/history.js';
 import { pointIn } from '../editor/reselect.js';
 import { DECISIONS } from '../levels/library.js';
 import type { Declared, Entry } from '../levels/types.js';
@@ -13,10 +12,9 @@ import { CATALOG } from '../stages/catalog.js';
 import { STAGES } from '../stages/index.js';
 import { optionsAt } from '../stages/options.js';
 import { settableOn, settingNamed } from '../stages/values.js';
-import { ask } from './edit.js';
-import { generate, type GenerateResult } from './generate.js';
+import { generate } from './generate.js';
 import { createRng, stageSeed } from './seeds.js';
-import { reach } from './within.js';
+import { remade } from './testing.js';
 
 export interface Edit { name: string; /** its kind and id, or the city */ on: string; value: Declared; make(doc: CityDoc): CityDoc }
 
@@ -37,21 +35,6 @@ export function smallCity(seed = 2, size = 3000): CityDoc {
 }
 const override = (n: RegionNode, settings: Override['settings'], id: string): Override => ({ id, stage: n.stage, kind: n.kind, anchor: pointIn(n), settings, createdAt: `2026-12-28T1${id === 'edit' ? 2 : 1}:00:00Z` });
 
-/** The page's part of an edit: what's made again, and the city with it. `was`: the city as it stood. */
-export function edited(was: CityDoc, next: CityDoc): { doc: CityDoc; result: GenerateResult; from: number; pieces: string[] | null } | null {
-  const work = rework(editStateOf(was), editStateOf(next), STAGES);
-  if (!work) return null;
-  const pieces = work.overrides && reach(was, work.overrides, work.from, STAGES), { send, put } = ask({ ...next, tree: was.tree }, work.from, pieces, STAGES);
-  const made = structuredClone(generate({ ...structuredClone(send), stages: STAGES })), tree = put(made);
-  return { doc: { ...next, tree, overrides: made.overrides, parameters: made.parameters }, result: { ...made, tree }, from: work.from, pieces };
-}
-/** The same city made from nothing. */
-export function remade(doc: CityDoc): { doc: CityDoc; result: GenerateResult } {
-  const result = generate({ doc, fromStage: 0, stages: STAGES });
-  return { doc: { ...doc, tree: result.tree, overrides: result.overrides, parameters: result.parameters }, result };
-}
-
-const STRUCTURES: ReadonlySet<string> = new Set(DECISIONS.map(e => e.key));
 /** One edit of each decision, of a kind of piece and a value drawn for it. */
 export function edits(city: CityDoc, sweep = 0): Edit[] {
   const byKind = new Map<string, RegionNode[]>();
@@ -84,6 +67,7 @@ export function moreEdits(city: CityDoc): Edit[] {
   return [...raised, ...both];
 }
 
+const STRUCTURES: ReadonlySet<string> = new Set(DECISIONS.map(e => e.key));
 /** Whether a decision matters on a piece: one made there or below, or a setting of the blocks there. */
 function uses(n: RegionNode, name: string): boolean {
   const step = /^subdistrict\..*-(\d)$/.exec(name)?.[1];

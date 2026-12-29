@@ -4,7 +4,7 @@
 import { childId } from '../doc/tree.js';
 import type { RegionNode } from '../doc/types.js';
 import { split } from '../grammar/ops.js';
-import type { SettingField, Stage } from './types.js';
+import type { SettingField, SiteStage } from './types.js';
 
 export const FAKE_COLOURS = ['red', 'amber', 'green', 'teal', 'blue', 'violet'] as const;
 
@@ -13,7 +13,7 @@ const colourField: SettingField = {
   options: FAKE_COLOURS.map(c => ({ value: c, label: c[0].toUpperCase() + c.slice(1) })),
 };
 
-export const fakeGrid: Stage = {
+export const fakeGrid: SiteStage = {
   id: 'fake-grid',
   title: 'Fake grid',
   settings: [{ key: 'cells', label: 'Cells per side', type: 'number', min: 2, max: 12, step: 1, default: 6 }],
@@ -38,7 +38,7 @@ export const fakeGrid: Stage = {
   },
 };
 
-export const fakeSplit: Stage = {
+export const fakeSplit: SiteStage = {
   id: 'fake-split',
   title: 'Fake split',
   settings: [{ key: 'heightLimit', label: 'Height limit', type: 'number', min: 0, max: 200, step: 5, default: 60, unit: 'm' }],
@@ -64,7 +64,7 @@ export const fakeSplit: Stage = {
   },
 };
 
-export const fakeAnnotate: Stage = {
+export const fakeAnnotate: SiteStage = {
   id: 'fake-annotate',
   title: 'Fake annotate',
   settings: [],
@@ -76,7 +76,7 @@ export const fakeAnnotate: Stage = {
   },
 };
 
-export const FAKE_STAGES: Stage[] = [fakeGrid, fakeSplit];
+export const FAKE_STAGES: SiteStage[] = [fakeGrid, fakeSplit];
 
 /** The settings every stage had before the 30 km rescale (2026-11-24), for tests written at the
  *  2 km scale: with these, a 2 km site generates as it always did. */
