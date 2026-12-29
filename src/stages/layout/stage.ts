@@ -16,7 +16,7 @@ import { effective, givingWay, pieceStream, withoutUsers } from '../../levels/de
 import { checkConvexFootprint } from '../../levels/footprint.js';
 import { lotFromCity } from '../../levels/fromCity.js';
 import { houseStyles } from '../../levels/building.js';
-import { heightOn, plinthOf } from '../blocks/relief.js';
+import { plinthOf } from '../blocks/relief.js';
 import { decisionEntry } from '../../levels/library.js';
 import { depthToBuildOn, GROUND_LEVELS, layoutDecisions } from '../../levels/layout.js';
 import { partsOf, startShape } from '../../levels/shape.js';
@@ -242,8 +242,8 @@ function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): 
     laid[i] = { ...free, gone: [...free.gone.filter(g => g.name !== 'layout.party-wall'), { name: 'layout.party-wall', declaration: by }] };
   });
   if (row['building.row'] !== undefined) {
-    const ground = heightOn(block.data?.relief), stories = kernel.declared(piece, 'body.stories');
-    const takes = zone !== 'HR' ? [] : laid.flatMap(t => (t.laid === 'threw' ? [] : t.laid?.buildings ?? [])).map(b => houseStyles(b.shape, plinthOf(b.footprint.flat(2) as P2[], ground), false, stories));
+    const stories = kernel.declared(piece, 'body.stories');
+    const takes = zone !== 'HR' ? [] : laid.flatMap(t => (t.laid === 'threw' ? [] : t.laid?.buildings ?? [])).map(b => houseStyles(b.shape, plinthOf(b.footprint, block.data?.relief), false, stories));
     row = { ...row, ...rowLook(zone, piece, kernel, row, takes.reduce((a, x) => a.filter(n => x.includes(n)), takes[0] ?? [])) };
   }
   if (Object.keys(row).length) data.set(block.id, { row });

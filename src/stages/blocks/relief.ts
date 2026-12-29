@@ -4,7 +4,7 @@
 
 import type { GroundSurface, MultiPolygon, Point2 } from '../../doc/types.js';
 import { intersect } from '../../grammar/clipper.js';
-import { bounds } from '../../grammar/polygon.js';
+import { bounds, containsPoint } from '../../grammar/polygon.js';
 import { heightOnSurface } from '../../doc/ground.js';
 
 const LEVEL = 0.01; // m
@@ -32,8 +32,34 @@ export const heightOn = (relief: GroundSurface | undefined) => (x: number, z: nu
   return heightOnSurface(relief, x, z) ?? relief.points.reduce((a, p) => ((p[0] - x) ** 2 + (p[1] - z) ** 2 < (a[0] - x) ** 2 + (a[1] - z) ** 2 ? p : a))[2];
 };
 
+const EVERY = 2.5; // m
+
+/** Where to ask how high the ground is under a footprint: its corners, along its sides, and inside. Asked at the corners alone, a
+ *  long building floated over a dip between them, or had a rise come up through its floor. */
+export function pointsUnder(footprint: MultiPolygon): Point2[] {
+  const out: Point2[] = [];
+  for (const poly of footprint) {
+    for (const ring of poly) ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / EVERY);
+      out.push(p);
+      for (let k = 1; k < n; k++) out.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]);
+    });
+    const b = bounds([poly]), step = 2 * EVERY;
+    for (let x = b.minX + step; x < b.maxX; x += step) for (let z = b.minZ + step; z < b.maxZ; z += step) if (containsPoint([poly], [x, z])) out.push([x, z]);
+  }
+  return out;
+}
+
+/** The highest and lowest ground under a footprint. */
+export function groundUnder(footprint: MultiPolygon, at: (x: number, z: number) => number): { high: number; low: number } {
+  let high = -Infinity, low = Infinity;
+  for (const [x, z] of pointsUnder(footprint)) { const h = at(x, z); high = Math.max(high, h); low = Math.min(low, h); }
+  return { high, low };
+}
+
 /** How far the ground falls under a footprint: highest to lowest. */
-export const plinthOf = (pts: [number, number][], at: (x: number, z: number) => number) => {
-  const hs = pts.map(([x, z]) => at(x, z));
-  return Math.max(0, Math.round((Math.max(...hs) - Math.min(...hs)) * 1000) / 1000);
+export const plinthOf = (footprint: MultiPolygon, relief: GroundSurface | undefined): number => {
+  if (!relief) return 0;
+  const { high, low } = groundUnder(footprint, heightOn(relief));
+  return Math.max(0, mm(high - low));
 };

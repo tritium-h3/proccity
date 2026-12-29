@@ -16,7 +16,7 @@ import { givingWay, pieceStream, withoutUsers } from '../../levels/decide.js';
 import { derive, nodes, Refusal, type DerivationNode } from '../../levels/derive.js';
 import { houseDecisions } from '../../levels/house.js';
 import type { Decision, Decisions, Given, Shape } from '../../levels/types.js';
-import { heightOn, plinthOf } from '../blocks/relief.js';
+import { plinthOf } from '../blocks/relief.js';
 import { blockStream } from '../layout/rows.js';
 import { drawnUnder, fare, givenOn, LAYOUT_DECISIONS, layLot, noted, piecesOf, without } from '../layout/stage.js';
 import { forRole } from './describe.js';
@@ -55,7 +55,7 @@ export const buildings: Stage = {
 };
 
 function built(block: RegionNode, { kernel, rng }: BlockKit): BlockMade {
-  const seed = Math.floor(rng() * 2 ** 32), ground = heightOn(block.data?.relief), data = new Map<string, RegionData>();
+  const seed = Math.floor(rng() * 2 ** 32), relief = block.data?.relief, data = new Map<string, RegionData>();
   const stats: Record<string, number> = { buildings: 0, derived: 0, refused: 0, threw: 0 }, gaveUp: NonNullable<BlockMade['gaveUp']> = [];
   for (const lot of block.children.filter(l => l.data?.layout && l.children.some(c => c.kind === 'building')).sort((a, b) => a.id.localeCompare(b.id))) {
     const fromAbove = givenOn(kernel.declaredOn, lot);
@@ -76,7 +76,7 @@ function built(block: RegionNode, { kernel, rng }: BlockKit): BlockMade {
       const region = regions.get(`building:${i}`);
       if (!region) continue;
       stats.buildings++;
-      const shape = roundShape(b.shape), plinth = plinthOf(region.geometry.footprint.flat(2) as [number, number][], ground);
+      const shape = roundShape(b.shape), plinth = plinthOf(region.geometry.footprint, relief);
       // What the lot's buildings share holds like any rule's answer made on the lot.
       const own = ownOf(kernel.declaredOn(region), region.id);
       const like = (names: Decisions, from = fromAbove): Given => chained({ ...forRole(from, b.role), 'building.role': b.role, ...names }, own);
@@ -94,7 +94,7 @@ function built(block: RegionNode, { kernel, rng }: BlockKit): BlockMade {
           try {
             return derive('building', {
               footprint: [], context: { sides: [], entrances: [] }, draw: false, rng: blockStream(seed, id), given: withoutUsers(free, BUILDING_DECISIONS) ?? free,
-              ...(before ? { shape: roundShape(before.shape), height: mm(before.height), plinth: plinthOf(then!.footprint.flat(2) as [number, number][], ground) } : { shape, height: mm(b.height), plinth }),
+              ...(before ? { shape: roundShape(before.shape), height: mm(before.height), plinth: plinthOf(then!.footprint, relief) } : { shape, height: mm(b.height), plinth }),
             });
           } catch (e) { if (e instanceof Refusal) return undefined; throw e; }
         })() : undefined;
