@@ -58,7 +58,7 @@ describe('the streets stage', () => {
     for (const s of sections(doc)) { const k = `${route.get(s.roads[0].id)}|${s.category}`; if (lanes.has(k)) expect(s.decisions['street.lanes']).toBe(lanes.get(k)); lanes.set(k, s.decisions['street.lanes']); }
   });
   // a street through several places, made of several roads in one of them
-  const through = () => { const ns = [...stripsOf(doc.tree).byRoute.values()].find(l => l.length > 2 && l.every(n => n.kind === 'local' && holding(doc, n).decisions['street.sidewalk'] === 'both') && l.some(n => roadsOf(n).length > 1))!; return { ns, n: ns.find(x => roadsOf(x).length > 1)! }; };
+  const through = () => { const ns = [...stripsOf(doc.tree).byRoute.values()].find(l => l.length > 1 && l.every(n => n.kind === 'local' && holding(doc, n).decisions['street.sidewalk'] === 'both') && l.some(n => roadsOf(n).length > 1))!; return { ns, n: ns.find(x => roadsOf(x).length > 1)! }; };
   it('holds what a street’s pieces share along the whole of it, whichever it’s set on', () => {
     const { ns, n } = through(), was = Number(holding(doc, n).decisions['street.lane-width']), width = was === 3 ? 3.2 : 3;
     const next = make({ ...doc, overrides: [on(n, { 'street.lane-width': width })] });
@@ -107,7 +107,7 @@ describe('the streets stage', () => {
     for (const s of sections(next.doc)) if (s.roads.some(r => inside.has(r.id))) expect(s.decisions['street.planting'] ?? 'none').toBe('none');
   });
   it('tells where a value doesn’t fit, and removes one that fits nowhere', () => {
-    const l = strips('local')[0], r = make({ ...doc, overrides: [on(l, { 'street.lanes': 6 })] });
+    const l = [...stripsOf(doc.tree).byRoute.values()].find(ns => ns.every(n => n.kind === 'local'))![0], r = make({ ...doc, overrides: [on(l, { 'street.lanes': 6 })] });
     expect(r.dropped.map(d => d.reason)).toEqual(['nowhere']);
     expect(r.overrides).toEqual([]);
   });

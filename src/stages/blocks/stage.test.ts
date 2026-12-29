@@ -6,6 +6,8 @@ import type { RegionNode } from '../../doc/types.js';
 import { checkPartition } from '../../grammar/partition.js';
 import { area } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
+import { pointIn } from '../../editor/reselect.js';
+import { sideOf } from './geometry.js';
 import { STAGES } from '../index.js';
 
 /** these tests need the city only through the blocks (a 30 km city through every stage runs out of memory) */
@@ -88,6 +90,27 @@ describe('blocks stage', () => {
       if (n.kind === 'local') owners.set(route, (owners.get(route) ?? new Set()).add(sub));
     });
     expect([...owners.values()].some(o => o.size > 1)).toBe(true);
+  }, 120_000);
+
+  it('takes up most crossings on both sides', () => {
+    const b = city(1).data!.blockStats!, n = (by: string) => ['Major', 'Minor', 'Arterial'].reduce((t, x) => t + (b[by + x] ?? 0), 0);
+    expect(n('both') / (n('both') + n('one') + n('none'))).toBeGreaterThan(0.6);
+  }, 120_000);
+
+  it('divides each sub-district on its own: changing one reaches only those touching it', () => {
+    const base = { ...createCityDoc({ name: 'own', seed: 1, now: 'n', id: 'o', size: 6000, stages: STAGES }), generatedThrough: THROUGH };
+    const before = generate({ doc: base, fromStage: 0, stages: STAGES }).tree, at = STAGES.findIndex(s => s.id === 'subdistricts');
+    const subs = (t: RegionNode) => { const out: RegionNode[] = []; walk(t, n => { if (n.kind === 'subdistrict') out.push(n); }); return out; };
+    const cut = (n: RegionNode) => JSON.stringify(n.children.map(c => [c.kind, c.geometry.footprint]).sort());
+    const one = subs(before).find(n => n.attrs['subdistrict.step'] === 5 && n.children.length > 20)!;
+    const o = { id: 'u', stage: 'subdistricts', kind: 'subdistrict', anchor: pointIn(one), settings: { 'subdistrict.step': 4 }, createdAt: '2026-12-28T00:00:00Z' };
+    const after = generate({ doc: { ...base, tree: before, overrides: [o] }, fromStage: at, stages: STAGES }).tree, was = new Map(subs(before).map(n => [n.id, n]));
+    const changed = subs(after).filter(n => cut(n) !== cut(was.get(n.id)!));
+    expect(changed.map(n => n.id)).toContain(one.id);
+    expect(changed.length).toBeLessThan(subs(after).filter(n => n.children.length).length / 2);
+    // (across a road at most: an arterial and its margins)
+    const ring = one.geometry.footprint[0][0];
+    for (const n of changed) if (n.id !== one.id) expect(Math.min(...n.geometry.footprint.flat(2).map(p => Math.min(...ring.map((a, i) => sideOf([a, ring[(i + 1) % ring.length]], p as [number, number]).d)))), n.id).toBeLessThan(60);
   }, 120_000);
 
   it('records each street once, even where two sub-districts share it', () => {

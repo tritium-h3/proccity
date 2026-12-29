@@ -335,8 +335,10 @@ update the document's list of departures.
     about once a block length, local roads branching freely). `junctions.ts` measures it (the
     stats count junctions closer than the spacing, by category); as a score it was tried and
     dropped (more blocks, no fewer arterial junctions).
-  - `divide.ts`: **one queue for the whole site** (`divideAll`), each piece carrying its own
-    sub-district's context. Largest piece first, cut across its long side while it's long, then
+  - `crossings.ts`: **where streets may carry on between sub-districts**, placed on the roads between them before either is divided; each sub-district is handed those on its
+    outline (`Offer`: a point, a heading shared by both sides, `major` or not). An offer: a side that can't use one leaves the other's street ending there.
+  - `divide.ts`: **each sub-district is divided on its own** (`divideAll`, one queue each), so what one does never depends on the next. Cuts from its crossings are tried first (`fromOffers`), and
+    a cut ending elsewhere on a road that has some costs (`MISS_COST`). Largest piece first, cut across its long side while it's long, then
     along it while it's deep, positioned so blocks come out near the target size. **A cut that
     meets a collector or local road carries on** into the queued piece beyond (`carryOn`), judged
     by that piece's own rules, in line (within half the road's width, turning under 30°), and so

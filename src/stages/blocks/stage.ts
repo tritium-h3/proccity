@@ -15,11 +15,13 @@ import { TYPE_LABEL } from '../districts/rules.js';
 import { digest } from '../../pipeline/seeds.js';
 import type { SettingField, Stage, StageInput } from '../types.js';
 import { STEP_BLOCKS, STEPS } from '../subdistricts/rules.js';
-import { divideAll, HARD_GRADE, type BlockSettings, type DivideCtx, type Item } from './divide.js';
+import { divideAll, HARD_GRADE, targets, type BlockSettings, type DivideCtx, type Divided, type Item } from './divide.js';
 import { Junctions } from './junctions.js';
+import { placeCrossings } from './crossings.js';
 import { classifyBoundary, runsOf } from './edges.js';
 import { makeField } from './field.js';
 import { heightRaster } from './height.js';
+import { obb } from './geometry.js';
 import { RoadIndex } from './roads.js';
 import { familyOf, smallestLot, ZONES, type Developed } from './rules.js';
 import { rankedRoads } from './rank.js';
@@ -153,11 +155,10 @@ export const blocks: Stage = {
       openRound.set(sb.id, open);
     }
 
-    // 2. Divide every sub-district in one queue, each piece by its own sub-district's context, so
-    //    streets can carry on from one into the next.
-    const junctions = new Junctions();
+    // 2. Place the crossings on the roads between sub-districts, then divide each on its own, handed those along it: what
+    //    one does never depends on the next.
     const fields = new Map<string, ReturnType<typeof makeField>>();
-    const items: Item[] = [];
+    const plans: { sb: RegionNode; ctx: DivideCtx }[] = [];
     // Each sub-district's settings: set on it or above it (Block size for one district), else the site's.
     const own = new Map(superblocks.map(sb => [sb.id, settingsAt(k => attr(sb, k), BLOCKS_NAMES, s) as Settings & BlockSettings]));
     for (const sb of superblocks) {
@@ -169,17 +170,33 @@ export const blocks: Stage = {
       const lot = smallestLot(type, step);
       const open = openRound.get(sb.id)!;
       const ctx: DivideCtx = {
-        family, step, s: mine, minBlockArea: lot.area, minDepth: lot.depth, rng, roads, junctions,
+        family, step, s: mine, minBlockArea: lot.area, minDepth: lot.depth, rng, roads, junctions: new Junctions(),
         field: fields.get(fieldKey), height, openAt: p => !!open.at(p),
       };
-      for (const poly of sb.geometry.footprint) items.push({ owner: sb.id, piece: [poly], ctx });
+      plans.push({ sb, ctx });
     }
-    const divided = divideAll(items);
-    for (const [k, v] of Object.entries(divided.stats)) stats[k] = (stats[k] ?? 0) + v;
+    const between = [...(tree.data?.roads ?? []).map(r => ({ points: r.points, half: arterialHalf, category: 'A' as const })), ...[...along.values()].map(st => ({ points: st.points, half: st.width / 2, category: 'C' as const }))];
+    const offers = placeCrossings(between, plans.map(({ sb, ctx }) => { const t = targets(ctx); return { id: sb.id, fp: sb.geometry.footprint, depth: t.depth, length: t.length, collectors: t.collectors, axis: obb(sb.geometry.footprint).axis }; }));
+    const divided = new Map<string, Divided>();
+    for (const { sb, ctx } of plans) {
+      ctx.offers = offers.get(sb.id) ?? [];
+      for (const o of ctx.offers) { const host = roads.at(o.across); if (host) ctx.junctions.add(host, o.across); }
+      const out = divideAll(sb.geometry.footprint.map((poly): Item => ({ owner: sb.id, piece: [poly], ctx })));
+      divided.set(sb.id, out.byOwner.get(sb.id)!);
+      for (const [k, v] of Object.entries(out.stats)) stats[k] = (stats[k] ?? 0) + v;
+    }
+
+    // How the crossings were taken up: by both sides, one or neither.
+    const ends = new Set([...divided.values()].flatMap(d => d.streets.flatMap(st => [st.points[0], st.points.at(-1)!].map(p => p.map(Math.round).join()))));
+    const used = (p: Point2) => [-1, 0, 1].some(x => [-1, 0, 1].some(z => ends.has([Math.round(p[0]) + x, Math.round(p[1]) + z].join())));
+    for (const l of offers.values()) for (const o of l) {
+      const kind = o.category === 'C' ? 'Arterial' : o.major ? 'Major' : 'Minor', by = used(o.p) ? (used(o.across) ? 'both' : 'one') : used(o.across) ? 'one' : 'none';
+      stats[`${by}${kind}`] = (stats[`${by}${kind}`] ?? 0) + 0.5;
+    }
 
     for (const sb of superblocks) {
       const type = attr(sb, 'district.type') as Developed;
-      const out = divided.byOwner.get(sb.id) ?? { streets: [], strips: [], blocks: [] };
+      const out = divided.get(sb.id) ?? { streets: [], strips: [], blocks: [] };
       stats.subdistricts++;
       // A superblock no cut fits is still a block (one child), so it gets a zone like any other.
       const kids: RegionNode[] = [];
