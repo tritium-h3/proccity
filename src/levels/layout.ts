@@ -23,6 +23,8 @@ const BUILDING = 'massing';
 const FENCE = 0.6, BARRIER_HEIGHT = 2.2;
 const DRIVE = 3.6, PATH = 1.2, DOOR = 1.0, GARAGE_DOOR = 2.6;
 // tall enough for a story under its house's roof (the buildings stage gives it the house's style)
+/** how much of a house's front must be before the street, for its door and path, m */
+const DOOR_ROOM = 2;
 /** the least yard beside a building without a party wall there */
 const YARD_MIN = 1;
 const GARAGES = ['house', 'none', 'detached'];
@@ -262,16 +264,30 @@ const layout: Rule = (s, k) => {
   const D = Math.max(...s.poly.map(depthOf));
   /** the depth the lot holds across its width: to its nearest back corner */
   const Dback = Math.min(D, ...s.poly.map(depthOf).filter(t => t > D / 2));
-  // Width: what the lot holds all the way from the front to its middle.
-  const c0 = chord(s.poly, d, n, vf - 0.5), c1 = chord(s.poly, d, n, vf - D * 0.5);
-  if (!c0 || !c1) return k.refuse('no width to build on');
-  const U0 = Math.max(c0[0], c1[0]), U1 = Math.min(c0[1], c1[1]), W = U1 - U0;
-  if (W < MIN_WIDE) k.refuse(`too narrow to build on (${W.toFixed(1)} m wide)`);
+  // Width: what the lot holds all the way across a building, from its front to its back (its depth is settled first).
+  const at0 = clamp(D * 0.01, 0.01, 0.5), widthAt = (t: number) => { const c = chord(s.poly, d, n, vf - clamp(t, at0, D - at0)); return c ? c[1] - c[0] : 0; };
+  const across = (t0: number, t1: number): Span => {
+    const c0 = chord(s.poly, d, n, vf - clamp(t0, at0, D - at0)), c1 = chord(s.poly, d, n, vf - clamp(t1, at0, D - at0));
+    return c0 && c1 ? [Math.max(c0[0], c1[0]), Math.min(c0[1], c1[1])] : [0, 0];
+  };
+  const widest = Math.max(...s.poly.map(p => widthAt(depthOf(p))));
+  if (widest < MIN_WIDE) k.refuse(SMALL.wide(widest));
+  // The street along the front: a door or a drive comes straight out to it, so they're within it.
+  const street: Span = (() => {
+    const N = s.poly.length, us = [f];
+    for (const step of [1, N - 1]) for (let i = (f + step) % N; i !== f && s.sides[i].facing in RANK && dot(sideAxes(s.poly, i).n, n) > 0.2; i = (i + step) % N) us.push(i);
+    const xs = us.flatMap(i => [s.poly[i], s.poly[(i + 1) % N]]).map(p => dot(p, d));
+    return [Math.min(...xs), Math.max(...xs)];
+  })();
   const byU = (x: Shape, lo: number, hi: number) => { let y = x; if (lo > -Infinity) y = clip(y, neg(d), -lo); if (hi < Infinity) y = clip(y, d, hi); return y; };
   const byDepth = (x: Shape, t0: number, t1: number) => { let y = x; if (t0 > 0) y = clip(y, n, vf - t0); if (t1 < Infinity) y = clip(y, neg(n), -(vf - t1)); return y; };
   const point = (u: number, t: number): P2 => [d[0] * u + n[0] * (vf - t), d[1] * u + n[1] * (vf - t)];
   // M zones fill their lots (2026-12-12-m-zone-fills-design.md).
-  if (zone[0] === 'M') return fill(s, k, { zone, d, n, vf, D, U0, U1, W, byU, byDepth, point });
+  if (zone[0] === 'M') {
+    const [U0, U1] = across(M_SETBACK, D * 0.5);
+    if (U1 - U0 < MIN_WIDE) return k.refuse(SMALL.wide(U1 - U0));
+    return fill(s, k, { zone, d, n, vf, D, U0, U1, W: U1 - U0, street, byU, byDepth, point });
+  }
 
   // Party walls: only H zones may have them, and a row's lots must agree, so the block decides. A walled side has no yard.
   const says = (name: string) => k.declared(name), yardGoes = (side: string, w: number) => goesWith(w ? { min: w, max: Infinity } : [0], says(`layout.${side}-yard`));
@@ -287,16 +303,26 @@ const layout: Rule = (s, k) => {
   const rows: Row[] = PARKING.filter(p => p === 'none' || P.parking[p] !== undefined).flatMap((parking): Row[] =>
     parking === 'none' || parking === 'front' ? [{ parking, garage: P.house ? 'none' : null, lane: null }]
       : (parking === 'drive' && P.house ? GARAGES : [P.house ? 'none' : null]).flatMap(garage => lanes.map(lane => ({ parking, garage, lane }))));
+  /** the depths between which the lot is at least so wide */
+  const wideEnough = (w: number): Span => {
+    // (its width rises to its widest, then falls: in straight runs between its corners)
+    const ts = [...new Set([at0, ...s.poly.map(depthOf), D - at0].map(t => clamp(t, at0, D - at0)))].sort((x, y) => x - y), ws = ts.map(widthAt);
+    const i = ws.findIndex(x => x >= w - 1e-6), j = ws.findLastIndex(x => x >= w - 1e-6);
+    if (i < 0) return [0, D];
+    const cross = (a: number, b: number) => ts[a] + (ts[b] - ts[a]) * (w - ws[a]) / (ws[b] - ws[a]);
+    return [i ? cross(i - 1, i) : 0, j < ts.length - 1 ? cross(j, j + 1) : D];
+  };
   const planned = says('layout.plan'), stem = goesWith(['rectangle'], planned) ? 0 : goesWith(['L'], planned) ? STEM_MIN + NOTCH_MIN : STEM_MIN + 2 * NOTCH_MIN;
   /** what the drive or parking takes of its side yard */
   const bandOf = (r: Row) => (r.parking === 'side' ? PARK : r.lane && r.garage !== 'house' ? DRIVE : 0);
   /** how much shallower the lot is where a garage behind the house stands, so it's never cut off by a slanted back */
-  const slant = (lane: Row['lane']) => {
+  const slant = (lane: Row['lane'], [U0, U1]: Span) => {
     const us = lane === 'left' ? [U0, U0 + P.side.max + DRIVE] : [U1 - P.side.max - DRIVE, U1];
     return D - Math.min(...us.map(u => { const c = chord(s.poly, n, d, u); return c ? vf - c[0] : 0; }));
   };
-  const slants = { left: slant('left'), right: slant('right') };
-  const widthOf = (r: Row): Part[] => {
+  /** the parts of the lot's width, across [U0, U1] */
+  const widthOf = (r: Row, [U0, U1]: Span): Part[] => {
+    const W = U1 - U0;
     const own = r.garage === 'house' ? DRIVE : 0, least = Math.max(MIN_WIDE, stem) + own, band = bandOf(r);
     const yard = (side: 'left' | 'right'): Part => {
       const name = `layout.${side}-yard`, b = r.lane === side ? band : 0;
@@ -304,30 +330,43 @@ const layout: Rule = (s, k) => {
       const usual: Span = [P.side.min + b, P.side.max + b];
       // width to spare widens the yard away from the drive, or both alike
       const mid = (usual[0] + usual[1]) / 2, wider = (room: number) => (r.lane || wallL || wallR ? 0 : Math.max(0, room / 2 - mid));
-      return { name, possible: [YARD_MIN + b, W], usual, within: room => [usual[0] + wider(room), usual[1] + wider(room)], fallback: room => P.side.fallback + b + wider(room), step: 0.1 };
+      // the drive (or the garage it leads to) within the street, and enough of the house for its door
+      const before = side === 'left' ? street[0] - U0 : U1 - street[1], beyondIt = side === 'left' ? street[1] - U0 : U1 - street[0];
+      const drives = r.lane === side, own = drives && r.garage === 'house' ? DRIVE : 0;
+      return { name, possible: [Math.max(YARD_MIN, drives ? before : 0) + b, Math.max(YARD_MIN + b, Math.min(W, beyondIt - (drives ? own : 0) - DOOR_ROOM))], usual, within: room => [usual[0] + wider(room), usual[1] + wider(room)], fallback: room => P.side.fallback + b + wider(room), step: 0.1 };
     };
     const across: Part = { name: 'layout.building-width', possible: [least, W], usual: [least, wallL && wallR ? W : Math.max(least, P.wide + own)], fallback: () => P.wide + own, step: 0.1 };
     return r.lane === 'right' || wallL ? [across, yard('right'), yard('left')] : [across, yard('left'), yard('right')];
   };
-  const depthOfLot = (r: Row, wide: number): Part[] => {
+  const depthOfLot = (r: Row): Part[] => {
     // (a sparse lot's building never stands on the street)
-    const front = r.parking === 'front', least = front ? PARK + 2 : P.setback.min, most = front ? PARK + 8 : P.setback.max;
-    const behind = r.parking === 'rear' ? PARK + 1 : r.garage === 'detached' ? GARAGE.gap + GARAGE.depth + 1 + slants[r.lane!] : 0;
-    const back: Span = [r.garage === 'detached' ? Math.max(P.back, behind) : P.back + behind, Infinity];
+    const front = r.parking === 'front', own = r.garage === 'house' ? DRIVE : 0, room = MIN_WIDE + own + bandOf(r) + (wallL ? 0 : P.side.min) + (wallR ? 0 : P.side.min);
+    // It stands where the lot is wide enough for it; and where it has depth to spare, where it's comfortably so.
+    const [opens, closes] = wideEnough(Math.min(room, widest)), easy = walls === 'none' && P.front[1] ? wideEnough(Math.min(0.7 * widest, Math.max(room, P.wide + 2 * P.side.fallback)))[0] : opens;
+    const least = Math.max(front ? PARK + 2 : P.setback.min, Math.ceil(Math.min(easy, D - P.back - P.depth.min) * 2) / 2), most = front ? PARK + 8 : P.setback.max;
+    const behind = r.parking === 'rear' ? PARK + 1 : r.garage === 'detached' ? GARAGE.gap + GARAGE.depth + 1 + slant(r.lane, across(least, D * 0.5)) : 0;
+    const back: Span = [Math.max(r.garage === 'detached' ? Math.max(P.back, behind) : P.back + behind, D - closes), Infinity];
     // A building with depth to spare stands back by a share of it; a row lines up on its block's setback.
-    const share = walls === 'none' ? P.front : [0, 0];
-    const setbackIn = (room: number): Span => { const spare = Math.max(least, room - back[0]), hi = Math.min(most, spare); return [least + share[0] * (spare - least), hi + share[1] * (spare - hi)]; };
+    const share = walls === 'none' ? P.front : [0, 0], wide = Math.min(P.wide, widthAt(least));
+    const setbackIn = (room: number): Span => { const spare = Math.max(least, room - back[0]), hi = clamp(most, least, spare); return [least + share[0] * (spare - least), hi + share[1] * (spare - hi)]; };
     return [
       { name: 'layout.building-depth', possible: [stem ? 3 + BAR_MIN : 6, 200], usual: [Math.max(P.depth.min, stem ? 3 + BAR_MIN : 0), P.depth.max], fallback: () => (P.square ? clamp(P.square * wide, P.depth.min, P.depth.max) : P.depth.fallback), step: 0.5 },
-      { name: 'layout.setback', possible: [front ? PARK + 2 : zone[0] === 'L' ? 1 : 0, 200], usual: [least, Infinity], within: setbackIn,
+      { name: 'layout.setback', possible: [Math.max(front ? PARK + 2 : zone[0] === 'L' ? 1 : 0, opens), 200], usual: [least, Infinity], within: setbackIn,
         fallback: room => { const spare = Math.max(least, room - back[0]), sb = clamp(front ? PARK + 3 : P.setback.fallback, least, spare); return sb + (share[0] + share[1]) / 2 * (spare - sb); }, step: 0.5 },
       { name: 'layout.back-yard', possible: [behind, 200], usual: back, step: 0.5 },
     ];
   };
-  const fitting = rows.map(r => { const w = adds(W, widthOf(r), says), t = adds(D, depthOfLot(r, P.wide), says); return { r, possible: w.possible && t.possible, usual: w.usual && t.usual }; }).filter(x => x.possible);
+  /** across a building; a row's fills its lot from line to line, whatever a slanted back takes off it */
+  const acrossBuilding = (t: number, deep: number) => across(t, t + (walls === 'none' ? deep : deep / 2));
+  /** across where a building would stand, by what's declared of its depth, else at its least */
+  const stands = (r: Row): Span => {
+    const [body, front] = depthOfLot(r), low = (p: Part) => { const x = heldTo(p, says(p.name))[0]; return Number.isFinite(x) && says(p.name) !== undefined ? x : p.usual[0]; };
+    return acrossBuilding(low(front), low(body));
+  };
+  const fitting = rows.map(r => { const at = stands(r), w = adds(at[1] - at[0], widthOf(r, at), says), t = adds(D, depthOfLot(r), says); return { r, possible: w.possible && t.possible, usual: w.usual && t.usual }; }).filter(x => x.possible);
   const plain: Row = { parking: 'none', garage: 'none', lane: null };
   // Smaller than its zone ever builds: only because something was declared.
-  if (!fitting.some(x => x.usual) && !FOOTPRINT_PARTS.some(name => says(name) !== undefined)) return k.refuse(adds(W, widthOf(plain), says).usual ? SMALL.deep(D) : SMALL.wide(W));
+  if (!fitting.some(x => x.usual) && !FOOTPRINT_PARTS.some(name => says(name) !== undefined)) return k.refuse(adds(D, depthOfLot(plain), says).usual ? SMALL.wide(widest) : SMALL.deep(D));
   /** the answers to one column that still go with what's settled of the others, and what's declared of the rest */
   const column = (name: 'parking' | 'garage' | 'lane', settled: Partial<Row>, weight: (v: string) => number): Candidates => {
     const names = { parking: 'layout.parking', garage: 'layout.garage', lane: 'layout.drive' } as const;
@@ -336,25 +375,28 @@ const layout: Rule = (s, k) => {
     return { values: values.map(value => (open.some(x => x.usual && x.r[name] === value) ? { value, weight: weight(value) } : { value, weight: weight(value), unusual: true })) };
   };
   const cars = column('parking', {}, p => P.parking[p as typeof PARKING[number]] ?? 0);
-  if (none(cars)) return k.refuse(SMALL.wide(W));
+  if (none(cars)) return k.refuse(SMALL.wide(widest));
   const parking = String(k.decide('layout.parking', cars));
   const garage = parking === 'drive' && P.house ? String(k.decide('layout.garage', column('garage', { parking }, g => (g === 'none' ? 0.5 : 1)))) : P.house ? 'none' : null;
   // A side street (a corner lot) is where parking goes: beside it, or reached from it.
-  const sideStreet = (dir: P2) => beyond(s, point((U0 + U1) / 2, D * 0.5), dir).side.facing in RANK;
+  const middle = (() => { const [a, b] = across(D * 0.25, D * 0.5); return (a + b) / 2; })();
+  const sideStreet = (dir: P2) => beyond(s, point(middle, D * 0.5), dir).side.facing in RANK;
   const onStreet: Record<string, boolean> = { left: sideStreet(neg(d)), right: sideStreet(d) };
   const lane = parking === 'none' || parking === 'front' ? null : String(k.decide('layout.drive', column('lane', { parking, garage }, x => (onStreet[x] && parking !== 'drive' ? 3 : 1)))) as 'left' | 'right';
 
   // The two sums, each part the real distance.
-  const settled: Row = { parking, garage, lane }, across = settle(k, W, widthOf(settled), SMALL.wide(W));
-  const left = across['layout.left-yard'], right = across['layout.right-yard'], wide = across['layout.building-width'] - (garage === 'house' ? DRIVE : 0);
-  const along = settle(k, D, depthOfLot(settled, wide), SMALL.deep(D));
+  const settled: Row = { parking, garage, lane }, along = settle(k, D, depthOfLot(settled), SMALL.deep(D));
   const front = along['layout.setback'], deep = along['layout.building-depth'], end = front + deep;
+  const [U0, U1] = acrossBuilding(front, deep), W = U1 - U0, over = settle(k, W, widthOf(settled, [U0, U1]), SMALL.wide(W));
+  const left = over['layout.left-yard'], right = over['layout.right-yard'], wide = over['layout.building-width'] - (garage === 'house' ? DRIVE : 0);
 
   let plan = 'rectangle';
   if (P.house && walls === 'none') {
     const plans = [{ value: 'rectangle', weight: 3 }];
-    if (deep >= 3 + BAR_MIN && wide >= STEM_MIN + NOTCH_MIN) plans.push({ value: 'L', weight: 1 });
-    if (deep >= 3 + BAR_MIN && wide >= STEM_MIN + 2 * NOTCH_MIN) plans.push({ value: 'T', weight: 1 });
+    // (a stem's door must come out to the street)
+    const straight = U0 + left >= street[0] - 1e-6 && U1 - right <= street[1] + 1e-6;
+    if (straight && deep >= 3 + BAR_MIN && wide >= STEM_MIN + NOTCH_MIN) plans.push({ value: 'L', weight: 1 });
+    if (straight && deep >= 3 + BAR_MIN && wide >= STEM_MIN + 2 * NOTCH_MIN) plans.push({ value: 'T', weight: 1 });
     plan = String(k.decide('layout.plan', { values: plans }));
   }
   const ahead = plan === 'rectangle' ? 0 : clamp(0.4 * deep, 3, deep - BAR_MIN);
@@ -398,7 +440,7 @@ const layout: Rule = (s, k) => {
 
   // The building's band, and where its door is.
   const [h0, h1] = at('house'), r0 = Number.isFinite(h0) ? h0 : U0, r1 = Number.isFinite(h1) ? h1 : U1;
-  const doorU = plan === 'L' ? (lane === 'left' ? r1 - stemWidth(plan, wide) / 2 : r0 + stemWidth(plan, wide) / 2) : (r0 + r1) / 2;
+  const doorU = plan === 'L' ? (lane === 'left' ? r1 - stemWidth(plan, wide) / 2 : r0 + stemWidth(plan, wide) / 2) : clamp((r0 + r1) / 2, Math.min(r1 - DOOR_ROOM / 2, street[0] + PATH), Math.max(r0 + DOOR_ROOM / 2, street[1] - PATH));
   /** pieces across x, of kinds in order, cut at u */
   const lay = (x: Shape, kinds: string[], cuts: number[]) =>
     kinds.forEach((kind, i) => { const lo = i ? cuts[i - 1] : -Infinity, hi = i < cuts.length ? cuts[i] : Infinity; if (hi > lo) k.add(kind, byU(x, lo, hi)); });
@@ -415,7 +457,7 @@ const layout: Rule = (s, k) => {
   let core = rest;
   if (parking === 'front') {
     // across the front, as wide as it needs, centered on the building
-    const fd = Math.min(front - 2, PARK + 6), wN = clamp(need / fd, wide, W), c = clamp((r0 + r1) / 2 - wN / 2, U0, U1 - wN);
+    const fd = Math.min(front - 2, PARK + 6), s0 = Math.max(U0, street[0]), s1 = Math.min(U1, street[1]), wN = Math.min(clamp(need / fd, wide, W), s1 - s0), c = clamp((r0 + r1) / 2 - wN / 2, s0, s1 - wN);
     const [p0, p1] = span(c, wN, 1);
     lay(byDepth(rest, 0, fd), [grounds, 'parking', grounds], [p0, p1]);
     core = byDepth(rest, fd, Infinity);
@@ -501,7 +543,7 @@ const layout: Rule = (s, k) => {
       const g = end + GARAGE.gap;
       k.add('drive', byDepth(V, 0, g));
       const plot = byDepth(V, g, g + GARAGE.depth);
-      if (plot.poly.length !== 4) k.refuse('the lot is cut off where its garage would stand');
+      if (plot.poly.length !== 4 || Math.abs(area(plot.poly)) < 0.99 * DRIVE * GARAGE.depth) k.refuse('the lot is cut off where its garage would stand');
       let box = faced(fresh(plot), s);
       box = withDoor(box, point(mid, g), n, GARAGE_DOOR, 'vehicle', false);
       const [low, high] = splitHeight(box, [k.plinth + GARAGE.height, '1r']);
@@ -568,6 +610,8 @@ const GRIDS: Record<number, [number, number][]> = { 2: [[1, 2], [2, 1]], 3: [[1,
 /** The lot in its front's frame: u along the front, t back from it. */
 interface Frame {
   zone: string; d: P2; n: P2; vf: number; D: number; U0: number; U1: number; W: number;
+  /** where the street runs along the front */
+  street: Span;
   byU(x: Shape, lo: number, hi: number): Shape;
   byDepth(x: Shape, t0: number, t1: number): Shape;
   point(u: number, t: number): P2;
@@ -594,10 +638,10 @@ function fill(s: Shape, k: RuleKit, F: Frame): void {
   const most = Math.min(W - yards, heldTo({ name: '', possible: [0, W], usual: [0, 0], step: 1 }, says('layout.building-width'))[1]);
   if (most < 14) return k.refuse(SMALL.wide(W));
   // and a drive to parking behind must reach it: a lot narrowing at the back on the left would cut it off
-  const back = chord(s.poly, F.d, n, vf - (Dfull - BACK_MIN)), laneReaches = !!back && back[0] <= U0 + 0.5;
+  const back = chord(s.poly, F.d, n, vf - (Dfull - BACK_MIN)), laneReaches = !!back && back[0] <= U0 + 0.5 && F.street[0] <= U0 + 0.5;
   /** where driveways cross the front strip (centers), and how far back the side lane runs */
   let entries: number[] = [], laneTo: number | null = null;
-  const spread = (m: number) => Array.from({ length: m }, (_, i) => U0 + (U1 - U0) * (i + 1) / (m + 1));
+  const spread = (m: number) => { const a = Math.max(U0, F.street[0]), b = Math.min(U1, F.street[1]); return Array.from({ length: m }, (_, i) => a + (b - a) * (i + 1) / (m + 1)); };
   /** the depth buildings and parking may take, between the least setback and back yard */
   const Db = Dfull - low('layout.setback', M_SETBACK) - low('layout.back-yard', BACK_MIN);
   if (Db < SLAB.min) return k.refuse(SMALL.deep(Dfull));
