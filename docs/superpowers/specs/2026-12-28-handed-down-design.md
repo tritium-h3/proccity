@@ -1,6 +1,6 @@
 # A piece knows only what it's handed
 
-Status: steps 1–4 built; 5 and 6 to do.
+Status: steps 1–4 built. Step 5 is designed in `2026-12-28-own-rules-design.md` (proposed); 6 is to do.
 
 The owner (2026-12-28): each decision should recalculate only what's below it, an edit should change as little as it can and
 still be correct, and a higher level should be able to pass down everything a piece needs, what's around it included.
