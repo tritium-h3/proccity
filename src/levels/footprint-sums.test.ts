@@ -130,4 +130,25 @@ describe('a lot’s footprint', () => {
     const fp: Footprint = sampleFootprint(24, 40).map(([x, z]) => [x, z < 0 ? z + (x + 12) * 0.6 : z] as P2);
     for (let seed = 1; seed < 60; seed++) for (const n of nodes(lay('LR', fp, {}, stream(seed * 7)).tree)) if (n.attrs['layout.role'] === 'garage' && n.rule === 'massing') expect(n.shape.poly).toHaveLength(4);
   });
+
+  // The width is the lot's across the building, not along the piece of road it faces (the owner, 2026-12-29).
+  const odd: Record<string, [Footprint, Context['sides'][number]['facing'][], [number, number]]> = {
+    'a road that bends, faced along its short piece': [[[0, 0], [10, 0], [95, -8], [90, -110], [-2, -110]], ['street-L', 'street-L', 'neighbor', 'neighbor', 'neighbor'], [0, 95]],
+    'a lot that opens out behind a narrow front': [[[-7, 0], [0, 0], [2, -70], [-65, -67]], ['street-L', 'neighbor', 'neighbor', 'open'], [-7, 0]],
+  };
+  for (const [name, [footprint, facings, street]] of Object.entries(odd)) it(`uses all of the lot's width: ${name}`, () => {
+    let wide = 0;
+    for (let seed = 1; seed < 60; seed++) {
+      const r = derive('lot', { footprint, context: { sides: facings.map(facing => ({ facing, distance: 0 })), entrances: [] }, height: 200, plinth: 0, draw: false, rng: stream(seed * 77), given: { 'block.zone': 'LR', 'layout.front': 0 } }), v = valuesOf(r) as Record<string, number>;
+      expect(v['lot.empty']).toBe(false);
+      if (v['layout.left-yard'] + v['layout.building-width'] + v['layout.right-yard'] > 30) wide++;
+      const main = [...nodes(r.tree)].find(n => n.rule === 'massing' && n.attrs['layout.role'] === 'main')!;
+      for (const p of partsOf(main.shape)) expect(p.poly).toHaveLength(4);
+      // its door, and any drive, come straight out to the street
+      const xs = [...nodes(r.tree)].filter(n => (n.rule === 'path' || n.rule === 'drive') && Math.max(...n.shape.poly.map(p => p[1])) > -v['layout.setback'] + 0.1).map(n => n.shape.poly.map(p => p[0]));
+      expect(partsOf(main.shape).flatMap(p => p.sides.flatMap(s => s.entrances)).some(e => e.main)).toBe(true);
+      for (const x of xs) expect([Math.min(...x) >= street[0] - 1.3, Math.max(...x) <= street[1] + 1.3], JSON.stringify(v)).toEqual([true, true]);
+    }
+    expect(wide).toBeGreaterThan(50);
+  });
 });

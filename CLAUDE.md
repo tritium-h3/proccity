@@ -436,7 +436,7 @@ update the document's list of departures.
     there's no row, unless a user set it: then only the lots that can't take it go without. Its look comes last (`rowLook`), once its
     buildings' shapes are known: never a house style where one of them can't take it. The row is stored
     on the block (`data.row`, the layout stage's) and found from there by its lots and
-    buildings. Seed 1: 0.6% of lots end empty, 10 of 1,310 row blocks give up their row.
+    buildings. Seed 1: 0.3% of lots end empty, 21 of 1,310 row blocks give up their row.
   - Seed 1: 23.8k lots, about 8 s, about 100k regions; the save grows from 14 to
     48 MB. If that's too much, the pieces can be rebuilt from `data.layout` on load instead.
     `scripts/layout-report.ts` (by zone, why empty) and `scripts/layout-stage-check.ts` (partition, regions,
@@ -662,7 +662,8 @@ update the document's list of departures.
     `layout.rear-path`, `layout.grounds` (lawn or plaza, M and U zones), each among candidates the zone
     (`profileOf`: by density, and whether it's houses) and the lot allow, so it rarely refuses. **A lot's footprint
     is two sums** (`2026-12-28-lot-footprint-design.md`): width = `layout.left-yard` + `.building-width` + `.right-yard`, depth =
-    `layout.setback` + `.building-depth` + `.back-yard`. **Each is the real distance** (no minimums, no placement), and a yard holds the
+    `layout.setback` + `.building-depth` + `.back-yard`. **Each is the real distance** (no minimums, no placement; **the width is the lot's across the building, wherever it
+    stands**, so the depth is settled first: a curved road's pieces are one street, and a lot may open out behind a narrow front), and a yard holds the
     drive or parking standing in it. `sum.ts` (`settle`) draws each among what the others can still go with, and **the last nobody
     declared an answer for isn't drawn or stored: it's what's left** (`kit.left`; the inspector says so). A **table** (`rows` in the
     rule) offers parking, garage and drive side only where both sums still work with all that's declared. Usually (the owner,

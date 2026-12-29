@@ -72,8 +72,11 @@ this lot, the most distant user's gives way, as everywhere.
 There's no filler, since a lot's ground is all somebody's yard. A usual width (at most 20 m for a house) isn't a limit:
 with both side yards declared 2 m, the house is as wide as that makes it.
 
-**On a lot that isn't a rectangle**, the sums are over its width from the front to the middle and its greatest depth, as
-now. Yards take the slanted remainder.
+**On a lot that isn't a rectangle**, the width is the lot's across the building, from its front to its back, wherever it stands. So
+the depth is settled first, and a building with depth to spare stands where the lot is comfortably wide. (It was measured at the
+street, along the one piece of road the lot faces: a lot on a curve, 95 m wide, had 10 m to build across.) All the pieces of road
+along the front are one street, and a door or a drive comes straight out to it, which limits the yards where the front is narrow. A
+row's building is as wide as its lot, line to line. The depth is still the lot's greatest.
 
 ## Defaults
 
@@ -136,8 +139,8 @@ above, parking cut off (`scripts/parking-check.ts`), and time (5.0 s).
 - **The inspector** names what holds a value back, and offers Override, only where that would open something up. Stories keep
   their own code for the same thing.
 
-Seed 1, before and after: empty lots 193 and 155; rows given up 43 and 10 (no retries any more, 328 before); laying out 4.8 s and
-about 5.5 s; coverage and street distances within a few percent by zone, houses standing about 2 m nearer the street.
+Seed 1, before and after: empty lots 193 and 81; rows given up 43 and 21 (no retries any more, 328 before); laying out 4.8 s and
+about 6 s; coverage and street distances within a few percent by zone, houses standing about 2 m nearer the street.
 
 ## Not here
 
