@@ -50,6 +50,11 @@ describe('buildings stage', () => {
     walk(city(), n => { expect(n.stage, n.id).not.toBe('buildings'); });
   });
 
+  it('describes every shop, office and apartment building: only houses may refuse', () => {
+    const none = lotsOf().filter(({ block }) => !['LR', 'HR'].includes(String(block.attrs['block.zone']))).flatMap(({ buildings }) => buildings.filter(b => !b.data?.building).map(b => `${b.id} ${b.attrs.height} m`));
+    expect(none).toEqual([]);
+  });
+
   it('rebuilds each building from its description: the same decisions, drawn or not', { timeout: 60_000 }, () => {
     let checked = 0;
     for (const { buildings } of lotsOf()) for (const b of buildings) {

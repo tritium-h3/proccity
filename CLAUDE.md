@@ -555,7 +555,8 @@ update the document's list of departures.
     story counts by use (`stack.shop-stories`, `.office-stories`, `.home-stories`, or `body.stories`) and the story heights may be
     declared, and the rules fit the rest: stories fill the height, stretched to the roof, and `airspace` (a piece, not a decision)
     takes what's left. `kit.declared(name)` tells a rule what's declared, not by whom; what's drawn or stored isn't. The layout
-    settles a height that holds the stories declared (`heightNeeds`, `withStories`), so they're held on the lot. A user's
+    settles a height that holds the stories declared (`heightNeeds`, `withStories`), so they're held on the lot, and never
+    plans one too low for a story and its roof. A user's
     may override what's declared above on a linked decision (`LINKED`, `givingWay`; noted as `RULED`).
   - `types.ts`: a **`Shape`** is a convex polygon, a height range and a `Side` per edge (facing,
     distance, its entrances in the side's own meters; `inside` where it meets a sibling). The volume
