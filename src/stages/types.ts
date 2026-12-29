@@ -33,6 +33,8 @@ export interface StageInput {
   kernel?: CityKernel;
   /** this stage's seed, for the pieces' own streams (absent in some tests: 0) */
   seed?: number;
+  /** by sub-district: what each was handed, and made of it (`Stage.subdistrict`) */
+  parts?: Map<string, { handed: unknown; made: Counted }>;
 }
 
 /** A piece a stage is making, for the kernel: its id (its stream), kind and footprint (where the
@@ -74,6 +76,8 @@ export interface Stage {
   /** the decisions its levels settle a piece at a time (`block.zone`): a user may declare them on a
    *  piece of their level or above it (`values.ts`); the kernel takes them as candidates allow */
   decisions?: Entry[];
+  /** its rule for a sub-district, before its rule for the site */
+  subdistrict?: SubdistrictRule;
   /** its rule for a block */
   block?: BlockRule;
   /** The stage (by id) it reads the tree through, for one that writes only to the site's data: it's made again
@@ -88,6 +92,16 @@ export interface Stage {
 
 /** A stage with a rule for the site. */
 export interface SiteStage extends Stage { run(input: StageInput): StageOutput }
+
+/** A stage's rule for one sub-district (2026-12-28-own-rules-design.md). `hand` works out what each is handed, by id, as plain
+ *  data; `make` sees only that. One handed the same as before is kept: what was made of it is found in the tree (`made`),
+ *  and the stage's rule for the site puts them all together. */
+export interface SubdistrictRule<H = unknown, M extends Counted = Counted> {
+  hand(input: StageInput): Map<string, H>;
+  make(handed: H): M;
+  made(tree: RegionNode): Map<string, M>;
+}
+export interface Counted { counts: Record<string, number> }
 
 /** A stage's rule for one block (2026-12-28-own-rules-design.md). It's handed the block (its shape, sides and ground, and what
  *  the stages before made in it) and what's declared on the way down to it, and nothing else of the city. So a block

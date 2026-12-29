@@ -2,7 +2,8 @@
 // so an outline point beside a road sits half that road's width from its centreline. A spatial
 // hash of centreline segments keeps the lookup local (thousands of streets per city).
 
-import type { Point2 } from '../../doc/types.js';
+import type { MultiPolygon, Point2 } from '../../doc/types.js';
+import { bounds } from '../../grammar/polygon.js';
 import type { Category } from './rules.js';
 
 export interface RoadLine { points: Point2[]; category: Category; /** half the road's width */ half: number; /** its route, for addresses */ id?: string }
@@ -51,4 +52,40 @@ export class RoadIndex {
       return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]) < road.half - TOL;
     });
   }
+}
+
+const NEAR = 2 * TOL; // m past the road's edge
+const REJOINS = 100; // m a road may be away and still be one with where it comes back
+
+/** The stretches of roads that run beside a piece's outline. */
+export function nearStretches(roads: RoadLine[], fp: MultiPolygon): RoadLine[] {
+  const b = bounds(fp), edges = fp.flat().flatMap(ring => ring.map((p, i): [Point2, Point2] => [p, ring[(i + 1) % ring.length]]));
+  const out: RoadLine[] = [];
+  for (const { points, category, half } of roads) {
+    const r = half + NEAR, near = (p: Point2, q: Point2) => {
+      const x0 = Math.min(p[0], q[0]) - r, x1 = Math.max(p[0], q[0]) + r, z0 = Math.min(p[1], q[1]) - r, z1 = Math.max(p[1], q[1]) + r;
+      if (x1 < b.minX || x0 > b.maxX || z1 < b.minZ || z0 > b.maxZ) return false;
+      return edges.some(([u, v]) => Math.max(u[0], v[0]) >= x0 && Math.min(u[0], v[0]) <= x1 && Math.max(u[1], v[1]) >= z0 && Math.min(u[1], v[1]) <= z1 && between(p, q, u, v) <= r);
+    };
+    let from = -1, to = -1, away = 0;
+    const end = () => { if (from >= 0) out.push({ points: points.slice(from, to + 2), category, half }); from = -1; };
+    for (let i = 0; i + 1 < points.length; i++) {
+      if (near(points[i], points[i + 1])) { if (from < 0) from = i; to = i; away = 0; continue; }
+      away += Math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]);
+      if (away > REJOINS) end();
+    }
+    end();
+  }
+  return out;
+}
+
+/** How far apart two segments are. */
+function between(a: Point2, b: Point2, c: Point2, d: Point2): number {
+  const side = (o: Point2, p: Point2, q: Point2) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+  if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return 0;
+  const to = (p: Point2, u: Point2, v: Point2) => {
+    const dx = v[0] - u[0], dz = v[1] - u[1], L2 = dx * dx + dz * dz, t = L2 ? Math.max(0, Math.min(1, ((p[0] - u[0]) * dx + (p[1] - u[1]) * dz) / L2)) : 0;
+    return Math.hypot(u[0] + dx * t - p[0], u[1] + dz * t - p[1]);
+  };
+  return Math.min(to(a, c, d), to(b, c, d), to(c, a, b), to(d, a, b));
 }

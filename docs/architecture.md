@@ -256,15 +256,16 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
 **The city**
 - **An edit should redo only what really comes out different**, and give exactly what making the whole city again would. From
   a block's zone down it does. A value read higher up still runs the terrain through the blocks over the whole site, then
-  keeps every block whose insides would be the same (`pipeline/blocks.ts`). Two things make such edits reach further than they
-  might: streets carry on from one sub-district into the next, and the districts' cuts and the arterials' pairs still draw
+  keeps every block whose insides would be the same (`pipeline/blocks.ts`). Its sub-districts are divided again only where what they're
+  handed changed. Two things make such edits reach further than they
+  might: a new street can take a name and so rename others across the city, and the districts' cuts and the arterials' pairs still draw
   from one stream in turn, so a change to one can move those after it.
 - **Refuse and retry only for rows**: the layout stage retries a block's row before its lots go empty.
   Elsewhere a stage that can't satisfy its rules repairs and counts it: the districts' overflows and
   repairs, the arterials' `localLoops`, `askew` and `extended`. Retries high in the city would redo whole
   subtrees, so they should stay near the bottom.
-- **The city's rules down to its blocks are handed the whole city**, not just their piece's shape and what's declared above
-  (`2026-12-28-own-rules-design.md`, being built). A block's rules are handed only that.
+- **The city's rules down to its sub-districts are handed the whole city**, not just their piece's shape and what's declared above
+  (`2026-12-28-own-rules-design.md`, being built). A sub-district's and a block's are handed only that.
 - **Facings are carried only from blocks to lots** (`blocks/sides.ts`): the rule that lays the streets says what each side of a block faces.
   Sub-districts and districts still look around for their roads and borders (`blocks/edges.ts`).
 - **A street isn't wholly in the tree** (under way: `2026-12-28-streets-in-the-tree-design.md`; a street is one piece in each place it runs through, and its blocks, sides and junctions are pieces of that). But its answers are

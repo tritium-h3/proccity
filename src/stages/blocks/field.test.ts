@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { Point2 } from '../../doc/types.js';
 import { rect } from '../../grammar/polygon.js';
 import { lineDiff, makeField } from './field.js';
-import type { HeightRaster } from './height.js';
+import type { Smoothed } from './height.js';
 import { traceCut } from './trace.js';
 
 /** Ground rising along z at `s` (rise per metre). */
-const plane = (s: number): HeightRaster => ({ at: (_x, z) => z * s, smoothAt: (_x, z) => z * s, slope: () => [0, s] });
+const plane = (s: number): Smoothed => ({ smoothAt: (_x, z) => z * s, slope: () => [0, s] });
 const deg = (r: number) => (r * 180) / Math.PI;
 
 describe('direction field', () => {

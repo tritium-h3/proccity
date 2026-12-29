@@ -7,7 +7,7 @@ import { area, bounds, containsPoint, simplifyLine } from '../../grammar/polygon
 import { offsetPolygons, offsetPolyline, union } from '../../grammar/clipper.js';
 import { chordsAlong, chordThrough, extend, outlineSamples, sideOf, obb, offsetPath, splitBand, walkToRoad, type Box } from './geometry.js';
 import type { Field } from './field.js';
-import type { HeightRaster } from './height.js';
+import type { Smoothed } from './height.js';
 import type { RoadIndex } from './roads.js';
 import { junctionCost, snapEnds, type Junctions } from './junctions.js';
 import { traceCut } from './trace.js';
@@ -36,7 +36,6 @@ export interface DivideCtx {
   /** a block must hold one lot of its district's smallest zone */
   minBlockArea: number;
   minDepth: number;
-  rng: () => number;
   roads: RoadIndex;
   /** junctions already on each road, shared by every context like `roads` */
   junctions: Junctions;
@@ -45,7 +44,7 @@ export interface DivideCtx {
   /** which way cuts should run (terrain-following); none = straight cuts */
   field?: Field;
   /** the ground, for the grade check; none = flat */
-  height?: HeightRaster;
+  height?: Smoothed;
   /** where streets may carry on across the roads round the sub-district */
   offers?: Offer[];
 }

@@ -7,7 +7,7 @@
 // square, with short steep cross streets, which the grade cost then weighs (divide.ts).
 
 import type { Point2 } from '../../doc/types.js';
-import type { HeightRaster } from './height.js';
+import type { Smoothed } from './height.js';
 import type { Family } from './rules.js';
 
 export type Field = (p: Point2, planned: number) => number;
@@ -26,7 +26,7 @@ const MAX_BEND = Math.PI / 6;
 
 /** `hardGrade`: steeper than this a road is refused (divide.ts), so on ground steeper still a line
  *  up the slope runs on the diagonal at exactly that grade rather than not at all. */
-export function makeField(h: HeightRaster, family: Family, maxGrade: number, hardGrade = 3 * maxGrade): Field {
+export function makeField(h: Smoothed, family: Family, maxGrade: number, hardGrade = 3 * maxGrade): Field {
   return (p, planned) => {
     const [gx, gz] = h.slope(p[0], p[1]);
     const s = Math.hypot(gx, gz);

@@ -28,12 +28,16 @@ beforeAll(() => {
 }, 60_000);
 
 describe('keeping what an edit leaves the same', { timeout: 60_000 }, () => {
-  const check = (name: string, from: string, least: number, pick: () => Override) => it(name, () => {
+  const check = (name: string, from: string, least: number, mostDivided: number, pick: () => Override) => it(name, () => {
     const o = pick(), doc = { ...base, overrides: [...base.overrides, o] };
     const part = edited(base, doc)!, whole = remade(doc, base, at(from)), left = part.result.kept;
     const blocks = gather(whole.doc.tree, 'block').length;
     expect(left.length).toBeGreaterThan(least * blocks);
     expect(left.length).toBeLessThan(blocks);
+    // only the sub-districts handed something else are divided again
+    const had = new Map(gather(base.tree, 'subdistrict').map(x => [x.id, x.data?.handed])), subs = gather(part.doc.tree, 'subdistrict').filter(x => x.data?.handed), again = subs.filter(x => had.get(x.id) !== x.data!.handed).length;
+    expect(again).toBeGreaterThan(0);
+    expect(again).toBeLessThanOrEqual(mostDivided * subs.length);
     expect(plain(part.doc.tree)).toEqual(plain(whole.doc.tree));
     expect(declared(part.doc)).toEqual(declared(whole.doc));
     expect(told(part.result)).toEqual(told(whole.result));
@@ -45,19 +49,19 @@ describe('keeping what an edit leaves the same', { timeout: 60_000 }, () => {
     expect(plain(back.doc.tree)).toEqual(plain(base.tree));
   });
   const sub = () => gather(base.tree, 'subdistrict').filter(s => s.children.length > 8 && inIt(s))[1];
-  check('a density step', 'subdistricts', 0.2, () => on(sub(), { 'subdistrict.step': Number(sub().attrs['subdistrict.step']) === 9 ? 8 : 9 }, 'u'));
-  check('a size of blocks', 'blocks', 0.2, () => on(sub(), { 'subdistrict.block-size': 1.2 }, 'u'));
-  check('the level of flat land', 'terrain', 0.5, () => {
+  check('a density step', 'subdistricts', 0.2, 0.5, () => on(sub(), { 'subdistrict.step': Number(sub().attrs['subdistrict.step']) === 9 ? 8 : 9 }, 'u'));
+  check('a size of blocks', 'blocks', 0.2, 0.5, () => on(sub(), { 'subdistrict.block-size': 1.2 }, 'u'));
+  check('the level of flat land', 'terrain', 0.5, 0.5, () => {
     const f = gather(base.tree, 'flat').filter(x => inIt(x) && gather(x, 'block').length > 5)[2]; // (raising either of the others turns the arterials)
     return on(f, { 'region.elevation': Number(f.attrs['region.elevation']) + 6 }, 'u');
   });
-  check('a district’s type', 'districts', 0, () => {
+  check('a district’s type', 'districts', 0, 1, () => {
     const d = gather(base.tree, 'district').find(x => inIt(x) && gather(x, 'block').length > 5 && gather(x, 'block').length < 80)!;
     return on(d, { 'district.type': (typeCandidates(d.attrs.terrain as TerrainKind) as Extract<Candidates, { values: unknown }>).values.map(v => String(v.value)).find(v => v !== d.attrs['district.type'] && v !== 'undeveloped')! }, 'u');
   });
 });
 
-it('knows a block by everything it’s handed, but for its street’s numbers', () => {
+it('knows a block by everything it’s handed, but for its streets’ names and numbers', () => {
   const block = gather(base.tree, 'block').find(b => b.data?.relief && b.children.length > 3 && inIt(b) && b.data.sides!.some(s => s.numbers))!;
   const above = ancestry(base.tree, block.id).slice(0, -1), all = new Blocks(base, STAGES);
   const with_ = (change: Partial<RegionNode>, up = above) => new Made({ ...block, ...change }, up, [], new Landed(), all, 0).handed;
@@ -67,5 +71,6 @@ it('knows a block by everything it’s handed, but for its street’s numbers', 
   expect(with_({}, above.map(n => (n.kind === 'district' ? { ...n, attrs: { ...n.attrs, 'district.type': 'rural' } } : n))), 'its district’s type').not.toBe(with_({}, above.map(n => (n.kind === 'district' ? { ...n, attrs: { ...n.attrs, 'district.type': 'urban' } } : n))));
   expect(with_({}, above.map(n => ({ ...n, attrs: { ...n.attrs, districtName: 'Elsewhere' } }))), 'what it isn’t told').toBe(same);
   expect(with_({ geometry: { ...block.geometry, footprint: block.geometry.footprint.map(p => p.map(r => r.map(([x, z]) => [x + 1, z] as [number, number]))) } }), 'its shape').not.toBe(same);
+  expect(data({ sides: sides!.map(s => ({ ...s, ...(s.road ? { road: `x${s.road}`, street: `${s.street} North` } : {}) })) }), 'its streets’ names').toBe(same);
   expect(data({ sides: sides!.map(s => ({ ...s, ...(s.numbers ? { numbers: [s.numbers[0] + 100, s.numbers[1] + 100] as [number, number] } : {}) })) }), 'its numbers').toBe(same);
 });

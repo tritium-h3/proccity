@@ -9,7 +9,7 @@ import type { CityDoc, Override, RegionNode, StageReport } from '../doc/types.js
 import type { Declarations } from '../levels/types.js';
 import { checkPartition } from '../grammar/partition.js';
 import { resolveAttr, settingsOf, settled } from '../stages/settings.js';
-import type { Stage, StageInput } from '../stages/types.js';
+import type { Counted, Stage, StageInput } from '../stages/types.js';
 import { settingNamed } from '../stages/values.js';
 import { PARAMETER } from '../stages/declared.js';
 import { cityKernel } from '../stages/kernel.js';
@@ -17,7 +17,7 @@ import { Blocks, blockUnder, hadOf, inBlocks, Landed, Made, note, type Had } fro
 import { refusedIn, resolveOverrides, type DroppedOverride } from './overrides.js';
 import { missedOf, summed, toldKey } from './reports.js';
 import { forSite, runFrom, runOf, runsBlock, runsSite, together, NOTHING, type Run } from './run.js';
-import { createRng, stageSeed } from './seeds.js';
+import { createRng, digest, stageSeed } from './seeds.js';
 import { namingRng, siteNaming } from '../naming/site.js';
 
 export interface GenerateRequest {
@@ -27,6 +27,8 @@ export interface GenerateRequest {
   run?: Run;
   /** what's known of the city's blocks as they were, by id: those handed the same again are left out */
   had?: Record<string, Had>;
+  /** the same of its sub-districts, with what was made of each */
+  before?: Before;
   /** the tree holds only the blocks an edit reaches, and the way down to them */
   part?: boolean;
   /** how many pieces each value was known to miss: only more is told */
@@ -36,6 +38,14 @@ export interface GenerateResult {
   tree: RegionNode; overrides: Override[]; /** less what held nowhere */ parameters: Declarations; dropped: DroppedOverride[]; partitionProblems: string[];
   /** the blocks (ids) made; and those handed the same as before, which the tree holds nothing in */
   made: string[]; kept: string[];
+}
+
+/** Sub-districts as they were, by id: the digest of what each was handed, and what was made of it. */
+export type Before = Record<string, { handed: string; made: Counted }>;
+export function beforeOf(tree: RegionNode, run: Run, stages: Stage[]): Before {
+  const out: Before = {}, rule = stages.find((s, i) => s.subdistrict && runsSite(run, stages, i))?.subdistrict;
+  if (rule) for (const [id, made] of rule.made(tree)) { const handed = findById(tree, id)!.data?.handed; if (handed) out[id] = { handed, made }; }
+  return out;
 }
 
 export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: number }, GenerateResult> {
@@ -78,7 +88,17 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
         overridesForStage: mine,
         naming: { ...siteNaming(doc), rng: namingRng(doc.seed, stage.id, doc.stages.find(s => s.id === stage.id)?.seedOffset ?? 0) },
       };
+      const digests = new Map<string, string>();
+      if (stage.subdistrict) {
+        const parts = input.parts = new Map<string, { handed: unknown; made: Counted }>();
+        for (const [id, handed] of stage.subdistrict.hand(input)) {
+          const now = digest(JSON.stringify(handed)), was = req.before?.[id];
+          digests.set(id, now);
+          parts.set(id, { handed, made: was?.handed === now ? was.made : stage.subdistrict.make(handed) });
+        }
+      }
       const out = stage.run!(input);
+      for (const [id, { made }] of input.parts ?? []) note(findById(tree, id)!, { handed: digests.get(id)!, report: { [stage.id]: { counts: made.counts } } }, stage.id);
       attachTo(tree, out.children);
       for (const [id, data] of out.data ?? []) {
         const node = findById(tree, id);
@@ -164,7 +184,7 @@ function* without(was: GenerateResult, names: string[], req: GenerateRequest): G
   // (nothing is in the blocks that were kept: one this reaches after all is made from the start)
   if (run.block !== null && was.kept.length) run.block = stages.findIndex(s => s.block);
   const now = hadOf(was.tree), had = { ...(req.part ? req.had : {}), ...now, ...Object.fromEntries(was.kept.map(id => [id, req.had![id]])) };
-  const again = yield* generateIter({ ...req, run, had, doc: { ...doc, tree: was.tree, overrides: was.overrides, parameters: was.parameters } });
+  const again = yield* generateIter({ ...req, run, had, before: beforeOf(was.tree, run, stages), doc: { ...doc, tree: was.tree, overrides: was.overrides, parameters: was.parameters } });
   const key = (d: DroppedOverride) => `${d.override.id}|${Object.keys(d.override.settings).join()}`, told = new Set(again.dropped.map(key));
   const result = { ...again, dropped: [...was.dropped.filter(d => !told.has(key(d))), ...again.dropped], partitionProblems: [...was.partitionProblems, ...again.partitionProblems] };
   if (run.site === null && run.block === null) return { ...result, made: was.made, kept: was.kept };
