@@ -30,7 +30,8 @@ export class CurbDetail implements Live {
     if (!camera) return;
     const { x, y, z } = camera.position, floor = this.ground().at([x, z]) ?? 0;
     const far = (i: number, j: number) => Math.hypot(Math.max(0, i * CHUNK - x, x - (i + 1) * CHUNK), Math.max(0, y - floor), Math.max(0, j * CHUNK - z, z - (j + 1) * CHUNK));
-    for (const [k, c] of this.chunks) if (far(c.i, c.j) > FAR) { this.drop(c); this.chunks.delete(k); }
+    // (one that's stale and too far off to be made again would go on showing what was there)
+    for (const [k, c] of this.chunks) if (far(c.i, c.j) > FAR || (c.stale && far(c.i, c.j) >= NEAR)) { this.drop(c); this.chunks.delete(k); }
     // one a frame, the nearest
     let best: [number, number] | null = null, bd = NEAR;
     for (let i = Math.floor((x - NEAR) / CHUNK); i <= Math.floor((x + NEAR) / CHUNK); i++) for (let j = Math.floor((z - NEAR) / CHUNK); j <= Math.floor((z + NEAR) / CHUNK); j++) {

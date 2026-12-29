@@ -60,6 +60,9 @@ function stageShown(v: ViewState): string | null {
   return null;
 }
 
+/** Whether a view may stay, with only what looks otherwise drawn again: it's of the same stage, at the same height. */
+export const staysOn = (a: ViewState, b: ViewState): boolean => a.stages === b.stages && a.currentStage === b.currentStage && a.generatedThrough === b.generatedThrough && a.exaggeration === b.exaggeration;
+
 export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
   // Nothing painted for the last view may show in this one (it may not be tinted at all).
   cascade?.clear();
@@ -126,7 +129,7 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
     live,
     update(next, changed) {
       // (a stage's first pieces take the place of those before them: another view, not this one changed)
-      if (!shown || stageShown(next) !== of || changed.some(c => groundMoved(c, next.stages))) return false;
+      if (!shown || (next.tree !== shown.ctx.tree && stageShown(next) !== of) || changed.some(c => groundMoved(c, next.stages))) return false;
       const { ctx, r } = shown, before = ctx.tree, again = declaredAnew(ctx.declared, next.declared);
       ctx.tree = next.tree;
       ctx.declared = next.declared ?? ctx.declared;

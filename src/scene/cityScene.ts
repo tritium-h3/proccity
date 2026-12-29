@@ -18,9 +18,9 @@ import { headingAlong, WalkControls } from './controls/walk.js';
 import { RoadNetwork, roadFootprints } from './walk/network.js';
 import { locator, type WalkPlace } from './walk/locate.js';
 import { LabelOverlay } from './labels/overlay.js';
-import { labelSources } from './labels/sources.js';
+import { labelSources, type LabelSources } from './labels/sources.js';
 import { color, mix, positionWorldDirection } from 'three/tsl';
-import { buildView, groundHeightAt, outline, partOutline, type PartShape, type BuiltView, type ViewState } from './view.js';
+import { buildView, groundHeightAt, outline, partOutline, staysOn, type PartShape, type BuiltView, type ViewState } from './view.js';
 
 export type Backend = 'WebGPU' | 'WebGL 2';
 export type ViewMode = 'map' | 'fly' | 'walk';
@@ -119,6 +119,8 @@ export function createCityScene(container: HTMLElement): CityScene {
   let selection: THREE.Group | null = null;
   let hover: THREE.Group | null = null;
   let view: ViewState | null = null;
+  /** what the map's labels are to be, where that's changed since they were gathered */
+  let relabel: (() => LabelSources) | null = null;
   let cascade: Cascade | null = null, cascadeSize = 0;
   let modeFn: ((m: ViewMode) => void) | null = null;
 
@@ -313,17 +315,17 @@ export function createCityScene(container: HTMLElement): CityScene {
 
   function setView(v: ViewState) {
     // Labels and the walker's place follow the city, its names and the stage shown; a new
-    // selection or height alone doesn't change them.
-    if (!view || view.tree.data !== v.tree.data || view.names !== v.names || view.currentStage !== v.currentStage || view.generatedThrough !== v.generatedThrough) {
+    // selection or height alone doesn't change them. (Gathered once the map shows them.)
+    if (!view || view.tree !== v.tree || view.names !== v.names || view.currentStage !== v.currentStage || view.generatedThrough !== v.generatedThrough) {
       const shown = new Set(v.stages.slice(0, Math.min(v.currentStage, v.generatedThrough) + 1).map(s => s.id));
-      labels.setSources(labelSources(v.tree, v.names, shown));
+      relabel = () => labelSources(v.tree, v.names, shown);
       locate = null; locatedAt = null;
     }
     // What can stay as it is does: a selection only moves its outline, and an edit that leaves the ground as
     // it was draws again what looks otherwise.
     const before = view;
     view = v;
-    if (built && before && before.stages === v.stages && before.currentStage === v.currentStage && before.generatedThrough === v.generatedThrough && before.exaggeration === v.exaggeration) {
+    if (built && before && staysOn(before, v)) {
       if (built.update(v, changedPieces(before.tree, v.tree))) {
         if (before.tree !== v.tree) refreshShadows();
         drawOutlines(v);
@@ -367,9 +369,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera());
     const hits = raycaster.intersectObjects(built.pickables.map(p => p.mesh), false);
-    // Prefer the current stage's regions over the site ground beneath them.
-    const ordered = [...hits.filter(h => built!.pickables.findIndex(p => p.mesh === h.object) > 0), ...hits];
-    const h = ordered[0];
+    const h = hits[0];
     if (!h || h.faceIndex == null) return null;
     const p = built.pickables.find(pk => pk.mesh === h.object)!;
     const point: Point2 = [h.point.x, h.point.z];
@@ -452,6 +452,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       if (!onMap && performance.now() < shadowUntil) sun.shadow.needsUpdate = true;
       drawSharp();
       renderer.render(scene, camera());
+      if (onMap && relabel) { labels.setSources(relabel()); relabel = null; }
       labels.draw(onMap ? { cx: map.centre.x, cz: map.centre.y, gpp: map.width / (dom.clientWidth || 1), w: dom.clientWidth, h: dom.clientHeight } : null);
     });
     const backend = renderer.backend as { isWebGPUBackend?: boolean };

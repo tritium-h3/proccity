@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { changedPieces, walk } from '../doc/tree.js';
 import { createCityDoc } from '../doc/create.js';
 import type { CityDoc, RegionNode } from '../doc/types.js';
+import { clearAfter, editStateOf, type EditState } from '../editor/history.js';
 import { pointIn } from '../editor/reselect.js';
 import { DECISIONS } from '../levels/library.js';
 import type { Declared } from '../levels/types.js';
@@ -16,7 +17,7 @@ import type { Chunk } from './buildings/detail.js';
 import { Cascade } from './cascade/cascade.js';
 import { PolyIndex } from './paint/index.js';
 import type { PaintRequest } from './paint/protocol.js';
-import { buildView, type BuiltView, type ViewState } from './view.js';
+import { buildView, staysOn, type BuiltView, type ViewState } from './view.js';
 
 /** The workers: the paint's keeps its footprints as the real one does, and buildings are never derived. */
 let index: PolyIndex | undefined;
@@ -54,7 +55,7 @@ function shows(v: BuiltView, at: [number, number][]) {
   for (const p of v.pickables) if (p.nodeIdForFace) triangles(p.mesh.geometry, ['position', 'color']).forEach((t, i) => { const id = p.nodeIdForFace!(i); byPiece.set(id, [...(byPiece.get(id) ?? []), t]); });
   let tint: Uint8Array | undefined;
   v.group.traverse(o => { tint ??= o.userData.tint; });
-  const near = at.map(([x, z]) => [index!.paint(x - 40, z - 40, 80, 512).slice(), index!.paint(x - 40, z - 40, 80, 512, 3).slice()]);
+  const near = !tint ? [] : at.map(([x, z]) => [index!.paint(x - 40, z - 40, 80, 512).slice(), index!.paint(x - 40, z - 40, 80, 512, 3).slice()]);
   // (near a camera, once all has been made)
   const camera = new THREE.PerspectiveCamera(60, 1.5);
   if (v.live) for (const [x, z] of at.slice(0, 2)) {
@@ -74,6 +75,7 @@ function shows(v: BuiltView, at: [number, number][]) {
   const bridges = v.pickables.filter(p => !p.nodeIdForFace && !!p.mesh.geometry.getAttribute('color')).flatMap(p => triangles(p.mesh.geometry, ['position', 'color']));
   return {
     tint, near, boxes: byPiece, bridges,
+    land: v.pickables.filter(p => p.nodeIdAt && !p.mesh.geometry.getAttribute('color')).map(p => p.mesh.geometry.getAttribute('position').array as Float32Array),
     items: new Map(chunks.flatMap(c => c.items.map(i => [i.id, { ...i, given: Object.fromEntries(Object.entries(i.given).filter(([k]) => STRUCTURES.has(k))) }] as const))),
     picked: at.map(([x, z]) => v.pickables.map(p => p.nodeIdAt?.([x, z]))),
     raised: other.sort(), standing: standing.sort(),
@@ -89,7 +91,9 @@ function looking(a: CityDoc, b: CityDoc): [number, number][] {
 function matches(v: BuiltView, doc: CityDoc, stage: number, at: [number, number][]) {
   const mine = index, got = shows(v, at), fresh = buildView(stateOf(doc, stage), site()), want = shows(fresh, at);
   index = mine;
-  expect(apart(got.tint!, want.tint!), 'the site’s picture').toBe(0);
+  expect(!!got.tint, 'whether it’s painted').toBe(!!want.tint);
+  if (got.tint) expect(apart(got.tint, want.tint!), 'the site’s picture').toBe(0);
+  expect(got.land.length === want.land.length && got.land.every((a, i) => a.length === want.land[i].length && a.every((y, k) => y === want.land[i][k])), 'the land').toBe(true);
   got.near.forEach((g, i) => g.forEach((px, k) => expect(apart(px, want.near[i][k]), `the picture at ${at[i]}`).toBe(0)));
   for (const k of ['boxes', 'items', 'bridges', 'picked', 'raised', 'standing'] as const) expect(got[k], k).toEqual(want[k]);
   fresh.dispose();
@@ -127,14 +131,59 @@ export const twice = (name: string, on: string, first: Declared, then: Declared)
 }, 60_000);
 const holds = (n: RegionNode, name: string): boolean => name in (n.data?.building?.decisions ?? {}) || n.children.some(c => holds(c, name));
 
-/** Going on to a stage: the page shows it at once, on the city as it still is, and then with what it makes. */
-export const arriving = (...stages: string[]) => it.each(stages)('the %s view once its pieces are made', stage => {
-  const at = STAGES.findIndex(s => s.id === stage), bare = { ...createCityDoc({ name: 'next', seed: 2, now: 'n', id: 'n', size: 3000, stages: STAGES }), generatedThrough: at - 1 };
-  const was = remade(bare).doc, doc = edited(was, { ...was, generatedThrough: at })!.doc, { v, update } = viewing(was, at);
-  let shown = v;
-  if (!update(was, doc)) { v.dispose(); shown = viewing(doc, at).v; }
-  matches(shown, doc, at, looking(was, doc));
-  shown.dispose();
+/** The page, as far as the view goes: each step is shown at once on the city as it still is, then again with what's made. */
+class Page {
+  private cascade = site();
+  private state: ViewState;
+  private view: BuiltView;
+  constructor(public doc: CityDoc, public stage: number) { this.state = this.stateNow(); this.view = buildView(this.state, this.cascade); }
+  private stateNow = (): ViewState => ({ ...stateOf(this.doc, this.stage), generatedThrough: this.doc.generatedThrough });
+  private show() {
+    const was = this.state, now = this.state = this.stateNow();
+    if (!staysOn(was, now) || !this.view.update(now, changedPieces(was.tree, now.tree))) { this.view.dispose(); this.view = buildView(now, this.cascade); }
+    this.cascade.update([0, 0], 1);
+  }
+  /** Makes an edit, looking on at `stage`, and checks what's then shown. */
+  step(change: (s: EditState) => void, stage = this.stage) {
+    const was = this.doc, next = editStateOf(was);
+    change(next);
+    this.stage = stage;
+    this.doc = { ...was, ...next };
+    this.show();
+    this.doc = edited(was, this.doc)!.doc;
+    this.show();
+    matches(this.view, this.doc, this.stage, looking(was, this.doc));
+  }
+  done() { this.view.dispose(); }
+}
+const bare = (through: number) => remade({ ...createCityDoc({ name: 'next', seed: 2, now: 'n', id: 'n', size: 3000, stages: STAGES }), generatedThrough: through }).doc;
+const cities = new Map<number, CityDoc>();
+const through = (k: number) => { let c = cities.get(k); if (!c) cities.set(k, c = bare(k)); return c; };
+const indexOf = (stage: string) => STAGES.findIndex(s => s.id === stage);
+
+/** Going on to a stage, back again (undone), and on once more. */
+export const arriving = (...stages: string[]) => it.each(stages)('the %s view once its pieces are made, and undone', stage => {
+  const at = indexOf(stage), page = new Page(through(at - 1), at - 1);
+  page.step(s => { s.generatedThrough = at; }, at);
+  page.step(s => { s.generatedThrough = at - 1; }, at - 1);
+  page.step(s => { s.generatedThrough = at; }, at);
+  page.done();
+}, 60_000);
+
+/** A stage drawn afresh, and back, seen from another. */
+export const rerolling = (...pairs: [stage: string, seen: string][]) => it.each(pairs)('%s rerolled, and undone, seen from %s', (stage, seen) => {
+  const page = new Page(through(indexOf(seen)), indexOf(seen)), by = (n: number) => (s: EditState) => { s.stages.find(x => x.id === stage)!.seedOffset += n; };
+  page.step(by(1));
+  page.step(by(-1));
+  page.done();
+}, 60_000);
+
+/** Clearing all after a stage, seen from there, and undoing it. */
+export const clearing = (...stages: string[]) => it.each(stages)('all after %s cleared, and undone', stage => {
+  const last = STAGES.length - 1, page = new Page(through(last), last), at = indexOf(stage);
+  page.step(s => { Object.assign(s, clearAfter(s, at, STAGES)); }, at);
+  page.step(s => { s.generatedThrough = last; }, at);
+  page.done();
 }, 60_000);
 
 export const named = (...names: string[]) => (all: Edit[]) => all.filter(e => names.includes(e.name));

@@ -826,7 +826,7 @@ update the document's list of departures.
   from when it was made. **A renderer says what one piece paints** (`Paints`), and the same rule draws and updates. The
   worker repaints the site texture's squares that were touched (`paint/tiles.ts`). Buildings' 200 m chunks are made again
   where one looks otherwise, old detail staying until the new is derived. An updated view must be the very one drawn from
-  nothing: `update*.test.ts` compare them for real edits (paint, boxes, bridges, curbs, furniture) and their undoing;
+  nothing: `update*.test.ts` compare them for real edits (paint, boxes, bridges, curbs, furniture), going on to a stage, rerolling and clearing, and their undoing. **Whatever the view remembers can go stale: a new way for the city to change gets a test there**;
   a stage's first pieces make another view (`stageShown`: the page shows a stage before it's made); a cascade level painted before an edit and now too fine to repaint is hidden;
   shows the site plus the current stage's regions; `groundHeightAt`; outlines drape over
   the ground), `slabMesh.ts` (merged mesh with a face → node lookup). The terrain renderer
