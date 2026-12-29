@@ -7,7 +7,7 @@ import { childId } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
 import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js';
 import { NAME_FIELD } from '../../naming/fields.js';
-import { addressing, around } from './address.js';
+import { addressed } from './address.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { FACES, type Developed, type Zone } from '../blocks/rules.js';
 import type { Stage } from '../types.js';
@@ -28,10 +28,7 @@ export const LOTS_NAMES = {
 export const lots: Stage = {
   id: 'lots',
   title: 'Lots',
-  // cut and settled a block at a time, but for its addresses, which look past it (they're all numbered again after)
   local: 'block',
-  reads: ['roads', 'streets'],
-  around,
   settings: [
     { key: LOTS_NAMES.lotSize, label: 'Lot size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every zone’s target lot' },
     { key: LOTS_NAMES.ruralVacancy, label: 'Rural vacancy', type: 'number', min: 0, max: 0.9, step: 0.05, default: 0.4, help: 'Share of rural lots left empty' },
@@ -51,8 +48,6 @@ export const lots: Stage = {
     // Empty lots within a block (the owner): each lot's chance, by its district's type.
     const vacancy = (s: Own, t: Developed | undefined) => (t === 'rural' ? s.ruralVacancy : t === 'suburban' ? s.suburbanVacancy : 0);
     const children = new Map<string, RegionNode[]>();
-
-    const addressOf = addressing(tree.data, input.around ?? around(tree));
 
     const stats: Record<string, number> = { blocks: 0, lots: 0, openGround: 0, openHa: 0, refused: 0 };
     for (const block of leaves.filter(n => n.kind === 'block' && typeof n.attrs['block.zone'] === 'string').sort((a, b) => a.id.localeCompare(b.id))) {
@@ -78,7 +73,7 @@ export const lots: Stage = {
         if (out.open && containsPoint(out.open, p)) return 'open';
         return boxes.some(({ l, b }) => p[0] >= b.minX && p[0] <= b.maxX && p[1] >= b.minZ && p[1] <= b.maxZ && containsPoint(l, p)) ? 'lot' : null;
       };
-      const kids: RegionNode[] = [];
+      const kids: RegionNode[] = [], roads: (string | undefined)[] = [];
       const node = (name: string, kind: string, fp: MultiPolygon, attrs: Settings): RegionNode =>
         ({ id: childId(block.id, name), name, kind, stage: 'lots', geometry: makeSlab(fp), attrs, children: [] });
       out.lots.forEach((fp, i) => {
@@ -86,8 +81,7 @@ export const lots: Stage = {
         const front = frontOf(fp, on, allowedCats, minRun);
         const attrs: Settings = { edges };
         if (front) { attrs.front = front.category; stats[`front:${front.category}`] = (stats[`front:${front.category}`] ?? 0) + 1; } else stats.unfronted = (stats.unfronted ?? 0) + 1;
-        const address = front?.road ? addressOf(front.road, centroid(fp)) : null;
-        if (address) attrs.address = address; else stats.unaddressed = (stats.unaddressed ?? 0) + 1;
+        roads.push(front?.road);
         // Each lot from its own stream, so one lot's value never moves another's. Only an empty lot
         // carries it: a lot not empty leaves its layout free to fall back to empty.
         const p = vacancy(own, type);
@@ -95,6 +89,7 @@ export const lots: Stage = {
         if (empty === true) { attrs['lot.empty'] = true; stats.vacant = (stats.vacant ?? 0) + 1; }
         kids.push(node(`lot:${i}`, 'lot', fp, attrs));
       });
+      addressed(block.data?.sides ?? [], out.lots.map((fp, i) => ({ at: centroid(fp), road: roads[i] }))).forEach((a, i) => { if (a) kids[i].attrs.address = a; else stats.unaddressed = (stats.unaddressed ?? 0) + 1; });
       if (out.open) {
         kids.push(node('open:0', 'open', out.open, {}));
         stats.openGround++;

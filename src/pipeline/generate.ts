@@ -10,7 +10,7 @@ import type { Declarations } from '../levels/types.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { checkPartition } from '../grammar/partition.js';
 import { resolveAttr, settingsOf, settled } from '../stages/settings.js';
-import type { Around, Stage, StageInput, StageOutput } from '../stages/types.js';
+import type { Stage, StageInput, StageOutput } from '../stages/types.js';
 import { blockUnder, firstLocal, madeFrom } from './keep.js';
 import { localTo } from './within.js';
 import { settingNamed } from '../stages/values.js';
@@ -26,8 +26,6 @@ export interface GenerateRequest {
   /** the pieces (ids) an edit is on, when it reaches nothing outside them: only what's in them is made
    *  again, from a tree cut down to them (`within.ts`) */
   within?: string[];
-  /** what those need of the rest of the city */
-  around?: Around;
   /** the digests of the blocks there already (`keep.ts`): those that would be made from the same again are left out */
   had?: Record<string, string>;
 }
@@ -40,7 +38,7 @@ export interface GenerateResult {
 }
 
 export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: number }, GenerateResult> {
-  const { doc, stages, devChecks = false, within, around, had } = req;
+  const { doc, stages, devChecks = false, within, had } = req;
   const from = Math.max(req.fromStage, 0);
   // A stage that isn't local keeps the pieces it made, and only settles them again.
   const settles = within && !stages[from].local ? stages[from].settles : undefined;
@@ -105,7 +103,6 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
       attr: (node, key) => resolveAttr(ancestry(current, node.id), key, settings, layer.values, v => settled(fieldNamed(key), v, seed, node.id)),
       overridesForStage: mine,
       naming: { ...siteNaming(doc), rng: namingRng(doc.seed, stage.id, state?.seedOffset ?? 0) },
-      ...(around ? { around } : {}),
     };
     const again = settles && i === from;
     if (again) for (const n of redone) n.attrs = settles.run(n, input, ancestry(current, n.id).at(-2)!);

@@ -6,7 +6,7 @@
 import { ancestry, near, pruneStages, related } from '../doc/tree.js';
 import type { CityDoc, Override, RegionData, RegionNode } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
-import type { Around, Stage } from '../stages/types.js';
+import type { Stage } from '../stages/types.js';
 import { settingNamed } from '../stages/values.js';
 
 /** The kind of piece a stage can make, or settle, again alone. */
@@ -38,17 +38,13 @@ export function reach(doc: Pick<CityDoc, 'tree' | 'generatedThrough'>, changed: 
 }
 
 /** What making pieces again from a stage on takes: the whole blocks or lots they're in, and the tree with
- *  only those, the way down to them, and the ground, with what the stages to run (`later`) read of the rest. */
-export function cutDown(tree: RegionNode, pieces: string[], later: Stage[]): { tree: RegionNode; within: string[]; around?: Around } {
+ *  only those and the way down to them. */
+export function cutDown(tree: RegionNode, pieces: string[], later: Stage[]): { tree: RegionNode; within: string[]; } {
   const kind = localTo(later[0]), within = [...new Set(pieces.map(id => ancestry(tree, id).find(n => n.kind === kind)?.id ?? id))];
-  const { data, dataStage, ...root } = tree, reads = later.flatMap(s => s.reads ?? []), asks = later.find(s => s.around);
-  const kept = <T extends object>(x: T | undefined) => Object.fromEntries(Object.entries(x ?? {}).filter(([k]) => (reads as string[]).includes(k)));
+  const { data: _data, dataStage: _by, ...root } = tree;
   const cut = (n: RegionNode): RegionNode =>
     within.some(id => n.id === id || n.id.startsWith(`${id}/`)) ? n : { ...n, children: n.children.filter(c => within.some(id => related(id, c.id))).map(cut) };
-  return {
-    tree: { ...root, ...(reads.length ? { data: kept(data), dataStage: kept(dataStage) } : {}), children: tree.children.map(cut) }, within,
-    ...(asks ? { around: asks.around!(tree) } : {}),
-  };
+  return { tree: { ...root, children: tree.children.map(cut) }, within };
 }
 
 /** What an overlay stage reads: the tree without anything made after the stage it reads through, but for what

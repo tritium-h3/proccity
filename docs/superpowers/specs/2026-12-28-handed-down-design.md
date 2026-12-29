@@ -1,6 +1,6 @@
 # A piece knows only what it's handed
 
-Status: proposed.
+Status: steps 1–4 built; 5 and 6 to do.
 
 The owner (2026-12-28): each decision should recalculate only what's below it, an edit should change as little as it can and
 still be correct, and a higher level should be able to pass down everything a piece needs, what's around it included.
@@ -57,11 +57,18 @@ and its front, which are its sides in short.
 A region owns its ground. A piece is handed how it lies under its own footprint, measured from its lowest point. So raising a flat by 6 m
 hands every block on it the same thing as before, and nothing on it is made again.
 
+**Built (step 3).** A block keeps its relief (`data.relief`, `blocks/relief.ts`): the triangles of its region's ground it stands on, from its lowest
+point, and nothing where it's level. Buildings' plinths come from it, exactly, where they came from a 5 m raster of the city.
+
 ### House numbers
 
 The rule that lays the streets knows each street end to end, and where others cross it. It hands each side of a block a range, `401–499` or
 `400–498`, and the block numbers its lots along it. This is close to how towns do it. Ranges on one street never overlap, so numbers
 never repeat, with no list of those taken. Numbering all the city's lots again after an edit goes away.
+
+**Built (step 4).** `blocks/numbers.ts` writes each side's street and range; `lots/address.ts` numbers a block's lots in them. An edit that moves only a
+street's numbers keeps the block and gives its lots their numbers again. Of three seeds' 61,826 lots, all have an address, none is repeated, each is on the
+same side (odd or even) as before, and nothing else about the lots changed. Numbers are lower: the two ends of a street crossed count as one crossing.
 
 ### Where streets cross a border
 

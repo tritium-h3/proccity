@@ -7,9 +7,9 @@ import { settingsAt, settingsFrom, type Names } from '../settings.js';
 import { NAME_FIELD } from '../../naming/fields.js';
 import { nameStreets, type StreetToName } from './names.js';
 import { chainRoutes } from '../../naming/routes.js';
-import { childId, walk } from '../../doc/tree.js';
+import { ancestry, childId, heldBy, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
-import { area, bounds, containsPoint } from '../../grammar/polygon.js';
+import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { TYPE_LABEL } from '../districts/rules.js';
 import { digest } from '../../pipeline/seeds.js';
@@ -26,6 +26,8 @@ import { RoadIndex } from './roads.js';
 import { familyOf, smallestLot, ZONES, type Developed } from './rules.js';
 import { rankedRoads } from './rank.js';
 import { facesOn, sidesOf } from './sides.js';
+import { numberSides, type NumberedRoute } from './numbers.js';
+import { reliefOf } from './relief.js';
 import { zoneCandidates } from './zones.js';
 import { kernelOf } from '../kernel.js';
 import { none } from '../../levels/decide.js';
@@ -257,14 +259,26 @@ export const blocks: Stage = {
     for (const r of lines) laid.add(r);
     for (const sb of superblocks) for (const block of children.get(sb.id)!) {
       if (block.kind !== 'block') continue;
-      block.data = { sides: sidesOf(block.geometry.footprint, laid, rankOf) };
-      block.dataStage = { sides: 'blocks' };
+      const relief = reliefOf(block.geometry.footprint, ancestry(tree, sb.id).find(n => n.data?.ground)?.data?.ground);
+      block.data = { sides: sidesOf(block.geometry.footprint, laid, rankOf), ...(relief ? { relief } : {}) };
+      block.dataStage = { sides: 'blocks', ...(relief ? { relief: 'blocks' } : {}) };
       block.attrs = zoned(block, { ...input, kernel }, sb);
       const zone = block.attrs['block.zone'];
       if (zone) stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1;
       else stats.unzoned++;
       if (zoneCandidates(attr(sb, 'district.type') as Developed, facesOn(block)).restricted) stats.zoneRestricted++;
     }
+    // Their numbers, each street counted out from the main center: a country road's by distance.
+    const counted = new Map<string, NumberedRoute>(), land = new Map<string, { all: number; rural: number }>(), typeOf = heldBy(tree, 'district', 'district.type');
+    const strip = (n: RegionNode, under: string) => { const k = String(n.attrs.route), l = land.get(k) ?? { all: 0, rural: 0 }, a = area(n.geometry.footprint); l.all += a; if (typeOf(under) === 'rural') l.rural += a; land.set(k, l); };
+    let center: Point2 = [0, 0];
+    walk(tree, n => { if (n.kind === 'arterial' || n.kind === 'collector') strip(n, n.id); if (n.kind === 'district' && n.attrs.anchor === 'main') center = centroid(n.geometry.footprint); });
+    for (const [under, kids] of children) for (const k of kids) if (k.kind === 'collector' || k.kind === 'local') strip(k, under);
+    for (const r of lines) if (r.name && r.id) {
+      const had = counted.get(r.id), l = land.get(r.id);
+      if (had) had.segments.push(r.points); else counted.set(r.id, { id: r.id, name: r.name, segments: [r.points], half: r.half, rural: !!l && l.rural > 0.5 * l.all });
+    }
+    numberSides(superblocks.flatMap(sb => children.get(sb.id)!.flatMap(b => (b.kind === 'block' ? [b.data!.sides!] : []))), counted, center);
     stats.ms = Math.round(performance.now() - t0);
     return { children, data: new Map([[tree.id, { streets, blockStats: stats }]]) };
   },

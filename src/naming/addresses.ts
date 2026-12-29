@@ -53,7 +53,7 @@ export function stitch(segments: Point2[][]): Point2[] {
 }
 
 /** Distance along the line of the point's foot, the line's length, and which side the point is on. */
-export function project(points: Point2[], p: Point2): { along: number; total: number; left: boolean } {
+export function project(points: Point2[], p: Point2): { along: number; total: number; left: boolean; /** m from the line */ off: number } {
   let best = { along: 0, dist: Infinity, left: true }, run = 0;
   for (let i = 0; i + 1 < points.length; i++) {
     const a = points[i], b = points[i + 1];
@@ -64,28 +64,41 @@ export function project(points: Point2[], p: Point2): { along: number; total: nu
     if (dist < best.dist) best = { along: run + t * L, dist, left: dx * (p[1] - fz) - dz * (p[0] - fx) > 0 };
     run += L;
   }
-  return { along: best.along, total: run, left: best.left };
+  return { along: best.along, total: run, left: best.left, off: best.dist };
 }
 
-export function addressOn(route: RouteGeom, p: Point2, origin: Point2): number {
-  const { along, total, left: leftOfLine } = project(route.points, p);
-  const a = route.points[0], b = route.points[route.points.length - 1];
-  // Count from the end nearer the centre; walking the other way swaps the sides too.
+/** How a street counts: the number at each distance along it, and which way it's counted. */
+export interface Counting { /** from its last end, not its first */ flip: boolean; at(d: number): number; total: number }
+
+/** Counts from the end nearer the center: in town a new hundred at each cross street (and another every `HUNDRED`
+ *  where none crosses for long), in the country by distance. `d` is along the way it's counted. */
+export function counting(route: RouteGeom, origin: Point2): Counting {
+  const a = route.points[0], b = route.points[route.points.length - 1], total = project(route.points, b).total;
   const flip = Math.hypot(b[0] - origin[0], b[1] - origin[1]) < Math.hypot(a[0] - origin[0], a[1] - origin[1]);
-  const d = flip ? total - along : along;
-  const left = flip ? !leftOfLine : leftOfLine;
-  let n: number;
-  if (route.rural) n = Math.max(1, Math.round(d / RURAL_STEP));
-  else {
-    const cuts = [...new Set(route.crossings.map(c => (flip ? total - c : c)))].filter(c => c > 1 && c < total - 1).sort((x, y) => x - y);
-    const k = cuts.filter(c => c <= d).length;
-    const start = k ? cuts[k - 1] : 0, end = k < cuts.length ? cuts[k] : total;
-    const frac = end > start ? (d - start) / (end - start) : 0;
-    n = 100 * k + Math.min(98, Math.max(1, Math.round(1 + frac * 97)));
-  }
-  // Odd on the left, even on the right.
-  const want = left ? 1 : 0;
-  // Stay within the stretch's hundred: 98 steps down rather than up into the next.
-  if (n % 2 !== want) n += !route.rural && n % 100 >= 98 ? -1 : 1;
-  return Math.max(want ? 1 : 2, n);
+  if (route.rural) return { flip, total, at: d => Math.max(1, Math.round(d / RURAL_STEP)) };
+  // (a street crossed has an end on each side of it, and streets jog: one crossing)
+  const cuts: number[] = [0];
+  for (const c of route.crossings.map(x => (flip ? total - x : x)).sort((x, y) => x - y)) if (c - cuts[cuts.length - 1] > JOG && c < total - JOG) cuts.push(c);
+  const first: number[] = [0];
+  cuts.forEach((c, i) => first.push(first[i] + 100 * Math.max(1, Math.ceil(((cuts[i + 1] ?? total) - c) / HUNDRED))));
+  return {
+    flip, total, at: d => {
+      let k = cuts.length - 1;
+      while (k > 0 && cuts[k] > d) k--;
+      const end = cuts[k + 1] ?? total, share = end > cuts[k] ? Math.min(1, Math.max(0, (d - cuts[k]) / (end - cuts[k]))) : 0;
+      return first[k] + 1 + Math.round(share * (first[k + 1] - first[k] - 3));
+    },
+  };
+}
+const JOG = 30, HUNDRED = 400; // m
+
+/** The numbers of the lots along one stretch of street, from where each would fall in its range (`from` to `to`, of
+ *  one parity): each its own, in order, or null for those there's no room for. */
+export function numbersIn(from: number, to: number, wanted: number[]): (number | null)[] {
+  const order = wanted.map((w, i) => ({ w, i })).sort((a, b) => a.w - b.w || a.i - b.i), out: (number | null)[] = wanted.map(() => null);
+  const room = Math.floor((to - from) / 2) + 1, set = order.slice(0, room).map(x => from + 2 * Math.min(room - 1, Math.max(0, Math.round((x.w - from) / 2))));
+  for (let k = 1; k < set.length; k++) set[k] = Math.max(set[k], set[k - 1] + 2);
+  for (let k = set.length - 1, most = to; k >= 0; k--, most -= 2) { set[k] = Math.min(set[k], most); most = set[k]; }
+  set.forEach((n, k) => { out[order[k].i] = n; });
+  return out;
 }
