@@ -2,12 +2,10 @@
 // their own shades (4096 px over the site: 2.4 m a pixel at 10 km, so a 12 m road is five pixels), and the
 // arterials painted the same way. Blocks add no triangles.
 
-import type { RegionNode } from '../../doc/types.js';
-import { walk } from '../../doc/tree.js';
 import type { Zone } from '../../stages/blocks/rules.js';
 import { addBridges } from './arterials.js';
 import type { StageRenderer } from './index.js';
-import { rgbaOf, tintedTerrain } from './tint.js';
+import { passOf, rgbaOf, tintedTerrain } from './tint.js';
 
 // Residential yellows, commercial reds, office blues; mixes in between; darker as density rises
 // (Low, High, Midrise, Urban core).
@@ -24,15 +22,13 @@ const UNZONED = '#d8d4c8';
 const ARTERIAL = '#1c1c1e', COLLECTOR = '#4c4c52', LOCAL = '#a8a8ac';
 const ALPHA = 0.9;
 
-export const renderBlocks: StageRenderer = (nodes, ctx) => {
-  const polys: { footprint: RegionNode['geometry']['footprint']; rgba: [number, number, number, number] }[] = [];
-  // Earlier stages' streets first (arterials, then those along sub-districts' borders): the rest paint over them where they meet.
-  for (const [kind, hex, alpha] of [['arterial', ARTERIAL, ALPHA], ['collector', COLLECTOR, 1]] as const)
-    walk(ctx.tree, n => { if (n.kind === kind && n.stage !== 'blocks') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(hex, alpha) }); });
-  for (const n of nodes) {
-    if (n.kind === 'block') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(ZONE_COLOUR[n.attrs['block.zone'] as Zone] ?? UNZONED, ALPHA) });
-    else if (n.kind === 'collector') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(COLLECTOR, 1) });
-    else if (n.kind === 'local') polys.push({ footprint: n.geometry.footprint, rgba: rgbaOf(LOCAL, 1) });
+export const renderBlocks: StageRenderer = (nodes, ctx) => addBridges(tintedTerrain(ctx, n => {
+  const paint = (hex: string, alpha: number) => [{ footprint: n.geometry.footprint, rgba: rgbaOf(hex, alpha), pass: passOf(n) }];
+  switch (n.kind) {
+    case 'arterial': return paint(ARTERIAL, ALPHA);
+    case 'collector': return paint(COLLECTOR, 1);
+    case 'local': return paint(LOCAL, 1);
+    case 'block': return paint(ZONE_COLOUR[n.attrs['block.zone'] as Zone] ?? UNZONED, ALPHA);
+    default: return [];
   }
-  return addBridges(tintedTerrain(ctx, polys, nodes, 4096), ctx);
-};
+}, nodes[0]?.stage), ctx);

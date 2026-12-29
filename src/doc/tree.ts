@@ -94,18 +94,29 @@ export const UNSEEN: ReadonlySet<string> = new Set(['handed', 'report']);
 const sameData = (a: RegionData | undefined, b: RegionData | undefined) => a === b
   || (Object.keys({ ...a, ...b }) as (keyof RegionData)[]).every(k => UNSEEN.has(k) || a?.[k] === b?.[k]);
 
-export interface Changed { before: RegionNode; after: RegionNode }
-/** Whether only what a piece holds differs (a street's cross-section): the piece itself, and which pieces are in it, don't. */
-export const onlyData = ({ before: a, after: b }: Changed): boolean =>
-  a.id === b.id && a.geometry === b.geometry && a.attrs === b.attrs && a.children.length === b.children.length && a.children.every((c, i) => c.id === b.children[i].id);
+/** A piece as it was and as it is: only one of them where it's gone, or new. With all that's in it, unless `own`: a piece
+ *  above the blocks that itself changed, whose pieces are told of one by one. */
+export interface Changed { before?: RegionNode; after?: RegionNode; own?: true }
 
-/** The pieces that differ between a tree and one made from it by an edit: the highest whose own contents changed, and
- *  above the blocks, where what a piece holds says nothing of what's in it, those in it that changed too. */
-export function changedPieces(a: RegionNode, b: RegionNode, block = false): Changed[] {
-  if (a === b) return [];
-  const own = { before: a, after: b }, same = sameData(a.data, b.data), inside = block || a.kind === 'block';
-  if (!onlyData(own) || (inside && !same)) return [own];
-  return [...(same ? [] : [own]), ...a.children.flatMap((c, i) => changedPieces(c, b.children[i], inside))];
+/** The pieces that differ between a tree and one made from it by an edit: in the blocks, the highest whose own contents
+ *  changed; above them, each that did, those that are gone and those that are new. */
+export function changedPieces(a: RegionNode, b: RegionNode): Changed[] {
+  const out: Changed[] = [];
+  const visit = (a: RegionNode, b: RegionNode, block: boolean) => {
+    if (a === b) return;
+    const same = a.geometry === b.geometry && a.attrs === b.attrs && sameData(a.data, b.data);
+    if (block || a.kind === 'block') {
+      if (!same || a.children.length !== b.children.length || !a.children.every((c, i) => c.id === b.children[i].id)) out.push({ before: a, after: b });
+      else a.children.forEach((c, i) => visit(c, b.children[i], true));
+      return;
+    }
+    if (!same) out.push({ before: a, after: b, own: true });
+    const had = new Map(a.children.map(c => [c.id, c])), has = new Set(b.children.map(c => c.id));
+    for (const c of a.children) if (!has.has(c.id)) out.push({ before: c });
+    for (const c of b.children) { const was = had.get(c.id); if (was && was.kind === c.kind) visit(was, c, false); else out.push({ ...(was ? { before: was } : {}), after: c }); }
+  };
+  visit(a, b, false);
+  return out;
 }
 
 /** Every piece with a point in it or within a meter of its box, from the root down: the few worth testing

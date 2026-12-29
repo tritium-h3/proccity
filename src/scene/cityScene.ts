@@ -319,14 +319,13 @@ export function createCityScene(container: HTMLElement): CityScene {
       labels.setSources(labelSources(v.tree, v.names, shown));
       locate = null; locatedAt = null;
     }
-    // What can stay as it is does: a selection only moves its outline, and an edit to a few pieces draws
-    // those again.
+    // What can stay as it is does: a selection only moves its outline, and an edit that leaves the ground as
+    // it was draws again what looks otherwise.
     const before = view;
     view = v;
     if (built && before && before.stages === v.stages && before.currentStage === v.currentStage && before.generatedThrough === v.generatedThrough && before.exaggeration === v.exaggeration) {
-      const changed = changedPieces(before.tree, v.tree);
-      if (!changed.length || built.update(v, changed)) {
-        if (changed.length) refreshShadows();
+      if (built.update(v, changedPieces(before.tree, v.tree))) {
+        if (before.tree !== v.tree) refreshShadows();
         drawOutlines(v);
         return;
       }

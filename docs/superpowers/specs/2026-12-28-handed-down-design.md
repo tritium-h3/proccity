@@ -116,7 +116,8 @@ several. Lots, layout and buildings are about 80% of its 22 s.
 3. **The ground**, handed down.
 4. **House numbers** from the street.
 5. **The block's own rule**, and making a piece again only if what it's handed changed. `settles`, `local`, `around`, `within.ts` and `keep.ts` go.
-6. **The view redraws only what changed**, whatever the edit; today an edit higher up redraws everything.
+6. **The view redraws only what changed** (built 2026-12-29), whatever the edit; only moving the land itself redraws everything. A renderer says what one
+   piece paints, and the same rule draws a city and updates it, so an updated view is the very one drawn from nothing (tested for each kind of edit).
 
 Each step works on its own and is merged on its own. Then the lot footprint.
 

@@ -15,7 +15,9 @@ import type { Around } from '../../stages/furniture/place.js';
 import { blocksOf, fits, linkOf, type Link } from '../../stages/streets/links.js';
 import { between, footOn, type Junction, type Network, type Road } from '../../stages/streets/network.js';
 import type { PartKind } from '../../stages/streets/section.js';
+import { same } from '../../doc/same.js';
 import type { Painted, Rgba } from '../paint/index.js';
+import type { Keyed } from '../paint/picture.js';
 import type { CurbPlan } from './raised.js';
 
 const rgba = (hex: string): Rgba => { const v = parseInt(hex.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255, 255]; };
@@ -36,12 +38,14 @@ const OVER = 0.03, LAP = 0.05; // m
 /** thin things aren't painted on pixels coarser than this (m) */
 const FINE = 0.45;
 
-/** Passes, in order. */
-const GROUND = 0, PLANTING = 1, EDGE = 2, ASPHALT = 3, CORNER = 4, ROADWAY = 5, CROSSING = 6, CUT = 7;
+/** Passes, in order, over what's painted of the city's pieces (`renderers/tint.ts`). The ground beside a lesser street lies over a larger one's. */
+const GROUND = { A: 4, C: 5, L: 6 }, PLANTING = 7, EDGE = 8, ASPHALT = 9, CORNER = 10, ROADWAY = 11, CROSSING = 12, CUT = 13;
 interface Item extends Painted { pass: number }
 
 /** A way into a lot, along a road's `ext`. */
 export interface Way { road: string; side: 1 | -1; from: number; to: number }
+
+const alongIt = (a: Way, b: Way) => a.from - b.from || a.side - b.side || a.to - b.to;
 
 /** A band of a line, `from` to `to` meters right of it. */
 function band(line: Point2[], from: number, to: number, ends: 'butt' | 'round' = 'butt'): MultiPolygon {
@@ -74,7 +78,7 @@ export class StreetPaint {
   private answers: Map<string, Decisions>;
   readonly links: Map<string, Link[]>;
   readonly bridges = new Map<string, MultiPolygon>();
-  /** ways in by lot, and by road */
+  /** ways in by lot, and by road in the order they come along it (what stands there makes room for each in turn) */
   private ways = new Map<string, Way[]>();
   private waysOn = new Map<string, Way[]>();
 
@@ -84,6 +88,7 @@ export class StreetPaint {
       if (n.kind === 'bridge') { const k = String(n.attrs.road); this.bridges.set(k, [...(this.bridges.get(k) ?? []), ...n.geometry.footprint]); }
       if (n.kind === 'lot') this.enter(n);
     });
+    for (const l of this.waysOn.values()) l.sort(alongIt);
   }
 
   /** What street furniture stands among. */
@@ -93,7 +98,7 @@ export class StreetPaint {
   }
 
   /** Finds a lot's ways in: where its drive or parking runs along a street's edge. */
-  private enter(lot: RegionNode): Way[] {
+  private enter(lot: RegionNode, touch?: (road: string) => void) {
     const runs: Way[] = [];
     for (const c of lot.children) if (c.kind === 'drive' || c.kind === 'parking') for (const [ring] of c.geometry.footprint) for (let i = 0; i < ring.length; i++) {
       const p = ring[i], q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -113,52 +118,48 @@ export class StreetPaint {
       return to - from >= 2 ? [{ ...w, from, to }] : [];
     });
     if (out.length) this.ways.set(lot.id, out);
-    for (const w of out) { const l = this.waysOn.get(w.road); if (l) l.push(w); else this.waysOn.set(w.road, [w]); }
+    for (const w of out) { touch?.(w.road); const l = this.waysOn.get(w.road); if (l) l.push(w); else this.waysOn.set(w.road, [w]); }
+  }
+
+  /** What each road and junction paints. */
+  all(): Keyed {
+    const out: Keyed = new Map();
+    for (const r of this.net.roads.values()) out.set(`road:${r.id}`, this.paintedOn(r));
+    for (const j of [...this.net.junctions, ...this.net.bends]) out.set(`junction:${j.id}`, this.paintedAt(j));
     return out;
   }
+  private paintedOn(r: Road): Item[] { const items: Item[] = []; this.road(r, items); return items; }
+  private paintedAt(j: Junction): Item[] { const items: Item[] = []; this.junction(j, items); return items; }
 
-  all(): Painted[] {
-    const items: Item[] = [];
-    for (const r of this.net.roads.values()) this.road(r, items);
-    for (const j of [...this.net.junctions, ...this.net.bends]) this.junction(j, items);
-    return inOrder(items);
-  }
-
-  /** What to paint over a city whose streets changed from `before`'s: those that differ, and what of the
-   *  streets meeting them lies on top. */
-  since(before: StreetPaint): Painted[] {
-    const roads = new Set<string>();
-    for (const r of this.net.roads.values()) if (this.told(r.id) !== before.told(r.id)) roads.add(r.id);
-    for (const j of this.net.junctions) if (JSON.stringify(this.answers.get(j.id)) !== JSON.stringify(before.answers.get(j.id))) for (const a of j.arms) roads.add(a.road.id);
-    return this.again(roads);
-  }
-  private told(road: string): string {
-    const r = this.net.roads.get(road);
-    return JSON.stringify([r?.s.decisions, r?.line, this.links.get(road)?.map(l => [l.from, l.to, l.a, l.b, l.sides]), this.waysOn.get(road)]);
-  }
-
-  /** What to paint over after some lots changed: the streets whose driveways did. */
-  relaid(lots: { before: RegionNode; after: RegionNode }[]): Painted[] {
-    const roads = new Set<string>();
-    for (const { before, after } of lots) {
-      const had = this.ways.get(before.id) ?? [];
-      this.ways.delete(before.id);
-      for (const w of had) this.waysOn.set(w.road, this.waysOn.get(w.road)!.filter(x => x !== w));
-      const has = this.enter(after);
-      if (JSON.stringify(had) !== JSON.stringify(has)) for (const w of [...had, ...has]) roads.add(w.road);
+  /** What's painted otherwise than in a city whose streets were `before`'s (nothing, for those that are gone). */
+  since(before: StreetPaint): Keyed {
+    const out: Keyed = new Map(), moved = new Set<string>(), corners = (p: StreetPaint) => new Map([...p.net.junctions, ...p.net.bends].map(j => [j.id, j]));
+    for (const id of before.net.roads.keys()) if (!this.net.roads.has(id)) out.set(`road:${id}`, []);
+    for (const r of this.net.roads.values()) if (!same(this.told(r), before.told(before.net.roads.get(r.id)))) { moved.add(r.id); out.set(`road:${r.id}`, this.paintedOn(r)); }
+    const had = corners(before), has = corners(this), arms = (j: Junction) => j.arms.map(a => [a.road.id, a.t, a.way]);
+    for (const id of had.keys()) if (!has.has(id)) out.set(`junction:${id}`, []);
+    for (const [id, j] of has) {
+      const was = had.get(id);
+      if (!was || j.arms.some(a => moved.has(a.road.id)) || !same(arms(j), arms(was)) || !same(this.answers.get(id), before.answers.get(id)) || !same(this.shapes.get(id)?.corners, before.shapes.get(id)?.corners)) out.set(`junction:${id}`, this.paintedAt(j));
     }
-    return this.again(roads);
+    return out;
+  }
+  /** All that a road is painted from. */
+  private told(r: Road | undefined): unknown {
+    return r && [r.line, r.ext, r.width, r.category, r.meets, r.before, r.length, r.x, r.land.map(l => l.footprint), this.ends(r), this.links.get(r.id)?.map(l => [l.from, l.to, l.a, l.b, l.sides]), this.waysOn.get(r.id) ?? [], this.bridges.get(r.id)];
   }
 
-  /** Some roads painted again, with whatever of the streets they meet lies over them. */
-  private again(roads: Set<string>): Painted[] {
-    if (!roads.size) return [];
-    const at = (rs: Iterable<string>) => new Set([...rs].flatMap(id => this.net.on.get(id) ?? []));
-    const near = at(roads), wider = new Set([...roads, ...[...near].flatMap(j => j.arms.map(a => a.road.id))]), far = at(wider);
-    const items: Item[] = [];
-    for (const id of wider) { const r = this.net.roads.get(id), mine: Item[] = []; if (!r) continue; this.road(r, mine); items.push(...mine.filter(i => roads.has(id) || i.pass === ASPHALT || i.pass === ROADWAY)); }
-    for (const j of far) { const mine: Item[] = []; this.junction(j, mine); items.push(...mine.filter(i => near.has(j) || i.pass === CORNER || i.pass === CROSSING)); }
-    return inOrder(items);
+  /** After some lots were made again: what's painted of the streets whose driveways differ. */
+  relaid(gone: RegionNode[], made: RegionNode[]): Keyed {
+    const was = new Map<string, Way[]>(), touch = (road: string) => { if (!was.has(road)) was.set(road, [...(this.waysOn.get(road) ?? [])]); };
+    for (const lot of gone) {
+      const had = this.ways.get(lot.id) ?? [];
+      this.ways.delete(lot.id);
+      for (const w of had) { touch(w.road); this.waysOn.set(w.road, this.waysOn.get(w.road)!.filter(x => x !== w)); }
+    }
+    for (const lot of made) this.enter(lot, touch);
+    for (const id of was.keys()) this.waysOn.get(id)?.sort(alongIt);
+    return new Map([...was].filter(([id, l]) => !same(l, this.waysOn.get(id) ?? [])).map(([id]) => [`road:${id}`, this.paintedOn(this.net.roads.get(id)!)]));
   }
 
   private road(r: Road, out: Item[]) {
@@ -168,8 +169,8 @@ export class StreetPaint {
     // the strips themselves in the color of the outermost part, so nothing's left bare at their ends
     const outer = parts.find(p => flat(p.kind))?.kind ?? 'sidewalk';
     // (a hair over the lots beside it: rounding left millimeters between them, and grass showed through)
-    add(GROUND, band(r.line, -r.width / 2 - OVER, r.width / 2 + OVER), COLOR[outer], FINE);
-    for (const l of r.land) add(GROUND, l.footprint, COLOR[outer]);
+    add(GROUND[r.category], band(r.line, -r.width / 2 - OVER, r.width / 2 + OVER), COLOR[outer], FINE);
+    for (const l of r.land) add(GROUND[r.category], l.footprint, COLOR[outer]);
     for (const p of parts) if (flat(p.kind) && p.kind !== outer && p.kind !== 'planting') add(PLANTING, band(r.line, p.from, p.to), COLOR[p.kind]);
     const open = (k: 0 | 1) => (curbed && !r.meets[k] ? ROUND_END : 0);
     const start = r.meets[0] ? 0 : r.before + open(0), end = r.length - (r.meets[1] ? 0 : open(1));
@@ -283,20 +284,12 @@ export class StreetPaint {
     for (const i of items) if ((i.pass === ASPHALT || i.pass === CORNER) && i.rgba === COLOR.asphalt) out.roadway.push(...i.footprint);
     return out;
   }
-  /** What bridges show, to tell whether they've changed. */
-  get spans(): string { return JSON.stringify([...this.bridges.keys()].map(id => this.net.roads.get(id)?.s.decisions)); }
-
   get size() { return this.net.roads.size; }
   /** the junctions, their answers and shapes: for tests */
   get junctions() { return this.net.junctions.flatMap(j => (this.shapes.has(j.id) ? [{ j, d: this.answers.get(j.id)!, shape: this.shapes.get(j.id)! }] : [])); }
   get driveways() { return this.waysOn; }
 }
 
-const inOrder = (items: Item[]): Painted[] => {
-  const by: Painted[][] = Array.from({ length: CUT + 1 }, () => []);
-  for (const { pass, ...p } of items) by[pass].push(p);
-  return by.flat();
-};
 const plantingOf = (r: Road, side: 1 | -1) => { const p = r.x.parts.find(x => x.kind === 'planting' && (side === 1 ? x.from >= r.x.right - 1e-6 : x.to <= r.x.left + 1e-6)); return p ? p.to - p.from : 0; };
 
 /** A ring along a corner's curve, inside the curb. */

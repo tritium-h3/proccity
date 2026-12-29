@@ -191,7 +191,7 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
     expect(next.dropped).toEqual([]);
     expect(furnitureOf(next.doc.tree)!.sides).toEqual({ [key]: { 'curbside.trees': false } });
     // and every other piece is the very object it was
-    expect(changedPieces(doc.tree, next.doc.tree).map(c => c.after.id)).toEqual([b.road.home.id]);
+    expect(changedPieces(doc.tree, next.doc.tree).map(c => c.after!.id)).toEqual([b.road.home.id]);
     const p = placerOf(next.doc), trees = (q: Placer, x: BlockSide) => q.on(x).things.filter(s => s.kind === 'tree').length;
     for (const x of p.of(p.around.net.roads.get(b.road.id)!)) expect(trees(p, x)).toBe(x.path === b.path ? 0 : trees(placer, placer.of(b.road).find(y => y.path === x.path)!));
     // undone, nothing of it is left

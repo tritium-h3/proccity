@@ -84,9 +84,9 @@ describe('the streets stage', () => {
     for (const x of ns) if (x !== n) { expect(row(x)).toMatchObject({ value: 'both', source: 'drawn' }); expect(onRoute(next.doc, x, 'street.sidewalk')).toBeUndefined(); }
     // only what differs is painted again
     const a = new StreetPaint(doc.tree), b = new StreetPaint(next.doc.tree), over = b.since(a);
-    expect(over.length).toBeGreaterThan(0);
-    expect(over.length).toBeLessThan(b.all().length / 5);
-    expect(a.since(a)).toEqual([]);
+    expect(over.size).toBeGreaterThan(0);
+    expect(over.size).toBeLessThan(b.all().size / 5);
+    expect(a.since(a).size).toBe(0);
   });
   it('holds what’s set on one half of a street along a district’s border for both, and tells the other where', () => {
     const land = [...stripsOf(doc.tree).byRoad.values()].find(l => l[0].on.kind === 'collector' && l.length > 1 && l.every(x => roadsOf(x.on).length === 1) && holding(doc, l[0].on).decisions['street.sidewalk'] === 'both')!;
@@ -121,8 +121,8 @@ describe('the streets stage', () => {
     expect(blocksOf(next.doc.tree).answers.get(j.id)!['junction.collector-crosswalks']).toBe(false);
     expect([...blocksOf(next.doc.tree).answers.values()].some(x => x['junction.collector-crosswalks'] === true)).toBe(true);
     const over = new StreetPaint(next.doc.tree).since(p);
-    expect(over.length).toBeGreaterThan(0);
-    expect(over.length).toBeLessThan(p.all().length / 3);
+    expect(over.size).toBeGreaterThan(0);
+    expect(over.size).toBeLessThan(p.all().size / 3);
   });
   it('makes each junction a piece of the largest street there, once', () => {
     const { net, junctions } = blocksOf(doc.tree), seen = new Set<string>();
