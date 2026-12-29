@@ -734,6 +734,9 @@ update the document's list of departures.
   the decision's own stream. So it never depends on the order of edits, and undo is exact. `data.drawn` holds a lot's
   layout as drawn, where that differs, so its buildings keep to theirs (matched by role: a garage renumbers them).
   After a run the selection is found again by `editor/reselect.ts` (a click on a wall lies outside the footprint).
+  **Any edit is tested against making the whole city again** (`anyEdit.ts`; `VITE_EDITS=<n> npx vitest run src/pipeline/anyEdit` tries other
+  pieces and values): every decision in the catalog, by the page's own route (`edit.ts`: what's sent, and how what comes back is put in), then
+  undone. A value that holds nowhere is removed, and what it reached made once more without it.
   `overrides.ts` re-attaches each override to the region under its anchor point, or drops
   it with a toast message. Generation runs in a **Web Worker** (`worker.ts`/`client.ts`),
   with latest-wins tickets so stale results are never applied.
