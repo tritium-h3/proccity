@@ -2,6 +2,7 @@
 // snapshot and the editor regenerates from the earliest stage that differs —
 // per-stage seeds make that exact.
 
+import { first, NOTHING, runOf, together, type Run } from '../pipeline/run.js';
 import { fieldsOf, settingNamed } from '../stages/values.js';
 import type { CityDoc, Override, StageState } from '../doc/types.js';
 import type { Declarations, Declared } from '../levels/types.js';
@@ -74,31 +75,32 @@ export class History {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** What moving a → b makes again: from which stage, and the overrides that changed when nothing else did
+/** What moving a → b makes again: which rules (none: nothing to do), and on which edits' account when nothing else changed
  *  (null: the whole city's). */
-export interface Rework { from: number; overrides: Override[] | null }
+export interface Rework { run: Run; overrides: Override[] | null }
 export function rework(a: EditState, b: EditState, stages: Stage[]): Rework | null {
-  const from = regenerateFrom(a, b, stages);
-  if (from === null) return null;
-  const elsewhere = regenerateFrom({ ...a, overrides: [] }, { ...b, overrides: [] }, stages) !== null;
+  const run = runBetween(a, b, stages);
+  if (first(run) === null) return null;
+  const elsewhere = first(runBetween({ ...a, overrides: [] }, { ...b, overrides: [] }, stages)) !== null;
   const had = new Map(a.overrides.map(o => [o.id, o])), has = new Map(b.overrides.map(o => [o.id, o]));
   const changed = [...new Set([...had.keys(), ...has.keys()])].filter(id => !same(had.get(id), has.get(id)));
-  return { from, overrides: elsewhere ? null : changed.flatMap(id => [had.get(id) ?? [], has.get(id) ?? []].flat()) };
+  return { run, overrides: elsewhere ? null : changed.flatMap(id => [had.get(id) ?? [], has.get(id) ?? []].flat()) };
 }
 
-/** Stage index to regenerate from when moving a → b; null = nothing to do. */
-export function regenerateFrom(a: EditState, b: EditState, stages: Stage[]): number | null {
-  const candidates: number[] = [];
+/** The rules that moving a → b touches. */
+export function runBetween(a: EditState, b: EditState, stages: Stage[]): Run {
+  let run = NOTHING;
+  const take = (i: number, name?: string) => { run = together(run, runOf(stages, i, name)); };
   // Stems and Familiarity rename everything from terrain down.
-  if (a.seed !== b.seed || a.site.size !== b.site.size || !same(a.site.stems, b.site.stems) || a.site.familiarity !== b.site.familiarity) candidates.push(0);
+  if (a.seed !== b.seed || a.site.size !== b.site.size || !same(a.site.stems, b.site.stems) || a.site.familiarity !== b.site.familiarity) take(0);
   stages.forEach((stage, i) => {
     const x = a.stages.find(s => s.id === stage.id);
     const y = b.stages.find(s => s.id === stage.id);
-    if (!same(x, y)) candidates.push(i);
+    if (!same(x, y)) take(i);
   });
   for (const key of new Set([...Object.keys(a.parameters), ...Object.keys(b.parameters)])) {
     const used = same(a.parameters[key], b.parameters[key]) ? undefined : settingNamed(stages, key);
-    if (used) candidates.push(used.index);
+    if (used) take(used.index, key);
   }
   const byId = (os: Override[]) => new Map(os.map(o => [o.id, o]));
   const ao = byId(a.overrides), bo = byId(b.overrides);
@@ -118,19 +120,11 @@ export function regenerateFrom(a: EditState, b: EditState, stages: Stage[]): num
       // on a building it only reaches the building: the stage that builds it, not the one that lays out its lot
       const last = o.kind === 'building' ? stages.findLastIndex(st => fieldsOf(st).some(f => f.key === key)) : -1;
       const i = last >= 0 ? last : named && !stages.find(st => st.id === o.stage)?.overridable?.[o.kind]?.some(f => f.key === key) ? named.index : stages.findIndex(st => st.id === o.stage);
-      if (i >= 0) candidates.push(i);
+      if (i >= 0) take(i, key);
     }
   }
-  if (a.generatedThrough !== b.generatedThrough) candidates.push(Math.min(a.generatedThrough, b.generatedThrough) + 1);
-  return candidates.length ? Math.min(...candidates) : null;
-}
-
-/** The stage to regenerate from, given a still-unapplied earlier request (`pending`).
- *  A superseded request never reached the tree, so its stages must be rebuilt too. */
-export function combineFrom(pending: number | null, from: number | null): number | null {
-  if (pending === null) return from;
-  if (from === null) return pending;
-  return Math.min(pending, from);
+  for (let i = Math.min(a.generatedThrough, b.generatedThrough) + 1; i <= Math.max(a.generatedThrough, b.generatedThrough); i++) take(i);
+  return run;
 }
 
 /** Everything users declared for one name, wherever it was. */

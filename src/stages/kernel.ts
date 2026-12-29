@@ -6,15 +6,12 @@
 // pipeline can tell the user.
 
 import { ancestry, walk } from '../doc/tree.js';
-import type { Override, RegionNode } from '../doc/types.js';
+import type { Fared, Override, RegionNode } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { choose, declaredAs, isSeveral, pieceStream, showDeclared } from '../levels/decide.js';
 import type { Candidates, Declaration, Declarations, Declared, Decision } from '../levels/types.js';
 import { declarer, EMPTY_LAYER, type Layer } from './declared.js';
 import type { CityKernel, Piece } from './types.js';
-
-/** How a user's declaration fared: on the piece it was made on (`own`), or above the pieces it reaches. */
-export interface Fared { override: string; name: string; own: boolean; held: number; missed: number; value: Declared; kind?: string; why?: string; /** a few of the pieces where it gave way, by id */ places?: string[] }
 
 export interface BoundKernel extends CityKernel {
   /** what happened to each user's declaration the stage consulted */
@@ -48,10 +45,10 @@ export function cityKernel(o: { tree: RegionNode; overrides: Override[]; seed: n
     byPiece.get(k)!.set(piece.id, held);
   };
   const declaredOn = (piece: Piece, name: string): Declaration[] => {
-    const self = existing(piece.id), path = self ? pathOf(self) : pathOf(piece.parent), out = declared.of(path, name);
+    const self = existing(piece.id), path = self ? pathOf(self) : pathOf(piece.parent!), out = declared.of(path, name);
     const own = newestFirst.find(x => x.kind === piece.kind && x.settings[name] !== undefined && containsPoint(piece.footprint, x.anchor));
     if (!own) return out;
-    return [...out.filter(d => d.id !== own.id), { value: own.settings[name], by: 'user', id: own.id, at: own.createdAt, depth: path.length + 1, own: true }];
+    return [...out.filter(d => d.id !== own.id), { value: own.settings[name], by: 'user', id: own.id, at: own.createdAt, depth: self ? path.length : path.length + 1, own: true }];
   };
 
   const given = (piece: Piece, name: string, c: Candidates): Decision | undefined => {

@@ -60,8 +60,6 @@ export interface RegionData {
   streets?: { id: string; points: Point2[]; category: 'C' | 'L'; width: number; route?: string; name?: string }[];
   /** the blocks stage's numbers (kept apart from `stats`, which the arterials stage owns on the site) */
   blockStats?: Record<string, number>;
-  /** the lots stage's numbers */
-  lotStats?: Record<string, number>;
   /** the sub-districts stage's numbers */
   subdistrictStats?: Record<string, number>;
   /** a lot's layout: the decisions its layout made (a description: the pieces rebuild from them) */
@@ -74,14 +72,14 @@ export interface RegionData {
   /** users' declarations that gave way on this piece (a lot or a building): it was built without them.
    *  "Values held" is worked out; this can't be, since a rebuild replays the decisions that worked */
   gaveWay?: GaveWay[];
-  /** the layout stage's numbers */
-  layoutStats?: Record<string, number>;
   /** a block's: what each stretch of its outline faces, as the rule that laid the streets left it */
   sides?: OutlineSide[];
   /** a block's: how the ground lies under it, from its lowest point (none where it's level) */
   relief?: GroundSurface;
-  /** a block's: a digest of all its lots, layouts and buildings were made from (`pipeline/keep.ts`) */
-  made?: string;
+  /** a block's: a digest of all it was made from, down to its buildings (`pipeline/blocks.ts`) */
+  handed?: string;
+  /** a block's, and the site's: what each stage had to tell of making it. The city's is the sum (`pipeline/reports.ts`) */
+  report?: Record<string, StageReport>;
   /** a block's row (the layout stage's): what its lots are given, party walls, setback, depth, … */
   row?: Decisions;
   /** a building's description (2026-12-12-buildings-stage-design.md): its shape as the layout made it
@@ -94,8 +92,6 @@ export interface RegionData {
   junctions?: JunctionAnswers[];
   streetStats?: Record<string, number>;
   furniture?: FurnitureAnswers;
-  /** the buildings stage's numbers */
-  buildingStats?: Record<string, number>;
 }
 
 /** A stretch of street with one cross-section (2026-12-27-streetscape-design.md): a description, whose
@@ -125,6 +121,11 @@ export interface FurnitureAnswers {
   sides: Record<string, Decisions>;
   gaveWay?: Record<string, GaveWay[]>;
 }
+
+/** What a stage tells of making a piece: its counts, and how what users declared fared there. */
+export interface StageReport { counts?: Record<string, number>; fared?: Fared[] }
+/** How a user's declaration fared: on the piece it was made on (`own`), or above the pieces it reaches. */
+export interface Fared { override: string; name: string; own: boolean; held: number; missed: number; value: Declared; kind?: string; why?: string; /** a few of the pieces where it gave way, by id */ places?: string[] }
 
 export interface GaveWay { name: string; /** the edit it came from */ id: string; value: Declared }
 

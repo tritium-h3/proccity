@@ -101,7 +101,7 @@ update the document's list of departures.
   dev builds and logs violations.
 - **`stages/`: the stage contract** (`types.ts`). A stage declares a settings schema (the
   editor builds UI from it) and optional per-kind `overridable` local settings, and its
-  `run()` attaches children to leaves and may annotate existing regions
+  `run()` (or a block's rule, `pipeline/` below) attaches children to leaves and may annotate existing regions
   (`StageOutput.data`). It also receives `overridesForStage`, for stages whose overrides
   shape their own output (terrain's flat `elevation`). An optional `overrideScope(node)` makes
   several regions one override target, where the newest edit wins across them; terrain uses it
@@ -379,7 +379,7 @@ update the document's list of departures.
   - `zones.ts`: a block's zone is a weighted pick among its district's zones whose lots may face
     one of them, decided by the kernel from the block's own stream. A user's zone (`block.zone`, on the
     block or above it) holds only where the generator could have chosen it.
-  - Site data: `streets` (centrelines) and `blockStats` (its own key: the arterials own `stats`).
+  - Site data: `streets` (centrelines) and `blockStats` (its own key: the arterials own `stats`). Zones are counted in the blocks' reports.
 - **`stages/lots/`:** every zoned block is cut into lots (and open ground), each lot facing at
   least one road its zone allows; other sides may face anything. Lot size comes from the zone
   (`rules.ts`: H zones 14–16 m storefronts, M and U fixed); only the L zones grow with the step,
@@ -413,7 +413,7 @@ update the document's list of departures.
     type's chance (Rural vacancy 0.4, Suburban vacancy 0.08, else 0), decided per lot by the kernel from the lot's own
     stream. Still a lot (address, front); painted field green; buildings skip them.
   - `scripts/density-report.ts` measures blocks and lots by type and step (`npx tsx`).
-  - Site data `lotStats`. About 17–29k lots in a 10 km city and 10–17 MB saved: the owner's call
+  - Its counts are in the blocks' reports (`countsOf(tree, 'lots')`). About 17–29k lots in a 10 km city and 10–17 MB saved: the owner's call
     to store them resolved for now ("a question for future us").
 - **`stages/layout/`: lot layout** (`2026-12-06-structures-catalog-design.md`; the owner, 2026-12-08:
   three city stages, lots (size and shape), layout (what stands on a lot and where), buildings (the
@@ -454,7 +454,7 @@ update the document's list of departures.
   block decides `building.row` (uniform, one style, eclectic) and so the style and colors for its lots. A
   building refusing everything keeps no description (drawn as the layout's box). Plinths from the block's
   relief. Seed 1: 20.3k of 21.7k buildings described (L and T houses wait for wings), 7 s; the save grows
-  to 62 MB (6.9 MB gzipped). `buildingStats` on the site. A stage adding no regions shows the newest
+  to 62 MB (6.9 MB gzipped). A stage adding no regions shows the newest
   regions before it (`view.ts`). Drawn by `scene/renderers/buildings.ts`: the layout's painted lots, and the
   buildings in 200 m chunks (`scene/buildings/detail.ts`), each boxes colored from the decisions
   (`appearance()`), coarse (walls as facade panels whose windows a shader draws) or full, by how large 10 m
@@ -495,7 +495,7 @@ update the document's list of departures.
   `drape.ts` cuts it along the drawn ground's triangles; it wears the ground's own material, which looks paint up by
   x and z. `deck.ts`: bridges, meeting both banks. `Rendered.raisedAt` and `decks[].topAt` are what a walker stands on.
   **An `overlay` stage** (`Stage.overlay`) reads the tree only through the stage it names and writes only to the
-  site's data: an edit to it remakes just it and any overlay after it (`treeFor`, `overlaid` in `pipeline/within.ts`), and edits to lots and
+  site's data: an edit to it remakes just it and any overlay after it (`Run.overlay`), and edits to lots and
   buildings skip it. Painted by `scene/streets/paint.ts` (pure): bands in passes over the whole city, so roadways win
   where streets meet; an edit paints over only what differs (`since`). Thin lines carry `upTo`, the coarsest pixel
   they're painted at.
@@ -530,7 +530,7 @@ update the document's list of departures.
     side`, `north Downtown`), numbered by position. Inside buildings `levels/parts.ts` (`floor 2 › front wall ›
     window 3`, stored with a value as `story:2/wall:front/window-bay:3`).
   - **Renames** are `text` overrides with key `name` (`NAME_FIELD`, `display: true`):
-    `regenerateFrom` ignores display-only overrides, naming reads only generated names, so a rename
+    `runBetween` ignores display-only overrides, naming reads only generated names, so a rename
     never spreads (cascading is deferred). A road rename covers its route (`renameFor`, and
     `overrideScope` by route); `overrideScope` takes the override's keys, so a split flat's pieces
     share a level but not a name. **A lot's name sits alongside its address.** The inspector shows the
@@ -710,24 +710,23 @@ update the document's list of departures.
   node's subtree; levels never see randomness), triangle count and build time. **All state is in the
   URL** (`start`, `dec`, …): use it to screenshot a structure. `scene/look.ts` holds the lights and model materials the city and the
   bench share.
-- **`pipeline/`:** `generate.ts` prunes from `fromStage` and re-runs through
-  `generatedThrough`. Each stage gets its own seed (`stageSeed(citySeed, id, seedOffset)`),
+- **`pipeline/`** (`2026-12-28-own-rules-design.md`; parts 1 and 2 built): `generate.ts` takes away what's to be made again and runs the
+  stages' rules in order, through `generatedThrough`. Each stage gets its own seed (`stageSeed(citySeed, id, seedOffset)`),
   so regenerating stage k never disturbs earlier stages and undo is exact.
-  **An edit makes only what it reaches again** (`within.ts`, 2026-12-27; the owner: changing a value made everything
-  recalculate): a stage marked `local` (layout: a block; buildings: a lot) makes each such piece only from the ground,
-  what's declared on the way down to it and what's in it, on its own streams. So an override whose value only local
-  stages use sends the worker a tree cut down to its blocks or lots, and `graft` puts back what's made
-  (`within.test.ts`: the same as making it all again; the site's stats stay the last whole run's). Everything else
-  stays the very same object, which `changedPieces` relies on: **never change a tree in place on the page**. The lots
-  stage is `local` too: its addresses come from the block's sides. `Stage.settles` is for a stage that isn't local but can settle some decisions again on a piece
-  it has made (`block.zone`: the streets stay): 0.2 s instead of 19 s. A value an earlier stage uses otherwise, or a parameter,
-  runs the stages down to blocks over the whole city (about 3 s at 10 km), then remakes only the blocks that came out
-  different (`keep.ts`): each block carries a digest of all its lots, layouts and buildings are made from (`data.made`); the page sends
-  its digests (`had`), the worker leaves out the blocks that match (`kept`), and the page puts its own back (`restored`).
-  **The owner's rule (2026-12-28): changes are minimized, but correct**, exactly what making it all again gives
-  (`keep.test.ts`). So **anything a stage gives a block's insides must be in the digest** (`madeFrom`), but
-  the numbers on its sides: where only those moved, the page numbers the kept block's lots again (`readdressed`). What a piece
-  draws comes from its own stream, never from how many were made before it. Sliders generate once they rest.
+  **A stage is a place to stop and look; its rules are for a kind of piece**: `run` for the whole site, `block` (`BlockRule`) for one block, or
+  both (blocks: the streets, then each block's zone). A block's rule gets the block and a kit, never the tree: the way down to it is a stand-in
+  holding only the names the rules list (`reads`, `settles`, their settings).
+  **A block is made again only if what it's handed changed** (`blocks.ts`; the owner: changes are minimized, but correct): it keeps a digest of
+  that (`data.handed`: its shape, sides, relief, what's declared above it and in it). **Anything new a block's rules are to know must be
+  handed to it, and be in the digest.** Its streets' numbers aren't: where only those moved, the page numbers its lots again (`readdressed`).
+  What a piece draws comes from its own stream, never from how many were made before it.
+  **An edit has one path**: `rework` (`editor/history.ts`) says which rules run again (`Run`, `run.ts`: the site's from a stage, the blocks', the
+  streets') and on which edits' account; `ask` (`edit.ts`) sends only what that needs, and `put` puts back what's made. Everything else stays the
+  very same object, which `changedPieces` relies on: **never change a tree in place on the page**. Seed 1: a block's zone 0.03 s, a sub-district's
+  heights 1.2 s, a value the streets are cut by about 3.5 s and then its changed blocks. Sliders generate once they rest.
+  **Each piece tells how it went** (`data.report`, `reports.ts`): each block, and the site for the stages that make the whole of it, keeps what each
+  stage counted and how users' values fared. The city's (`countsOf`) is the sum, over blocks kept and made alike, so a partial run judges a value
+  as a whole one does. The user is told only of what misses more than it did (`told`).
   **A user's value moves only what it makes impossible** (the owner, 2026-12-27): a lot or building users declared
   something on is first derived without it (`withoutUsers`, on its usual stream), then with it, keeping what it drew
   (`BuildInput.keep`): a value that still fits stays, a number moves to its nearest step, a choice is drawn again from
@@ -740,8 +739,8 @@ update the document's list of departures.
   `overrides.ts` re-attaches each override to the region under its anchor point, or drops
   it with a toast message. Generation runs in a **Web Worker** (`worker.ts`/`client.ts`),
   with latest-wins tickets so stale results are never applied.
-- **`editor/`:** `history.ts` (undo/redo of the editable state; `regenerateFrom` picks the
-  earliest changed stage) and `useCityEditor.ts` (all editor state and actions).
+- **`editor/`:** `history.ts` (undo/redo of the editable state; `rework` says what
+  a change makes again) and `useCityEditor.ts` (all editor state and actions).
   Components: Toolbar, StagePanel (the parameters, by stage), Inspector, Toasts.
   **The inspector** (`decisions.ts` is its pure model; `Variable.tsx` one variable): **raw variables, by their own
   names and stored values, each listed once where it's set** (the owner, 2026-12-27; labels only in the details):

@@ -1,202 +1,178 @@
-// The pipeline: prune everything from `fromStage` on, then run stages
-// fromStage … generatedThrough in order, resolving each stage's overrides as
-// it goes. Pure; runs in the worker. A generator so the worker can yield
-// between stages and abandon superseded work.
+// The pipeline: takes away what's to be made again, then runs the stages' rules in order, the site's over the whole
+// site and the blocks' on each block handed something else than before (`blocks.ts`), settling users' declarations
+// as pieces are made. Pure; runs in the worker. A generator so the worker can yield between stages and abandon
+// superseded work.
 
 import { createSite } from '../doc/create.js';
-import { ancestry, attachTo, findById, leaves, pruneStages, related, walk } from '../doc/tree.js';
-import type { CityDoc, Override, RegionNode } from '../doc/types.js';
+import { ancestry, attachTo, findById, leaves, pruneStages, walk } from '../doc/tree.js';
+import type { CityDoc, Override, RegionNode, StageReport } from '../doc/types.js';
 import type { Declarations } from '../levels/types.js';
-import { containsPoint } from '../grammar/polygon.js';
 import { checkPartition } from '../grammar/partition.js';
 import { resolveAttr, settingsOf, settled } from '../stages/settings.js';
-import type { Stage, StageInput, StageOutput } from '../stages/types.js';
-import { blockUnder, digestsOf, firstLocal, madeFrom, restored } from './keep.js';
-import { localTo } from './within.js';
+import type { Stage, StageInput } from '../stages/types.js';
 import { settingNamed } from '../stages/values.js';
 import { PARAMETER } from '../stages/declared.js';
-import { showDeclared } from '../levels/decide.js';
-import { cityKernel, type Fared } from '../stages/kernel.js';
-import { resolveOverrides, type DroppedOverride } from './overrides.js';
+import { cityKernel } from '../stages/kernel.js';
+import { Blocks, blockUnder, hadOf, inBlocks, Landed, Made, note, type Had } from './blocks.js';
+import { refusedIn, resolveOverrides, type DroppedOverride } from './overrides.js';
+import { missedOf, summed, toldKey } from './reports.js';
+import { forSite, runFrom, runOf, runsBlock, runsSite, together, NOTHING, type Run } from './run.js';
 import { createRng, stageSeed } from './seeds.js';
 import { namingRng, siteNaming } from '../naming/site.js';
 
 export interface GenerateRequest {
-  doc: CityDoc; fromStage: number; stages: Stage[]; devChecks?: boolean;
-  /** the pieces (ids) an edit is on, when it reaches nothing outside them: only what's in them is made
-   *  again, from a tree cut down to them (`within.ts`) */
-  within?: string[];
-  /** the digests of the blocks there already (`keep.ts`): those that would be made from the same again are left out */
-  had?: Record<string, string>;
+  doc: CityDoc; stages: Stage[]; devChecks?: boolean;
+  /** every rule of this stage and the ones after it, or `run` */
+  fromStage?: number;
+  run?: Run;
+  /** what's known of the city's blocks as they were, by id: those handed the same again are left out */
+  had?: Record<string, Had>;
+  /** the tree holds only the blocks an edit reaches, and the way down to them */
+  part?: boolean;
+  /** how many pieces each value was known to miss: only more is told */
+  told?: Record<string, number>;
 }
 export interface GenerateResult {
   tree: RegionNode; overrides: Override[]; /** less what held nowhere */ parameters: Declarations; dropped: DroppedOverride[]; partitionProblems: string[];
-  /** made again within an edit's pieces: `tree` holds only these and the way down to them */
-  redone?: RegionNode[];
-  /** the blocks (ids) left as they are: `tree` holds nothing in them */
-  kept?: string[];
+  /** the blocks (ids) made; and those handed the same as before, which the tree holds nothing in */
+  made: string[]; kept: string[];
 }
 
 export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: number }, GenerateResult> {
-  const { doc, stages, devChecks = false, within, had } = req;
-  const from = Math.max(req.fromStage, 0);
-  // A stage that isn't local keeps the pieces it made, and only settles them again.
-  const settles = within && !stages[from].local ? stages[from].settles : undefined;
-  let tree = req.fromStage <= 0
-    ? createSite(doc.site.size)
-    : pruneStages(doc.tree, new Set(stages.slice(settles ? from + 1 : from).map(s => s.id)));
-
-  // The blocks or lots to make again, whole.
-  const redone: RegionNode[] = [];
-  if (within) walk(tree, n => { if (n.kind === localTo(stages[from]) && within.some(id => related(id, n.id))) redone.push(n); });
-  // (what's settled again isn't yet: left on the piece, it would count as declared there)
-  if (settles) for (const n of redone) n.attrs = Object.fromEntries(Object.entries(n.attrs).filter(([k]) => !settles.names.includes(k)));
-  const inside = (id: string) => [...within!, ...redone.map(n => n.id)].some(p => id === p || id.startsWith(`${p}/`));
-  const here = (o: Override) => redone.some(n => containsPoint(n.geometry.footprint, o.anchor));
-
-  const stageIndex = new Map(stages.map((s, i) => [s.id, i]));
-  // Overrides for stages we won't run stay as they are; processed stages replace theirs.
-  let overrides = doc.overrides.filter(o => {
-    const i = stageIndex.get(o.stage);
-    return i === undefined || i < from || i > doc.generatedThrough || (within && !here(o));
-  });
-  // Each block's digest, once its stages are run from; and the blocks that come to the one they had.
-  const first = firstLocal(stages), marks = !within && from >= 0 && first >= 0 && !stages[from]?.overlay ? Math.max(from, first) : -1, kept = new Set<string>();
-  const under = (o: Override) => { if (!kept.size) return false; const b = blockUnder(tree, o.anchor); return !!b && kept.has(b.id); };
-  const dropped: DroppedOverride[] = [], fared: Fared[] = [];
-  const partitionProblems: string[] = [];
-  // Values users set on pieces (Block size on one district), by piece id: landed afresh on every run,
-  // first on the pieces earlier stages left, then on each stage's as it makes them.
-  const layer = { values: new Map<string, Declarations>(), edits: new Map<string, Record<string, { id: string; at: string }>>() };
-  const land = (r: typeof layer) => {
-    for (const [id, v] of r.values) layer.values.set(id, { ...layer.values.get(id), ...v });
-    for (const [id, v] of r.edits) layer.edits.set(id, { ...layer.edits.get(id), ...v });
+  const { doc, stages, devChecks = false, part = false, told = {} } = req, run = req.run ?? runFrom(stages, Math.max(req.fromStage ?? 0, 0));
+  const through = Math.min(doc.generatedThrough, stages.length - 1), had = req.had ?? {};
+  const again = new Set(stages.filter((s, i) => (run.site !== null ? i >= run.site : s.overlay ? runsSite(run, stages, i) : !s.run && runsBlock(run, stages, i))).map(s => s.id));
+  const tree = run.site !== null && run.site <= 0 ? createSite(doc.site.size) : pruneStages(doc.tree, again);
+  const dropped: DroppedOverride[] = [], partitionProblems: string[] = [], layer = new Landed();
+  const seedOf = (s: Stage) => stageSeed(doc.seed, s.id, doc.stages.find(x => x.id === s.id)?.seedOffset ?? 0);
+  const check = (p: RegionNode, ks: RegionNode[]) => {
+    for (const problem of checkPartition(p.geometry, ks.map(k => k.geometry)).problems) partitionProblems.push(`${p.id}: ${problem}`);
+    for (const k of ks) if (k.children.length) check(k, k.children);
   };
-  const fieldNamed = (key: string) => settingNamed(stages, key)!.field;
-  const madeBy = (stageId: string) => { const out: RegionNode[] = []; walk(tree, n => { if (n.stage === stageId) out.push(n); }); return out; };
-  for (let i = 0; i < from && i <= doc.generatedThrough && i < stages.length; i++) land(resolveOverrides(stages[i], madeBy(stages[i].id), doc.overrides, stages));
+  // What each stage tells of the site; of those not run, what it told before.
+  const report: Record<string, StageReport> = Object.fromEntries(Object.entries(tree.data?.report ?? {}).filter(([id]) => stages.some((s, i) => s.id === id && !runsSite(run, stages, i))));
 
-  for (let i = from; i <= doc.generatedThrough && i < stages.length; i++) {
-    if (within && stages[i].overlay) continue; // it reads nothing of theirs
+  // Values users set on pieces (Block size on one district), by piece id: landed afresh on every run, first on the
+  // pieces earlier stages left, then on each stage's as it makes them. (Those in blocks land there: `blocks.ts`.)
+  const forIt = (s: Stage) => doc.overrides.filter(o => o.stage === s.id && !inBlocks(o, stages));
+  const settle = (i: number) => {
+    const made: RegionNode[] = [];
+    walk(tree, n => { if (n.stage === stages[i].id) made.push(n); });
+    layer.add(resolveOverrides(stages[i], made, forIt(stages[i]), stages));
+  };
+  for (let i = 0; i <= through; i++) if (forSite(stages[i]) && !runsSite(run, stages, i)) settle(i);
+
+  let blocks: Made[] | undefined;
+  const made: string[] = [], kept: string[] = [];
+  for (let i = 0; i <= through; i++) {
+    const stage = stages[i], site = runsSite(run, stages, i), each = runsBlock(run, stages, i);
+    if (!site && !each) continue;
     yield { stageIndex: i };
-    const stage = stages[i];
-    const state = doc.stages.find(s => s.id === stage.id);
-    const current = tree;
-    const seed = stageSeed(doc.seed, stage.id, state?.seedOffset ?? 0);
-    const settings = settingsOf([...stage.settings, ...(stage.uses ?? [])], doc.parameters, seed);
-    const mine = doc.overrides.filter(o => o.stage === stage.id);
-    const kernel = cityKernel({ tree: current, overrides: mine, seed, parameters: doc.parameters, layer });
-    if (i === marks) for (const [id, made] of madeFrom(current, doc, stages, kernel)) {
-      const block = findById(tree, id)!;
-      block.data = { ...block.data, made };
-      block.dataStage = { ...block.dataStage, made: stages[first - 1].id };
-      if (from <= first && had?.[id] === made) kept.add(id);
+    const seed = seedOf(stage);
+    if (site) {
+      const mine = forIt(stage), settings = settingsOf([...stage.settings, ...(stage.uses ?? [])], doc.parameters, seed);
+      const kernel = cityKernel({ tree, overrides: mine, seed, parameters: doc.parameters, layer });
+      const input: StageInput = {
+        tree, leaves: leaves(tree), settings, rng: createRng(seed), seed, kernel,
+        attr: (node, key) => resolveAttr(ancestry(tree, node.id), key, settings, layer.values, v => settled(settingNamed(stages, key)!.field, v, seed, node.id)),
+        overridesForStage: mine,
+        naming: { ...siteNaming(doc), rng: namingRng(doc.seed, stage.id, doc.stages.find(s => s.id === stage.id)?.seedOffset ?? 0) },
+      };
+      const out = stage.run!(input);
+      attachTo(tree, out.children);
+      for (const [id, data] of out.data ?? []) {
+        const node = findById(tree, id);
+        if (!node) throw new Error(`stage ${stage.id} annotated unknown region ${id}`);
+        note(node, data, stage.id);
+      }
+      const created: RegionNode[] = [];
+      for (const id of out.children.keys()) for (const child of findById(tree, id)!.children) walk(child, n => { if (n.stage === stage.id) created.push(n); });
+      const { refused, fared } = refusedIn(kernel.report(), mine), res = resolveOverrides(stage, created, mine.filter(o => !refused.some(d => d.override === o)), stages);
+      for (const [id, set] of res.applied) Object.assign(findById(tree, id)!.attrs, set);
+      layer.add(res);
+      dropped.push(...refused, ...res.dropped);
+      report[stage.id] = fared.length ? { fared } : {};
+      if (devChecks) for (const [id, kids] of out.children) check(findById(tree, id)!, kids);
     }
-    const some = kept.size > 0 && !!stage.local;
-    const input: StageInput = {
-      tree: current,
-      leaves: within ? redone.flatMap(leaves) : some ? leaves(current).filter(n => !kept.has(n.id)) : leaves(current),
-      settings,
-      rng: createRng(seed),
-      seed,
-      kernel,
-      attr: (node, key) => resolveAttr(ancestry(current, node.id), key, settings, layer.values, v => settled(fieldNamed(key), v, seed, node.id)),
-      overridesForStage: mine,
-      naming: { ...siteNaming(doc), rng: namingRng(doc.seed, stage.id, state?.seedOffset ?? 0) },
-    };
-    const again = settles && i === from;
-    if (again) for (const n of redone) n.attrs = settles.run(n, input, ancestry(current, n.id).at(-2)!);
-    const out: StageOutput = again ? { children: new Map() } : stage.run(input);
-    tree = attachTo(tree, out.children);
-    for (const [nodeId, data] of out.data ?? []) {
-      if ((within || some) && nodeId === tree.id) continue; // the city's stats stay the last whole run's
-      const node = findById(tree, nodeId);
-      if (!node) throw new Error(`stage ${stage.id} annotated unknown region ${nodeId}`);
-      node.data = { ...node.data, ...data };
-      node.dataStage = { ...node.dataStage };
-      for (const key of Object.keys(data) as (keyof typeof data)[]) node.dataStage[key] = stage.id;
-    }
-
-    const created: RegionNode[] = again ? [...redone] : [];
-    for (const parentId of out.children.keys()) {
-      for (const child of findById(tree, parentId)!.children) walk(child, n => { if (n.stage === stage.id) created.push(n); });
-    }
-    // The kernel's report: a user's value the very piece it's on can't take is dropped at once; how the
-    // others fared is added up over the stages that use them.
-    const byId = new Map(doc.overrides.map(o => [o.id, o]));
-    const refused = new Set<string>();
-    for (const f of kernel.report()) {
-      const o = byId.get(f.override);
-      if (f.own && f.missed && o) { refused.add(o.id); dropped.push({ override: o, reason: 'invalid-setting', detail: `${f.name}: ${showDeclared(f.value)}${f.why ? ` ${f.why}` : ''}` }); }
-      else if (!f.own) fared.push(f);
-    }
-    const res = resolveOverrides(stage, created, doc.overrides.filter(o => !refused.has(o.id) && (!within || o.stage !== stage.id || here(o)) && !(some && o.stage === stage.id && under(o))), stages);
-    if (some) overrides = [...overrides, ...doc.overrides.filter(o => o.stage === stage.id && under(o))];
-    for (const [nodeId, settingsApplied] of res.applied) Object.assign(findById(tree, nodeId)!.attrs, settingsApplied);
-    land(res);
-    overrides = [...overrides, ...res.kept.filter(o => o.stage === stage.id)];
-    dropped.push(...res.dropped);
-
-    if (devChecks) {
-      for (const [parentId, kids] of out.children) {
-        const parent = findById(tree, parentId)!;
-        const check = (p: RegionNode, ks: RegionNode[]) => {
-          for (const problem of checkPartition(p.geometry, ks.map(k => k.geometry)).problems) partitionProblems.push(`${p.id}: ${problem}`);
-          for (const k of ks) if (k.children.length) check(k, k.children);
-        };
-        check(parent, kids);
+    if (each) {
+      blocks ??= toMake();
+      for (const b of blocks) {
+        const created = b.run(stage, seed);
+        if (devChecks) for (const n of created) if (n.children.length) check(n, n.children);
       }
     }
   }
+  // (a city taken back to before a stage keeps nothing of it in its blocks)
+  if (run.block !== null || run.site !== null) blocks ??= toMake();
+  for (const b of blocks ?? []) { b.done(); dropped.push(...b.dropped); }
+  tree.data = { ...tree.data, report };
 
-  // A value that some pieces couldn't take stays, and the user is told where; one that held nowhere goes.
-  let parameters = doc.parameters;
-  const removed: string[] = [];
-  const seen = new Set<string>();
-  // Made again in part: how a value declared on something larger fares elsewhere isn't known, so only
-  // those wholly inside are judged.
-  const judged = new Set<string>();
-  if (within) for (const [id, made] of layer.edits) if (inside(id.split('#')[0])) for (const e of Object.values(made)) judged.add(e.id);
-  // (nor is it where some of what it holds for was left as it is)
-  const partly = new Set<string>();
-  if (kept.size) for (const [id, made] of layer.edits) if ([...kept].some(k => k.startsWith(`${id}/`) || k === id)) for (const e of Object.values(made)) partly.add(e.id);
-  for (const f of fared) {
-    const key = `${f.override}|${f.name}`;
-    if (seen.has(key) || (within && !judged.has(f.override)) || partly.has(f.override) || (kept.size && f.override.startsWith(PARAMETER))) continue;
-    seen.add(key);
-    const all = fared.filter(x => `${x.override}|${x.name}` === key);
-    if (!all.some(x => x.missed)) continue;
-    // told by the kind of piece it reached most of (a row's style: its buildings, not its blocks)
-    const most = all.reduce((a, x) => (x.held + x.missed > a.held + a.missed ? x : a));
-    const nowhere = all.every(x => !x.held), worst = most.missed ? most : all.find(x => x.missed)!;
-    const o = overrides.find(x => x.id === f.override)
-      ?? (f.override === PARAMETER + f.name ? { id: f.override, stage: 'site', kind: 'city', anchor: [0, 0] as [number, number], settings: { [f.name]: f.value }, createdAt: '' } : undefined);
-    if (!o) continue;
-    dropped.push({ override: { ...o, settings: { [f.name]: f.value } }, reason: nowhere ? 'nowhere' : 'not-held', detail: `${nowhere ? '' : `on ${worst.missed} of ${worst.held + worst.missed} ${worst.kind}s`}${worst.why ? `${nowhere ? '' : ' '}${worst.why}` : ''}`,
-      missed: worst.missed, of: worst.held + worst.missed, piece: worst.kind, ...(worst.places ? { places: worst.places } : {}) });
-    if (!nowhere) continue;
-    removed.push(f.name);
-    const less = (d: Declarations) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== f.name));
+  /** The blocks handed something else than before, with what the stages before made in them. */
+  function toMake(): Made[] {
+    const all = new Blocks(doc, stages), from = run.site !== null ? 0 : run.block!, inside = new Map<string, Override[]>();
+    for (const o of doc.overrides) if (inBlocks(o, stages) && stages.findIndex(s => s.id === o.stage) <= through) {
+      const at = blockUnder(tree, o.anchor);
+      if (at) inside.set(at.id, [...(inside.get(at.id) ?? []), o]);
+      else if (!part && stages.findIndex(s => s.id === o.stage) >= from) dropped.push(...resolveOverrides(stages.find(s => s.id === o.stage)!, beside(o), [o], stages).dropped);
+    }
+    const out: Made[] = [];
+    const visit = (n: RegionNode, above: RegionNode[]) => {
+      if (n.kind !== 'block') { for (const c of n.children) visit(c, [...above, n]); return; }
+      const b = new Made(n, above, inside.get(n.id) ?? [], layer, all, from);
+      if (had[n.id]?.handed === b.handed) { kept.push(n.id); n.children = []; return; }
+      made.push(n.id);
+      for (const [i, s] of stages.entries()) if (s.block) { if (i < from) b.land(s); else b.forget(s); }
+      out.push(b);
+    };
+    visit(tree, []);
+    return out.sort((a, b) => (a.block.id < b.block.id ? -1 : 1));
+  }
+  /** what a stage made where an override misses the blocks, to tell what's there now */
+  function beside(o: Override): RegionNode[] {
+    const out: RegionNode[] = [];
+    walk(tree, n => { if (n.stage === o.stage && n.kind !== 'block') out.push(n); });
+    return out;
+  }
+
+  // How users' values fared over the whole city: on the pieces made just now and those left as they were. One that
+  // some pieces couldn't take stays, and the user is told where; one that held nowhere goes.
+  const gone = new Set(dropped.map(d => d.override.id)), now = new Map((blocks ?? []).map(b => [b.block.id, b.report]));
+  let overrides = doc.overrides.filter(o => !gone.has(o.id)), parameters = doc.parameters;
+  const there = new Set<string>(kept), removed: string[] = [];
+  if (part || run.site === null) for (const id of Object.keys(had)) there.add(id);
+  const missed = missedOf(summed([report, ...now.values(), ...[...there].flatMap(id => (now.has(id) || !had[id]?.fared ? [] : [had[id].fared!]))]));
+  for (const m of missed) {
+    const o = overrides.find(x => x.id === m.override)
+      ?? (m.override === PARAMETER + m.name && m.name in parameters ? { id: m.override, stage: 'site', kind: 'city', anchor: [0, 0] as [number, number], settings: { [m.name]: m.value }, createdAt: '' } : undefined);
+    if (!o || !(m.name in o.settings) || (!m.nowhere && m.missed <= (told[toldKey(m)] ?? 0))) continue;
+    dropped.push({ override: { ...o, settings: { [m.name]: m.value } }, reason: m.nowhere ? 'nowhere' : 'not-held', detail: `${m.nowhere ? '' : `on ${m.missed} of ${m.of} ${m.kind}s`}${m.why ? `${m.nowhere ? '' : ' '}${m.why}` : ''}`,
+      missed: m.missed, of: m.of, piece: m.kind, ...(m.places ? { places: m.places } : {}) });
+    if (!m.nowhere) continue;
+    removed.push(m.name);
+    const less = (d: Declarations) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== m.name));
     if (o.kind === 'city') parameters = less(parameters);
     else overrides = overrides.flatMap(x => { if (x.id !== o.id) return [x]; const settings = less(x.settings); return Object.keys(settings).length ? [{ ...x, settings }] : []; });
   }
-  const made = { tree, overrides, parameters, dropped, partitionProblems, ...(within ? { redone } : {}), ...(kept.size ? { kept: [...kept] } : {}) };
+  const result: GenerateResult = { tree, overrides, parameters, dropped, partitionProblems, made, kept };
   // One that went may have moved something on its way out (a height stretched for the stories it asked for): what it
   // reached is made once more without it.
-  return removed.length ? yield* without(made, removed, req) : made;
+  return removed.length ? yield* without(result, removed, req) : result;
 }
 
-function* without(made: GenerateResult, names: string[], req: GenerateRequest): Generator<{ stageIndex: number }, GenerateResult> {
-  const { doc, stages, within } = req, from = Math.max(req.fromStage, Math.min(...names.map(n => settingNamed(stages, n)!.index)), 0);
-  // (what was kept isn't in the tree: it stays kept)
-  const again = yield* generateIter({ ...req, doc: { ...doc, tree: made.tree, overrides: made.overrides, parameters: made.parameters }, fromStage: from, ...(within ? {} : { had: { ...digestsOf(made.tree), ...req.had } }) });
-  const was = new Set(made.kept), kept = (again.kept ?? []).filter(id => was.has(id));
-  const tree = again.kept ? restored(again.tree, made.tree, again.kept.filter(id => !was.has(id)), stages) : again.tree;
-  const told = new Set(again.dropped.map(d => `${d.override.id}|${Object.keys(d.override.settings).join()}`));
-  return {
-    ...again, tree, dropped: [...made.dropped.filter(d => !told.has(`${d.override.id}|${Object.keys(d.override.settings).join()}`)), ...again.dropped],
-    ...(within ? { redone: made.redone!.map(n => findById(tree, n.id)!) } : {}), kept: kept.length ? kept : undefined,
-  };
+function* without(was: GenerateResult, names: string[], req: GenerateRequest): Generator<{ stageIndex: number }, GenerateResult> {
+  const { doc, stages } = req, run = names.map(n => runOf(stages, settingNamed(stages, n)!.index, n)).reduce(together, NOTHING);
+  // (nothing is in the blocks that were kept: one this reaches after all is made from the start)
+  if (run.block !== null && was.kept.length) run.block = stages.findIndex(s => s.block);
+  const now = hadOf(was.tree), had = { ...(req.part ? req.had : {}), ...now, ...Object.fromEntries(was.kept.map(id => [id, req.had![id]])) };
+  const again = yield* generateIter({ ...req, run, had, doc: { ...doc, tree: was.tree, overrides: was.overrides, parameters: was.parameters } });
+  const key = (d: DroppedOverride) => `${d.override.id}|${Object.keys(d.override.settings).join()}`, told = new Set(again.dropped.map(key));
+  const result = { ...again, dropped: [...was.dropped.filter(d => !told.has(key(d))), ...again.dropped], partitionProblems: [...was.partitionProblems, ...again.partitionProblems] };
+  if (run.site === null && run.block === null) return { ...result, made: was.made, kept: was.kept };
+  const before = new Map<string, RegionNode>(), first = new Set(was.made);
+  walk(was.tree, n => { if (n.kind === 'block' && first.has(n.id)) before.set(n.id, n); });
+  const same = again.kept.filter(id => first.has(id)), put = (n: RegionNode) => { if (n.kind === 'block') return; n.children = n.children.map(c => (same.includes(c.id) ? before.get(c.id)! : c)); n.children.forEach(put); };
+  if (same.length) put(result.tree);
+  return { ...result, made: [...again.made, ...same], kept: again.kept.filter(id => !first.has(id)) };
 }
 
 export function generate(req: GenerateRequest): GenerateResult {

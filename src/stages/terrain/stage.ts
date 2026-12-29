@@ -11,7 +11,7 @@ import type { GroundSurface, MultiPolygon, Point2, Polygon, RegionNode, Settings
 import { difference, offsetPolygons, union } from '../../grammar/clipper.js';
 import { area, containsPoint } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
-import type { Stage } from '../types.js';
+import type { SiteStage } from '../types.js';
 import { kernelOf } from '../kernel.js';
 import type { RegionGroup } from './rules.js';
 import { buildCells, vkey } from './cells.js';
@@ -130,7 +130,7 @@ export const TERRAIN_NAMES = {
   regionSize: 'site.region-size',
 } satisfies Names;
 
-export const terrain: Stage = {
+export const terrain: SiteStage = {
   id: 'terrain',
   title: 'Terrain',
   settings: [

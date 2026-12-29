@@ -1,3 +1,4 @@
+import { countsOf } from '../../pipeline/reports.js';
 import { describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
 import { heldBy, walk } from '../../doc/tree.js';
@@ -69,8 +70,7 @@ describe('lots stage', () => {
   }, 300_000);
 
   it('records its numbers', () => {
-    const s = city().data!.lotStats!;
+    const s = countsOf(city(), 'lots');
     expect(s.lots).toBeGreaterThan(0);
-    expect(typeof s.ms).toBe('number');
   }, 300_000);
 });

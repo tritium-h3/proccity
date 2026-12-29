@@ -12,7 +12,6 @@ import { makeSlab } from '../../grammar/slab.js';
 import { FACES, type Developed, type Zone } from '../blocks/rules.js';
 import type { Stage } from '../types.js';
 import { decisionEntry } from '../../levels/library.js';
-import { kernelOf } from '../kernel.js';
 import { cutBlock } from './cut.js';
 import { edgesOf, frontOf } from './faces.js';
 import { sideAt } from '../blocks/sides.js';
@@ -25,10 +24,13 @@ export const LOTS_NAMES = {
   suburbanVacancy: 'block.vacancy-suburban',
 } satisfies Names;
 
+type Own = { lotSize: number; ruralVacancy: number; suburbanVacancy: number };
+/** Empty lots within a block (the owner): each lot's chance, by its district's type. */
+const vacancy = (s: Own, t: Developed | undefined) => (t === 'rural' ? s.ruralVacancy : t === 'suburban' ? s.suburbanVacancy : 0);
+
 export const lots: Stage = {
   id: 'lots',
   title: 'Lots',
-  local: 'block',
   settings: [
     { key: LOTS_NAMES.lotSize, label: 'Lot size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every zone’s target lot' },
     { key: LOTS_NAMES.ruralVacancy, label: 'Rural vacancy', type: 'number', min: 0, max: 0.9, step: 0.05, default: 0.4, help: 'Share of rural lots left empty' },
@@ -40,21 +42,14 @@ export const lots: Stage = {
   // block or anything above it for every lot there.
   decisions: [decisionEntry('lot.empty')],
 
-  run(input) {
-    const { tree, leaves, settings, attr } = input, kernel = kernelOf(input);
-    const t0 = performance.now();
-    const site = settingsFrom(settings, LOTS_NAMES); // the site's; each block reads its own
-    type Own = { lotSize: number; ruralVacancy: number; suburbanVacancy: number };
-    // Empty lots within a block (the owner): each lot's chance, by its district's type.
-    const vacancy = (s: Own, t: Developed | undefined) => (t === 'rural' ? s.ruralVacancy : t === 'suburban' ? s.suburbanVacancy : 0);
-    const children = new Map<string, RegionNode[]>();
-
-    const stats: Record<string, number> = { blocks: 0, lots: 0, openGround: 0, openHa: 0, refused: 0 };
-    for (const block of leaves.filter(n => n.kind === 'block' && typeof n.attrs['block.zone'] === 'string').sort((a, b) => a.id.localeCompare(b.id))) {
-      const zone = block.attrs['block.zone'] as Zone, step = Number(attr(block, 'subdistrict.step') ?? 9);
-      const type = attr(block, 'district.type') as Developed | undefined;
+  block: {
+    reads: ['district.type', 'subdistrict.step'],
+    make(block, { attr, kernel, settings }) {
+      if (typeof block.attrs['block.zone'] !== 'string') return {};
+      const zone = block.attrs['block.zone'] as Zone, step = Number(attr('subdistrict.step') ?? 9);
+      const type = attr('district.type') as Developed | undefined;
       // This block's settings: set on it or above it, else the site's.
-      const own = settingsAt(k => attr(block, k), LOTS_NAMES, site) as unknown as Own, scale = own.lotSize;
+      const own = settingsAt(attr, LOTS_NAMES, settingsFrom(settings, LOTS_NAMES)) as unknown as Own, scale = own.lotSize;
       const allowedCats = FACES[zone];
       const on = sideAt(block.data?.sides ?? []);
       const out = cutBlock(block.geometry.footprint, {
@@ -64,8 +59,7 @@ export const lots: Stage = {
         reach: openReach(type),
       });
       const minRun = 0.5 * lotTarget(zone, step, scale, type).frontage;
-      stats.blocks++;
-      stats.refused += out.refused;
+      const stats: Record<string, number> = { blocks: 1, lots: out.lots.length, [`lots:${zone}`]: out.lots.length, openGround: 0, openHa: 0, refused: out.refused };
 
       // What's beyond a lot's side: another lot of this block, its open ground, or neither.
       const boxes = out.lots.map(l => ({ l, b: bounds(l) }));
@@ -95,12 +89,7 @@ export const lots: Stage = {
         stats.openGround++;
         stats.openHa += area(out.open) / 1e4;
       }
-      stats.lots += out.lots.length;
-      stats[`lots:${zone}`] = (stats[`lots:${zone}`] ?? 0) + out.lots.length;
-      children.set(block.id, kids);
-    }
-    stats.openHa = Math.round(stats.openHa);
-    stats.ms = Math.round(performance.now() - t0);
-    return { children, data: new Map([[tree.id, { lotStats: stats }]]) };
+      return { children: new Map([[block.id, kids]]), counts: stats };
+    },
   },
 };

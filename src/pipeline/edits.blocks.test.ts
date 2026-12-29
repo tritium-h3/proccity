@@ -8,7 +8,7 @@ import { centroid, containsPoint } from '../grammar/polygon.js';
 import { STAGES } from '../stages/index.js';
 import { optionsAt } from '../stages/options.js';
 import { generate } from './generate.js';
-import { again, bare, checking, gather, on } from './testing.js';
+import { checking, edited, gather, on, plain } from './testing.js';
 
 const BLOCKS = STAGES.findIndex(s => s.id === 'blocks'), LOTS = BLOCKS + 1;
 let base: CityDoc;
@@ -46,18 +46,17 @@ describe('zones and lots, a block at a time', { timeout: 60_000 }, () => {
 
   it('empties a single lot, and fills it again', () => {
     const lot = gather(base.tree, 'lot').find(l => l.children.some(c => c.kind === 'building') && containsPoint(l.geometry.footprint, centroid(l.geometry.footprint)))!, o = on(lot, { 'lot.empty': true }, 'u');
-    const { tree } = again({ ...base, overrides: [o] }, [o], LOTS), now = gather(tree, 'lot').find(l => l.id === lot.id)!;
+    const next = edited(base, { ...base, overrides: [o] })!.doc, now = gather(next.tree, 'lot').find(l => l.id === lot.id)!;
     expect(gather(now, 'building')).toEqual([]);
-    expect(bare(again({ ...base, tree, overrides: [] }, [o], LOTS).tree)).toEqual(bare(base.tree));
+    expect(plain(edited(next, { ...next, overrides: [] })!.doc.tree)).toEqual(plain(base.tree));
   });
 
   it('puts a block back as it was, addresses and all, and never gives two lots one address', () => {
     for (const nth of [0, 7, 15]) {
       const { block, zone } = rezoned(nth), o = on(block, { 'block.zone': zone }, 'u');
-      const { tree, part } = again({ ...base, overrides: [o] }, [o], BLOCKS);
-      const now = { ...base, tree, overrides: part.overrides }, addresses = gather(tree, 'lot').flatMap(l => l.attrs.address ?? []);
+      const now = edited(base, { ...base, overrides: [o] })!.doc, addresses = gather(now.tree, 'lot').flatMap(l => l.attrs.address ?? []);
       expect(new Set(addresses).size).toBe(addresses.length);
-      expect(bare(again({ ...now, overrides: [] }, [o], BLOCKS).tree)).toEqual(bare(base.tree));
+      expect(plain(edited(now, { ...now, overrides: [] })!.doc.tree)).toEqual(plain(base.tree));
     }
   });
 });

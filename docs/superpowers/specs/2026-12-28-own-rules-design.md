@@ -131,7 +131,10 @@ Each part is merged on its own.
    **Built**: `pipeline/anyEdit.ts`, 4 test files of about 25 edits. It found one thing wrong: a value that held nowhere was removed, but what it had moved on
    the way (a height stretched for its stories) stayed. What it reached is now made once more without it. It doesn't yet check the messages about values
    declared *before* the edit, which a partial run can't judge: that's for part 2.
-2. **The block's rule**: zone, lots, layout and buildings, with reports. `local`, `settles`, `within.ts` and most of `keep.ts` go.
+2. **The block's rule**: zone, lots, layout and buildings, with reports. `local`, `within.ts` and `keep.ts` go.
+   **Built**: `Stage.block`, `pipeline/blocks.ts`, `run.ts`, `reports.ts` and `edit.ts`. Seeds 1–3 are the same cities. A block's zone takes 0.03 s.
+   Two things differ from the design. A rule still lists what it `settles`, as that's how a change to a zone is known to start at the block and not at the streets.
+   And a name a rule doesn't list isn't refused: it reads as undeclared, since the way down holds only the names listed.
 3. **The sub-district's rule**, handed its sides, its crossings and the ground's slope, and kept when they're the same.
 4. **Streets' answers on their pieces**: lanes, sections, junctions and furniture move off the site and onto the street pieces, and a junction is no longer found by its
    position. `overlay` goes.

@@ -13,7 +13,7 @@ import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js'
 import { makeSlab } from '../../grammar/slab.js';
 import { TYPE_LABEL } from '../districts/rules.js';
 import { digest } from '../../pipeline/seeds.js';
-import type { SettingField, Stage, StageInput } from '../types.js';
+import type { BlockRule, SettingField, Stage } from '../types.js';
 import { STEP_BLOCKS, STEPS } from '../subdistricts/rules.js';
 import { divideAll, HARD_GRADE, targets, type BlockSettings, type DivideCtx, type Divided, type Item } from './divide.js';
 import { Junctions } from './junctions.js';
@@ -29,7 +29,6 @@ import { facesOn, sidesOf } from './sides.js';
 import { numberSides, type NumberedRoute } from './numbers.js';
 import { reliefOf } from './relief.js';
 import { zoneCandidates } from './zones.js';
-import { kernelOf } from '../kernel.js';
 import { none } from '../../levels/decide.js';
 import { joinStreets, streetScope } from '../streets/declared.js';
 import { areaAt, areaOf, beyond, COLLECTOR_WIDTH, type Area } from '../subdistricts/borders.js';
@@ -66,13 +65,18 @@ export const BLOCKS_NAMES: Names = {
   ])),
 };
 
-/** A block's attributes with its zone settled, from what it faces: nothing about the streets, so it can be settled
- *  again on a block already cut. */
-function zoned(block: RegionNode, input: Pick<StageInput, 'attr' | 'kernel' | 'tree' | 'overridesForStage' | 'seed'>, parent: RegionNode): Settings {
-  const { candidates } = zoneCandidates(input.attr(parent, 'district.type') as Developed, facesOn(block));
-  const zone = none(candidates) ? null : kernelOf(input).decide({ id: block.id, kind: 'block', parent, footprint: block.geometry.footprint }, 'block.zone', candidates);
-  return zone === null ? {} : { 'block.zone': zone };
-}
+const NONE: Settings = {};
+/** A block's zone, among its district's zones whose lots may face a road it borders: the user's holds only where the
+ *  generator could have picked it (set on a sub-district or above, it holds on the blocks that can take it). */
+const zone: BlockRule = {
+  settles: ['block.zone'],
+  reads: ['district.type'],
+  make(block, { attr, kernel }) {
+    const { candidates, restricted } = zoneCandidates(attr('district.type') as Developed, facesOn(block));
+    const z = none(candidates) ? null : kernel.decide({ id: block.id, kind: 'block', footprint: block.geometry.footprint }, 'block.zone', candidates);
+    return { attrs: z === null ? NONE : { 'block.zone': z }, counts: { [z === null ? 'unzoned' : `zone:${z}`]: 1, ...(restricted ? { zoneRestricted: 1 } : {}) } };
+  },
+};
 
 export const blocks: Stage = {
   id: 'blocks',
@@ -92,14 +96,11 @@ export const blocks: Stage = {
     return streetScope(node, keys);
   },
 
-  // A block's zone, among its district's zones whose lots may face a road it borders: the user's holds
-  // only where the generator could have picked it (set on a sub-district or above, it holds on the
-  // blocks that can take it).
-  settles: { kind: 'block', names: ['block.zone'], run: zoned },
+  block: zone,
   decisions: [{ key: 'block.zone', label: 'Zone', type: 'choice', options: ZONES.map(z => ({ value: z, label: z })) }],
 
   run(input) {
-    const { tree, leaves, settings, rng, attr, naming } = input, kernel = kernelOf(input);
+    const { tree, leaves, settings, rng, attr, naming } = input;
     // Zones are the kernel's, each block's from its own stream, so they never move the cuts.
     rng(); // (the rows' seed, drawn here before rows moved to the layout stage: the cuts keep theirs)
     const t0 = performance.now();
@@ -117,7 +118,7 @@ export const blocks: Stage = {
     const streets: StreetData[] = [];
     const routeIds = new Map<string, string>();
     const toName: StreetToName[] = [];
-    const stats: Record<string, number> = { subdistricts: 0, blocks: 0, collectors: 0, locals: 0, withCollectors: 0, unzoned: 0, zoneRestricted: 0, roadless: 0, roadlessHa: 0 };
+    const stats: Record<string, number> = { subdistricts: 0, blocks: 0, collectors: 0, locals: 0, withCollectors: 0, roadless: 0, roadlessHa: 0 };
     const superblocks = leaves
       .filter(n => n.kind === 'subdistrict' && n.attrs['subdistrict.step'] !== 0)
       .sort((a, b) => a.id.localeCompare(b.id));
@@ -254,7 +255,7 @@ export const blocks: Stage = {
       if (name) k.attrs.roadName = name;
     }
     for (const [parent, kids] of children) children.set(parent, joinStreets(parent, kids));
-    // What each block faces, now every street is laid and its route known; then its zone, from that.
+    // What each block faces, now every street is laid and its route known.
     const laid = new RoadIndex(), { lines, rankOf } = rankedRoads({ roads: tree.data?.roads, streets }, arterialHalf);
     for (const r of lines) laid.add(r);
     for (const sb of superblocks) for (const block of children.get(sb.id)!) {
@@ -262,11 +263,6 @@ export const blocks: Stage = {
       const relief = reliefOf(block.geometry.footprint, ancestry(tree, sb.id).find(n => n.data?.ground)?.data?.ground);
       block.data = { sides: sidesOf(block.geometry.footprint, laid, rankOf), ...(relief ? { relief } : {}) };
       block.dataStage = { sides: 'blocks', ...(relief ? { relief: 'blocks' } : {}) };
-      block.attrs = zoned(block, { ...input, kernel }, sb);
-      const zone = block.attrs['block.zone'];
-      if (zone) stats[`zone:${zone}`] = (stats[`zone:${zone}`] ?? 0) + 1;
-      else stats.unzoned++;
-      if (zoneCandidates(attr(sb, 'district.type') as Developed, facesOn(block)).restricted) stats.zoneRestricted++;
     }
     // Their numbers, each street counted out from the main center: a country road's by distance.
     const counted = new Map<string, NumberedRoute>(), land = new Map<string, { all: number; rural: number }>(), typeOf = heldBy(tree, 'district', 'district.type');

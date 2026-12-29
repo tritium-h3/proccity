@@ -13,7 +13,7 @@ import { intersect, offsetPolygons, union } from '../../grammar/clipper.js';
 import { area, bounds, centroid } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { createRng } from '../../pipeline/seeds.js';
-import type { Stage } from '../types.js';
+import type { SiteStage } from '../types.js';
 import { kernelOf } from '../kernel.js';
 import { cutRegion } from './cut.js';
 import { assignStable } from './fill.js';
@@ -33,7 +33,7 @@ export const DISTRICTS_NAMES = {
   growth: 'site.growth',
 } satisfies Names;
 
-export const districts: Stage = {
+export const districts: SiteStage = {
   id: 'districts',
   title: 'Districts',
   settings: [

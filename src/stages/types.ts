@@ -37,7 +37,7 @@ export interface StageInput {
 
 /** A piece a stage is making, for the kernel: its id (its stream), kind and footprint (where the
  *  user's values on it are found, by their anchors) and the piece it divides (what's set above it). */
-export interface Piece { id: string; kind: string; parent: RegionNode; footprint: MultiPolygon }
+export interface Piece { id: string; kind: string; /** left out for one already in the tree */ parent?: RegionNode; footprint: MultiPolygon }
 
 /** The kernel (`levels/decide.ts`) as the city's stages use it. */
 export interface CityKernel {
@@ -74,17 +74,46 @@ export interface Stage {
   /** the decisions its levels settle a piece at a time (`block.zone`): a user may declare them on a
    *  piece of their level or above it (`values.ts`); the kernel takes them as candidates allow */
   decisions?: Entry[];
-  /** Each piece of this kind is made only from the ground, what's declared on the way down to it and what's
-   *  in it, on streams of its own: so one can be made again alone, given only its own leaves. */
-  local?: 'block' | 'lot';
-  /** For a stage that isn't local as a whole: decisions it can settle again on a piece it has already made, which
-   *  change nothing but the piece's own attributes. `run` returns them all, and the stage's own `run` uses it too. */
-  settles?: { kind: 'block'; names: string[]; run(piece: RegionNode, input: Pick<StageInput, 'attr' | 'kernel' | 'tree' | 'overridesForStage' | 'seed'>, parent: RegionNode): Settings };
+  /** its rule for a block */
+  block?: BlockRule;
   /** The stage (by id) it reads the tree through, for one that writes only to the site's data: it's made again
    *  alone, from a tree without anything later, and an edit to what later stages use never reaches it. */
   overlay?: string;
-  run(input: StageInput): StageOutput;
+  /** its rule for the site, which is handed all of it */
+  run?(input: StageInput): StageOutput;
   /** Regions with the same scope are one target for overrides (the newest wins across them),
    *  e.g. the pieces of one split terrain flat share a level. Defaults to the node id. */
   overrideScope?(node: RegionNode, keys: string[]): string;
+}
+
+/** A stage with a rule for the site. */
+export interface SiteStage extends Stage { run(input: StageInput): StageOutput }
+
+/** A stage's rule for one block (2026-12-28-own-rules-design.md). It's handed the block (its shape, sides and ground, and what
+ *  the stages before made in it) and what's declared on the way down to it, and nothing else of the city. So a block
+ *  is made again only if one of those changed. */
+export interface BlockRule {
+  /** the decisions it settles, for a stage with a rule for the site too: a change to one doesn't touch the site's */
+  settles?: string[];
+  /** what it reads of the pieces above, besides the stage's own settings and decisions: anything else isn't there */
+  reads: string[];
+  make(block: RegionNode, kit: BlockKit): BlockMade;
+}
+export interface BlockKit {
+  kernel: CityKernel;
+  /** a setting or an answer that holds on the block: set on it or above it, else the stage's setting */
+  attr(name: string): SettingValue | undefined;
+  /** the stage's settings, as they are for the whole city */
+  settings: Settings;
+  /** the stage's stream, from its start: the same for every block, so for a seed to make a piece's own from */
+  rng(): number;
+}
+export interface BlockMade {
+  /** the block's own attributes, where the rule settles them */
+  attrs?: Settings;
+  /** parent id → new children: the block's, or those of pieces in it */
+  children?: Map<string, RegionNode[]>;
+  /** by the id of the block or a piece in it */
+  data?: Map<string, RegionData>;
+  counts?: Record<string, number>;
 }

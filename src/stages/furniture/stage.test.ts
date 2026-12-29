@@ -9,7 +9,9 @@ import type { Declarations } from '../../levels/types.js';
 import { streetParts } from '../../naming/streetParts.js';
 import { declaredIn } from '../../pipeline/declaredIn.js';
 import { generate } from '../../pipeline/generate.js';
-import { overlaid, treeFor } from '../../pipeline/within.js';
+import { ask } from '../../pipeline/edit.js';
+import { NOTHING } from '../../pipeline/run.js';
+import { ran } from '../../pipeline/testing.js';
 import { StreetPaint } from '../../scene/streets/paint.js';
 import { STAGES } from '../index.js';
 import { footOn, pointAt } from '../streets/network.js';
@@ -21,10 +23,7 @@ import { answersOn, blockOf, districtIdOf, frameAt, sideKey, subdistrictIdOf, ty
 const CITY = STAGES.filter(s => s.id !== 'buildings');
 const LAST = CITY.length - 1, STREETS = LAST - 1, stage = CITY[LAST];
 let doc: CityDoc;
-const from = (d: CityDoc, at: number) => { // as the editor does: only what's read, and only what's made put back
-  const r = generate({ doc: { ...d, tree: treeFor(d.tree, CITY[at], CITY) }, fromStage: at, stages: CITY });
-  return { ...r, doc: { ...d, overrides: r.overrides, parameters: r.parameters, tree: overlaid(d.tree, r.tree, CITY.slice(at)) } };
-};
+const from = (d: CityDoc, at: number) => { const r = ran(d, { run: { ...NOTHING, overlay: at }, pieces: null }, CITY); return { ...r.result, doc: r.doc }; };
 const make = (d: CityDoc) => from(d, LAST);
 const on = (n: RegionNode, settings: Declarations, piece?: string, id = 'u'): Override => ({ id, stage: n.stage, kind: n.kind, anchor: pointIn(n), ...(piece ? { piece } : {}), settings, createdAt: '2026-12-27T00:00:00Z' });
 const placerOf = (d: CityDoc) => new Placer(new StreetPaint(d.tree).around, furnitureOf(d.tree));
@@ -46,7 +45,7 @@ beforeAll(() => {
 describe('the street furniture stage', { timeout: 60_000 }, () => {
   it('comes right after the streets and reads only them and what they read', () => {
     expect([CITY[STREETS].id, stage.id, stage.overlay]).toEqual(['streets', 'furniture', 'streets']);
-    const t = treeFor(doc.tree, stage, CITY);
+    const t = ask(doc, { run: { ...NOTHING, overlay: LAST }, pieces: null }, CITY).send.doc.tree;
     expect(t.data!.sections).toBeDefined();
     expect(t.data!.furniture).toBeUndefined();
     let lots = 0; walk(t, n => { if (n.kind === 'lot') lots++; });

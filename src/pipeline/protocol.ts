@@ -1,10 +1,9 @@
-import type { CityDoc } from '../doc/types.js';
-import type { GenerateResult } from './generate.js';
+import type { Answer, Asked } from './edit.js';
 
-export type WorkerRequest = { type: 'generate'; ticket: number; doc: CityDoc; fromStage: number; within?: string[]; had?: Record<string, string> };
+export type WorkerRequest = { type: 'generate'; ticket: number } & Asked['send'];
 
 export type WorkerReply =
   | { type: 'progress'; ticket: number; stageIndex: number }
-  | { type: 'done'; ticket: number; result: Omit<GenerateResult, 'tree'> & { /** null: only `redone` was made again */ tree: GenerateResult['tree'] | null } }
+  | { type: 'done'; ticket: number; answer: Answer }
   | { type: 'error'; ticket: number; message: string }
   | { type: 'abandoned'; ticket: number };

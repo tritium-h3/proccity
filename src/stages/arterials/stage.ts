@@ -15,7 +15,7 @@ import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types
 import { difference, intersect, offsetPolyline, union } from '../../grammar/clipper.js';
 import { area, bounds, centroid, containsPoint, simplifyLine } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
-import type { Stage } from '../types.js';
+import type { SiteStage } from '../types.js';
 import { BLOCKED, buildGrid, cellOf, centreOf, HILLS, isUsable, LAND, markRoad, remarkRoads, RIVER, stepCost, WILD, type CostParams } from './grid.js';
 import { placeOnBorder, sharedBorder } from './gateways.js';
 import { pairGateways } from './inside.js';
@@ -87,7 +87,7 @@ export const ARTERIALS_NAMES = {
   usableWidth: 'district.usable-width',
 } satisfies Names;
 
-export const arterials: Stage = {
+export const arterials: SiteStage = {
   id: 'arterials',
   title: 'Arterials',
   settings: [
