@@ -42,16 +42,19 @@ export function stretchesBeside(line: Point2[], others: Point2[][], near: number
 
 export interface Turn { /** the angle roads meet at, and the radius a road curves with */ angle: number; radius: number }
 
-/** A road up to where it comes beside another, turned to meet it at an angle: `apart` from it when it turns. */
-function meeting(line: Point2[], until: number, others: Point2[][], apart: number, { angle, radius }: Turn): Point2[] | null {
+/** A road up to where it comes beside another, turned to meet it at an angle: `apart` from it when it turns. One that never
+ *  gets that far off, where that will do (`short`), goes straight across from where it starts, or is nothing if it starts on the other. */
+function meeting(line: Point2[], until: number, others: Point2[][], apart: number, { angle, radius }: Turn, short: boolean): Point2[] | null {
   const nearest = (p: Point2) => others.map(o => ({ o, ...project(o, p) })).reduce((a, b) => (b.d < a.d ? b : a));
   const { o } = nearest(pointAt(line, until));
   // back to where it's far enough off to turn
   let t = until;
   while (t > 0 && project(o, pointAt(line, t)).d < apart) t -= STEP;
-  if (t <= 0) return null;
+  if (t <= 0 && !short) return null;
+  if (t <= 0) t = 0;
   const p = pointAt(line, t), { at, d } = project(o, p), u = unitAt(line, t), v = unitAt(o, at), M = lengthOf(o);
   const onto = pointAt(o, Math.max(0, Math.min(M, at + Math.sign(u[0] * v[0] + u[1] * v[1]) * (d / Math.tan(angle)))));
+  if (t === 0) return d < STEP ? [] : [p, onto];
   // (what's left is smooth already: only the turn is rounded)
   const lead = Math.max(0, t - radius), turn = smoothRoad([pointAt(line, lead), p, onto], radius, 0);
   return lead > 0 ? [...slice(line, 0, lead).slice(0, -1), ...turn] : turn;
@@ -59,10 +62,10 @@ function meeting(line: Point2[], until: number, others: Point2[][], apart: numbe
 
 /** What's left of a road that lies beside others from `from` to `to`: what comes before, and after, each meeting them. Null
  *  where there's no room to turn. */
-export function without(line: Point2[], [from, to]: [number, number], others: Point2[][], apart: number, turn: Turn): Point2[][] | null {
+export function without(line: Point2[], [from, to]: [number, number], others: Point2[][], apart: number, turn: Turn, short = false): Point2[][] | null {
   const L = lengthOf(line), out: Point2[][] = [];
-  if (from > STEP) { const m = meeting(line, from, others, apart, turn); if (!m) return null; out.push(m); }
-  if (to < L - STEP) { const m = meeting([...line].reverse(), L - to, others, apart, turn); if (!m) return null; out.push(m.reverse()); }
+  if (from > STEP) { const m = meeting(line, from, others, apart, turn, short); if (!m) return null; if (m.length) out.push(m); }
+  if (to < L - STEP) { const m = meeting([...line].reverse(), L - to, others, apart, turn, short); if (!m) return null; if (m.length) out.push(m.reverse()); }
   return out;
 }
 

@@ -175,6 +175,7 @@ export const arterials: SiteStage = {
       riverReach: 5 * cellM, bankExtra: cellM / 2, bankReach: keepOff, wildReach: keepOff,
     });
     const usable = (c: number) => isUsable(g.kind[c]);
+    const STUB = 2.5; // cells a road runs square from a gateway before routing freely
     // Clear of water and Undeveloped land. The bank field holds the site edge too; that
     // doesn't count here (hubs have their own edge margin).
     const edgeDist = (p: Point2) => Math.min(p[0] - sb.minX, sb.maxX - p[0], p[1] - sb.minZ, sb.maxZ - p[1]);
@@ -413,10 +414,13 @@ export const arterials: SiteStage = {
       // otherwise cap the curve radius at the corners.
       const rounded = (mid: Point2[], simplify: number) => [...raw.slice(0, head), ...smoothRoad(mid, s.curveRadius, simplify), ...raw.slice(raw.length - tail)];
       let line = rounded(points, smooth ? 0.6 * cellM : s.roadWidth / 2);
+      // Cutting corners took it over the corner of a pond: closer to the route, then.
+      const wet = (l: Point2[]) => samples(l, g.cell / 4).some(wetAt);
+      for (const near of smooth && wet(line) ? [0.3, 0.1] : []) { const l = rounded(points, near * cellM); if (!wet(l) && !sharp(l)) { line = l; break; } }
       // Simplifying pulls it off a border it follows again, and what's between them is no use to either side.
       if (smooth) {
         const mid = simplifyLine(points, 0.6 * cellM), moved = ontoBorders(mid, dryBorders, NEAR, LEAST), onto = rounded(moved, s.roadWidth / 5);
-        if (moved !== mid && !sharp(onto) && !selfCrossing(onto) && besideOthers(onto) <= besideOthers(line) + 1) line = onto;
+        if (moved !== mid && !sharp(onto) && !wet(onto) && !selfCrossing(onto) && besideOthers(onto) <= besideOthers(line) + 1) line = onto;
       }
       roads.push({ id: `road:${nextId++}`, points: line, exit, required, how });
       markRoad(g, line);
@@ -534,7 +538,6 @@ export const arterials: SiteStage = {
       }
       return out;
     };
-    const STUB = 2.5; // cells a road runs square from a gateway before routing freely
     let unreachable = 0, through = 0, borderRoads = 0, directs = 0, tees = 0, stars = 0, forks = 0, askew = 0, merged = 0;
     const cellsOf = (r: Road) => {
       const out = new Set<number>();
@@ -573,6 +576,8 @@ export const arterials: SiteStage = {
           ...(square && usable(cellOf(g, stubEnd[0], stubEnd[1])) ? [
             [stubEnd, { params, maxTurn, allow, startHeading: Math.atan2(x.inward[1], x.inward[0]), goal, goalHeading, toward: guide ? aim : undefined }],
             [stubEnd, { params, maxTurn, allow, startHeading: Math.atan2(x.inward[1], x.inward[0]), goal, toward: guide ? aim : undefined }],
+            // (an exit is square before anything else, so it turns sharper after)
+            ...(isExit(i) ? [[stubEnd, { params, maxTurn: 2, startHeading: Math.atan2(x.inward[1], x.inward[0]), goal, toward: guide ? aim : undefined }]] : []),
           ] as [Point2, Parameters<typeof route>[2]][] : []),
           [x.at, { params, maxTurn, allow, goal, goalHeading, toward: guide ? aim : undefined }],
           [x.at, { params, maxTurn, goal, goalHeading, toward: guide ? aim : undefined }],
@@ -590,6 +595,8 @@ export const arterials: SiteStage = {
           const stubbed = from !== x.at || (isExit(i) && usable(cellOf(g, stubEnd[0], stubEnd[1])));
           while (stubbed && rest.length > 1 && !past(rest[0])) rest.shift();
           const full: Point2[] = stubbed ? [x.at, stubEnd, ...rest] : [x.at, ...rest];
+          // (the stub laid before a route that didn't start from it may have a pond in between)
+          if (stubbed && from === x.at && samples(full, g.cell / 4).some(wetAt)) continue;
           // Sharpness is judged on the road as laid too: a route curling round over a few grid
           // steps passed (each step under 120°), and simplifying it left one 134° hairpin.
           const ends = finish ? [...full, finish] : full;
@@ -744,6 +751,8 @@ export const arterials: SiteStage = {
           // Then try arriving at an angle, from either end, and take it if it's much shorter.
           // Never into a bridge: a road meets a deck square.
           if (lineLength(line) > DETOUR * gap) {
+            // (one went over the river and back to turn round)
+            if (gap < s.spacing && samples(line, g.cell / 4).some(wetAt) && direct()) continue;
             const bridgeEnd = (x: number) => cands[gs[x].cand]?.kind === 'river';
             let best: { line: Point2[]; from: number; to: number } | null = null;
             for (const [from, to] of [[i, j], [j, i]] as const) {
@@ -762,9 +771,12 @@ export const arterials: SiteStage = {
         // No square approach (a gateway by the site edge, among hills: every route came at it
         // from behind, a U-turn): route to the gateway itself and arrive at an angle. Leaving the
         // road out left dead ends on both sides of the gateway.
-        path = routeBetween(i, { cell: cellOf(g, gj.at[0], gj.at[1]) }, gj.at, true);
+        // From an exit, which leaves the site square, to the other end, unless that swings right round.
+        const angled = (from: number, to: number) => { const end = gateInfo[to].at, p = routeBetween(from, { cell: cellOf(g, end[0], end[1]) }, end, true); return p && [...p.slice(0, -1), end]; };
+        path = isExit(j) && !isExit(i) ? angled(j, i) : null;
+        if (!path || lineLength(path) > DETOUR * gap) path = angled(i, j);
         if (!path) { unreachable++; continue; }
-        lay([...path.slice(0, -1), gj.at], isExit(i) || isExit(j), req(i) || req(j), 'through', true, 'start');
+        lay(path, isExit(i) || isExit(j), req(i) || req(j), 'through', true, 'start');
         through++;
         askew++;
       }
@@ -1103,14 +1115,16 @@ export const arterials: SiteStage = {
       const found = new Map<Road, [number, number][]>();
       const stretches = (r: Road) => { let x = found.get(r); if (!x) found.set(r, x = stretchesBeside(r.points, others(r, roads), NEAR, LEAST)); return x; };
       const dry = (line: Point2[]) => samples(line, g.cell / 4).every(p => usable(cellOf(g, p[0], p[1])));
-      const share = (r: Road, stretch: [number, number], apart: number): Road[] | null => {
+      const share = (r: Road, stretch: [number, number], apart: number, short: boolean): Road[] | null => {
         const [from, to] = stretch, L = lineLength(r.points);
         if ((from < 1 && edgeDist(r.points[0]) < 1) || (to > L - 1 && edgeDist(r.points[r.points.length - 1]) < 1)) return null;
-        const rest = roads.filter(o => o !== r), parts = without(r.points, stretch, rest.map(o => o.points), apart, turn);
+        const rest = roads.filter(o => o !== r), parts = without(r.points, stretch, rest.map(o => o.points), apart, turn, short);
         if (!parts || parts.some(l => sharp(l) || selfCrossing(l))) return null;
         const last = (l: Point2[], end: boolean) => { const M = lineLength(l), by = Math.min(M, 2 * apart); return end ? slice(l, M - by, M) : slice(l, 0, by); };
         if ((from > 1 && parts.length && !dry(last(parts[0], true))) || (to < L - 1 && parts.length && !dry(last(parts[parts.length - 1], false)))) return null;
-        const made = parts.map(points => ({ ...r, points })), gone = slice(r.points, from, to);
+        // (of an exit, only the part at the site's edge still is one)
+        const made = parts.map(points => ({ ...r, points, exit: r.exit && [points[0], points[points.length - 1]].some(p => edgeDist(p) < 1) })), starts = (p: Point2) => parts.some(l => [l[0], l[l.length - 1]].some(q => q[0] === p[0] && q[1] === p[1]));
+        const [p0, p1] = endsOf(r), gone = slice(r.points, starts(p0) ? from : 0, starts(p1) ? to : L);
         let trial = [...rest, ...made];
         trial = trial.map(o => {
           if (o.how === 'bridge' || made.includes(o)) return o;
@@ -1143,7 +1157,7 @@ export const arterials: SiteStage = {
           .sort((x, y) => ORDER.indexOf(x.r.how) - ORDER.indexOf(y.r.how) || lineLength(x.r.points) - lineLength(y.r.points));
         beside = todo.length;
         let next: Road[] | null = null;
-        for (const { r, at } of todo) { for (const apart of [s.curveRadius, NEAR]) if ((next = share(r, at, apart))) break; if (next) break; }
+        for (const { r, at } of todo) { for (const [apart, short] of [[s.curveRadius, false], [NEAR, false], [NEAR, true]] as const) if ((next = share(r, at, apart, short))) break; if (next) break; }
         if (!next) break;
         roads.splice(0, roads.length, ...next);
         found.clear();
