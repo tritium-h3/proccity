@@ -97,7 +97,7 @@ What stands behind a house shares the back yard, and each needs some depth:
 |---|---|
 | a garden by the house | 4 m |
 | a garden at the back | its size + 3 m |
-| a detached garage | its own 7 m or so, beside the house or behind it |
+| a detached garage | 6.5 m, and a 1 m gap behind the house |
 | parking behind | its area ÷ the yard's width |
 
 **What's declared to stand there is room the back yard must have**, before the depth is settled. Then a table offers only
