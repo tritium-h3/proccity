@@ -32,7 +32,7 @@ let suburb: RegionNode;
 
 beforeAll(() => {
   // a small city: a few districts are enough, and it's generated again for each test
-  const d = { ...createCityDoc({ name: 'd', seed: 1, now: 'n', id: 'o', size: 5000, stages: STAGES }), generatedThrough: STAGES.length - 1 };
+  const d = { ...createCityDoc({ name: 'd', seed: 4, now: 'n', id: 'o', size: 5000, stages: STAGES }), generatedThrough: STAGES.length - 1 };
   base = { ...d, tree: generate({ doc: d, fromStage: 0, stages: STAGES }).tree };
   const subs = gather(base.tree, 'subdistrict').sort((a, b) => b.children.length - a.children.length);
   const typeOf = heldBy(base.tree, 'district', 'district.type');

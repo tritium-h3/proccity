@@ -1,3 +1,4 @@
+import { GRADES, type LandKind } from './terrain/elevation.js';
 // What a finished city piece could take for one of its own decisions: the candidates its stage's rule
 // computes from its context, for the inspector, from the same functions the stages call. (A structure's
 // come from deriving it again: its tree lists them.) Undefined where nothing narrows the catalog's.
@@ -17,6 +18,7 @@ import { stepCandidates } from './subdistricts/rules.js';
 export function optionsAt(path: RegionNode[], name: string): Candidates | undefined {
   const n = path.at(-1)!, type = path.find(p => p.kind === 'district')?.attrs['district.type'] as Developed | undefined;
   switch (`${n.kind} ${name}`) {
+    case 'flat region.grade': case 'slope region.grade': case 'hills region.grade': { const [min, max] = GRADES[n.kind as LandKind]; return { min, max, step: 0.1 }; }
     case 'flat region.elevation': return { min: Number(n.attrs.minElevation ?? 1), max: 400, step: 1 };
     case 'district district.type': return typeCandidates(n.attrs.terrain as TerrainKind);
     case 'subdistrict subdistrict.step': return type && stepCandidates(type);

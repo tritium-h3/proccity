@@ -27,6 +27,8 @@ function run(over: Partial<Settings> = {}, seed = 1, size = 2000, overrides: Ove
   });
   return { site, children: out.children.get('site') ?? [], stats: out.data!.get('site')!.stats!, ms: performance.now() - t, out };
 }
+/** Settings by the names of this stage's fields. */
+const byField = (all: Settings) => settingsFrom(all, TERRAIN_NAMES) as Partial<Settings>;
 const WATER = new Set(['sea', 'river', 'pond']);
 const touching = (a: RegionNode, b: RegionNode) => area(intersect(offsetPolygons(a.geometry.footprint, 0.5), b.geometry.footprint)) > 0.5;
 
@@ -197,7 +199,9 @@ describe('terrain v2 stage', () => {
       // The river's bed isn't counted: it's relatively longer and narrower at 30 km (150 m, not
       // 15 × 40), so it needs more bed points; the rest of the ground keeps its triangle count.
       const tris = (r: typeof small) => r.children.filter(c => c.kind !== 'river').reduce((t, c) => t + (c.data?.ground?.triangles.length ?? 0), 0);
-      expect(near(tris(big), tris(small)), `seed ${seed} triangles ${tris(big)} vs ${tris(small)}`).toBe(true);
+      // (A little more: its climbs are fifteen times as high, so more edges are bent to follow them.)
+      expect(tris(big) / tris(small), `seed ${seed} triangles ${tris(big)} vs ${tris(small)}`).toBeGreaterThan(0.75);
+      expect(tris(big) / tris(small), `seed ${seed}`).toBeLessThan(1.5);
       // Kinds shift a little (the river is relatively narrower: 150 m, not 15 × 40), the total doesn't.
       const kb = kinds(big), ks = kinds(small);
       const land = (m: Record<string, number>) => (m.flat ?? 0) + (m.slope ?? 0) + (m.hills ?? 0);
@@ -319,7 +323,7 @@ describe('terrain v2 review fixes', () => {
   it('drops a river-flat elevation override below the river, leaving the flat level', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const base = run({}, seed);
-      const rf = base.children.find(c => c.kind === 'flat' && c.attrs.riverFlat && (c.attrs.minElevation as number) > 5);
+      const rf = base.children.find(c => c.kind === 'flat' && c.attrs.riverFlat && (c.attrs.minElevation as number) > 2);
       if (!rf) continue;
       const pts = rf.data!.ground!.points;
       const inner = pts.reduce((a, b) => (b[2] > a[2] ? b : a));
@@ -474,10 +478,56 @@ describe('ponds never touch (two shared a corner at irregularity 0, seed 5)', ()
   }, 60_000);
 });
 
-describe('flats are flat (flats at different levels never touch)', () => {
+describe('a kind is a grade (2026-12-30-terrain-grades-design.md)', () => {
+  /** each region's grade as built, %, by area, and how much of it is steeper than `over` */
+  const graded = (n: RegionNode, over: number) => {
+    const g = n.data!.ground!;
+    let all = 0, sum = 0, steep = 0;
+    for (const t of g.triangles) {
+      const [a, b, c] = t.map(i => g.points[i]), u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i]), plan = Math.abs(u[0] * v[1] - u[1] * v[0]);
+      if (!plan) continue;
+      const grade = (100 * Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2])) / plan;
+      all += plan; sum += grade * plan;
+      if (grade > over) steep += plan;
+    }
+    return { all, mean: sum / all, steep };
+  };
+
+  it('builds flats flat, slopes that climb, and hills steeper, at 10 km', () => {
+    const LIMIT = { flat: 2, slope: 12, hills: 40 }, of = { flat: { all: 0, steep: 0 }, slope: { all: 0, steep: 0 }, hills: { all: 0, steep: 0 } };
+    for (let seed = 1; seed <= 12; seed++) for (const n of run(byField(defaultsFor(terrain.settings)), seed, 10_000).children) {
+      if (!(n.kind in LIMIT)) continue;
+      const k = n.kind as keyof typeof LIMIT, r = graded(n, LIMIT[k]);
+      of[k].all += r.all; of[k].steep += r.steep;
+      const [least, most] = { flat: [0, 1], slope: [1.8, 11], hills: [8, 30] }[k];
+      expect(r.mean, `seed ${seed} ${n.id}`).toBeGreaterThanOrEqual(least);
+      expect(r.mean, `seed ${seed} ${n.id}`).toBeLessThanOrEqual(most);
+    }
+    for (const k of ['flat', 'slope', 'hills'] as const) { expect(of[k].all, k).toBeGreaterThan(0); expect(of[k].steep / of[k].all, k).toBeLessThan(0.01); }
+    // and there's still some of everything
+    expect(of.slope.all / of.flat.all).toBeGreaterThan(0.3);
+  });
+
+  it('climbs no higher than the relief', () => {
+    for (const seed of [1, 2]) for (const n of run({ ...byField(defaultsFor(terrain.settings)), relief: 100 }, seed, 30_000).children)
+      for (const p of n.data?.ground?.points ?? []) expect(p[2]).toBeLessThanOrEqual(100 + 1e-6);
+  });
+
+  it('keeps to a grade a user sets', () => {
+    const settings = byField(defaultsFor(terrain.settings)), n = run(settings, 2, 10_000).children.filter(c => c.kind === 'slope').sort((a, b) => area(b.geometry.footprint) - area(a.geometry.footprint))[0];
+    const at = interiorPoint(n.geometry.footprint[0]), set = (grade: number) => {
+      const kids = run(settings, 2, 10_000, [{ id: 'o', stage: 'terrain', kind: 'slope', anchor: at, settings: { 'region.grade': grade }, createdAt: 't' }]).children;
+      return kids.find(c => containsPoint(c.geometry.footprint, at))!;
+    };
+    const gentle = set(4), steep = set(9.5);
+    expect(gentle.attrs['region.grade']).toBe(4);
+    expect(steep.attrs['region.grade']).toBe(9.5);
+    expect(graded(steep, 0).mean).toBeGreaterThan(1.5 * graded(gentle, 0).mean);
+  });
+});
+
+describe('flats are flat', () => {
   it('keeps flats away from water nearly level', () => {
-    // A shared corner takes the lower flat's level, so a flat beside a much lower one tilted
-    // right across. Before, 16 % of the area of flats touching no water was steeper than 5°.
     // (Flats touching water may tilt towards river banks and the shore: accepted, water wins.)
     // Regions unsplit (regionSize 100): a split river flat's inland pieces step with the river
     // like the rest of it, but touch no water, so they'd count here though nothing changed.

@@ -16,7 +16,7 @@ const at = (id: string) => STAGES.findIndex(s => s.id === id);
 let base: CityDoc;
 const inIt = (n: RegionNode) => containsPoint(n.geometry.footprint, centroid(n.geometry.footprint));
 beforeAll(() => {
-  const d = { ...createCityDoc({ name: 'd', seed: 1, now: 'n', id: 'o', size: 5000, stages: STAGES }), generatedThrough: STAGES.length - 1 };
+  const d = { ...createCityDoc({ name: 'd', seed: 4, now: 'n', id: 'o', size: 5000, stages: STAGES }), generatedThrough: STAGES.length - 1 };
   base = { ...d, tree: generate({ doc: d, fromStage: 0, stages: STAGES }).tree };
   // with edits already made in it: a style on a building (no house: they have their own), stories on a lot, a zone's size of lots on a block
   const b = gather(base.tree, 'block').filter(x => !/R$/.test(String(x.attrs['block.zone']))).flatMap(x => gather(x, 'building')).filter(x => x.data?.building && inIt(x)), lots = gather(base.tree, 'lot').filter(l => l.children.length > 2 && inIt(l)), blocks = gather(base.tree, 'block').filter(x => x.children.length > 3 && inIt(x));
@@ -48,11 +48,12 @@ describe('keeping what an edit leaves the same', { timeout: 60_000 }, () => {
     const back = edited(part.doc, { ...part.doc, overrides: base.overrides })!;
     expect(plain(back.doc.tree)).toEqual(plain(base.tree));
   });
-  const sub = () => gather(base.tree, 'subdistrict').filter(s => s.children.length > 8 && inIt(s))[1];
+  // (a financial one: they come in two steps, each of which the other may be)
+  const sub = () => gather(base.tree, 'subdistrict').filter(s => s.children.length > 8 && Number(s.attrs['subdistrict.step']) >= 8 && inIt(s))[1];
   check('a density step', 'subdistricts', 0.2, 0.5, () => on(sub(), { 'subdistrict.step': Number(sub().attrs['subdistrict.step']) === 9 ? 8 : 9 }, 'u'));
   check('a size of blocks', 'blocks', 0.2, 0.5, () => on(sub(), { 'subdistrict.block-size': 1.2 }, 'u'));
   check('the level of flat land', 'terrain', 0.5, 0.5, () => {
-    const f = gather(base.tree, 'flat').filter(x => inIt(x) && gather(x, 'block').length > 5)[2]; // (raising either of the others turns the arterials)
+    const f = gather(base.tree, 'flat').filter(x => inIt(x) && gather(x, 'block').length > 5)[5]; // (raising some of the others turns the arterials)
     return on(f, { 'region.elevation': Number(f.attrs['region.elevation']) + 6 }, 'u');
   });
   check('a district’s type', 'districts', 0, 1, () => {

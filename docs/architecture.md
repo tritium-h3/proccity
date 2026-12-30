@@ -285,7 +285,7 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   It saves laying out the lot again to draw. Whether that's worth it is open.
 
 **Accepted, not to be fixed**
-- Stages run over the whole site at once, and terrain is a field rather than cuts (principle 5).
+- Terrain's heights are a climb over the whole site rather than cuts (principle 5): its kinds and grades are decisions, its heights follow.
 - The editor steps through stages, not levels, and the pipeline counts them (`generatedThrough`).
 - Random geometry (Voronoi seeds, cut positions) isn't made of decisions: the regions are stored, so it
   needn't be rebuilt.

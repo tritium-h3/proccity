@@ -4,7 +4,7 @@ import { intersect } from '../../grammar/clipper.js';
 import { area, bounds } from '../../grammar/polygon.js';
 import { createRng } from '../../pipeline/seeds.js';
 import type { Shore } from './water.js';
-import { layoutWater, riverProfile } from './water.js';
+import { layoutWater, RIVER_FALL, riverProfile } from './water.js';
 
 const H = 1000;
 const onEdge: Record<Exclude<Shore, 'none'>, (b: ReturnType<typeof bounds>) => boolean> = {
@@ -38,13 +38,13 @@ describe('layoutWater', () => {
 
 describe('riverProfile', () => {
   const course: Point2[] = [[0, -1000], [0, 0], [300, 400], [300, 700]];
-  it('descends from 0.3 × relief to 0 at a coastal mouth, never rising', () => {
-    const p = riverProfile(course, 150, true);
-    expect(p[0]).toBeCloseTo(45);
+  it('falls gently to 0 at a coastal mouth, never rising', () => {
+    const p = riverProfile(course, true);
+    expect(p[0]).toBeCloseTo(RIVER_FALL * 1800);
     expect(p.at(-1)).toBe(0);
     p.forEach((v, i) => { if (i) expect(v).toBeLessThanOrEqual(p[i - 1]); });
   });
   it('leaves a non-coastal exit a little above sea level', () => {
-    expect(riverProfile(course, 200, false).at(-1)).toBeCloseTo(10);
+    expect(riverProfile(course, false).at(-1)).toBe(5);
   });
 });

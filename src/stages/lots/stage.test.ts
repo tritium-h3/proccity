@@ -13,7 +13,7 @@ import { BIG_LOT } from './rules.js';
 let cached: RegionNode | undefined;
 function city(): RegionNode {
   if (!cached) {
-    const base = createCityDoc({ name: 'lots', seed: 1, now: 'n', id: 'o', stages: STAGES });
+    const base = createCityDoc({ name: 'lots', seed: 2, now: 'n', id: 'o', stages: STAGES });
     cached = generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree;
   }
   return cached;

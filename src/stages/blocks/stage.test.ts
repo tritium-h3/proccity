@@ -56,7 +56,7 @@ describe('blocks stage', () => {
   }, 120_000);
 
   it('zones no scrap too small for a lot, and leaves nothing else unzoned', () => {
-    const tree = city(1), typeOf = heldBy(tree, 'district', 'district.type'), stepOf = heldBy(tree, 'subdistrict', 'subdistrict.step');
+    const tree = city(2), typeOf = heldBy(tree, 'district', 'district.type'), stepOf = heldBy(tree, 'subdistrict', 'subdistrict.step');
     let scraps = 0;
     walk(tree, n => {
       if (n.kind !== 'block') return;
@@ -64,8 +64,8 @@ describe('blocks stage', () => {
       if (scrap) scraps++;
       expect(n.attrs['block.zone'] === undefined, n.id).toBe(scrap);
     });
-    expect(scraps).toBe(3);
-    expect(countsOf(tree, 'blocks').scraps).toBe(3);
+    expect(scraps).toBe(2);
+    expect(countsOf(tree, 'blocks').scraps).toBe(2);
   });
 
   it('keeps the partition where collector strips meet at corners (seeds 2 and 4)', () => {

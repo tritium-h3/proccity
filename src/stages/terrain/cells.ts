@@ -29,8 +29,6 @@ export interface Cell {
   /** graph distance from water (0 = touches it); from the site edge on a dry site */
   hop: number;
   nearest: 'sea' | 'river' | 'none';
-  /** graph distance from the river specifically (Infinity with no river) */
-  riverHop: number;
 }
 
 /** Vertex identity: coordinate rounded to 1 cm. Shared cell corners must agree through this. */
@@ -299,17 +297,8 @@ export function buildCells(
     nearSea: boxNear(bb[id], seaBox) && nearAtAll(p.poly, sea),
     nearRiver: boxNear(bb[id], riverBox) && nearAtAll(p.poly, river),
     touchesEdge: area(intersect([p.poly], inner)) < p.area - 1e-6,
-    hop: Infinity, nearest: 'none', riverHop: Infinity,
+    hop: Infinity, nearest: 'none',
   }));
-
-  // Hop distance from the river alone (land beside it rises from it).
-  let rf = cells.filter(c => c.touchesRiver);
-  for (const c of rf) c.riverHop = 0;
-  while (rf.length) {
-    const next: Cell[] = [];
-    for (const c of rf) for (const n of c.neighbours) if (cells[n].riverHop > c.riverHop + 1) { cells[n].riverHop = c.riverHop + 1; next.push(cells[n]); }
-    rf = next;
-  }
 
   // Hop distance (BFS) from water-touching cells; nearest water travels with it (sea wins ties).
   let frontier = cells.filter(c => c.touchesSea || c.touchesRiver);

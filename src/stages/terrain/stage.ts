@@ -15,13 +15,14 @@ import type { SiteStage } from '../types.js';
 import { kernelOf } from '../kernel.js';
 import type { RegionGroup } from './rules.js';
 import { buildCells, vkey } from './cells.js';
-import { computeLevels, riverSurfaceAt } from './elevation.js';
+import { Ways } from './climb.js';
+import { banksOf, BEND, computeLevels, GRADES, kindOf, riverSurfaceAt, usualGrade } from './elevation.js';
 import { decimate } from './decimate.js';
 import { constrainedSurface } from './ground.js';
-import { classify, mergeRegions, steppedFlats } from './rules.js';
+import { classify, flatTypeOf, mergeRegions } from './rules.js';
 import { roundPonds } from './ponds.js';
 import { splitGroup } from './split.js';
-import { layoutWater, riverProfile, type Shore } from './water.js';
+import { layoutWater, RIVER_FALL, riverProfile, type Shore } from './water.js';
 
 const SEA_DEPTH = 15;
 const RIVER_DEPTH = 3;
@@ -130,11 +131,14 @@ export const TERRAIN_NAMES = {
   regionSize: 'site.region-size',
 } satisfies Names;
 
+/** how often land is looked at again for what kind it has become */
+const PASSES = 6;
+
 export const terrain: SiteStage = {
   id: 'terrain',
   title: 'Terrain',
   settings: [
-    { key: TERRAIN_NAMES.relief, label: 'Relief', type: 'number', min: 100, max: 1600, step: 50, default: 600, unit: 'm', help: 'Height range across the site' },
+    { key: TERRAIN_NAMES.relief, label: 'Relief', type: 'number', min: 100, max: 1600, step: 50, default: 600, unit: 'm', help: 'The highest the land may climb' },
     { key: TERRAIN_NAMES.hilliness, label: 'Hilliness', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'More hills, and bumpier ground' },
     { key: TERRAIN_NAMES.shore, label: 'Shore', type: 'choice', default: 'south', help: 'Which side of the site the sea is on', options: [
       { value: 'none', label: 'None' }, { value: 'north', label: 'North' }, { value: 'east', label: 'East' },
@@ -154,12 +158,13 @@ export const terrain: SiteStage = {
   },
 
   // A flat's level: the user's holds where it's not below the river beside it.
-  decisions: [{ key: 'region.elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, unit: 'm', on: ['flat'], help: 'How high a flat lies above the sea' }],
+  decisions: [{ key: 'region.elevation', label: 'Elevation', type: 'number', min: 1, max: 400, step: 1, unit: 'm', on: ['flat'], help: 'How high a flat lies above the sea' },
+    { key: 'region.grade', label: 'Grade', type: 'number', min: 0, max: 30, step: 0.1, unit: '%', on: ['flat', 'slope', 'hills'], help: 'How steeply the land climbs away from the water: flats up to 2%, slopes 3\u201310%, hills over 10%' }],
 
   // A split flat's pieces share one level, so an edit on any piece is an edit to all of them.
   overrideScope(node, keys) {
     // Only for the level: each piece keeps its own name.
-    return node.kind === 'flat' && keys.includes('region.elevation') && typeof node.attrs.levelGroup === 'number' ? `flat-level:${node.attrs.levelGroup}` : node.id;
+    return keys.some(k => k === 'region.elevation' || k === 'region.grade') && typeof node.attrs.levelGroup === 'number' ? `land:${node.attrs.levelGroup}` : node.id;
   },
 
   run(input) {
@@ -175,7 +180,7 @@ export const terrain: SiteStage = {
     // 1. Water carves the site.
     const water = layoutWater({ size, rng, shore: s.shore, river: s.river, riverWidth: s.riverWidth });
     const course = water.river?.course ?? null;
-    let profile = course ? riverProfile(course, s.relief, !!water.sea) : null;
+    let profile = course ? riverProfile(course, !!water.sea) : null;
     const land = difference(footprint, union(water.sea ?? [], water.river?.polygon ?? []));
 
     // 2–3. Cells, classification, regions.
@@ -186,81 +191,87 @@ export const terrain: SiteStage = {
     // levels and ground meshes are built on the rounded cells.
     roundPonds(cells, i => classified.kind[i] === 'pond', 0.25 * s.cellSize);
 
-    // Near the coast the land's level is fixed (coastal flats at 2 m + 1 per hop, the shore
-    // band at 0.5 m), so the river must come down to meet it: cap the surface 0.5 m below any
-    // such cell it passes, then ease back upstream at no more than a 2 % grade. Lowering
-    // water is always safe; a straight descent left the lower river perched above the
-    // coastal plain.
+    const ways = new Ways(cells, s.cellSize), river = water.river?.polygon ?? null;
+    // Where the sea is nearer than the river's own mouth, the land climbing from it may lie below the river: the river lies lower
+    // there, and so upstream of it.
     if (course && profile && water.sea) {
-      // Distances scale with the cell size (they were metres at 120 m cells: 55, 25, 10, 90, 4/16).
-      const reach = s.riverWidth / 2 + 0.45 * s.cellSize;
-      const fixed = cells.flatMap((cell, i) =>
-        // A sea-touching cell's shore band sits at 0.5 m whatever its kind, so that wins.
-        cell.touchesSea ? [{ cell, level: 0.5 }] : classified.flatType[i] === 'coastal' ? [{ cell, level: 2 + cell.hop }] : []);
-      const capped = profile.map((v, k) => {
-        let cap = v;
-        for (const f of fixed) if (distanceToPolygon(f.cell.poly, course[k]) <= reach) cap = Math.min(cap, f.level - 0.5);
-        return Math.max(0, cap);
-      });
-      for (let k = capped.length - 2; k >= 0; k--) {
-        const seg = Math.hypot(course[k + 1][0] - course[k][0], course[k + 1][1] - course[k][1]);
-        capped[k] = Math.min(capped[k], capped[k + 1] + 0.02 * seg);
+      const climbed = ways.from(banksOf(cells, ways, { course: null, profile: null, sea: water.sea, river: null }), () => RIVER_FALL), low = profile.slice();
+      for (const [n] of banksOf(cells, ways, { course, profile, sea: null, river })) {
+        const p = ways.points[n], k = course.reduce((b, q, i) => (Math.hypot(q[0] - p[0], q[1] - p[1]) < Math.hypot(course[b][0] - p[0], course[b][1] - p[1]) ? i : b), 0);
+        low[k] = Math.min(low[k], Math.max(0, climbed[n] - 0.5));
       }
-      profile = capped.map(v => Math.round(v * 100) / 100);
+      for (let k = 1; k < low.length; k++) low[k] = Math.min(low[k], low[k - 1]);
+      for (let k = low.length - 2; k >= 0; k--) low[k] = Math.min(low[k], low[k + 1] + RIVER_FALL * Math.hypot(course[k + 1][0] - course[k][0], course[k + 1][1] - course[k][1]));
+      profile = low.map(v => Math.round(v * 100) / 100);
     }
+    const banks = banksOf(cells, ways, { course, profile, sea: water.sea, river });
 
-    // Levels draw their noise from the rng once, replayed on every pass below, so re-running
-    // them after a reclassification is deterministic (and the first pass is unchanged).
+    // Each cell's draw is made once, so that looking again after some change kind moves nothing else: a region's grade is its first
+    // cell's.
     const noise = cells.map(() => rng());
-    const levelsFor = (groups: RegionGroup[]) => {
+    const levelsFor = (groups: RegionGroup[], users: boolean) => {
       // A river flat can't sit below the river beside it: its lowest legal level is half a
       // metre above the highest river surface at any of its cells' corners.
       const minLevel = groups.map(g => (g.kind === 'flat' && course && profile && g.cells.some(ci => cells[ci].touchesRiver || cells[ci].nearest === 'river')
         ? Math.ceil(Math.max(...g.cells.flatMap(ci => cells[ci].poly[0].map(p => riverSurfaceAt(course, profile, p)))) + 0.5)
         : 1));
-      // The user's levels shape this stage's own output: each flat's, found by anchor, where it's not
-      // below the flat's minimum (else dropped, with a toast).
-      const overrides: { group: number; elevation: number }[] = [];
-      groups.forEach((g, gi) => {
-        if (g.kind !== 'flat' || !site) return;
-        const piece = { id: `${site.id}/flat-level`, kind: 'flat', parent: site, footprint: g.cells.map(ci => cells[ci].poly) };
-        const e = kernel.given(piece, 'region.elevation', { min: minLevel[gi], max: 400, step: 1 });
+      // The user's values shape this stage's own output: each region's, found by anchor, where its kind can be so (else dropped,
+      // with a toast).
+      const overrides: { group: number; elevation: number }[] = [], held = new Set<number>();
+      const grades = groups.map((g, gi) => {
+        if (g.kind === 'pond') return 0;
+        const piece = { id: `${site.id}/${g.kind}-land`, kind: g.kind, parent: site, footprint: g.cells.map(ci => cells[ci].poly) };
+        const e = users && g.kind === 'flat' ? kernel.given(piece, 'region.elevation', { min: minLevel[gi], max: 400, step: 1 }) : undefined;
         if (e !== undefined) overrides.push({ group: gi, elevation: Math.max(1, Math.round(Number(e))) });
+        const [min, max] = GRADES[g.kind], [lo, hi] = usualGrade(g.kind, s.hilliness);
+        const grade = users ? kernel.given(piece, 'region.grade', { min, max, step: 0.1 }) : undefined;
+        if (e !== undefined || grade !== undefined) held.add(gi);
+        return Number(grade ?? r1(lo + (hi - lo) * noise[g.cells[0]]));
       });
-      let i = 0;
-      const levels = computeLevels(cells, classified, groups, {
-        relief: s.relief, hilliness: s.hilliness, flatWidth: s.flatWidth, course, profile,
-        sea: water.sea, river: water.river?.polygon ?? null, overrides,
-      }, () => noise[i++]);
-      return { levels, minLevel };
+      return { minLevel, grades, held, levels: users && !held.size ? null : computeLevels(cells, classified, groups, ways, { relief: s.relief, grades, banks, overrides }) };
     };
 
-    // 4. Elevations. Flats at very different levels never touch: the higher flat's cells along
-    //    the contact become slope, so the drop is a slope cell instead of a tilted flat. A
-    //    shelf's level is its cells' average, so levels are recomputed after each change.
-    let { levels, minLevel } = levelsFor(groups);
-    for (let pass = 0; pass < 6; pass++) {
-      const flip = steppedFlats(cells, classified, groups, levels.flatLevel);
-      if (!flip.length) break;
-      for (const ci of flip) { classified.kind[ci] = 'slope'; classified.flatType[ci] = null; }
-      groups = mergeRegions(cells, classified);
-      ({ levels, minLevel } = levelsFor(groups));
-    }
+    // 4. Elevations. Land that can't be as steep as its kind (hemmed in between flats, or beside a flat a user raised) becomes the
+    //    kind it is, and its neighbors climb from it.
+    const settled = (users: boolean) => {
+      for (let pass = 0; ; pass++) {
+        const { levels, minLevel, grades, held } = levelsFor(groups, users);
+        if (!levels) return null;
+        const groupOf = new Map(groups.flatMap((g, gi) => g.cells.map(ci => [ci, gi] as const)));
+        let changed = false;
+        if (pass < PASSES) cells.forEach((cell, ci) => {
+          const was = classified.kind[ci];
+          if (was === 'pond' || held.has(groupOf.get(ci)!)) return;
+          const is = kindOf(was, levels.steep[ci]);
+          if (is === was) return;
+          classified.kind[ci] = is;
+          classified.flatType[ci] = is === 'flat' ? flatTypeOf(cell, s.flatWidth) : null;
+          changed = true;
+        });
+        if (!changed) return { levels, minLevel, grades };
+        groups = mergeRegions(cells, classified);
+      }
+    };
+    // First as it would be, then with what users set on that: their land keeps its kind, and what it leaves impossible beside it changes.
+    const usual = settled(false)!, withUsers = settled(true), { levels } = withUsers ?? usual;
+    let { minLevel, grades } = withUsers ?? usual;
     const vertexElevation = (p: Point2) => levels.vertex.get(vkey(p));
+    for (const [ci, cell] of cells.entries()) if (classified.kind[ci] !== 'pond') cell.poly = cell.poly.map(ring => ways.bent(ring, p => vertexElevation(p)!, BEND));
     // The unsplit flat each region came from: its pieces share one level and one override scope.
     let levelGroup: number[] = groups.map((_, gi) => gi);
 
     // Big land regions are cut at their necks into pieces of about regionSize. This runs after
     // levels, so a flat's pieces keep its one level (and its minimum) and stay flush.
     {
-      const split: RegionGroup[] = [], splitMin: number[] = [], splitParent: number[] = [];
+      const split: RegionGroup[] = [], splitMin: number[] = [], splitParent: number[] = [], splitGrade: number[] = [];
       groups.forEach((g, gi) => {
         const pieces = g.kind === 'flat' || g.kind === 'slope' || g.kind === 'hills' ? splitGroup(g.cells, cells, s.regionSize * 1e4) : [g.cells];
-        for (const p of pieces) { split.push({ ...g, cells: p }); splitMin.push(minLevel[gi]); splitParent.push(gi); }
+        for (const p of pieces) { split.push({ ...g, cells: p }); splitMin.push(minLevel[gi]); splitParent.push(gi); splitGrade.push(grades[gi]); }
       });
       groups = split;
       minLevel = splitMin;
       levelGroup = splitParent;
+      grades = splitGrade;
     }
 
     // 5. Regions with their ground surfaces.
@@ -361,14 +372,14 @@ export const terrain: SiteStage = {
       if (g.kind === 'pond') {
         out.push(node(name, 'pond', fp, { water: 'fresh', flow: 'still', surface: r1(levels.pondSurface[g.cells[0]]!) }, { ground }));
       } else if (g.kind === 'flat') {
-        const lv = g.cells.map(ci => levels.flatLevel[ci]!);
+        const lv = g.cells.map(ci => levels.centre[ci]);
         out.push(node(name, 'flat', fp, {
           'region.elevation': Math.round(lv.reduce((a, b) => a + b, 0) / lv.length),
-          minElevation: minLevel[gi], levelGroup: levelGroup[gi],
+          'region.grade': grades[gi], minElevation: minLevel[gi], levelGroup: levelGroup[gi],
           coastal: g.flatType === 'coastal', riverFlat: g.flatType === 'river',
         }, { ground }));
       } else {
-        out.push(node(name, g.kind, fp, surfaceStats(ground), { ground }));
+        out.push(node(name, g.kind, fp, { 'region.grade': grades[gi], ...surfaceStats(ground), levelGroup: levelGroup[gi] }, { ground }));
       }
     }
 

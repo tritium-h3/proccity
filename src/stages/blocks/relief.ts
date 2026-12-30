@@ -8,7 +8,7 @@ import { bounds, containsPoint } from '../../grammar/polygon.js';
 import { heightOnSurface } from '../../doc/ground.js';
 
 const LEVEL = 0.01; // m
-const mm = (v: number) => Math.round(v * 1000) / 1000;
+const mm = (v: number) => Math.round(v * 1000) / 1000 + 0; // (never -0, which isn't what JSON brings back)
 
 export function reliefOf(footprint: MultiPolygon, ground: GroundSurface | undefined): GroundSurface | undefined {
   if (!ground) return undefined;

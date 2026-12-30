@@ -18,8 +18,9 @@ export interface Rule {
 export const TERRAIN_RULES: Rule[] = [
   { name: 'coast', when: c => c.cell.touchesSea, choose: () => ({ flat: 0.85, slope: 0.15 }) },
   { name: 'riverbank', when: c => c.cell.touchesRiver, choose: () => ({ flat: 0.8, slope: 0.15, hills: 0.05 }) },
+  // Farther from the water there's less flat land, so the ground rises inland.
   // "Near water" and "foothills" need water to be near; a dry site falls through to uplands.
-  { name: 'near water', when: c => c.cell.nearest !== 'none' && c.cell.hop <= c.flatWidth, choose: () => ({ flat: 0.7, slope: 0.3 }) },
+  { name: 'near water', when: c => c.cell.nearest !== 'none' && c.cell.hop <= c.flatWidth, choose: c => ({ flat: Math.max(0.3, 0.85 - 0.2 * c.cell.hop), slope: Math.min(0.6, 0.15 + 0.17 * c.cell.hop), hills: Math.min(0.1, 0.03 * c.cell.hop) * 2 * c.hilliness }) },
   {
     name: 'foothills',
     when: c => c.cell.nearest !== 'none' && c.cell.hop <= c.flatWidth + 2,
@@ -39,6 +40,10 @@ function pick(weights: Partial<Record<LandKind, number>>, rng: () => number): La
   }
   return LAND_KINDS.findLast(k => (weights[k] ?? 0) > 0) ?? 'slope';
 }
+
+/** What sort of flat a cell is, by the water it's nearest. */
+export const flatTypeOf = (cell: Cell, flatWidth: number): FlatType =>
+  (cell.hop <= flatWidth && cell.nearest === 'sea' ? 'coastal' : cell.hop <= flatWidth && cell.nearest === 'river' ? 'river' : 'shelf');
 
 export interface Classified { kind: CellKind[]; flatType: (FlatType | null)[] }
 
@@ -70,9 +75,6 @@ export function classify(cells: Cell[], o: { flatWidth: number; hilliness: numbe
   }
 
   // 3. Flat subtypes, from the nearest water.
-  const typeOf = (cell: Cell): FlatType =>
-    cell.hop <= o.flatWidth && cell.nearest === 'sea' ? 'coastal'
-      : cell.hop <= o.flatWidth && cell.nearest === 'river' ? 'river' : 'shelf';
 
   // 4. Ponds: seed at an eligible cell, then grow into eligible neighbours until the pond's
   //    area reaches a target around pondSize (hectares). Eligible = flat or slope with no
@@ -111,7 +113,7 @@ export function classify(cells: Cell[], o: { flatWidth: number; hilliness: numbe
     for (const m of members) kind[m] = 'pond';
   }
 
-  const flatType = cells.map((c, i) => (kind[i] === 'flat' ? typeOf(c) : null));
+  const flatType = cells.map((c, i) => (kind[i] === 'flat' ? flatTypeOf(c, o.flatWidth) : null));
   return { kind, flatType };
 }
 
@@ -138,26 +140,4 @@ export function mergeRegions(cells: Cell[], c: Classified): RegionGroup[] {
     groups.push({ kind: k, flatType: ft, cells: members.sort((a, b) => a - b) });
   }
   return groups;
-}
-
-/** The most two touching flat regions may differ in level (m). */
-export const FLAT_STEP = 2;
-
-/** Flats at very different levels never touch: where cells of two flat regions touch (even at
- *  a corner) and their levels differ by more than FLAT_STEP, the higher cell should become
- *  slope. A shared corner takes the lower level, and a cell's ground is only its corners and
- *  centre, so the whole drop otherwise tilted the higher flat into a ramp (and, at worst, a
- *  pyramid "fin"). Returns the cells to convert, sorted. */
-export function steppedFlats(cells: Cell[], c: Classified, groups: RegionGroup[], flatLevel: (number | null)[]): number[] {
-  const groupOf = new Int32Array(cells.length).fill(-1);
-  groups.forEach((g, gi) => g.cells.forEach(ci => { groupOf[ci] = gi; }));
-  const out = new Set<number>();
-  cells.forEach((cell, i) => {
-    if (c.kind[i] !== 'flat') return;
-    for (const j of cell.adjacent) {
-      if (c.kind[j] !== 'flat' || groupOf[j] === groupOf[i]) continue;
-      if (flatLevel[i]! > flatLevel[j]! + FLAT_STEP) out.add(i);
-    }
-  });
-  return [...out].sort((a, b) => a - b);
 }
