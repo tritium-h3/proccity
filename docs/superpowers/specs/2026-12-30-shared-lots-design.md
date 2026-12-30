@@ -3,7 +3,7 @@
 The third group of the reconciling list (`2026-12-28-reconciling-design.md`, "What else"): items 5 (several buildings on an
 M lot) and 6 (the back yard).
 
-**Status: proposed, for the owner to review.**
+**Status: built (2026-12-29).** What differs from the design, and what was measured, is under "As built".
 
 ## Today
 
@@ -132,3 +132,26 @@ empty lots, parking cut off, and time. Goal: a declared value holds wherever som
 
 Buildings of different sizes on one lot, L- or T-shaped ones among several, U zones with several towers, and paths between
 buildings.
+
+## As built
+
+Seed 1, the measurements of "Today" again:
+
+| declared | lots that could take it | had it | have it |
+|---|---|---|---|
+| 4 buildings | 1,053 M lots | 97 | 1,040 |
+| coverage 40% (within 1.5 points) | 1,051 M lots | 44 | 970 |
+| a garden at the back | 2,744 house lots | 1,982 | 2,527 |
+| one of 8 × 8 m | 2,765 house lots | 1,381 | 2,014 |
+
+- **What's left can't have it**: lots too shallow for the garden behind the least of buildings, or whose cars wouldn't fit. There it gives
+  way, and is counted in the toast.
+- **Slanted lots**: buildings keep to what's across all of them only where that's at least 75% of the lot's width there. Elsewhere the
+  lot line cuts a corner off: narrowing to fit left 8 more lots empty.
+- **Driveways to a campus's parking** run between buildings only where the street reaches them.
+- **Behind a house on its own, a rear path is made where it's declared**, never drawn, as before. Declared with a garden at the back,
+  the two can't both be had, and one gives way.
+- **With nothing declared**: M lots are redrawn, as expected. Of the 24,000 others 3 differ: yards of exactly 4 m, which rounding used to refuse a
+  garden. As many lots are empty as before (101 for seed 1, 115 for seed 4).
+- A city takes 5–7% longer to generate (seed 1: 22.7 to 24.4 s).
+- One lot's parking is cut off from the street in seed 4 (a strip mall's, on an odd-shaped lot), none in seed 1; before, one campus's in seed 4.

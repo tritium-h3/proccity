@@ -676,14 +676,18 @@ update the document's list of departures.
     rule) offers parking, garage and drive side only where both sums still work with all that's declared. Usually (the owner,
     2026-12-08: layouts crowded the front) a building stands back by a share of the depth it has to spare (`front`), and its preferred depth
     is a share of its width (`square`: towers square); a row lines up on its block's setback. **How much is built** (`2026-12-29-how-much-is-built-design.md`,
-    `amounts.ts`): `layout.coverage` and `layout.floor-area-ratio` are what comes out, unless declared: then they narrow the depth, width and stories
-    (M lots only show them). `layout.parking-spaces` (28 m² each) follows the real floor area, so **the lot settles its buildings' story counts** and hands
+    `amounts.ts`): `layout.coverage` and `layout.floor-area-ratio` are what comes out, unless declared: then they narrow the depth, width and stories, on M lots
+    too. `layout.parking-spaces` (28 m² each) follows the real floor area, so **the lot settles its buildings' story counts** and hands
     them down (`storiesFor`). Where cars don't fit, the building is smaller in L and M zones, the parking in H. `links.ts` (`LINKED`): which decisions
     settle each other, so a user's may override a row's. **M zones fill their lots**
     (`fill`, `2026-12-12-m-zone-fills-design.md`): `layout.fill` among `perimeter` (a U round a courtyard,
     open at the back), `bars` (2–4 slabs, `layout.building-spacing` by height), `strip` (a low strip mall at the back,
-    parking in front, `layout.pad-count` pads at the street corners), `box` (35–60% of the lot, centered) and
-    `campus` (a grid of 2, 3, 4 or 6), weighted by zone; buildings are rectangles in the lot's frame and the
+    parking in front, up to 2 pads at the street corners), `box` (35–60% of the lot, centered) and
+    `campus` (a grid of 2, 3, 4 or 6), weighted by zone. **Several buildings are the same two sums**
+    (`2026-12-30-shared-lots-design.md`): `layout.building-count` main buildings (a strip mall's are the mall and its pads), each of
+    `layout.building-width` × `.building-depth`, `layout.building-spacing` apart (`Part.times` in `sum.ts`); a courtyard has its
+    `layout.courtyard-depth`. **What's declared picks the scheme** (`SCHEMES`, `fitting`): it's drawn only among those that can keep it.
+    `SHARED_PARTS` is all that settle each other there. Buildings are rectangles in the lot's frame and the
     lot is cut on every line they make, row by row, ground labeled around them; parking always reaches
     the street (driveways through the front strip, a drive lane down the side to parking behind). **Parking,
     paths and gardens** (the owner, 2026-12-12): a lot's parking is as much as its building needs, not a band across the lot, and reaches the street itself or by the
@@ -692,7 +696,8 @@ update the document's list of departures.
     a gap at a bending street, to the ground piece beside them; `scripts/parking-check.ts` finds parking
     cut off); a rear path only where the lot backs onto a street or open land; a garden (`layout.garden`) is a
     small plot by the back door beside a path, or a square on its own in the back yard (`layout.garden-size`,
-    perhaps `layout.garden-path` to it), never the whole back yard. Paths joining across lots are deferred. Seed 1: M lots 21–44% covered
+    perhaps `layout.garden-path` to it), never the whole back yard. **What's declared to stand in the
+    back yard (a garden, a rear path) is room it must have** (`roomBehind`), before the depth is settled. Paths joining across lots are deferred. Seed 1: M lots 21–44% covered
     on average by fill. Otherwise it cuts fence strips along lot lines, parking across the front
     or back, then bands across the lot (side yards, the building's, a drive's or side parking's) by depth
     from the front line; a party-walled side has no yard, the building runs to the lot line. The building is
