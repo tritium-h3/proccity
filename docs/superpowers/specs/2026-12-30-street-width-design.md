@@ -2,7 +2,7 @@
 
 Item 13 of the reconciling list (`2026-12-28-reconciling-design.md`). Roofs and windows (11, 12) are deferred (the owner, 2026-12-30).
 
-**Status: proposed, for the owner to review.** Measured on the settling itself, for every road category and district type.
+**Status: built (2026-12-30).** The owner: "This will allow us to declare, e.g. a district-wide minimum sidewalk width." Measured on the settling itself, for every road category and district type.
 
 ## Today
 
@@ -54,6 +54,18 @@ become 1.5–2.4 m, as on other streets, with the strip a little narrower. Lanes
 
 **Tests**: the parts fill the road exactly; every declared value holds or the user is told; sidewalks are never under 1.5 m; lanes are the same along a street whatever is declared on a
 stretch; undeclared, only those sidewalks and strips differ; undo is exact.
+
+## As built
+
+- **Three tries, in order** (`settle.ts`, `TIERS`): parts that are usual there at their usual widths, else unusual parts at usual widths, else anything that can be built. So a
+  declared value never brings in something odd where something usual would do. A lawn strip may be used anywhere to take up room, and which sides have sidewalks never changes
+  on another value's account.
+- **A width for something that isn't there doesn't apply**, as on a lot: a parking lane's width on a street without parking, or a sidewalk's on an R1 road.
+- **`street.median-width` is shared along a street**, like the median, the lanes and their width.
+- **Parking on both sides of a local street** now fits where it's declared, with narrower lanes and 1.8 m parking lanes. It always gave way before.
+- 4 m sidewalks on both sides of a 12 m road leave no room for two lanes: they give way, and the user is told.
+- Checked on seeds 1 and 4: undeclared, only sidewalk widths on local streets differ (965 and 1,257 roads of about 4,000). A least sidewalk width of 2.5 m holds
+  on every street with sidewalks in seed 1. Streets take about 0.1 s longer for a city.
 
 ## Not here
 

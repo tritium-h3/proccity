@@ -145,7 +145,7 @@ The list agreed with the owner (2026-12-28), from going through every rule. *New
 
 11. **Roof**: pitch, span and height. *New*: roof height. A declared pitch still allows a mansard.
 12. **Windows along a wall**: count × width + spacing.
-13. **A street's section**: already reconciled, by its own list of what to drop first. It moves onto the shared tools.
+13. **A street's section** (built, `2026-12-30-street-width-design.md`): one sum across the road's width, and its lanes settled once for the whole street.
 
 **Order**: the lot's footprint (1, 2, 7, with the inspector's links: `2026-12-28-lot-footprint-design.md`); how much is
 built (3, 4); M lots and back yards (5, 6); lots, blocks and zones (8–10); then 13 (`2026-12-30-street-width-design.md`). 11 and 12 are deferred (the owner, 2026-12-30).

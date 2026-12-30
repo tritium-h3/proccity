@@ -20,7 +20,7 @@ export const levelOfKind = (kind: string): string | undefined => KIND_LEVEL[kind
 export const STREET_LEVELS: ReadonlySet<string> = new Set(['street', 'junction', 'curbside']);
 /** What a street's pieces share: set on one of them, it holds for the whole street. The rest of a street's values
  *  hold on the piece they're set on. */
-const SHARED: ReadonlySet<string> = new Set(['street.lanes', 'street.lane-width', 'street.median', 'curbside.power-side']);
+const SHARED: ReadonlySet<string> = new Set(['street.lanes', 'street.lane-width', 'street.median', 'street.median-width', 'curbside.power-side']);
 export const isShared = (name: string) => SHARED.has(name);
 /** Whether a value is a street's. */
 export const isStreets = (name: string) => STREET_LEVELS.has(levelOf(name));

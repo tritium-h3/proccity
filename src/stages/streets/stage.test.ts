@@ -107,6 +107,17 @@ describe('the streets stage', () => {
     const inside = new Set(strips('local').filter(l => l.id.startsWith(`${d.id}/`)).flatMap(roadsOf));
     for (const s of sections(next.doc)) if (s.roads.some(r => inside.has(r))) expect(s.decisions['street.planting'] ?? 'none').toBe('none');
   });
+  it('holds a least sidewalk width set on a district on every street with sidewalks through it', () => {
+    const d = strips('district').find(n => strips('local').some(l => l.id.startsWith(`${n.id}/`) && holding(doc, l).decisions['street.sidewalk'] === 'both'))!;
+    const next = make({ ...doc, overrides: [on(d, { 'street.sidewalk-width': { min: 2.5, max: 8 } })] }), inside = new Set(['local', 'collector', 'arterial'].flatMap(strips).filter(l => l.id.startsWith(`${d.id}/`)).flatMap(roadsOf));
+    expect(next.dropped).toEqual([]);
+    let n = 0;
+    for (const s of sections(next.doc)) if (s.roads.some(r => inside.has(r))) for (const p of section(s.category, s.width, s.decisions).parts) if (p.kind === 'sidewalk') { n++; expect(p.to - p.from).toBeGreaterThanOrEqual(2.5 - 1e-6); }
+    expect(n).toBeGreaterThan(20);
+    // the lanes stay the same along each street
+    const route = new Map([...stripsOf(doc.tree).byRoute].flatMap(([k, ns]) => ns.flatMap(x => roadsOf(x).map(r => [r, k] as const)))), lanes = new Map<string, unknown>();
+    for (const s of sections(next.doc)) { const k = `${route.get(s.roads[0])}|${s.category}`; if (lanes.has(k)) expect(s.decisions['street.lane-width'], k).toBe(lanes.get(k)); lanes.set(k, s.decisions['street.lane-width']); }
+  });
   it('tells where a value doesn’t fit, and removes one that fits nowhere', () => {
     const l = [...stripsOf(doc.tree).byRoute.values()].find(ns => ns.every(n => n.kind === 'local'))![0], r = make({ ...doc, overrides: [on(l, { 'street.lanes': 6 })] });
     expect(r.dropped.map(d => d.reason)).toEqual(['nowhere']);
