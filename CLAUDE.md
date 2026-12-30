@@ -471,7 +471,7 @@ update the document's list of departures.
   own style a user set is freed from them). A row
   block decides `building.row` (uniform, one style, eclectic) and so the style and colors for its lots. A
   building refusing everything keeps no description (drawn as the layout's box). Plinths from the block's
-  relief, asked all along a building's sides and inside (`groundUnder`, when drawn too): at its corners alone, long ones floated over dips. Seed 1: 20.3k of 21.7k buildings described (L and T houses wait for wings), 7 s; the save grows
+  relief, asked all along a building's sides and inside (`groundUnder`, when drawn too): at its corners alone, long ones floated over dips. Seed 1: all 21.7k buildings described, about 8 s; the save grows
   to 62 MB (6.9 MB gzipped). A stage adding no regions shows the newest
   regions before it (`view.ts`). Drawn by `scene/renderers/buildings.ts`: the layout's painted lots, and the
   buildings in 200 m chunks (`scene/buildings/detail.ts`), each boxes colored from the decisions
@@ -604,8 +604,13 @@ update the document's list of departures.
     into one footprint: parts sharing a whole side merge where that stays convex, and where another
     part meets a side is a span on it (`Side.joins`; met along its whole length, the side faces
     `inside`). A compound has `parts` and an empty `poly`; `partsOf(s)`, `volume`, `isEmpty` and
-    `splitHeight` take one, every cutting operation refuses one (take it apart first). Each part is a
-    wing.
+    `splitHeight` take one, every cutting operation refuses one (take it apart first). Each part of a building is a
+    wing. Stored corners are rounded, so parts meet within `STORED`.
+  - **Wings** (`wings.ts`, `roofs.ts`, `solids.ts`; `2026-12-30-wings-design.md`): the body divides a house into wings, the main one the widest across its
+    ridge, so its roof runs straight through (a bar is cut where a wide stem does: `cutThrough`). **The seam is the main wing's eaves line**, and no wing reaches over it: past it,
+    the main wing's `join`s (in its walls, foundation and roof) draw what of the smaller wing falls in their space. One mechanism draws every join: the wing's solids
+    carried on past the seam, cut to the piece (`Recorder.into`). The wings know each other only by the plan the body hands down (`WingPlan`).
+    **The space in front of a wall is the wall's own** (`wallsOf`, `story.depth`; the owner: balconies, lintels and corbels will want it): a story reaches its wing's outline.
   - `shape.ts`: the operations, each tiling its input and narrowing the context: `splitHeight`
     (a piece keeps entrances starting in it, **and those starting at its top**: reached across it,
     which is how a foundation knows where steps go), `splitAlong` (square to a side; a cut never falls
@@ -651,7 +656,7 @@ update the document's list of departures.
   - Levels by file: `massing.ts` (`massing`, decides `massing.color`; the layout's buildings until the
     buildings stage), `building.ts` (**the start for every building**: `block.zone` and `building.role`,
     **fixed** decisions (what the piece is: never drawn, never retried), then `building.style`: a house style
-    for a main building or garage in an LR or HR zone on one four-cornered part that fits, else brick, stucco,
+    for a main building or garage in an LR or HR zone where one stands (`standsIn`), L and T plans included, else brick, stucco,
     concrete or glass weighted by density and use; those go to **`stack`**: a base, then stories in bands by
     use from the ground up (C shops at every story; CR and CO shops below; COR shops, offices, apartments;
     `stack.shop-height` 4–5 m, `.office-height` 3.5–4, `.home-height` 2.8–3.2, `stack.shop-stories`,
@@ -661,7 +666,8 @@ update the document's list of departures.
     southwestern; a garage one story), decides `house.overhang`, → `base`/`body`; **the body holds
     the roof space** (so the gable ends take its wall color) and decides `roof.ridge` (across any party
     wall; made here because the stories need the roof's room), `body.stories`, `body.story-height`
-    (2.6–3.6 m), `wall.color` and `wall.window-style`, then splits by height into stories and the roof.
+    (2.6–3.6 m), `wall.color` and `wall.window-style`, then divides into `wing`s, each split by height into its stories and its roof.
+    `wing.stories` is a smaller wing's: as many as the house (`body.stories`), or in 3 of 10 with room for it fewer, its ridge under the main eaves; a user may set it on one wing.
     The body sets back by the eaves, or by steps on sides with a ground-floor door on falling ground, and
     not at all against a party wall; two adjacent party walls refuse; `story` → `shell`; `wall` → bays
     by facing (no windows within 1 m of a neighbor, half within 2.5 m) with door bays at its entrances;

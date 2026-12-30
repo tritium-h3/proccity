@@ -1,6 +1,6 @@
 # Wings: houses on L and T plans
 
-**Status: proposed, for the owner to review.** The tree and the join were worked out with the owner (2026-12-30).
+**Status: built (2026-12-30).** The tree and the join were worked out with the owner. How it differs from the plan is at the end.
 
 About 1,700–1,900 houses in a 10 km city have an L or T plan, and none of them is built: they're drawn as plain boxes. A house's roof and eaves assume one shape with four
 corners. This also replaces the unbuilt section 4 of `2026-12-06-grammar-refinements-design.md`, where wings' roofs passed through each other.
@@ -135,3 +135,15 @@ do. A `roof.ridge` declared the other way gives way, and the user is told.
 
 Wings with a different pitch or overhang, wings higher than the main one, more than one crossing on a side, dormers, porches, and what will use the space in front of walls: balconies, lintels, corbels. Apartments and shops keep each story across all their
 parts, since they have flat roofs and one height.
+
+## As built
+
+- **Every join is drawn the same way**, in walls, foundation and roof: the smaller wing's solids are carried on past the seam and cut to the join's own space (`solids.ts`). There's no
+  separate geometry for each roof form.
+- A roof others run into is divided into its `join`s and `roofing`, the rest of it.
+- Where two ridges come within 5 cm of the same height, a small step can show at the ridge cap.
+- Stored corners are rounded, so the parts of a plan are squared up again before they're divided, and doors that would fall across a cut move clear of it.
+- A house's values for its wings are shown on the house; one set on a wing holds on that wing.
+- **Seed 1**: all of about 1,920 L and T houses are built, 10 of them with a flat roof. 27% of those with room for it have a lower wing. Each takes about 4.6 ms and 540 triangles.
+  The buildings stage takes about a quarter longer (measured on a 5 km city), and nothing new gives up on seeds 1 and 4.
+- A setback drawn before a coverage was declared now stays wherever the lot is still wide enough behind it. It was kept only within what's usual, which L and T houses in the tests brought to light.
