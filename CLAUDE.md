@@ -456,6 +456,9 @@ update the document's list of departures.
     buildings' shapes are known: never a house style where one of them can't take it. The row is stored
     on the block (`data.row`, the layout stage's) and found from there by its lots and
     buildings. Seed 1: 0.3% of lots end empty, 1 of 1,316 row blocks gives up its row, and 31 lots are left out of theirs.
+  - **Fences** (`layout/fences.ts`; the owner, 2026-12-30): each stands on its lot line, its strip (0.6 m) the room kept clear before it; strips are mitered (`stripsAlong`), so they meet at
+    corners. A side's starts beside the building's front, and a path out of the back goes through. **Where two lots fence the same line there's one, the taller**: the block's to
+    settle, since both lots must agree (half of all fenced length was doubled). `data.barrier.strips` keeps each stretch; what it's like is the lot's (`barrier.kind`, `.height`, `.wood`).
   - Seed 1: 23.8k lots, about 8 s, about 100k regions; the save grows from 14 to
     48 MB. If that's too much, the pieces can be rebuilt from `data.layout` on load instead.
     `scripts/layout-report.ts` (by zone, why empty) and `scripts/layout-stage-check.ts` (partition, regions,
@@ -479,7 +482,8 @@ update the document's list of departures.
   buildings in 200 m chunks (`scene/buildings/detail.ts`), each boxes colored from the decisions
   (`appearance()`), coarse (walls as facade panels whose windows a shader draws) or full, by how large 10 m
   looks (55 px full, 5 px coarse), derived in a worker pool (`scene/buildings/worker.ts`); the map view is
-  boxes only. `Rendered.live` carries what follows the camera to the frame loop. `scripts/chunk-report.ts`
+  boxes only. Fences are derived and drawn in the same chunks (`FenceItem`), and not at all from afar.
+  `Rendered.live` carries what follows the camera to the frame loop. `scripts/chunk-report.ts`
   measures chunks (a chunk of towers in full is 184k triangles, 2.5 s: lighten them first).
 - **`stages/furniture/`: street furniture**, the last stage (its own rule, `curbside`, and stage: the owner). An overlay on
   the streets. The piece is a **block side** (`sides.ts`: one side of a street between junctions, or a median), not a region:
@@ -678,7 +682,7 @@ update the document's list of departures.
     slopes; a mansard's break kept low enough to leave an upper roof), `roof.pitch` (or the mansard's
     `roof.lower-pitch`, `roof.break`, `roof.upper-pitch`) within the style's range and capped to fit,
     all within the footprint), `barrier.ts` (`barrier`, decides `barrier.kind`, `.height`, `.wood`;
-    fence or hedge on a thin strip whose width is clearance, refusing anything else), `layout.ts` (**lot
+    fence or hedge along a strip's outer side, drawn in closed bays so that it can follow the ground, `bentTo`), `layout.ts` (**lot
     layout**; no forms, only decisions. The start is `lot`, deciding only `lot.empty`, the fallback that always works
     and what a vacant lot mandates: the `layout` level below retries its own decisions first, and only its
     refusal, once they're spent, leaves the lot empty. `layout` decides `layout.front`, `block.zone` (given by the city), `layout.party-wall`

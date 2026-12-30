@@ -12,7 +12,7 @@ import type { Detail } from '../../levels/types.js';
 import { same } from '../../doc/same.js';
 import type { PickableMesh } from '../renderers/index.js';
 import type { Bands } from '../renderers/layout.js';
-import type { Built, BuildItem } from './build.js';
+import type { Built, BuildItem, FenceItem } from './build.js';
 import type { BuildRequest } from './worker.js';
 
 /** Chunk size, m. */
@@ -23,8 +23,10 @@ const FULL_PX = 55, COARSE_PX = 5, HOLD = 0.8;
 /** at most this many chunks drawn in detail at once (the farthest go back to boxes) */
 const MAX_DETAILED = 120;
 
-/** How a building is drawn: its description, for detail (null: it's only ever a box), and its box's colors. */
-export interface Look { item: BuildItem | null; bands: Bands }
+/** How a building is drawn: its description, for detail (null: it's only ever a box), and its box's colors (none for a fence: it's too
+ *  small to see from there). */
+export interface Look { item: BuildItem | FenceItem | null; bands: Bands | null }
+/** A building, or a lot's fences. */
 export interface Stood { building: RegionNode; look: Look }
 
 type Level = 'box' | Detail;
@@ -33,7 +35,7 @@ export interface Chunk {
   buildings: Stood[];
   center: THREE.Vector3;
   radius: number;
-  items: BuildItem[];
+  items: (BuildItem | FenceItem)[];
   box: PickableMesh | null;
   shown: Level;
   /** its buildings changed since what's shown was derived */
@@ -67,6 +69,12 @@ function workers() {
     });
   }
   return pool;
+}
+
+/** About where a chunk of fences alone is. */
+function middleOf(items: Chunk['items']): THREE.Vector3 {
+  const at = items.flatMap(i => ('strips' in i ? i.strips : [])).map(s => new THREE.Vector3(s.poly[0][0], s.ground[0], s.poly[0][1]));
+  return at.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(at.length || 1);
 }
 
 /** Windows drawn on facade panels: each panel knows where it is along its wall and up its story, and
@@ -138,7 +146,7 @@ export class BuildingDetail {
       c.items = c.buildings.flatMap(s => s.look.item ?? []);
       const g = c.box?.mesh.geometry;
       g?.computeBoundingSphere();
-      const sphere = g?.boundingSphere ?? new THREE.Sphere();
+      const sphere = g?.boundingSphere ?? new THREE.Sphere(middleOf(c.items), CHUNK * 0.7);
       c.center = sphere.center.clone();
       c.radius = sphere.radius;
       if (c.box) { this.group.add(c.box.mesh); c.box.mesh.visible = c.shown === 'box'; }

@@ -28,7 +28,7 @@ const ALPHA = 0.95;
 type V3 = [number, number, number];
 
 /** What's painted of a city laid out: streets, open ground, and each lot's pieces. */
-const paints: Paints = (n, above) => {
+const paints = (n: RegionNode, above: readonly RegionNode[], barrier = 'barrier'): ReturnType<Paints> => {
   const paint = (hex: string, alpha: number) => [{ footprint: n.geometry.footprint, rgba: rgbaOf(hex, alpha), pass: passOf(n) }];
   switch (n.kind) {
     case 'arterial': return paint(ARTERIAL, 0.9);
@@ -38,7 +38,7 @@ const paints: Paints = (n, above) => {
     case 'block': return n.children.length ? [] : paint(UNZONED, ALPHA);
     // a lot the layout couldn't use keeps its zone's color
     case 'lot': return n.children.length ? [] : paint(ZONE_COLOUR[zoneOf(above) as Zone] ?? UNZONED, ALPHA);
-    default: return n.stage === 'layout' && PIECE[n.kind] ? paint(PIECE[n.kind], ALPHA) : [];
+    default: return n.stage === 'layout' && PIECE[n.kind] ? paint(PIECE[n.kind === 'barrier' ? barrier : n.kind], ALPHA) : [];
   }
 };
 const zoneOf = (above: readonly RegionNode[]) => String(above.find(x => x.kind === 'block')?.attrs['block.zone'] ?? 'LR');
@@ -47,9 +47,14 @@ const zoneOf = (above: readonly RegionNode[]) => String(above.find(x => x.kind =
 export interface Standing extends Tinted { detail: BuildingDetail }
 
 /** `look`: how a building on a lot is drawn, given its zone. */
-export function standing(nodes: RegionNode[], ctx: RenderContext, look: (b: RegionNode, lot: RegionNode, zone: string, heightAt: Tinted['heightAt']) => Look, /** painted over it all */ over?: Keyed, streets = false): Standing {
-  const out = addBridges(tintedTerrain(ctx, paints, nodes[0]?.stage, 4096, over), ctx, streets), below = out.update;
-  const stood = (n: RegionNode, above: readonly RegionNode[], to: Stood[]) => { if (n.kind === 'building') to.push({ building: n, look: look(n, above.at(-1)!, zoneOf(above), out.heightAt) }); };
+export function standing(nodes: RegionNode[], ctx: RenderContext, look: (b: RegionNode, lot: RegionNode, zone: string, heightAt: Tinted['heightAt']) => Look, /** painted over it all */ over?: Keyed, streets = false,
+  /** how a lot's fences are drawn: without it they're only painted */ fences?: (n: RegionNode, lot: RegionNode, heightAt: Tinted['heightAt']) => Look): Standing {
+  // (where a fence stands, its strip is grass)
+  const out = addBridges(tintedTerrain(ctx, fences ? (n, above) => paints(n, above, 'yard') : paints, nodes[0]?.stage, 4096, over), ctx, streets), below = out.update;
+  const stood = (n: RegionNode, above: readonly RegionNode[], to: Stood[]) => {
+    if (n.kind === 'building') to.push({ building: n, look: look(n, above.at(-1)!, zoneOf(above), out.heightAt) });
+    else if (fences && n.kind === 'barrier') to.push({ building: n, look: fences(n, above.at(-1)!, out.heightAt) });
+  };
   const all: Stood[] = [];
   visit(ctx.tree, [], (n, above) => stood(n, above, all));
   const detail = new BuildingDetail(all, bs => boxMesh(bs, out.heightAt));
@@ -58,7 +63,7 @@ export function standing(nodes: RegionNode[], ctx: RenderContext, look: (b: Regi
   out.pickables = [...detail.pickables, ...ground];
   out.update = (changed, more) => {
     const gone = new Set<string>(), made: Stood[] = [];
-    touched(ctx.tree, changed, n => { if (n.kind === 'building') gone.add(n.id); }, (n, above) => stood(n, above, made));
+    touched(ctx.tree, changed, n => { if (n.kind === 'building' || n.kind === 'barrier') gone.add(n.id); }, (n, above) => stood(n, above, made));
     out.pickables = ground;
     below(changed, more);
     ground = out.pickables;
@@ -83,7 +88,7 @@ export function bandsByUse(b: RegionNode, zone: string): Bands {
 /** One merged mesh of boxes, with a face → building lookup for picking: each box from the lowest ground
  *  under it to its height above the highest, in bands (`to`: meters above that floor; null, the top). */
 export function boxMesh(buildings: Stood[], heightAt: (x: number, z: number) => number): PickableMesh | null {
-  if (!buildings.length) return null;
+  if (!buildings.some(b => b.look.bands)) return null;
   const pos: number[] = [], col: number[] = [], starts: number[] = [], ids: string[] = [];
   const colour = new THREE.Color();
   const tri = (a: V3, b: V3, c: V3, want: V3) => {
@@ -102,6 +107,7 @@ export function boxMesh(buildings: Stood[], heightAt: (x: number, z: number) => 
     }
   };
   for (const { building: b, look: { bands: look } } of buildings) {
+    if (!look) continue;
     starts.push(pos.length / 9);
     ids.push(b.id);
     const { high: floor, low } = groundUnder(b.geometry.footprint, heightAt), base = low - 0.3, full = Math.min(Number(b.attrs.height ?? 6), look.height ?? Infinity);

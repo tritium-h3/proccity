@@ -8,6 +8,9 @@ import type { RegionNode } from '../../doc/types.js';
 import { answersOf } from '../../stages/declared.js';
 import { groundUnder } from '../../stages/blocks/relief.js';
 import { describe, type Described } from '../../stages/buildings/describe.js';
+import { barrierDecisions, baysOf, lineOf } from '../../levels/barrier.js';
+import { givenOn } from '../../stages/layout/stage.js';
+import { standingOn } from '../../stages/layout/fences.js';
 import { appearance } from '../../levels/building.js';
 import { derive, nodes, Refusal } from '../../levels/derive.js';
 import type { Decisions } from '../../levels/types.js';
@@ -37,4 +40,13 @@ export const renderBuildings = (nodes: RegionNode[], ctx: RenderContext, over?: 
   if (!d) return { item: null, bands: bandsByUse(b, zone) };
   const { high: floor, low } = groundUnder(b.geometry.footprint, heightAt), height = Number(b.attrs.height ?? 6), plinth = floor - low;
   return { bands: decidedBands(d, height, plinth), item: { id: b.id, origin: d.origin, shape: d.shape, given: d.given, decisions: d.decisions, height, floor, plinth } };
-}, over, streets);
+}, over, streets, (n, lot, heightAt) => {
+  const strips = (n.data?.barrier?.strips ?? []).map(poly => {
+    const { a, d, L } = lineOf(standingOn(poly, 1)), bays = baysOf(L);
+    return { poly, ground: Array.from({ length: bays + 1 }, (_, k) => heightAt(a[0] + (d[0] * L * k) / bays, a[1] + (d[1] * L * k) / bays)) };
+  });
+  return { bands: null, item: { id: n.id, strips, given: only(givenOn(ctx.declared, lot)), decisions: only(lot.data?.layout ?? {}) } };
+});
+
+const FENCE_NAMES: ReadonlySet<string> = new Set(barrierDecisions.map(e => e.key));
+const only = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([k]) => FENCE_NAMES.has(k))) as T;

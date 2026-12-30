@@ -4,9 +4,16 @@
 // to the lowest. A building that won't derive there is drawn as a massing box, so a chunk always shows
 // every building it holds.
 
-import { derive } from '../../levels/derive.js';
+import type { Point2 } from '../../doc/types.js';
+import { bentTo } from '../../levels/barrier.js';
+import { derive, Refusal } from '../../levels/derive.js';
+import { BARRIER_HEIGHT } from '../../levels/layout.js';
+import { standingOn } from '../../stages/layout/fences.js';
 import type { Decisions, Detail, Given, Model, Shape } from '../../levels/types.js';
 
+/** A lot's fences: their strips, each with the ground's height as drawn at both ends of every bay. */
+export interface FenceItem { id: string; strips: { poly: Point2[]; ground: number[] }[]; given: Given; decisions: Decisions }
+/** A building. */
 export interface BuildItem {
   id: string;
   origin: [number, number];
@@ -30,6 +37,9 @@ export interface Built {
   ms: number;
 }
 
+/** how far a fence goes into the ground, where it dips between a bay's ends, m */
+const SUNK = 0.3;
+
 const linear = (c: number) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
 const rgb = (hex: number): [number, number, number] => [linear((hex >> 16) & 255), linear((hex >> 8) & 255), linear(hex & 255)];
 
@@ -42,11 +52,21 @@ class Grow {
   take() { return this.data.slice(0, this.n); }
 }
 
-export function buildChunk(items: BuildItem[], detail: Detail): Built {
+export function buildChunk(items: (BuildItem | FenceItem)[], detail: Detail): Built {
   const t0 = performance.now();
   const out = { solid: [new Grow(), new Grow()], glass: [new Grow(), new Grow()], facade: [new Grow(), new Grow(), new Grow(), new Grow()] };
   let failed = 0;
   for (const it of items) {
+    if ('strips' in it) {
+      for (const { poly, ground } of it.strips) try {
+        const shape = standingOn(poly, BARRIER_HEIGHT);
+        // (as each bay draws it: merged, a long fence couldn't bend)
+        const { raw } = derive('barrier', { footprint: [], context: { sides: [], entrances: [] }, shape, height: BARRIER_HEIGHT, plinth: SUNK, given: it.given, decisions: it.decisions, detail });
+        out.solid[0].push(...bentTo(raw.positions, shape, ground));
+        for (const hex of raw.colours) { const c = rgb(hex); out.solid[1].push(...c, ...c, ...c); }
+      } catch (e) { if (!(e instanceof Refusal)) throw e; failed++; }
+      continue;
+    }
     let model: Model;
     const input = { footprint: [], context: { sides: [], entrances: [] }, shape: it.shape, height: it.height, plinth: it.plinth, given: it.given, decisions: it.decisions, detail };
     try { model = derive('building', input).model; }

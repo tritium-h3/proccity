@@ -172,8 +172,13 @@ export function nearer(A: P2[], i: number, a: number, B: P2[], j: number, b: num
  *  of it out to the outline. Two meet on the line where their faces do. A side against the rest of the building
  *  (`inside`) has no wall, and the others run square up to it. Side 0 of each is its stretch of the outline. */
 export function wallsOf(s: Shape, depth: number[], thick: number): { walls: { shape: Shape; side: number }[]; inner: Shape } {
-  single(s, 'a story');
-  const own = s.poly.map((_, i) => i).filter(i => s.sides[i].facing !== 'inside');
+  return stripsAlong(s, s.poly.map((_, i) => i).filter(i => s.sides[i].facing !== 'inside'), depth, thick);
+}
+
+/** The strips along some of a shape's sides, `depth` and `thick` deep, two that meet divided on the line between them, and
+ *  what's left inside. Side 0 of each is its stretch of the outline. */
+export function stripsAlong(s: Shape, own: number[], depth: number[], thick: number): { walls: { shape: Shape; side: number }[]; inner: Shape } {
+  single(s, 'what has strips along it');
   const walls = own.map(i => {
     const turn = <T>(xs: T[]) => [...xs.slice(i), ...xs.slice(0, i)];
     let w: Shape = { ...s, poly: turn(s.poly), sides: turn(s.sides) };

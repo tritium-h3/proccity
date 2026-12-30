@@ -245,3 +245,9 @@ export function ruleCounts(tree: DerivationNode): Map<string, number> {
   for (const n of nodes(tree)) out.set(n.rule, (out.get(n.rule) ?? 0) + 1);
   return out;
 }
+
+/** What a tree decided of a name, if it did. */
+export function decidedIn(tree: DerivationNode, name: string): Decision | undefined {
+  for (const n of nodes(tree)) for (const d of n.decided) if (d.name === name) return d.value;
+  return undefined;
+}
