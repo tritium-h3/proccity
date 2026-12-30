@@ -46,7 +46,10 @@ export const lots: Stage = {
   block: {
     reads: ['district.type', 'subdistrict.step', LOT_SIZE, LOT_FRONTAGE, LOT_DEPTH, LOT_COUNT],
     make(block, { attr, kernel, settings }) {
-      if (typeof block.attrs['block.zone'] !== 'string') return {};
+      const node = (name: string, kind: string, fp: MultiPolygon, attrs: Settings): RegionNode =>
+        ({ id: childId(block.id, name), name, kind, stage: 'lots', geometry: makeSlab(fp), attrs, children: [] });
+      // A block with no zone has no lots: it's all open ground.
+      if (typeof block.attrs['block.zone'] !== 'string') return { children: new Map([[block.id, [node('open:0', 'open', block.geometry.footprint, {})]]]), counts: { openGround: 1, openHa: area(block.geometry.footprint) / 1e4 } };
       const zone = block.attrs['block.zone'] as Zone, step = Number(attr('subdistrict.step') ?? 9);
       const type = attr('district.type') as Developed | undefined;
       // This block's settings: set on it or above it, else the site's.
@@ -69,8 +72,6 @@ export const lots: Stage = {
         return boxes.some(({ l, b }) => p[0] >= b.minX && p[0] <= b.maxX && p[1] >= b.minZ && p[1] <= b.maxZ && containsPoint(l, p)) ? 'lot' : null;
       };
       const kids: RegionNode[] = [], roads: (string | undefined)[] = [], runs: number[] = [];
-      const node = (name: string, kind: string, fp: MultiPolygon, attrs: Settings): RegionNode =>
-        ({ id: childId(block.id, name), name, kind, stage: 'lots', geometry: makeSlab(fp), attrs, children: [] });
       out.lots.forEach((fp, i) => {
         const edges = edgesOf(fp, on, inBlock);
         const front = frontOf(fp, on, allowedCats, minRun);

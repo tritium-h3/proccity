@@ -55,6 +55,19 @@ describe('blocks stage', () => {
     expect(divided / developed).toBeGreaterThan(0.5);
   }, 120_000);
 
+  it('zones no scrap too small for a lot, and leaves nothing else unzoned', () => {
+    const tree = city(1), typeOf = heldBy(tree, 'district', 'district.type'), stepOf = heldBy(tree, 'subdistrict', 'subdistrict.step');
+    let scraps = 0;
+    walk(tree, n => {
+      if (n.kind !== 'block') return;
+      const scrap = area(n.geometry.footprint) < smallestLot(typeOf(n.id) as Developed, Number(stepOf(n.id))).area;
+      if (scrap) scraps++;
+      expect(n.attrs['block.zone'] === undefined, n.id).toBe(scrap);
+    });
+    expect(scraps).toBe(3);
+    expect(countsOf(tree, 'blocks').scraps).toBe(3);
+  });
+
   it('keeps the partition where collector strips meet at corners (seeds 2 and 4)', () => {
     // Strips cut independently overlapped where an edge collector met a border collector.
     for (const seed of [2, 4]) walk(city(seed), n => {

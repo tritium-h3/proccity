@@ -30,10 +30,10 @@ describe('lots stage', () => {
   });
 
   it('partitions every zoned block into lots (and open ground), each fronting an allowed road', () => {
-    let blocks = 0, lots = 0;
+    let blocks = 0, lots = 0, open = 0;
     walk(city(), n => {
       if (n.kind !== 'block') return;
-      if (!n.attrs['block.zone']) { expect(n.children, n.id).toHaveLength(0); return; }
+      if (!n.attrs['block.zone']) { open++; expect(n.children.map(k => k.kind), n.id).toEqual(['open']); expect(n.children[0].geometry, n.id).toEqual(n.geometry); return; }
       blocks++;
       expect(n.children.length, n.id).toBeGreaterThan(0);
       const edges = (outline(n) + n.children.reduce((m, k) => m + outline(k), 0)) / 2;
@@ -46,6 +46,7 @@ describe('lots stage', () => {
         expect(String(l.attrs.edges).length).toBe(l.geometry.footprint.flat().reduce((m, r) => m + r.length, 0));
       }
     });
+    expect(open).toBeGreaterThan(0);
     expect(blocks).toBeGreaterThan(1000);
     expect(lots).toBeGreaterThan(10_000);
     expect(lots).toBeLessThan(90_000);

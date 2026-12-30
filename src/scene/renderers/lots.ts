@@ -28,7 +28,7 @@ export const renderLots: StageRenderer = (nodes, ctx) => addBridges(tintedTerrai
     case 'arterial': return paint(rgbaOf(ARTERIAL, ALPHA));
     case 'collector': return paint(rgbaOf(COLLECTOR, 1));
     case 'local': return paint(rgbaOf(LOCAL, 1));
-    // Blocks without lots (unzoned) keep their blocks-view look.
+    // (one with no children is drawn before its lots are cut)
     case 'block': return n.children.length ? [] : paint(rgbaOf(UNZONED, ALPHA));
     case 'open': return n.stage === 'lots' ? paint(rgbaOf(OPEN, ALPHA)) : [];
     case 'lot': return paint(nudge(rgbaOf(n.attrs['lot.empty'] === true ? VACANT : ZONE_COLOUR[above.at(-1)!.attrs['block.zone'] as Zone] ?? UNZONED, ALPHA), JITTER * jitterOf(n.id)));
