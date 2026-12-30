@@ -16,9 +16,10 @@ import { deg, drawRoof, eavesOf, faces, halfSpan, highestBreak, HIP_MAX, layout,
 import { clip, inset, isEmpty, nearer, partsOf, prism, setback, shapeFrame, sideAxes, splitAlong, splitHeight, wallsOf } from './shape.js';
 import { Recorder } from './solids.js';
 import { carriedOn, meet, wingsOf, type Wing } from './wings.js';
+import { fits } from './decide.js';
 import { choice, number } from './entries.js';
 import { DECK, followsHeight, goesWith, PARAPET, spanOf, type SeesDeclared } from './stories.js';
-import type { Candidates, Declared, Entry, Join, Level, Opening, P2, RuleKit, Shape, Side, WindowRow, WingPlan } from './types.js';
+import type { Candidates, Decision, Declared, Entry, Join, Level, Opening, P2, RuleKit, Shape, Side, WindowRow, WingPlan } from './types.js';
 
 export const WALLS: Record<string, number> = {
   white: 0xece8df, cream: 0xe6d9b8, sage: 0xa9b59a, blue: 0x8fa3b3, red: 0xa65446, gray: 0x9a9c99,
@@ -190,6 +191,7 @@ const widest = (f: (s: Style) => readonly number[]): [number, number] => { const
 export const houseDecisions: Entry[] = [
   number('house.overhang', 'Eaves overhang', widest(s => s.overhang), 0.05, 'm', { help: 'How far the eaves reach past the walls' }),
   number('body.stories', 'Stories', widest(s => s.stories), 1, undefined, { setAt: 'layout', help: 'How many stories a house has below its roof' }),
+  number('wing.stories', 'Wing stories', widest(s => s.stories), 1, undefined, { help: 'How many stories the smaller wings of an L- or T-shaped house have: as many as the main one, or fewer' }),
   number('body.story-height', 'Story height', STORY, 0.1, 'm', { setAt: 'layout', help: 'Floor to floor, in a house' }),
   choice('wall.color', 'Wall color', Object.keys(WALLS), { help: 'The color of the outside walls' }),
   choice('wall.window-style', 'Windows', Object.keys(WINDOWS), { help: 'How large the windows are, and how close together' }),
@@ -269,18 +271,33 @@ export const houseLevels: Record<string, Level> = {
     // What every wall shares, so made here.
     k.decide('wall.color', choices(style.walls));
     k.decide('wall.window-style', choices(style.windows));
-    const own = ws.map(() => n), hand = (w: Wing, i: number) => ({
-      'wing.setback': w.setback, 'wing.over': w.over, ...(w.ridge ? { 'wing.ridge': w.ridge } : {}), 'wing.stories': own[i], 'wing.reach': i ? reachOf(forms, w, ridge, style) : reach,
-    });
-    if (!several) { k.add('wing', s, hand(main, 0)); return; }
+    if (!several) { k.add('wing', s, { 'wing.setback': main.setback, 'wing.over': main.over, 'wing.stories': n, 'wing.reach': reach }); return; }
+    // How many stories the smaller wings have: a lower one's roof stops under the main one's eaves, at the steepest that usually is.
+    const under = (w: Wing, x: number, high: (f: string) => number) => x === n || forms.some(f => high(f) <= (n - x) * h + 1e-9);
+    const steepestOf = (f: string): Slopes | null => (f === 'mansard' ? null : { form: f, lower: 0, rise: 0, upper: 0, pitch: Math.max(style.pitch[0], Math.min(style.pitch[1], mostPitch(f, [{ ...overOf(main), top: s.low + n * h, high: s.high }]))) });
+    const usually = (w: Wing, f: string) => { const at = steepestOf(f); return at ? roofTop(overOf(w), at) : reachOf([f], w, ridge, style); };
+    const may = (w: Wing): Candidates => ({ values: Array.from({ length: n }, (_, i) => n - i).filter(x => under(w, x, f => needs(f, [w], ridge, style)))
+      .map(value => (under(w, value, f => usually(w, f)) ? { value, weight: value === n ? 7 : 3 / (n - 1) } : { value, unusual: true })) });
+    const others = ws.slice(1), each = others.map(may), all = { values: (each[0] as { values: { value: Decision; weight?: number; unusual?: boolean }[] }).values.filter(v => each.every(c => fits(c, v.value))) };
+    const lower = Number(k.decide('wing.stories', all));
+    const pieces = ws.map(w => ({ rule: 'wing', shape: w.shape })), told = k.inside(pieces), roofs = k.inside(pieces, 'roof');
+    const own = ws.map((_, i) => (i ? Number(told[i]['wing.stories'] ?? lower) : n));
+    others.forEach((_, i) => { if (!fits(each[i], own[i + 1])) k.refuse(`a wing of ${own[i + 1]} stories doesn't fit under the eaves`); });
     // Roofs that meet are alike: what a roof decides is decided for all of them.
-    const spaces = ws.map((w, i): Space => ({ ...overOf(w), top: s.low + own[i] * h, high: s.high }));
+    const spaces = ws.map((w, i): Space => ({ ...overOf(w), top: s.low + own[i] * h, high: own[i] < n ? s.low + n * h : s.high }));
     k.decide('roof.color', choices(style.roofColors));
-    const slopes = slope(String(k.decide('roof.form', roofForms(style, ws, spaces[0]))), k, spaces);
-    meet(ws, AIR, (_, i) => ({ top: spaces[i].top, high: spaces[i].top + roofTop(spaces[i], slopes) })).forEach((w, i) => k.add('wing', w.shape, hand(w, i)));
+    const form = String(k.decide('roof.form', roofForms(style, ws, spaces))), slopes = slope(form, k, spaces);
+    const colors = (i: number) => { const wall = told[i]['wall.color'], roof = roofs[i]['roof.color'] ?? told[i]['roof.color']; return wall === undefined && roof === undefined ? {} : { colors: { ...(wall ? { wall: String(wall) } : {}), ...(roof ? { roof: String(roof) } : {}) } }; };
+    meet(ws, AIR, (_, i) => ({ top: spaces[i].top, high: spaces[i].top + roofTop(spaces[i], slopes), ...colors(i) })).forEach((w, i) => k.add('wing', w.shape, {
+      'wing.setback': w.setback, 'wing.over': w.over, 'wing.ridge': w.ridge!, 'wing.stories': own[i], 'wing.reach': roofTop(spaces[i], slopes), 'wing.form': form, 'wing.slopes': [slopes.pitch, slopes.lower, slopes.rise, slopes.upper],
+      ...(i ? { 'wing.fits': (each[i - 1] as { values: { value: Decision }[] }).values.map(v => Number(v.value)) } : {}),
+    }));
   },
   // One wing: its stories, and the roof space over them.
   wing(s, k) {
+    // (settled by the house, which tells the others; shown and set here too)
+    const fit = k.attr('wing.fits') as number[] | undefined;
+    if (fit) k.decide('wing.stories', { values: fit.map(value => ({ value })) });
     const n = Number(k.attr('wing.stories')), h = Number(k.attr('body.story-height')), reach = Number(k.attr('wing.reach')), over = s.high - s.low - n * h;
     const [walls, space, air] = over - reach > 0.01 ? splitHeight(s, [n * h, reach, '1r']) : splitHeight(s, [n * h, '1r']);
     splitHeight(walls, Array(n).fill(h)).forEach(st => k.add('story', st, { 'story.depth': nums(k, 'wing.setback').map(m => m + AIR) }));
@@ -388,8 +405,11 @@ export const houseLevels: Record<string, Level> = {
       const style = styleOf(k);
       k.decide('roof.color', choices(style.roofColors));
       if (style.flat) return { values: [{ value: 'flat' }] };
+      // roofs that meet are alike
+      const alike = k.attr('wing.form');
+      if (alike !== undefined) return { values: [{ value: String(alike) }] };
       const w = wingOf(s, k);
-      return roofForms(style, [w], { ...overOf(w, ridgeOf(k)), top: s.low, high: s.high });
+      return roofForms(style, [w], [{ ...overOf(w, ridgeOf(k)), top: s.low, high: s.high }]);
     },
     forms: { gable: sloped('gable'), hip: sloped('hip'), mansard: sloped('mansard'), flat },
   },
@@ -425,8 +445,9 @@ function alongJoins(s: Shape, joins: Join[] = s.sides[0]?.joins ?? []): { piece:
 function drawJoin(s: Shape, k: RuleKit, wing: WingPlan) {
   const r = new Recorder(), poly = faces(wing.poly, wing.line), depth = k.attr('wall.depth'), o = depth === undefined ? -1 : outOf(s, k);
   const space = o < 0 ? s : inset(s, o, Number(depth)).front;
-  if (s.low < wing.top - 1e-6) prism(r, { ...s, poly }, k.attr('join.footing') ? FOUNDATION : wallColor(k), 'solid', s.low, Math.min(s.high, wing.top));
-  if (wing.high > wing.top + 1e-6 && s.high > wing.top + 1e-6) drawRoof(r, wing, slopesOf(k), wallColor(k), roofColor(k));
+  const wall = WALLS[wing.colors?.wall ?? ''] ?? wallColor(k), roof = ROOFS[wing.colors?.roof ?? ''] ?? roofColor(k);
+  if (s.low < wing.top - 1e-6) prism(r, { ...s, poly }, k.attr('join.footing') ? FOUNDATION : wall, 'solid', s.low, Math.min(s.high, wing.top));
+  if (wing.high > wing.top + 1e-6 && s.high > wing.top + 1e-6) drawRoof(r, wing, slopesOf(k), wall, roof);
   r.into(k.m, space);
 }
 
@@ -435,27 +456,33 @@ const slopesOf = (k: RuleKit): Slopes => ({ form: String(k.attr('roof.form')), p
 /** A roof over a wing, from the top of its walls to the top of its space. */
 interface Space extends Over { top: number; high: number }
 
-/** The roof forms that fit over a house's wings, in the main one's space. */
-const roofForms = (style: Style, ws: Wing[], { top, high, ridge }: Space) =>
-  ({ values: formsFor(style, ws).filter(f => needs(f, ws, ridge, style) <= high - top + 1e-9).map(value => ({ value, weight: style.roofs[value] })) });
+/** The roof forms that fit over a house's wings, each in its space. */
+const roofForms = (style: Style, ws: Wing[], spaces: Space[]) =>
+  ({ values: formsFor(style, ws).filter(f => ws.every((w, i) => needs(f, [w], spaces[i].ridge, style) <= spaces[i].high - spaces[i].top + 1e-9)).map(value => ({ value, weight: style.roofs[value] })) });
+
+/** The steepest whole degree a gable or a hip may be over every wing at once. */
+const mostPitch = (form: string, spaces: Space[]): number => Math.floor(Math.min(...spaces.map(s => {
+  if (form === 'hip') return deg(Math.atan((s.high - (s.top + SLAB)) / halfSpan(eavesOf(s.poly, s.line, s.over), s.ridge)));
+  const W = faces(s.poly, s.line), o = Math.max(...s.over);
+  return steepest(p => layout(W, s.ridge, p, o, 0).top, s.high - s.top);
+})) + 1e-6);
 
 /** Settles how steep a form is, over every wing at once. */
 function slope(form: string, k: RuleKit, spaces: Space[]): Slopes {
-  const style = styleOf(k), out: Slopes = { form, pitch: 0, lower: 0, rise: 0, upper: 0 }, least = (f: (s: Space) => number) => Math.min(...spaces.map(f));
-  if (form === 'gable') {
-    const most = least(s => { const W = faces(s.poly, s.line), o = Math.max(...s.over); return steepest(p => layout(W, s.ridge, p, o, 0).top, s.high - s.top); });
-    out.pitch = Number(k.decide('roof.pitch', steep(k, style.pitch[0], Math.min(style.pitch[1], Math.floor(most + 1e-6)))));
-  } else if (form === 'hip') {
-    const most = least(s => deg(Math.atan((s.high - (s.top + SLAB)) / halfSpan(eavesOf(s.poly, s.line, s.over), s.ridge))));
-    out.pitch = Number(k.decide('roof.pitch', steep(k, style.pitch[0], Math.min(style.pitch[1], HIP_MAX, Math.floor(most + 1e-6)))));
-  } else {
-    const eaves = (s: Space) => eavesOf(s.poly, s.line, s.over);
-    out.lower = Number(k.decide('roof.lower-pitch', range(MANSARD.lower[0], MANSARD.lower[1], 1, 70)));
-    const tallest = least(s => highestBreak(eaves(s), s.ridge, out.lower, s.high - s.top));
-    out.rise = Number(k.decide('roof.break', range(MANSARD.break[0], Math.min(MANSARD.break[1], Math.floor(tallest * 10) / 10), 0.1, 2.6)));
-    const most = least(s => deg(Math.atan((s.high - (s.top + SLAB) - out.rise) / halfSpan(faces(eaves(s), out.rise / Math.tan(rad(out.lower))), s.ridge))));
-    out.upper = Number(k.decide('roof.upper-pitch', steep(k, MANSARD.upper[0], Math.min(MANSARD.upper[1], Math.floor(most + 1e-6)))));
+  const style = styleOf(k), out: Slopes = { form, pitch: 0, lower: 0, rise: 0, upper: 0 }, alike = k.attr('wing.slopes') as number[] | undefined;
+  // (the house has settled it for roofs that meet)
+  const settle = (name: string, i: number, c: () => Candidates) => Number(k.decide(name, alike ? { values: [{ value: alike[i] }] } : c()));
+  if (form !== 'mansard') {
+    out.pitch = settle('roof.pitch', 0, () => steep(k, style.pitch[0], Math.min(style.pitch[1], ...(form === 'hip' ? [HIP_MAX] : []), mostPitch(form, spaces))));
+    return out;
   }
+  const eaves = (s: Space) => eavesOf(s.poly, s.line, s.over);
+  out.lower = settle('roof.lower-pitch', 1, () => range(MANSARD.lower[0], MANSARD.lower[1], 1, 70));
+  out.rise = settle('roof.break', 2, () => range(MANSARD.break[0], Math.min(MANSARD.break[1], Math.floor(Math.min(...spaces.map(s => highestBreak(eaves(s), s.ridge, out.lower, s.high - s.top))) * 10) / 10), 0.1, 2.6));
+  out.upper = settle('roof.upper-pitch', 3, () => {
+    const most = Math.min(...spaces.map(s => deg(Math.atan((s.high - (s.top + SLAB) - out.rise) / halfSpan(faces(eaves(s), out.rise / Math.tan(rad(out.lower))), s.ridge)))));
+    return steep(k, MANSARD.upper[0], Math.min(MANSARD.upper[1], Math.floor(most + 1e-6)));
+  });
   return out;
 }
 

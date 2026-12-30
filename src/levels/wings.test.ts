@@ -3,6 +3,7 @@ import { group, withPlans } from './compound.js';
 import { derive, nodes, type DerivationNode } from './derive.js';
 import { drawRoof, type Slopes } from './roofs.js';
 import { LEVELS } from './library.js';
+import { partsIn } from './parts.js';
 import { carriedOn } from './wings.js';
 import { sideAxes, splitHeight } from './shape.js';
 import { ModelBuilder } from './mesh.js';
@@ -85,8 +86,66 @@ describe('houses with wings', () => {
       for (const w of rest) expect(gapIn(raw, main.shape, w.shape, back, ys), name).toBeNull();
     }
   });
+
+  it('may have lower wings, in every form, whose roofs stop under the main one\'s eaves', () => {
+    for (const [name, shape] of Object.entries(PLANS)) for (const [form, given] of FORMS) {
+      const at = `${name}, ${form}`, { raw, tree } = build(shape, { ...given, 'body.stories': 2, 'wing.stories': 1 }, 0.3, 10), [main, ...rest] = all(tree, 'wing');
+      expect(all(tree, 'story'), at).toHaveLength(2 + rest.length);
+      const eaves = 2 * Number(all(tree, 'body')[0].attrs['body.story-height']);
+      for (const w of rest) {
+        expect(w.attrs['wing.stories'], at).toBe(1);
+        for (let t = 0; t < raw.positions.length; t += 3) if (inside(w.shape.poly, raw.positions[t], raw.positions[t + 2])) expect(raw.positions[t + 1], at).toBeLessThanOrEqual(eaves + 1e-3);
+        const back = (s: Shape, side: number, y: number) => ([main, ...rest].find(x => x.shape === s)!.attrs['wing.setback'] as number[])[side] + (y > 0 ? 0.06 : 0);
+        expect(gapIn(raw, main.shape, w.shape, back, [0.35, -0.15]), at).toBeNull();
+      }
+      // its roof is carried on to the main wall: no window of an upper story stands in it
+      for (const j of all(tree, 'join')) expect(j.children, at).toHaveLength(0);
+      expect(closedAndOutward(raw), at).toBeNull();
+      expect(tiling(tree), at).toBeNull();
+      expect(drawsWithin(tree, raw), at).toBeNull();
+    }
+  });
+
+  it('draws lower wings for some, alike on both sides of a T, and never higher ones', () => {
+    let lower = 0, several = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const { tree } = build(Object.values(PLANS)[seed % 6], {}, 0, 8 + (seed % 4), seed), [main, ...rest] = all(tree, 'wing');
+      const n = Number(main.attrs['wing.stories']), own = new Set(rest.map(w => Number(w.attrs['wing.stories'])));
+      if (n < 2 || !rest.length) continue;
+      several++;
+      expect(own.size).toBe(1);
+      expect(Math.max(...own)).toBeLessThanOrEqual(n);
+      if (Math.min(...own) < n) lower++;
+    }
+    expect(several).toBeGreaterThan(80);
+    expect(lower / several).toBeGreaterThan(0.08);
+    expect(lower / several).toBeLessThan(0.4);
+  });
+
+  it('takes a user\'s stories and colors on one wing, and refuses a roof there unlike the others', () => {
+    const on = (piece: string, name: string, value: Decision) => derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape: PLANS['a T with a wide stem'], plinth: 0, height: 10,
+      given: { 'block.zone': 'LR', 'building.style': 'craftsman', 'body.stories': 2, 'roof.form': 'gable', [name]: [{ value, by: 'user', piece }] } });
+    const one = on('wing:left', 'wing.stories', 1), got = Object.fromEntries(partsIn(one.tree).map(p => [p.path, p.node.attrs['wing.stories']]));
+    expect(one.missing).toEqual([]);
+    expect(got).toMatchObject({ 'wing:main': 2, 'wing:left': 1, 'wing:right': 2 });
+    expect(tiling(one.tree)).toBeNull();
+    expect(() => on('wing:left', 'wing.stories', 3)).toThrow(/eaves/);
+    expect(() => on('wing:left/roof', 'roof.pitch', 26)).toThrow(/roof.pitch/);
+    // a wing of its own color keeps it to the main wall
+    const painted = on('wing:right', 'wall.color', 'brown');
+    expect(all(painted.tree, 'join').some(n => (n.attrs['join.wing'] as WingPlan).colors?.wall === 'brown')).toBe(true);
+  });
+
+  it('names wings for the way they stand out, and a house of one has no such step', () => {
+    const names = (s: Shape) => partsIn(build(s).tree).map(p => p.label);
+    expect(names(PLANS['a T'])).toEqual(expect.arrayContaining(['main wing', 'front wing']));
+    expect(names(PLANS['an L with a wide stem'])).toEqual(expect.arrayContaining(['main wing', 'right wing']));
+    expect(names(box(0, 12, 0, 8)).some(n => n.includes('wing'))).toBe(false);
+    expect(names(box(0, 12, 0, 8))).toEqual(expect.arrayContaining(['floor 1', 'roof']));
+  });
 });
 
+const inside = (poly: P2[], x: number, z: number) => poly.every((_, i) => { const { a, n } = sideAxes(poly, i); return (x - a[0]) * n[0] + (z - a[1]) * n[1] < -1e-3; });
 const centerOf = (ps: P2[]): P2 => [ps.reduce((t, p) => t + p[0], 0) / ps.length, ps.reduce((t, p) => t + p[1], 0) / ps.length];
 
 /** Where a part that runs into another has a side wall that isn't at its line all the way from its own corner to the other's face,

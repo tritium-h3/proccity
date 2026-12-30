@@ -163,8 +163,10 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
         node.attrs[name] = value;
         node.decided.push({ name, value: typeof d === 'number' ? d : value, candidates: options, adjusted: false, above: typeof d === 'number', left: true, ...(by ? { user: by } : {}) });
       };
+      const inside = (pieces: { rule: string; shape: Shape }[], further = ''): Attrs[] =>
+        (onPiece.size ? stepsOf(shape, pieces, front).map(s => (s && onPiece.get(joinPath(joinPath(path, s.seg), further))) ?? {}) : pieces.map(() => ({})));
       const kit = {
-        plinth: input.plinth, attr: (k: string) => attrOf(node, k), decide, left, refuse, declared, m, detail: input.detail ?? 'full',
+        plinth: input.plinth, attr: (k: string) => attrOf(node, k), decide, left, refuse, declared, inside, m, detail: input.detail ?? 'full',
         add: (r: string, s: Shape, a: Attrs = {}) => { if (!isEmpty(s)) pending.push([r, s, a]); },
       };
       try {

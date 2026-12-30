@@ -12,10 +12,10 @@ import { givenOn, without } from '../layout/stage.js';
 export const forRole = (given: Given, role: unknown): Given =>
   (role === 'garage' && HEIGHT_PARTS.some(n => n in given) ? Object.fromEntries(Object.entries(given).filter(([n]) => !HEIGHT_PARTS.includes(n))) : given);
 
-/** The stories a lot's layout settled for one of its buildings. (A strip mall's pads are lower than the mall: one story, their own.) */
+/** The stories a lot's layout settled for one of its buildings: a house's in all its wings, since the lot counted its floors whole. (A strip mall's pads are lower than the mall: one story, their own.) */
 export const storiesFor = (layout: Decisions, b: { role: unknown; height: number }, all: { role: unknown; height: number }[]): Decisions =>
   (b.role === 'main' && b.height >= Math.max(...all.filter(x => x.role === 'main').map(x => x.height)) - 1e-6
-    ? Object.fromEntries(Object.entries(layout).filter(([n]) => STORY_COUNTS.has(n))) : {});
+    ? { ...Object.fromEntries(Object.entries(layout).filter(([n]) => STORY_COUNTS.has(n))), ...('body.stories' in layout ? { 'wing.stories': layout['body.stories'] } : {}) } : {});
 
 export interface Described { origin: [number, number]; shape: Shape; given: Given; decisions: Decisions }
 

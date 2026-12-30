@@ -25,6 +25,7 @@ export const LEVEL_IS: Readonly<Record<string, string>> = {
   stack: 'a building’s stories, one on another, sorted by use',
   house: 'a building in a house style',
   body: 'a house from its base up, roof included',
+  wing: 'one arm of a house: an L or T has several, each with its own stories and roof',
   roof: 'what covers a building',
   wall: 'one side of a story',
   barrier: 'a fence or hedge along a lot line',

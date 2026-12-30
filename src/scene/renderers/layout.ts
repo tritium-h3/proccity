@@ -72,7 +72,7 @@ export const renderLayout: StageRenderer = (nodes, ctx) => standing(nodes, ctx, 
 
 /** A box's bands from the ground up, by use (a mixed-use building shows its ground floor's use below
  *  the rest), and its top's color. */
-export interface Bands { bands: { to: number | null; color: string | number }[]; top: string | number; /** how high it's built, where that's short of its height */ height?: number }
+export interface Bands { bands: { to: number | null; color: string | number }[]; top: string | number; /** how high it's built, where that's short of its height */ height?: number; /** its wings, where some are lower: each one's outline, and how high it's built */ wings?: { ring: Ring; height: number }[] }
 export function bandsByUse(b: RegionNode, zone: string): Bands {
   const uses = zone.slice(1);
   if (b.attrs.role === 'garage') return { bands: [{ to: null, color: USE.garage }], top: USE.garage };
@@ -104,25 +104,28 @@ export function boxMesh(buildings: Stood[], heightAt: (x: number, z: number) => 
   for (const { building: b, look: { bands: look } } of buildings) {
     starts.push(pos.length / 9);
     ids.push(b.id);
-    const { high: floor, low } = groundUnder(b.geometry.footprint, heightAt), base = low - 0.3, top = floor + Math.min(Number(b.attrs.height ?? 6), look.height ?? Infinity);
-    let lo = base;
-    for (const band of look.bands) {
-      const hi = band.to === null ? top : Math.min(top, floor + band.to);
-      if (hi <= lo) continue;
-      colour.set(band.color);
-      for (const [outer, ...holes] of b.geometry.footprint) {
-        if (!outer || outer.length < 3) continue;
-        walls(outer, lo, hi, true);
-        for (const h of holes) walls(h, lo, hi, false);
+    const { high: floor, low } = groundUnder(b.geometry.footprint, heightAt), base = low - 0.3, full = Math.min(Number(b.attrs.height ?? 6), look.height ?? Infinity);
+    const boxes = look.wings?.map(w => ({ footprint: [[w.ring]], top: floor + Math.min(full, w.height) })) ?? [{ footprint: b.geometry.footprint, top: floor + full }];
+    for (const { footprint, top } of boxes) {
+      let lo = base;
+      for (const band of look.bands) {
+        const hi = band.to === null ? top : Math.min(top, floor + band.to);
+        if (hi <= lo) continue;
+        colour.set(band.color);
+        for (const [outer, ...holes] of footprint) {
+          if (!outer || outer.length < 3) continue;
+          walls(outer, lo, hi, true);
+          for (const h of holes) walls(h, lo, hi, false);
+        }
+        lo = hi;
       }
-      lo = hi;
-    }
-    colour.set(look.top).multiplyScalar(0.9);
-    for (const [outer, ...holes] of b.geometry.footprint) {
-      if (!outer || outer.length < 3) continue;
-      const all = [...outer, ...holes.flat()];
-      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(outer.map(([x, z]) => new THREE.Vector2(x, z)), holes.map(h => h.map(([x, z]) => new THREE.Vector2(x, z)))))
-        tri([all[i][0], top, all[i][1]], [all[j][0], top, all[j][1]], [all[k][0], top, all[k][1]], [0, 1, 0]);
+      colour.set(look.top).multiplyScalar(0.9);
+      for (const [outer, ...holes] of footprint) {
+        if (!outer || outer.length < 3) continue;
+        const all = [...outer, ...holes.flat()];
+        for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(outer.map(([x, z]) => new THREE.Vector2(x, z)), holes.map(h => h.map(([x, z]) => new THREE.Vector2(x, z)))))
+          tri([all[i][0], top, all[i][1]], [all[j][0], top, all[j][1]], [all[k][0], top, all[k][1]], [0, 1, 0]);
+      }
     }
   }
   const geometry = new THREE.BufferGeometry();

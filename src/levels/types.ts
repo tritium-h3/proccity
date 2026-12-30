@@ -67,6 +67,8 @@ export interface WingPlan {
   /** where its walls end and its roof begins, and the top of that (the same: a flat roof, over all the parts alike) */
   top: number;
   high: number;
+  /** its own colors, where they aren't the building's */
+  colors?: { wall?: string; roof?: string };
 }
 /** Where another part stands against a side, and (once it's settled) what stands there. */
 export interface Join extends Span { wing?: WingPlan }
@@ -245,6 +247,9 @@ export interface RuleKit {
   /** a decision that's what the others in its sum leave (`sum.ts`): its value, neither drawn nor stored. Refuses if
    *  something else is declared for it (`within`: how near counts as the same, 0.05 unless given). */
   left(name: string, value: number, options: Candidates, within?: number): void;
+  /** what users declared on each of the pieces this one is about to hand on, where others must know it too (how many
+   *  stories a wing has, for the wing it runs into); `further`: on the piece of that name in it */
+  inside(pieces: { rule: string; shape: Shape }[], further?: string): Attrs[];
   /** this piece can't be built: why */
   refuse(reason: string): never;
   /** hand a piece to a rule (`void` draws nothing), setting attributes on it */

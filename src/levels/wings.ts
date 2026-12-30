@@ -91,7 +91,7 @@ export function wingsOf(s: Shape, margins: (sides: Side[]) => number[], over: (s
 }
 
 /** The wings, each told what stands against it: its plan, given how far in the walls' faces are from their line. */
-export function meet(wings: Wing[], air: number, heights: (w: Wing, i: number) => { top: number; high: number }): Wing[] {
+export function meet(wings: Wing[], air: number, heights: (w: Wing, i: number) => Pick<WingPlan, 'top' | 'high' | 'colors'>): Wing[] {
   if (wings.length < 2) return wings;
   const [{ shape }] = wings, all: Shape = { poly: [], low: shape.low, high: shape.high, sides: [], parts: wings.map(w => w.shape) };
   const met = withPlans(all, (_, i): WingPlan => ({ poly: carriedOn(wings[i].shape), line: wings[i].setback.map(x => x + air), over: wings[i].over, ridge: wings[i].ridge!, ...heights(wings[i], i) }));
