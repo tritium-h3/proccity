@@ -5,7 +5,7 @@ import { near, pruneStages, related } from '../doc/tree.js';
 import type { CityDoc, Override, RegionData, RegionNode } from '../doc/types.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { makeSlab } from '../grammar/slab.js';
-import { readdressed } from '../stages/lots/address.js';
+import { renumbered } from '../stages/lots/address.js';
 import type { Stage } from '../stages/types.js';
 import { hadOf } from './blocks.js';
 import { beforeOf, type GenerateRequest, type GenerateResult } from './generate.js';
@@ -102,9 +102,6 @@ export function answer({ tree, made, ...rest }: GenerateResult, run: Run, stages
   };
   return { ...rest, tree: told(top)[0], blocks };
 }
-
-/** A block left as it was, with its streets' numbers as they now are. */
-const renumbered = (b: RegionNode, now: RegionNode): RegionNode => (JSON.stringify(b.data?.sides) === JSON.stringify(now.data?.sides) ? b : readdressed(b, now.data!.sides!));
 
 /** What's made anew, with everything in it that came out the same kept as the very object it was. */
 function sharing(was: unknown, now: unknown): unknown {

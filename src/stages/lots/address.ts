@@ -34,3 +34,6 @@ export function readdressed(block: RegionNode, sides: OutlineSide[]): RegionNode
   const now = addressed(sides, lots.map(l => ({ at: centroid(l.geometry.footprint), road: roads.get(nameOf(l)) }))), of = new Map(lots.map((l, i) => [l, now[i]]));
   return { ...block, data: { ...block.data, sides }, children: block.children.map(c => { const a = of.get(c); return !a || a === c.attrs.address ? c : { ...c, attrs: { ...c.attrs, address: a } }; }) };
 }
+
+/** A block left as it was, with its streets' numbers as they now are. */
+export const renumbered = (was: RegionNode, now: RegionNode): RegionNode => (JSON.stringify(was.data?.sides) === JSON.stringify(now.data?.sides) ? was : readdressed(was, now.data!.sides!));

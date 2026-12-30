@@ -9,6 +9,7 @@ import type { CityDoc, Override, RegionNode, StageReport } from '../doc/types.js
 import type { Declarations } from '../levels/types.js';
 import { checkPartition } from '../grammar/partition.js';
 import { resolveAttr, settingsOf, settled } from '../stages/settings.js';
+import { renumbered } from '../stages/lots/address.js';
 import type { Counted, GaveUp, Stage, StageInput } from '../stages/types.js';
 import { settingNamed } from '../stages/values.js';
 import { PARAMETER } from '../stages/declared.js';
@@ -193,7 +194,7 @@ function* without(was: GenerateResult, removed: { name: string; kind: string }[]
   if (run.block === null && !handsOut(run, stages)) return { ...result, made: was.made, kept: was.kept };
   const before = new Map<string, RegionNode>(), first = new Set(was.made);
   walk(was.tree, n => { if (n.kind === 'block' && first.has(n.id)) before.set(n.id, n); });
-  const same = again.kept.filter(id => first.has(id)), put = (n: RegionNode) => { if (n.kind === 'block') return; n.children = n.children.map(c => (same.includes(c.id) ? before.get(c.id)! : c)); n.children.forEach(put); };
+  const same = again.kept.filter(id => first.has(id)), put = (n: RegionNode) => { if (n.kind === 'block') return; n.children = n.children.map(c => (same.includes(c.id) ? renumbered(before.get(c.id)!, c) : c)); n.children.forEach(put); };
   if (same.length) put(result.tree);
   return { ...result, made: [...again.made, ...same], kept: again.kept.filter(id => !first.has(id)) };
 }
