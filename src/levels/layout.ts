@@ -17,7 +17,7 @@ import { houseRoof, STYLES } from './house.js';
 import { buildsToPark, heightsWithin, leastParking, parkingPer, reaching, SPACE, spacesFor, spacesPer, spanDeclared, storiesPossible, usualCounts, usualStory } from './amounts.js';
 import { goesWith, heightIn, heightNeeds, leftOf, partsFor, settleStories, withStories, type SeesDeclared, type Span, type StoryLimit, type Use } from './stories.js';
 import { adds, heldTo, settle, type Part } from './sum.js';
-import type { Candidates, EntranceKind, Entry, Level, P2, Rule, RuleKit, Shape, Side, Start } from './types.js';
+import type { Candidates, EntranceKind, Entry, Level, P2, Rule, RuleKit, Shape, Side, Start, Declared } from './types.js';
 
 /** The level the main building and the garage are handed to: boxes until the buildings stage. */
 const BUILDING = 'massing';
@@ -261,6 +261,8 @@ export function meanDepth(s: Shape, whole: number, f = streetSides(s)[0]?.i): nu
 /** A lot's area: all of it, though a concave one is laid out on part of it (then it's handed down as `lot.area`). */
 const lotArea = (s: Shape, k: RuleKit) => Number(k.declared('lot.area') ?? Math.abs(area(s.poly)));
 
+/** the widest a house's roof is given room to span, m */
+export const ROOF_SPAN = 12;
 /** Why a yard, a depth or a width can't be what it's declared: it's told with the lot's own size. */
 const SMALL = { wide: (W: number) => `too narrow to build on (${W.toFixed(1)} m wide)`, deep: (D: number) => `too shallow to build on (${D.toFixed(1)} m deep)` };
 const DEPTH_PARTS = ['layout.setback', 'layout.building-depth', 'layout.back-yard'], WIDTH_PARTS = ['layout.building-width', 'layout.left-yard', 'layout.right-yard'];
@@ -314,7 +316,9 @@ const layout: Rule = (s, k) => {
   }
 
   // Party walls: only H zones may have them, and a row's lots must agree, so the block decides. A walled side has no yard.
-  const says = (name: string) => k.declared(name), yardGoes = (side: string, w: number) => goesWith(w ? { min: w, max: Infinity } : [0], says(`layout.${side}-yard`));
+  // (asked thousands of times: looked up once)
+  const known = new Map<string, Declared | undefined>(), says = (name: string) => { if (!known.has(name)) known.set(name, k.declared(name)); return known.get(name); };
+  const yardGoes = (side: string, w: number) => goesWith(w ? { min: w, max: Infinity } : [0], says(`layout.${side}-yard`));
   const wallsAt = (w: string) => ({ left: w === 'left' || w === 'both', right: w === 'right' || w === 'both' });
   const walls = String(k.decide('layout.party-wall', { values: (zone[0] === 'H' ? ['none', 'left', 'right', 'both'] : ['none'])
     .filter(w => (['left', 'right'] as const).every(x => yardGoes(x, wallsAt(w)[x] ? 0 : YARD_MIN)) || w === 'none').map(value => ({ value, weight: value === 'none' ? 1 : 0 })) }));
@@ -373,9 +377,11 @@ const layout: Rule = (s, k) => {
   const maxHeight = spanDeclared(says('layout.height'))?.[1] ?? Infinity, houseSays = says('building.style');
   const houseCounts = [...new Set(Object.entries(STYLES).filter(([name, x]) => !x.flat && goesWith([name], houseSays)).flatMap(([, x]) => x.stories))].filter(n => goesWith([n], says('body.stories'))).sort((x, y) => x - y);
   const counts: Span = !floors ? [1, 1] : P.house ? [houseCounts[0] ?? 1, houseCounts.at(-1) ?? 1] : storiesPossible(zone, says, Math.min(150, s.high, maxHeight));
-  // (nearest a building of the usual height and footprint both: taller and larger alike, never a needle)
-  const usually = P.house ? 2 : Math.max(1, P.height.fallback / usualStory(zone, says)), base = Math.min(P.wide, widest - 2 * YARD_MIN) * P.depth.fallback, likely = floors ? Math.sqrt(usually * floors[0] / base) : 1;
-  const stories: (number | null)[] = exact ? (P.house ? houseCounts : Array.from({ length: Math.max(0, counts[1] - counts[0] + 1) }, (_, i) => counts[0] + i)).sort((x, y) => Math.abs(Math.log(x / likely)) - Math.abs(Math.log(y / likely)) || x - y) : [null];
+  // (nearest a building of the usual height and footprint both: taller and larger alike, never a needle, after those that fill a height declared)
+  const usually = P.house ? 2 : Math.max(1, P.height.fallback / usualStory(zone, says)), base = Math.min(P.wide, widest - 2 * YARD_MIN) * P.depth.fallback, told = says('layout.height'), likely = floors ? Math.sqrt(usually * floors[0] / base) : 1;
+  /** how far a height declared is from what so many stories usually take */
+  const short = (n: number) => { const h = typeof told === 'number' && !P.house ? heightsWithin(zone, says, [{ per: () => 1, span: [n, n], firm: true }]) : null; return h && typeof told === 'number' ? Math.max(0, h[0] - told, told - h[1]) : 0; };
+  const stories: (number | null)[] = exact ? (P.house ? houseCounts : Array.from({ length: Math.max(0, counts[1] - counts[0] + 1) }, (_, i) => counts[0] + i)).map(n => ({ n, short: short(n), off: Math.abs(Math.log(n / likely)) })).sort((x, y) => x.short - y.short || x.off - y.off || x.n - y.n).map(x => x.n) : [null];
   const footprintFor = (r: Row, N: number | null): Span | null => {
     if (!cover && !floors) return null;
     const shed = r.garage === 'detached' ? DRIVE * GARAGE.depth : 0, out: [number, number] = [0, Infinity];
@@ -393,9 +399,14 @@ const layout: Rule = (s, k) => {
    *  place to place); and where in a stretch of setbacks it can be so wide. */
   // (on the half meters a setback is drawn on)
   const steps = (t0: number, t1: number, n = 24) => (t1 > t0 ? [...new Set(Array.from({ length: n + 1 }, (_, i) => Math.min(t1, Math.ceil((t0 + ((t1 - t0) * i) / n) * 2 - 1e-6) / 2)))] : [t0]);
+  const wides = new Map<string, number>();
   const wideAt = (r: Row, t: number, deep: number) => {
+    const key = `${r.parking} ${r.garage} ${r.lane} ${t} ${deep}`, was = wides.get(key);
+    if (was !== undefined) return was;
     const at = acrossBuilding(t, deep), [body, a, b] = widthOf(r, at).map(p => heldTo(p, says(p.name)));
-    return Math.min(body[1], at[1] - at[0] - a[0] - b[0]);
+    const w = Math.min(body[1], at[1] - at[0] - a[0] - b[0]);
+    wides.set(key, w);
+    return w;
   };
   const roomy = (r: Row, deep: number, t0: number, t1: number, w: number): Span | null => { const ts = steps(t0, t1).filter(t => wideAt(r, t, deep) >= w - 0.01); return ts.length ? [ts[0], ts.at(-1)!] : null; };
   const widthOf = (r: Row, [U0, U1]: Span, N: number | null = null, deep: Span | null = null, parkable = Infinity): Part[] => {
@@ -413,7 +424,8 @@ const layout: Rule = (s, k) => {
       return { name, possible: [Math.max(YARD_MIN, drives ? before : 0) + b, Math.max(YARD_MIN + b, Math.min(W, beyondIt - (drives ? own : 0) - DOOR_ROOM))], usual, within: room => [usual[0] + wider(room), usual[1] + wider(room)], fallback: room => P.side.fallback + b + wider(room), step: 0.1 };
     };
     // as wide as what's built takes, and no wider than its cars can park
-    const f = deep && footprintFor(r, N), sized: Span = f && deep ? meet([least, W], [solve(f[0], deep[1], x => footprintOf(planLike, own, x, deep[1])), solve(f[1], deep[0], x => footprintOf(planLike, own, x, deep[0]))]) : [least, W];
+    // (between party walls it's as wide as its lot, and its depth is what makes it as large as declared)
+    const f = deep && !(wallL && wallR) && footprintFor(r, N), sized: Span = f && deep ? meet([least, W], [solve(f[0], deep[1], x => footprintOf(planLike, own, x, deep[1])), solve(f[1], deep[0], x => footprintOf(planLike, own, x, deep[0]))]) : [least, W];
     const across: Part = { name: 'layout.building-width', possible: sized, usual: [least, wallL && wallR ? W : Math.max(least, Math.min(P.wide + own, parkable))], fallback: () => P.wide + own, step: 0.1 };
     return r.lane === 'right' || wallL ? [across, yard('right'), yard('left')] : [across, yard('left'), yard('right')];
   };
@@ -445,6 +457,11 @@ const layout: Rule = (s, k) => {
     const f = footprintFor(r, N);
     const key = `${r.parking} ${r.garage} ${r.lane} ${N}`, sized: Span = depths.get(key) ?? (() => {
       if (!f) return [stem ? 3 + BAR_MIN : 6, 200];
+      if (wallL && wallR) {
+        const told = says('layout.setback'), t = typeof told === 'number' ? told : least, takes = (x: number) => { const [a, b] = acrossBuilding(t, x); return x * (b - a); };
+        const deepest = Math.max(6, D - t - yard), at = (area: number) => (area <= 0 ? 0 : Number.isFinite(area) ? (takes(deepest) < area - 0.01 * A ? 999 : reaching(area, 0.1, deepest, takes)) : 200);
+        return f[1] < f[0] - 1e-6 ? [1, 0] : meet([6, 200], [at(f[0]), at(Math.max(f[0], f[1]))]);
+      }
       const parts = widthOf(r, across(widestAt, widestAt)), held = parts.map(p => heldTo(p, says(p.name))), W = widthAt(widestAt);
       const w0 = Math.max(held[0][0], W - held[1][1] - held[2][1]), w1 = Math.min(held[0][1], W - held[1][0] - held[2][0]);
       let [lo, hi] = meet([stem ? 3 + BAR_MIN : 6, 200], [solve(f[0], w1, x => footprintOf(planLike, own, w1, x)), solve(f[1], w0, x => footprintOf(planLike, own, w0, x))]);
@@ -466,8 +483,8 @@ const layout: Rule = (s, k) => {
   /** across a building; a row's fills its lot from line to line, whatever a slanted back takes off it */
   const acrossBuilding = (t: number, deep: number) => across(t, t + (walls === 'none' ? deep : deep / 2));
   /** across where a building would stand, by what's declared of its depth, else at its least */
-  const stands = (r: Row, N: number | null): Span => {
-    const [body, front] = depthOfLot(r, N), low = (p: Part) => { const x = heldTo(p, says(p.name))[0]; return Number.isFinite(x) && says(p.name) !== undefined ? x : p.usual[0]; };
+  const stands = (r: Row, N: number | null, [body, front]: Part[]): Span => {
+    const low = (p: Part) => { const x = heldTo(p, says(p.name))[0]; return Number.isFinite(x) && says(p.name) !== undefined ? x : p.usual[0]; };
     const t = low(front), deep = low(body);
     // (what's declared of its area puts it where the lot is wide enough)
     if (!footprintFor(r, N)) return acrossBuilding(t, deep);
@@ -478,11 +495,14 @@ const layout: Rule = (s, k) => {
   const fitting = rows.flatMap(r => {
     let first: { r: Row; N: number | null; usual: boolean } | null = null;
     for (const N of stories) {
-      const at = stands(r, N), along = depthOfLot(r, N), t = adds(D, along, says);
+      // (more than the whole lot, or less than the least of buildings: no need to look closer)
+      if (N && floors && (floors[0] / N > 1.01 * D * widest || floors[1] / N < 0.9 * 6 * MIN_WIDE * (P.house ? 0.5 : 1))) continue;
+      const along = depthOfLot(r, N), t = adds(D, along, says);
       if (!t.possible) continue;
+      const at = stands(r, N, along);
       const w = adds(at[1] - at[0], widthOf(r, at, N, heldTo(along[0], says(along[0].name))), says);
       if (!w.possible) continue;
-      if (w.usual && t.usual) return [{ r, N, usual: true }];
+      if (w.usual && t.usual && !(N && short(N))) return [{ r, N, usual: true }];
       first ??= { r, N, usual: false };
     }
     return first ? [first] : [];
@@ -543,7 +563,7 @@ const layout: Rule = (s, k) => {
   const limits: StoryLimit[] = [];
   if (!P.house && floors) limits.push({ per: () => footprint, span: [floors[0] - 0.01 * A, floors[1] + 0.01 * A], firm: true });
   if (needs && parking !== 'none') limits.push({ per: use => 0.8 * spacesPer(zone, use) * SPACE * footprint, span: [0, parking === 'side' ? PARK * Dback : holds], firm: false });
-  let hc = heightFor(zone, P.height, s.high, sees, P.house ? Math.min(12, Math.max(wide, deep)) : undefined);
+  let hc = heightFor(zone, P.height, s.high, sees, P.house ? Math.min(ROOF_SPAN, Math.max(wide, deep)) : undefined);
   if (!hc) return k.refuse('no room for a building');
   if (limits.length) {
     const span = heightsWithin(zone, says, limits);

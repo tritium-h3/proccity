@@ -24,6 +24,7 @@ import { HEIGHT_PARTS } from '../../levels/stories.js';
 import { LINKED } from '../../levels/links.js';
 import type { Declaration, Decisions, Given, P2, Shape } from '../../levels/types.js';
 import { blockRow, blockStream, rowLook } from './rows.js';
+import { LEFT_OUT, NO_ROW } from '../declared.js';
 import { settingsAt, settingsFrom, type Names } from '../settings.js';
 import type { BlockKit, BlockMade, CityKernel, Stage } from '../types.js';
 
@@ -74,8 +75,6 @@ export function layLot(lot: RegionNode, given: Given, seed: number, stored?: Dec
 
 /** What a layout decides: what users declare of anything else moves nothing on a lot. */
 export const LAYOUT_DECISIONS: ReadonlySet<string> = new Set([...layoutDecisions.map(e => e.key), ...HEIGHT_PARTS, 'roof.parapet']);
-
-const NO_ROW: Decisions = { 'layout.party-wall': 'none' };
 
 /** What a finished lot is given: everything declared on the way down to it, less what gave way on it (a
  *  row that gave way there gives none of its answers). */
@@ -184,8 +183,8 @@ export const layout: Stage = {
   block: { reads: ['district.type', 'subdistrict.step'], make: laidOut },
 };
 
-/** What a zoning rule says of how much is built on a lot. */
-const AMOUNTS = new Set(['layout.coverage', 'layout.floor-area-ratio', 'layout.parking-spaces']);
+/** What's declared for each lot to hold, not the row. */
+const DEPENDS = new Set(['layout.coverage', 'layout.floor-area-ratio', 'layout.parking-spaces', 'layout.back-yard']);
 
 /** How deep a lot is behind its front, if its zone's building fits on it: at most, and on average across it. */
 function depthOf(lot: RegionNode, zone: string): [number, number] | null {
@@ -199,7 +198,7 @@ function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): 
   const zone = block.attrs['block.zone'], lots = block.children.filter(n => n.kind === 'lot').sort((a, b) => a.id.localeCompare(b.id));
   if (typeof zone !== 'string' || !lots.length) return {};
   const seed = Math.floor(rng() * 2 ** 32), children = new Map<string, RegionNode[]>(), data = new Map<string, RegionData>();
-  const stats: Record<string, number> = { lots: 0, built: 0, empty: 0, vacant: 0, unusable: 0, buildings: 0, threw: 0, rowBlocks: 0, rowsDropped: 0 }, gaveUp: NonNullable<BlockMade['gaveUp']> = [];
+  const stats: Record<string, number> = { lots: 0, leftOut: 0, built: 0, empty: 0, vacant: 0, unusable: 0, buildings: 0, threw: 0, rowBlocks: 0, rowsDropped: 0 }, gaveUp: NonNullable<BlockMade['gaveUp']> = [];
   const hasUser = (g: Given) => Object.values(g).some(ds => Array.isArray(ds) && effective(ds).some(d => d.by === 'user'));
   type Tried = { laid: Laid | null | 'threw'; given: Given; gone: { name: string; declaration: Declaration }[]; /** what it drew without the users' */ drawn?: Decisions };
   const plain = (lot: RegionNode, given: Given, keep?: Decisions): Laid | null | 'threw' => {
@@ -230,32 +229,33 @@ function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): 
   const refused = (lot: RegionNode, t: Tried) =>
     lot.attrs['lot.empty'] !== true && emptied(t) && (() => { const free = lay(lot, NO_ROW).laid; return free !== 'threw' && free?.decisions['lot.empty'] === false; })();
 
-  // How much is built is declared above the row, which may only narrow it: a lot that could hold it but for the row.
+  // What's declared above the row of how much is built, or how deep it is, it may only narrow: a lot that could hold it but for the row.
   const missed = (lot: RegionNode, t: Tried) => {
-    const names = t.gone.filter(g => AMOUNTS.has(g.name) && g.declaration.by === 'user').map(g => g.name);
+    const names = t.gone.filter(g => DEPENDS.has(g.name) && g.declaration.by === 'user').map(g => g.name);
     return names.length > 0 && (() => { const free = lay(lot, NO_ROW); return !emptied(free) && names.some(n => !free.gone.some(g => g.name === n)); })();
   };
 
-  // The block's level first: its row, fitted to the shallowest of its lots, or none if one of them refuses it anyway.
+  // The block's level first: its row, fitted to its lots.
   const own = settingsAt(attr, LAYOUT_NAMES, settingsFrom(settings, LAYOUT_NAMES));
   const piece = { id: block.id, kind: 'block', footprint: block.geometry.footprint };
   const depths = zone[0] !== 'H' ? [] : lots.filter(l => l.attrs['lot.empty'] !== true).flatMap(l => { const d = depthOf(l, zone); return d ? [d] : []; });
-  const { row: drawn, mandated: declared } = blockRow(zone, piece, kernel, { storefront: Number(own.rowStorefront), other: Number(own.rowOther) }, { least: Math.min(...depths.map(d => d[0])), mean: [Math.min(...depths.map(d => d[1])), Math.max(...depths.map(d => d[1]))] });
+  const { row: drawn, mandated: declared } = blockRow(zone, piece, kernel, { storefront: Number(own.rowStorefront), other: Number(own.rowOther) }, depths);
   let row = drawn, laid = lots.map(lot => lay(lot, row));
-  // (a declared row is never given up for the whole block)
-  if (row['layout.party-wall'] === 'both' && !declared && lots.some((lot, i) => refused(lot, laid[i]) || missed(lot, laid[i]))) {
-    row = NO_ROW; laid = lots.map(lot => lay(lot, row)); stats.rowsDropped++;
+  const leftOut = new Set<number>();
+  if (row['layout.party-wall'] === 'both') {
+    // The lots that can't take the row are built without it; one nobody declared goes where too few are left in it.
+    lots.forEach((lot, i) => { if (refused(lot, laid[i]) || (!declared && missed(lot, laid[i]))) leftOut.add(i); });
+    const all = lots.filter(l => l.attrs['lot.empty'] !== true).length, left = all - leftOut.size;
+    if (!declared && leftOut.size && (left < 2 || left * 2 < all)) { row = NO_ROW; laid = lots.map(lot => lay(lot, row)); leftOut.clear(); stats.rowsDropped++; }
+    for (const i of leftOut) {
+      const user = laid[i].given['layout.party-wall'], by = Array.isArray(user) ? user.findLast(d => d.by === 'user') : undefined, free = lay(lots[i], NO_ROW);
+      laid[i] = by ? { ...free, gone: [...free.gone.filter(g => g.name !== 'layout.party-wall'), { name: 'layout.party-wall', declaration: by }] } : free;
+      if (by) leftOut.delete(i); // (it's noted as the user's)
+    }
   }
-  // Only the lots that can't take a declared row are laid without it.
-  if (declared && row['layout.party-wall'] === 'both') lots.forEach((lot, i) => {
-    const user = laid[i].given['layout.party-wall'], by = Array.isArray(user) ? user.findLast(d => d.by === 'user') : undefined;
-    if (!by || !refused(lot, laid[i])) return;
-    const free = lay(lot, NO_ROW);
-    laid[i] = { ...free, gone: [...free.gone.filter(g => g.name !== 'layout.party-wall'), { name: 'layout.party-wall', declaration: by }] };
-  });
   if (row['building.row'] !== undefined) {
     const stories = kernel.declared(piece, 'body.stories');
-    const takes = zone !== 'HR' ? [] : laid.flatMap(t => (t.laid === 'threw' ? [] : t.laid?.buildings ?? [])).map(b => houseStyles(b.shape, plinthOf(b.footprint, block.data?.relief), false, stories));
+    const takes = zone !== 'HR' ? [] : laid.flatMap((t, i) => (leftOut.has(i) || t.laid === 'threw' ? [] : t.laid?.buildings ?? [])).map(b => houseStyles(b.shape, plinthOf(b.footprint, block.data?.relief), false, stories));
     row = { ...row, ...rowLook(zone, piece, kernel, row, takes.reduce((a, x) => a.filter(n => x.includes(n)), takes[0] ?? [])) };
   }
   if (Object.keys(row).length) data.set(block.id, { row });
@@ -267,7 +267,9 @@ function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): 
     fare(kernel, { id: lot.id, kind: 'lot' }, t.given, l?.tree ?? null, t.gone);
     if (!l) stats.unusable++;
     else {
-      data.set(lot.id, { layout: l.decisions, ...(t.drawn && JSON.stringify(t.drawn) !== JSON.stringify(l.decisions) ? { drawn: t.drawn } : {}), ...(t.gone.length ? { gaveWay: noted(t.gone) } : {}) });
+      const gone = [...noted(t.gone), ...(leftOut.has(i) ? [{ name: 'layout.party-wall', id: LEFT_OUT, value: 'both' }] : [])];
+      if (leftOut.has(i)) stats.leftOut++;
+      data.set(lot.id, { layout: l.decisions, ...(t.drawn && JSON.stringify(t.drawn) !== JSON.stringify(l.decisions) ? { drawn: t.drawn } : {}), ...(gone.length ? { gaveWay: gone } : {}) });
       if (lot.attrs['lot.empty'] === true) stats.vacant++;
       else if (l.decisions['lot.empty'] === true) { stats.empty++; stats[`empty:${zone}`] = (stats[`empty:${zone}`] ?? 0) + 1; }
       else stats.built++;

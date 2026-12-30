@@ -268,8 +268,8 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   handed changed. Two things make such edits reach further than they
   might: a new street can take a name and so rename others across the city, and the districts' cuts and the arterials' pairs still draw
   from one stream in turn, so a change to one can move those after it.
-- **Refuse and retry only for rows**: the layout stage retries a block's row before its lots go empty.
-  Elsewhere a stage that can't satisfy its rules repairs and counts it: the districts' overflows and
+- **Refuse and retry only for rows**: the layout stage builds a lot that can't take its block's row without it, and gives up a
+  row few of its lots can take. Elsewhere a stage that can't satisfy its rules repairs and counts it: the districts' overflows and
   repairs, the arterials' `localLoops`, `askew` and `extended`. Retries high in the city would redo whole
   subtrees, so they should stay near the bottom.
 - **The city's rules down to its sub-districts are handed the whole city**, not just their piece's shape and what's declared above

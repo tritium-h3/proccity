@@ -97,7 +97,7 @@ function Piece({ doc, node, editor, onPart, start, onStarted, onOther }: { doc: 
     const p = placed(own), taken = own.map(r => r.entry.key), path = ancestry(tree, spot ? spot.on.id : node.id).slice(0, -1);
     const listed = part ? aboveInside(node.id, way, sheet, p.above, taken) : p.above;
     // round a piece inside a street is the street, and round a part its building, whose own values are among the levels'
-    const above = allAbove(doc, spot ? [...path, node] : path, declared, { listed, taken, streets: !!street });
+    const above = allAbove(doc, spot ? [...path, node] : path, declared, { listed, taken, streets: !!street, at: node });
     // a building's own are on its levels instead
     return { ...p, above, here: sheet.tree && !part ? [] : p.here };
   }, [doc, tree, node, sheet, declared, spot, part, street]); // eslint-disable-line react-hooks/exhaustive-deps

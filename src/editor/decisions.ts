@@ -15,7 +15,7 @@ import type { BlockPart, JunctionPart, SidePart, StreetPart } from '../naming/st
 import type { DeclaredOn } from '../pipeline/declaredIn.js';
 import { pieceUnder } from '../pipeline/edit.js';
 import { describe } from '../stages/buildings/describe.js';
-import { PARAMETER } from '../stages/declared.js';
+import { LEFT_OUT, leftOut, NO_ROW, PARAMETER } from '../stages/declared.js';
 import { STAGES } from '../stages/index.js';
 import { givenOn, layLot, RULED, without } from '../stages/layout/stage.js';
 import { SHARED_PARTS } from '../levels/layout.js';
@@ -98,13 +98,16 @@ export function rowOf(entry: Row['entry'], path: RegionNode[], chain: Declaratio
   const depth = at?.depth ?? path.length, whence = at?.whence ?? ((d: Declaration): From => ({ id: d.depth ? path[d.depth - 1]?.id ?? null : null, by: d.by }));
   const above = effective(chain.filter(d => (d.depth ?? 0) < depth)), own = chain.filter(d => d.depth === depth);
   const mine = own.find(d => d.by === 'user'), ruled = own.findLast(d => d.by === 'rule'), limit = above.at(-1);
-  const lost = gone.map(g => chain.find(d => d.id === g.id)).find(Boolean);
+  // (a row's, on a lot built without it, was no edit's)
+  const lost = gone.map(g => (g.id === LEFT_OUT ? chain.findLast(d => d.by === 'rule') : chain.find(d => d.id === g.id))).find(Boolean);
   const inForce = effective(chain.filter(d => d !== lost)), user = inForce.find(d => d.by === 'user');
   const missed = lost ?? (user ? undefined : chain.findLast(d => d.by === 'user'));
   const row: Row = { entry, source: 'drawn' };
   if (mine) row.mine = mine.value;
   if (limit) row.limit = { value: limit.value, from: whence(limit) };
   if (missed) row.gaveWay = { value: missed.value, from: whence(missed) };
+  // (a row's, on a lot built without it)
+  if (lost?.by === 'rule') row.gaveWay = { value: gone.find(g => g.id === LEFT_OUT)!.value, from: whence(lost) };
   if (made) row.options = made.candidates;
   const answer = made ? made.value : ruled?.value;
   if (answer !== undefined) {
@@ -312,23 +315,27 @@ export interface SetAbove { from: From; rows: Row[] }
 
 /** Everything set above a piece, by where, nearest first: `listed`, what it may set otherwise itself, then whatever
  *  else each piece on the way down to it holds. `taken`: names shown on the piece itself. `streets`: with what's
- *  only for streets, which says nothing about a lot. */
-export function allAbove(doc: CityDoc, above: RegionNode[], declared: DeclaredOn, { listed, taken, streets }: { listed: SetAbove[]; taken: Iterable<string>; streets: boolean }): SetAbove[] {
+ *  only for streets, which says nothing about a lot. `at`: the piece itself, which may be a lot left out of its block's row. */
+export function allAbove(doc: CityDoc, above: RegionNode[], declared: DeclaredOn, { listed, taken, streets, at }: { listed: SetAbove[]; taken: Iterable<string>; streets: boolean; at?: RegionNode }): SetAbove[] {
   const out = listed.map(g => ({ ...g, rows: [...g.rows] })), seen = new Set([...taken, ...listed.flatMap(g => g.rows.map(r => r.entry.key))]);
+  const apart = [...above, at].some(leftOut);
   for (const n of [...above].reverse()) {
-    const id = n.kind === 'site' ? null : n.id, sheet = sheetOf(doc, n, declared);
+    const id = n.kind === 'site' ? null : n.id, row = apart ? n.data?.row : undefined, sheet = sheetOf(doc, n, declared);
     for (const r of [...sheet.here, ...sheet.inside]) {
       const key = r.entry.key;
       if (r.value === undefined || !(r.mine !== undefined || r.source === 'drawn' || r.source === 'here') || seen.has(key) || (!streets && isStreets(key))) continue;
+      const from: From = { id, by: r.mine !== undefined ? 'user' : 'rule' };
+      // (the row's answers don't hold there, and it says so once)
+      if (row && r.mine === undefined && key in row) { if (key in NO_ROW) { seen.add(key); put(out, from, { entry: r.entry, value: NO_ROW[key], gaveWay: { value: r.value, from } }); } continue; }
       seen.add(key);
-      put(out, { id, by: r.mine !== undefined ? 'user' : 'rule' }, { entry: r.entry, value: r.value });
+      put(out, from, { entry: r.entry, value: r.value });
     }
   }
   const depth = (f: From) => (f.id === null ? 0 : f.id.split('/').length) + (f.piece ? 0.5 + f.piece.split('/').length / 100 : 0);
   return out.sort((a, b) => depth(b.from) - depth(a.from));
 }
-function put(out: SetAbove[], from: From, { entry, value }: Pick<Row, 'entry' | 'value'>) {
-  const row: Row = { entry, value, source: 'above', from, there: true }, at = out.find(g => g.from.id === from.id && g.from.piece === from.piece);
+function put(out: SetAbove[], from: From, { entry, value, gaveWay }: Pick<Row, 'entry' | 'value' | 'gaveWay'>) {
+  const row: Row = { entry, value, source: 'above', from, there: true, ...(gaveWay ? { gaveWay } : {}) }, at = out.find(g => g.from.id === from.id && g.from.piece === from.piece);
   if (at) at.rows.push(row); else out.push({ from, rows: [row] });
 }
 
