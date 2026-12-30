@@ -16,8 +16,8 @@ const about = (name: string) => aboutOf(CATALOG.get(name)!);
 describe('a decision’s information box', () => {
   it('says what it means, what it can be and where it may be set', () => {
     expect(about('layout.building-count')).toEqual({
-      means: 'Buildings: How many bars, or buildings of a campus', level: 'layout: what stands on a lot, and where',
-      can: '2–6, in steps of 1', set: 'a lot, or anything it’s in', read: 'Lot layout',
+      means: 'Buildings: How many main buildings the lot has (a strip mall’s 2 or 3 are the mall and its pads)', level: 'layout: what stands on a lot, and where',
+      can: '1–6, in steps of 1', set: 'a lot, or anything it’s in', read: 'Lot layout',
     });
     expect(about('building.row').set).toBe('a block, or anything it’s in');
     expect(about('street.lanes').set).toBe('a street, or anything it’s in');
