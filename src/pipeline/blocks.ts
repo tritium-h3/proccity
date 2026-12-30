@@ -96,7 +96,7 @@ export class Made {
   /** Runs a stage's rule on it. */
   run(stage: Stage, seed: number): RegionNode[] {
     const { block, top, layer, all } = this, mine = this.overrides.filter(o => o.stage === stage.id);
-    const kernel = cityKernel({ tree: top, overrides: mine, seed, parameters: all.parameters, layer }), settings = settingsOf(stage.settings, all.parameters, seed), way = ancestry(top, block.id);
+    const kernel = cityKernel({ tree: top, overrides: mine, seed, parameters: all.parameters, layer }), settings = settingsOf([...stage.settings, ...(stage.run ? [] : stage.uses ?? [])], all.parameters, seed), way = ancestry(top, block.id);
     const out = stage.block!.make(block, {
       kernel, settings, rng: createRng(seed),
       attr: name => resolveAttr(way, name, settings, layer.values, v => settled(settingNamed(all.stages, name)!.field, v, seed, block.id)),

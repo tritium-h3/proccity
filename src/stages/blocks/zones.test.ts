@@ -1,31 +1,63 @@
 import { describe, expect, it } from 'vitest';
+import type { OutlineSide } from '../../doc/types.js';
 import { rect } from '../../grammar/polygon.js';
+import { draw, none } from '../../levels/decide.js';
 import { createRng } from '../../pipeline/seeds.js';
 import { RoadIndex } from './roads.js';
-import { DISTRICT_ZONES, USES } from './rules.js';
+import { DISTRICT_ZONES, USES, type Developed, type Zone } from './rules.js';
 import { facesOf, sidesOf } from './sides.js';
-import { pickZone } from './zones.js';
+import { zoneCandidates } from './zones.js';
+
+/** A 200 × 100 m block: what's along its two long sides, then its two short ones. */
+const block = (a: OutlineSide['facing'], b: OutlineSide['facing'] = a, c = b, d = c): OutlineSide[] => [
+  { from: [0, 0], to: [200, 0], facing: a }, { from: [200, 0], to: [200, 100], facing: c }, { from: [200, 100], to: [0, 100], facing: b }, { from: [0, 100], to: [0, 0], facing: d },
+];
+const drawn = (t: Developed, sides: OutlineSide[], step = 5) => {
+  const { candidates } = zoneCandidates(t, step, sides), rng = createRng(3);
+  return none(candidates) ? [] : Array.from({ length: 400 }, () => draw(candidates, rng) as Zone);
+};
 
 describe('zones', () => {
   it('leaves a Suburban block facing only arterials unzoned', () => {
-    expect(pickZone('suburban', ['A'], 0.5).zone).toBeNull();
+    expect(drawn('suburban', block('A'))).toEqual([]);
   });
 
-  it('never puts HC (collectors only) on a block facing only local roads', () => {
-    for (let i = 0; i < 200; i++) expect(pickZone('town-core', ['L'], i / 200).zone).not.toBe('HC');
+  it('puts homes on every block with local roads alone, in every district', () => {
+    for (const t of Object.keys(DISTRICT_ZONES) as Developed[]) {
+      const zones = drawn(t, block('L'));
+      expect(zones.length, t).toBeGreaterThan(0);
+      for (const z of zones) expect(USES[z], `${t} ${z}`).toContain('R');
+    }
+  });
+
+  it('puts shops and offices where a collector or an arterial runs along the block', () => {
+    for (const road of ['C', 'A'] as const) for (const t of Object.keys(DISTRICT_ZONES) as Developed[]) expect(drawn(t, block(road, 'L')).some(z => !USES[z].includes('R')), `${t} ${road}`).toBe(true);
+  });
+
+  it('takes a corner touching a larger road for a quiet block', () => {
+    const sides = [...block('L').slice(0, 3), { from: [0, 100], to: [0, 5], facing: 'L' }, { from: [0, 5], to: [0, 0], facing: 'C' }] as OutlineSide[];
+    for (const z of drawn('town-core', sides)) expect(USES[z]).toContain('R');
+  });
+
+  it('puts HC only where its road runs along a good part of the block', () => {
+    expect(drawn('town-core', block('C', 'L'))).toContain('HC');
+    expect(drawn('town-core', block('L', 'L', 'C', 'L'))).not.toContain('HC'); // along one short end
+  });
+
+  it('still lets a user declare offices on a quiet block', () => {
+    const c = zoneCandidates('town-core', 5, block('L')).candidates;
+    expect('values' in c && c.values.find(v => v.value === 'HO')).toMatchObject({ unusual: true });
   });
 
   it('weights Suburban towards houses', () => {
-    const rng = createRng(3);
-    let res = 0;
-    for (let i = 0; i < 10000; i++) if (USES[pickZone('suburban', ['L', 'C'], rng()).zone!].join('') === 'R') res++;
-    expect(res / 10000).toBeGreaterThan(0.6);
+    const zones = drawn('suburban', block('C', 'L'), 3);
+    expect(zones.filter(z => z === 'LR').length / zones.length).toBeGreaterThan(0.6);
   });
 
   it('keeps Financial to its own zones, and flags restriction', () => {
-    for (let i = 0; i < 100; i++) expect(DISTRICT_ZONES.financial).toContain(pickZone('financial', ['L', 'C', 'A'], i / 100).zone);
-    expect(pickZone('town-core', ['L'], 0.1).restricted).toBe(true);
-    expect(pickZone('suburban', ['L', 'C'], 0.1).restricted).toBe(false);
+    for (const z of drawn('financial', block('C', 'L', 'A'))) expect(DISTRICT_ZONES.financial).toContain(z);
+    expect(zoneCandidates('town-core', 5, block('L')).restricted).toBe(true);
+    expect(zoneCandidates('suburban', 3, block('L', 'C')).restricted).toBe(false);
   });
 
   it('reads the roads along a block', () => {

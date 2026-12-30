@@ -7,8 +7,7 @@ import { isRange } from '../levels/decide.js';
 import { houseRoof, STYLES } from '../levels/house.js';
 import { countName, goesWith, partsFor, roofFor, type SeesDeclared } from '../levels/stories.js';
 import type { Candidates } from '../levels/types.js';
-import type { Developed } from './blocks/rules.js';
-import { facesOn } from './blocks/sides.js';
+import { DISTRICT_ZONES, type Developed } from './blocks/rules.js';
 import { zoneCandidates } from './blocks/zones.js';
 import { typeCandidates, type TerrainKind } from './districts/rules.js';
 import { rowCandidates } from './layout/rows.js';
@@ -21,8 +20,9 @@ export function optionsAt(path: RegionNode[], name: string): Candidates | undefi
     case 'flat region.elevation': return { min: Number(n.attrs.minElevation ?? 1), max: 400, step: 1 };
     case 'district district.type': return typeCandidates(n.attrs.terrain as TerrainKind);
     case 'subdistrict subdistrict.step': return type && stepCandidates(type);
-    case 'block block.zone': return type && zoneCandidates(type, facesOn(n)).candidates;
-    case 'block layout.party-wall': return rowCandidates(String(n.attrs['block.zone'] ?? ''));
+    case 'block block.zone': return type && zoneCandidates(type, Number(path.find(p => p.kind === 'subdistrict')?.attrs['subdistrict.step']), n.data?.sides ?? []).candidates;
+    // (on a block it steers the zone: rows can be had wherever one of the district's zones takes them)
+    case 'block layout.party-wall': return rowCandidates(type && DISTRICT_ZONES[type].some(z => z[0] === 'H') ? 'H' : String(n.attrs['block.zone'] ?? ''));
     default: return undefined;
   }
 }

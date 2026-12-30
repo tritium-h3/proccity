@@ -6,9 +6,12 @@
 // Design: docs/superpowers/specs/2026-11-27-lots-design.md,
 // docs/superpowers/specs/2026-12-04-density-contrast-design.md
 
+import { isRange } from '../../levels/decide.js';
+import type { Declared } from '../../levels/types.js';
 import type { Developed, Zone } from '../blocks/rules.js';
+import { LOT_DEPTH, LOT_FRONTAGE } from './settings.js';
 
-type Size = { frontage: number; depth: number };
+export type Size = { frontage: number; depth: number };
 
 // Every M and U zone (the owner, 2026-12-08): apartments, complexes and towers stand on a block-sized lot,
 // like their commercial and office neighbors.
@@ -50,8 +53,21 @@ const times = (s: Size, k: number): Size => ({ frontage: s.frontage * k, depth: 
 
 export const lotTarget = (zone: Zone, step: number, scale = 1, type?: Developed): Size => times(base(zone, step, type), scale);
 
+/** A length as declared: itself, or as near the usual one as a range allows. */
+const held = (usual: number, d: Declared | undefined) => (typeof d === 'number' ? d : isRange(d) ? Math.min(d.max, Math.max(d.min, usual)) : usual);
+/** A target lot, with what's declared of its frontage and depth. */
+export const askedLot = (t: Size, says: (name: string) => Declared | undefined): Size => ({ frontage: held(t.frontage, says(LOT_FRONTAGE)), depth: held(t.depth, says(LOT_DEPTH)) });
+
 /** The smallest lot a block of this zone must hold. */
 export const minLot = (zone: Zone, step: number, scale = 1): Size => times(BIG_LOT.has(zone) ? BIG_MIN : base(zone, step), scale);
+
+/** How much larger the lots declared for an area are than its usual ones, by its small-lot zones if it has any: its blocks
+ *  follow (2026-12-30-lots-blocks-zones-design.md, part 4). */
+export function lotScale(zones: Zone[], type: Developed, step: number, size: number, says: (name: string) => Declared | undefined): Size {
+  const small = zones.filter(z => !BIG_LOT.has(z)), usual = (small.length ? small : zones).map(z => lotTarget(z, step, 1, type));
+  const mean = (of: (s: Size) => number, l: Size[]) => l.reduce((t, s) => t + of(s), 0) / l.length, asked = usual.map(s => askedLot(times(s, size), says));
+  return { frontage: mean(s => s.frontage, asked) / mean(s => s.frontage, usual), depth: mean(s => s.depth, asked) / mean(s => s.depth, usual) };
+}
 
 /** How many lot depths from an allowed road lots reach before the rest of a block is open ground:
  *  one in rural land, so its blocks keep fields behind the roadside lots. */

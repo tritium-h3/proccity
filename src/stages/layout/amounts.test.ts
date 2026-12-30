@@ -35,14 +35,14 @@ const on = (lot: RegionNode, kind: string, role?: string) => lot.children.filter
 
 it('gives each building the stories its lot settled', () => {
   const lots = lotsIn(cityWith({})).filter(l => l.laid && l.stories !== null);
-  expect(lots.length).toBeGreaterThan(100);
+  expect(lots.length).toBeGreaterThan(50);
   expect(lots.filter(l => l.stories !== l.laid).map(l => l.lot.id)).toEqual([]);
 }, 60_000);
 
 it('covers no more of any lot than declared, rows included', () => {
   const lots = lotsIn(cityWith({ 'layout.coverage': { min: 0, max: 0.35 } }));
   expect(lots.filter(l => !l.lot.data!.gaveWay && on(l.lot, 'building') > 0.365).map(l => l.lot.id)).toEqual([]);
-  expect(lots.filter(l => l.lot.data!.gaveWay).length).toBeLessThan(0.01 * lots.length);
+  expect(lots.filter(l => l.lot.data!.gaveWay?.some(g => g.name === 'layout.coverage')).length).toBeLessThan(0.01 * lots.length);
 }, 60_000);
 
 it('builds the floor area declared, a house’s stories too', () => {

@@ -16,7 +16,7 @@ import { cityKernel } from '../stages/kernel.js';
 import { Blocks, blockUnder, hadOf, inBlocks, Landed, Made, note, type Had } from './blocks.js';
 import { refusedIn, resolveOverrides, type DroppedOverride } from './overrides.js';
 import { missedOf, summed, toldKey } from './reports.js';
-import { handsOut, runFrom, runOf, runsBlock, runsSite, together, NOTHING, type Run } from './run.js';
+import { handsOut, runFrom, runOfValue, runsBlock, runsSite, together, NOTHING, type Run } from './run.js';
 import { createRng, digest, stageSeed } from './seeds.js';
 import { namingRng, siteNaming } from '../naming/site.js';
 
@@ -160,7 +160,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
   // some pieces couldn't take stays, and the user is told where; one that held nowhere goes.
   const gone = new Set(dropped.map(d => d.override.id)), now = new Map((blocks ?? []).map(b => [b.block.id, b.report]));
   let overrides = doc.overrides.filter(o => !gone.has(o.id)), parameters = doc.parameters;
-  const there = new Set<string>(kept), removed: string[] = [];
+  const there = new Set<string>(kept), removed: { name: string; kind: string }[] = [];
   if (part || !whole) for (const id of Object.keys(had)) there.add(id);
   const missed = missedOf(summed([report, ...now.values(), ...[...there].flatMap(id => (now.has(id) || !had[id]?.fared ? [] : [had[id].fared!]))]));
   for (const m of missed) {
@@ -170,7 +170,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     dropped.push({ override: { ...o, settings: { [m.name]: m.value } }, reason: m.nowhere ? 'nowhere' : 'not-held', detail: `${m.nowhere ? '' : `on ${m.missed} of ${m.of} ${m.kind}s`}${m.why ? `${m.nowhere ? '' : ' '}${m.why}` : ''}`,
       missed: m.missed, of: m.of, piece: m.kind, ...(m.places ? { places: m.places } : {}) });
     if (!m.nowhere) continue;
-    removed.push(m.name);
+    removed.push({ name: m.name, kind: o.kind });
     const less = (d: Declarations) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== m.name));
     if (o.kind === 'city') parameters = less(parameters);
     else overrides = overrides.flatMap(x => { if (x.id !== o.id) return [x]; const settings = less(x.settings); return Object.keys(settings).length ? [{ ...x, settings }] : []; });
@@ -181,8 +181,8 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
   return removed.length ? yield* without(result, removed, req) : result;
 }
 
-function* without(was: GenerateResult, names: string[], req: GenerateRequest): Generator<{ stageIndex: number }, GenerateResult> {
-  const { doc, stages } = req, run = names.map(n => runOf(stages, settingNamed(stages, n)!.index, n)).reduce(together, NOTHING);
+function* without(was: GenerateResult, removed: { name: string; kind: string }[], req: GenerateRequest): Generator<{ stageIndex: number }, GenerateResult> {
+  const { doc, stages } = req, run = removed.map(({ name, kind }) => runOfValue(stages, settingNamed(stages, name)!.index, name, kind)).reduce(together, NOTHING);
   // (nothing is in the blocks that were kept: one this reaches after all is made from the start)
   if (run.block !== null && was.kept.length) run.block = stages.findIndex(s => s.block);
   const now = hadOf(was.tree), had = { ...(req.part ? req.had : {}), ...now, ...Object.fromEntries(was.kept.map(id => [id, req.had![id]])) };

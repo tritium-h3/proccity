@@ -153,8 +153,8 @@ describe('the streets stage', () => {
     expect(insideStreet(both.doc, at.road.home, part, declaredIn(both.doc, STAGES)).find(r => r.entry.key === 'junction.control')).toMatchObject({ value: 'stop', mine: 'stop', limit: { value: 'none', from: { id: at.road.home.id } } });
   });
   it('isn’t made again for an edit to a lot, nor lots for an edit to it', () => {
-    const run = (o: Override) => rework(editStateOf(doc), editStateOf({ ...doc, overrides: [...doc.overrides, o] }), STAGES)!.run, layout = STAGES.findIndex(s => s.id === 'layout');
+    const run = (o: Override) => rework(editStateOf(doc), editStateOf({ ...doc, overrides: [...doc.overrides, o] }), STAGES)!.run, blocks = STAGES.findIndex(s => s.id === 'blocks');
     expect(run(on(strips('local')[0], { 'street.parking': 'none' }))).toEqual({ site: LAST, block: null });
-    expect(run(on(strips('block')[0], { 'layout.party-wall': 'none' }))).toEqual({ site: null, block: layout });
+    expect(run(on(strips('block')[0], { 'layout.party-wall': 'none' }))).toEqual({ site: null, block: blocks });
   });
 });

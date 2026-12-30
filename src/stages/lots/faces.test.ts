@@ -28,7 +28,7 @@ describe('lot faces', () => {
     expect(edgesOf(lot, at, inBlock)).toBe('ALo-');
   });
   it('fronts on an allowed road, whatever else it faces', () => {
-    expect(frontOf(lot, at, ['L', 'C'])).toEqual({ category: 'L', road: 'l' });
+    expect(frontOf(lot, at, ['L', 'C'])).toMatchObject({ category: 'L', road: 'l' });
     expect(frontOf(lot, at, ['C', 'A'])?.category).toBe('A');
     expect(frontOf(lot, at, ['C'])).toBeNull();
   });
@@ -44,7 +44,7 @@ describe('lot faces', () => {
     // south side. Ranked by category, the collector wins.
     const local: RoadLine = { points: [[-6, -50], [-6, 100]], category: 'L', half: 6, id: 'l' }, collector: RoadLine = { points: [[-50, -9], [100, -9]], category: 'C', half: 9, id: 'c' };
     const corner = rect(0, 0, 20, 30), narrow = rect(0, 0, 4, 30);
-    expect(frontOf(corner, on(corner, [local, collector]), ['C', 'L'], 6)).toEqual({ category: 'C', road: 'c' });
+    expect(frontOf(corner, on(corner, [local, collector]), ['C', 'L'], 6)).toMatchObject({ category: 'C', road: 'c' });
     // Touching the collector for only 4 m, under the least run, it fronts the local road.
     expect(frontOf(narrow, on(narrow, [local, collector]), ['C', 'L'], 10)?.road).toBe('l');
     // Two collectors: the higher-ranked one, though it runs shorter.

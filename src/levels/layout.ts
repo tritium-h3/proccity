@@ -307,6 +307,8 @@ const layout: Rule = (s, k) => {
   })();
   const byU = (x: Shape, lo: number, hi: number) => { let y = x; if (lo > -Infinity) y = clip(y, neg(d), -lo); if (hi < Infinity) y = clip(y, d, hi); return y; };
   const byDepth = (x: Shape, t0: number, t1: number) => { let y = x; if (t0 > 0) y = clip(y, n, vf - t0); if (t1 < Infinity) y = clip(y, neg(n), -(vf - t1)); return y; };
+  /** the lot's area between two depths: what a building from side to side covers, wherever its streets bend */
+  const between = (t0: number, t1: number) => Math.abs(area(byDepth(s, t0, t1).poly));
   const point = (u: number, t: number): P2 => [d[0] * u + n[0] * (vf - t), d[1] * u + n[1] * (vf - t)];
   // M zones fill their lots (2026-12-12-m-zone-fills-design.md).
   if (zone[0] === 'M') {
@@ -458,7 +460,7 @@ const layout: Rule = (s, k) => {
     const key = `${r.parking} ${r.garage} ${r.lane} ${N}`, sized: Span = depths.get(key) ?? (() => {
       if (!f) return [stem ? 3 + BAR_MIN : 6, 200];
       if (wallL && wallR) {
-        const told = says('layout.setback'), t = typeof told === 'number' ? told : least, takes = (x: number) => { const [a, b] = acrossBuilding(t, x); return x * (b - a); };
+        const told = says('layout.setback'), t = typeof told === 'number' ? told : least, takes = (x: number) => between(t, t + x);
         const deepest = Math.max(6, D - t - yard), at = (area: number) => (area <= 0 ? 0 : Number.isFinite(area) ? (takes(deepest) < area - 0.01 * A ? 999 : reaching(area, 0.1, deepest, takes)) : 200);
         return f[1] < f[0] - 1e-6 ? [1, 0] : meet([6, 200], [at(f[0]), at(Math.max(f[0], f[1]))]);
       }
@@ -550,7 +552,7 @@ const layout: Rule = (s, k) => {
     const f = footprintFor(settled, N), held = f ? plans.filter(p => { const x = footprintOf(p.value, own, wide + own, deep); return x >= f[0] - 0.004 * A && x <= f[1] + 0.004 * A; }) : plans;
     plan = String(k.decide('layout.plan', { values: held.length ? held : plans }));
   }
-  const ahead = aheadOf(plan, deep), footprint = footprintOf(plan, own, wide + own, deep);
+  const ahead = aheadOf(plan, deep), footprint = wallL && wallR ? between(front, front + deep) : footprintOf(plan, own, wide + own, deep);
 
   // How many stories a floor area declared leaves it, and its parking, where the building is made to fit that.
   let sees: SeesDeclared = says, storied = 0;

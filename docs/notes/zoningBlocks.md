@@ -68,7 +68,7 @@ A block is bordered by roads and natural features. A block is divided into one o
 * *LC* L C
 * *LO* L C
 * *HR* L
-* *HC* C
+* *HC* C A
 * *HO* L C
 * *HCR* L C
 * *HCO* L C
@@ -81,3 +81,5 @@ A block is bordered by roads and natural features. A block is divided into one o
 * *UCR* L C
 * *UCO* L C
 * *UCOR* L C
+
+A zone without homes (LC, LO, HC, HO, HCO, MC, MO, UO, UCO) is only on a block with a collector or arterial somewhere along it; a block of local roads alone always has homes, perhaps over shops and offices. An MC is like a mall or a grocery: it doesn't belong in a residential neighborhood, except at its border on a larger street. HC, MC and MO lots face only those larger roads.

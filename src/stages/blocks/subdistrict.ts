@@ -20,13 +20,18 @@ import { heightRaster, onSlope, type Slope } from './height.js';
 import { Junctions } from './junctions.js';
 import { BLOCKS_NAMES } from './settings.js';
 import { nearStretches, RoadIndex, type RoadLine } from './roads.js';
-import { familyOf, smallestLot, type Developed } from './rules.js';
+import { DISTRICT_ZONES, familyOf, smallestLot, type Developed } from './rules.js';
+import { lotScale, type Size } from '../lots/rules.js';
+import { kernelOf } from '../kernel.js';
+import type { CityKernel } from '../types.js';
 
 export interface Handed {
   footprint: MultiPolygon;
   type: Developed;
   step: number;
   settings: BlockSettings;
+  /** how much larger than usual the lots declared for it are */
+  lots: Size;
   /** the arterials and collectors along it, as far as they run beside it */
   roads: RoadLine[];
   /** the stretches of its outline on open land: water, Undeveloped land, the site's edge */
@@ -53,8 +58,22 @@ export function laidBefore(tree: RegionNode): { arterialHalf: number; along: Map
 export const developed = (leaves: RegionNode[]) => leaves.filter(n => n.kind === 'subdistrict' && n.attrs['subdistrict.step'] !== 0).sort((a, b) => a.id.localeCompare(b.id));
 export const streetIds = (subdistrict: string) => `st:${digest(subdistrict).slice(0, 6)}`;
 
+/** Its settings, with its blocks as deep and as long as the lots declared for it need, where that isn't declared itself: they
+ *  keep their rows, and about as many lots. */
+function forLots(n: RegionNode, type: Developed, step: number, s: Settings & BlockSettings, kernel: CityKernel): { settings: BlockSettings; lots: Size } {
+  const { lotSize, ...own } = s, says = (name: string) => kernel.declared({ id: n.id, kind: n.kind, footprint: n.geometry.footprint }, name);
+  const lots = lotScale(DISTRICT_ZONES[type], type, step, typeof lotSize === 'number' ? lotSize : 1, says), usual = spacing(step, { ...own, blockSize: 1 }), settings: Settings = { ...own };
+  // (where a block's size is declared too, that holds, and its lots make do)
+  if (says(`subdistrict.block-depth-${step}`) !== undefined) lots.depth = 1;
+  if (says(`subdistrict.block-length-${step}`) !== undefined) lots.frontage = 1;
+  if (lots.depth !== 1) settings[`depth${step}`] = usual.depth * lots.depth;
+  if (lots.frontage !== 1) settings[`length${step}`] = usual.length * lots.frontage;
+  return { settings: settings as Settings & BlockSettings, lots };
+}
+
 export const subdistrict: SubdistrictRule<Handed, Cut> = {
-  hand({ tree, leaves, settings, attr }: StageInput) {
+  hand(input: StageInput) {
+    const { tree, leaves, settings, attr } = input, kernel = kernelOf(input);
     const subs = developed(leaves), { lines } = laidBefore(tree), roads = new RoadIndex(), s = settingsFrom(settings, BLOCKS_NAMES) as Settings & BlockSettings;
     for (const l of lines) roads.add(l);
     const site = bounds(tree.geometry.footprint), height = heightRaster(tree, (site.maxX - site.minX) / 500);
@@ -75,18 +94,21 @@ export const subdistrict: SubdistrictRule<Handed, Cut> = {
       return land && !land.developed ? 'open' : 'none';
     }, corners), 'open');
     const typeOf = heldBy(tree, 'district', 'district.type');
-    const each = subs.map(n => ({ id: n.id, footprint: n.geometry.footprint, type: typeOf(n.id) as Developed, step: Number(n.attrs['subdistrict.step']), settings: settingsAt(k => attr(n, k), BLOCKS_NAMES, s) as Settings & BlockSettings }));
+    const each = subs.map(n => {
+      const type = typeOf(n.id) as Developed, step = Number(n.attrs['subdistrict.step']);
+      return { id: n.id, footprint: n.geometry.footprint, type, step, ...forLots(n, type, step, settingsAt(k => attr(n, k), BLOCKS_NAMES, s) as Settings & BlockSettings, kernel) };
+    });
     const offers = placeCrossings(lines, each.map(x => ({ id: x.id, fp: x.footprint, ...spacing(x.step, x.settings), axis: obb(x.footprint).axis })));
     return new Map(each.map(({ id, ...x }) => [id, { ...x, roads: nearStretches(lines, x.footprint), open: openRound(x.footprint), offers: offers.get(id) ?? [], slope: height.slopeIn(bounds(x.footprint)) }]));
   },
 
-  make({ footprint, type, step, settings: s, roads: lines, open: edges, offers, slope }) {
+  make({ footprint, type, step, settings: s, lots, roads: lines, open: edges, offers, slope }) {
     const family = familyOf(type), ground = onSlope(slope), roads = new RoadIndex(), open = new RoadIndex(), junctions = new Junctions();
     for (const l of lines) roads.add(l);
     for (const points of edges) open.add({ points, category: 'L', half: 0 });
     for (const o of offers) { const host = roads.at(o.across); if (host) junctions.add(host, o.across); }
     // A block must hold one lot of its district's smallest zone (the lots stage's table).
-    const lot = smallestLot(type, step), grade = s.localGrade / 100;
+    const lot = smallestLot(type, step, lots), grade = s.localGrade / 100;
     const ctx: DivideCtx = { family, step, s, minBlockArea: lot.area, minDepth: lot.depth, roads, junctions, offers, field: makeField(ground, family, grade, HARD_GRADE * grade), height: ground, openAt: p => !!open.at(p) };
     const { byOwner, stats } = divideAll(footprint.map((poly): Item => ({ owner: '', piece: [poly], ctx }))), out = byOwner.get('')!;
     const collectors = out.streets.filter(st => st.category === 'C').length;

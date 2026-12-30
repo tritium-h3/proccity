@@ -53,6 +53,13 @@ export function sideAt(sides: OutlineSide[]): (p: Point2) => OutlineSide | null 
   };
 }
 
+/** How much of a block's outline is along each kind of road, m. */
+export function alongOf(sides: OutlineSide[]): Record<Category, number> {
+  const out = { A: 0, C: 0, L: 0 };
+  for (const { from, to, facing } of sides) if (facing !== 'open') out[facing] += Math.hypot(to[0] - from[0], to[1] - from[1]);
+  return out;
+}
+
 /** The kinds of road a block faces, the largest first. */
 export const facesOf = (sides: OutlineSide[]): Category[] => ORDER.filter(c => sides.some(s => s.facing === c));
 export const facesOn = (block: RegionNode): Category[] => facesOf(block.data?.sides ?? []);
