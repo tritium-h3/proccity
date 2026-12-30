@@ -2,7 +2,7 @@
 
 Item 7 of the reconciling list (`2026-12-28-reconciling-design.md`, "What else").
 
-**Status: proposed, for the owner to review.**
+**Status: built (2026-12-29).** What was measured is under "As built".
 
 ## Today
 
@@ -78,3 +78,27 @@ declared, blocks that keep their row are identical to before; undo is exact. **G
 ## Not here
 
 Rows whose heights step on purpose, rows round a corner as one, and party walls on only one side (the ends of a row keep both, as now).
+
+## As built
+
+Seed 1, 6 km. Rows with nothing declared: 1,315 before, 1,336 now.
+
+| declared for the city | rows before | rows now | lots in rows where it gives way, now |
+|---|---|---|---|
+| back yard 8 m | 1,315 | 1,335 | 232 of 10,326 (before: all but 24) |
+| back yard 6–10 m | 1,315 | 1,335 | 37 (before: 7,460) |
+| coverage 60% | 60 | 1,335 | 246 |
+| coverage 50–70% | 138 | 1,336 | 117 |
+| floor area ratio 2 | 0 | 1,304 | 13, and 246 lots left out |
+| building depth 14 m (10 km) | 1,167 | 1,315 | 342 of 12,107 |
+
+Seed 4 is alike: 804 rows, all kept with a back yard or coverage declared, 761 with a floor area ratio of 2.
+
+- **With nothing declared**, only blocks that gave up their row changed: at 10 km, 27 of 28 are rows now, with 31 lots left out in all. Every other lot is
+  identical.
+- **Coverage never held between party walls**: the depth was worked out from the lot's widest point, and the fixed width then missed by a hair. It's
+  worked out from the width the building has.
+- **Floor area ratio**: the row picks the stories most of its lots can make it with, nearest a building of the usual height and depth, and a height
+  that holds them; a row of houses hands down `body.stories`. Its lots pick the number of stories that fills the height they're given.
+- **Time**, for a whole city in a real build: 10 s with nothing declared, 17 with a back yard, 19 with a coverage, and 27 with a floor area ratio
+  (51 before). The last misses the goal of twice as long: each lot is laid out several times, each trying many numbers of stories.

@@ -438,12 +438,14 @@ update the document's list of departures.
     share (0.85), HR and HO by the other (0.3), both layout settings (`block.row-*`). A row decides, through
     the kernel from the block's own stream, `layout.party-wall: both`, `layout.setback`,
     `layout.building-depth`, `layout.height` and how alike its buildings are (`building.row`, style,
-    colors); a user may set `layout.party-wall` (Rows) on a block or above. Its depth is one sum over all its
-    lots: what it draws fits the shallowest that can be built on. Where a lot refuses it anyway (laid without the row, it builds),
-    there's no row, unless a user set it: then only the lots that can't take it go without. Its look comes last (`rowLook`), once its
+    colors); a user may set `layout.party-wall` (Rows) on a block or above. **It decides only what its lots must agree on** (`2026-12-29-rows-design.md`):
+    how deep the buildings are is one sum over all its lots, fitting the shallowest, unless something declared depends on each lot's own depth
+    (a back yard, coverage, floor area ratio, `OWN_DEPTH`): then each lot settles it, and fronts and roofs still line up. **A lot that can't take the row is built
+    without it** (`LEFT_OUT` in its `data.gaveWay`: the walk down to it, `declared.ts`, skips the row); a drawn row goes only where fewer than half its lots
+    could be in it. Its look comes last (`rowLook`), once its
     buildings' shapes are known: never a house style where one of them can't take it. The row is stored
     on the block (`data.row`, the layout stage's) and found from there by its lots and
-    buildings. Seed 1: 0.3% of lots end empty, 21 of 1,310 row blocks give up their row.
+    buildings. Seed 1: 0.3% of lots end empty, 1 of 1,316 row blocks gives up its row, and 31 lots are left out of theirs.
   - Seed 1: 23.8k lots, about 8 s, about 100k regions; the save grows from 14 to
     48 MB. If that's too much, the pieces can be rebuilt from `data.layout` on load instead.
     `scripts/layout-report.ts` (by zone, why empty) and `scripts/layout-stage-check.ts` (partition, regions,
