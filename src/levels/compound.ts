@@ -4,9 +4,11 @@
 // apart into wings. Pure.
 
 import { area, sideAxes } from './shape.js';
-import type { P2, Shape, Side, Span } from './types.js';
+import type { Join, P2, Shape, Side, Span, WingPlan } from './types.js';
 
 const EPS = 1e-6;
+/** how far apart parts that meet may be once a building is stored, its corners rounded, m */
+export const STORED = 1e-3;
 const near = (a: P2, b: P2) => Math.abs(a[0] - b[0]) < EPS && Math.abs(a[1] - b[1]) < EPS;
 const cross = (o: P2, a: P2, b: P2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
 const len = (a: P2, b: P2) => Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -24,7 +26,9 @@ export function convex(poly: P2[]): boolean {
 function joinSides(a: Side, b: Side, la: number): Side {
   const shift = <T extends Span>(x: T): T => ({ ...x, left: x.left + la, right: x.right + la });
   const joins = [...(a.joins ?? []), ...(b.joins ?? []).map(shift)];
-  return { facing: a.facing, distance: a.distance, entrances: [...a.entrances, ...b.entrances.map(shift)], ...(joins.length ? { joins } : {}) };
+  // a stretch that was against another piece takes after the rest
+  const like = a.facing === 'inside' ? b : a;
+  return { facing: like.facing, distance: like.distance, entrances: [...a.entrances, ...b.entrances.map(shift)], ...(joins.length ? { joins } : {}) };
 }
 
 /** Drops corners where a side carries straight on. */
@@ -59,14 +63,14 @@ function merge(A: Shape, B: Shape): Shape | null {
   return null;
 }
 
-/** Where side j of `q` lies along side i of `p`, facing it (the two meet there), or null. */
-function meeting(p: Shape, i: number, q: Shape, j: number): Span | null {
+/** Where side j of `q` lies along side i of `p`, facing it (the two meet there, no farther apart than `apart`), or null. */
+function meeting(p: Shape, i: number, q: Shape, j: number, apart = EPS): Span | null {
   const P = sideAxes(p.poly, i), Q = sideAxes(q.poly, j);
-  if (P.d[0] * Q.d[0] + P.d[1] * Q.d[1] > -1 + 1e-9) return null;
+  if (P.d[0] * Q.d[0] + P.d[1] * Q.d[1] > -1 + (apart > EPS ? 1e-6 : 1e-9)) return null;
   const off = (x: P2) => (x[0] - P.a[0]) * P.n[0] + (x[1] - P.a[1]) * P.n[1];
   const along = (x: P2) => (x[0] - P.a[0]) * P.d[0] + (x[1] - P.a[1]) * P.d[1];
   const c = Q.a, d = q.poly[(j + 1) % q.poly.length];
-  if (Math.abs(off(c)) > EPS || Math.abs(off(d)) > EPS) return null;
+  if (Math.abs(off(c)) > apart || Math.abs(off(d)) > apart) return null;
   const left = Math.max(0, Math.min(along(c), along(d))), right = Math.min(P.L, Math.max(along(c), along(d)));
   return right - left > EPS ? { left, right } : null;
 }
@@ -124,4 +128,15 @@ export function openSpans(s: Shape, i: number): Span[] {
   }
   if (L - at > EPS) out.push({ left: at, right: L });
   return out.sort((a, b) => b.right - b.left - (a.right - a.left));
+}
+
+/** Each join told what stands there: the plan of the part that does, with the sides where it meets others carried on. */
+export function withPlans(s: Shape, planOf: (part: Shape, index: number) => WingPlan): Shape {
+  const parts = s.parts;
+  if (!parts) return s;
+  const plans = parts.map(planOf);
+  return { ...s, parts: parts.map((p, a) => ({ ...p, sides: p.sides.map((x, i): Side => (x.joins ? { ...x, joins: x.joins.map((j): Join => {
+    const b = parts.findIndex((q, b) => b !== a && q.poly.some((_, k) => { const m = meeting(p, i, q, k, STORED); return m && m.left < j.right - EPS && m.right > j.left + EPS; }));
+    return b < 0 ? j : { ...j, wing: plans[b] };
+  }) } : x)) })) };
 }

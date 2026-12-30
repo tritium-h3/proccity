@@ -14,7 +14,7 @@ const VOID = 'void';
 const WRAPPERS = new Set(['building', 'house', 'stack', 'body']);
 const LABEL: Record<string, string> = { story: 'floor', 'window-bay': 'window', 'door-bay': 'door', 'plain-bay': 'blank wall' };
 /** Pieces along a side: told apart by the way they face (a street's too: `block:3/side:left`). */
-const SIDED = new Set(['wall', 'steps', 'side']);
+const SIDED = new Set(['wall', 'steps', 'side', 'wing']);
 
 /** Which way a building's front faces, and its right as seen from in front. */
 export interface Front { n: P2; right: P2 }
@@ -33,8 +33,9 @@ const center = (s: Shape): P2 => {
 };
 /** The way a wall faces: its side that isn't against the rest of the building. */
 const outward = (s: Shape) => sideAxes(partsOf(s)[0].poly, Math.max(0, partsOf(s)[0].sides.findIndex(x => x.facing !== 'inside')));
-const facing = (s: Shape, f: Front) => {
-  const n = outward(s).n, ahead = dot(n, f.n), right = dot(n, f.right);
+const facing = (s: Shape, f: Front) => toward(outward(s).n, f);
+const toward = (n: P2, f: Front) => {
+  const ahead = dot(n, f.n), right = dot(n, f.right);
   return Math.abs(ahead) >= Math.abs(right) ? (ahead > 0 ? 'front' : 'rear') : right > 0 ? 'right' : 'left';
 };
 
@@ -46,12 +47,15 @@ export function stepsOf(within: Shape, children: { rule: string; shape: Shape }[
   const along = children.some(c => c.rule.endsWith('-bay')) ? outward(within).d : front.right;
   const place = (s: Shape): [number, number, number] => { const c = center(s); return [s.low, dot(c, along), -dot(c, front.n)]; };
   const before = (a: Shape, b: Shape) => { const p = place(a), q = place(b); for (let i = 0; i < 3; i++) if (Math.abs(p[i] - q[i]) > 1e-3) return p[i] - q[i]; return 0; };
+  const wings = children.filter(c => c.rule === 'wing').length;
   const base = children.map(({ rule, shape }) => {
     if (rule === VOID) return null;
-    if (WRAPPERS.has(rule)) return { seg: '', label: '' };
+    if (WRAPPERS.has(rule) || (rule === 'wing' && wings < 2)) return { seg: '', label: '' };
     const name = LABEL[rule] ?? labelOf(rule).toLowerCase();
     if (!SIDED.has(rule)) return { seg: rule, label: name };
-    const way = facing(shape, front);
+    // a smaller wing by the way it stands out from the main one, which others run into
+    const seam = rule === 'wing' ? shape.sides.findIndex(x => x.facing === 'inside') : -1;
+    const way = rule !== 'wing' ? facing(shape, front) : seam < 0 ? 'main' : toward(sideAxes(shape.poly, seam).n.map(x => -x) as P2, front);
     return { seg: `${rule}:${way}`, label: `${way} ${name}` };
   });
   return base.map((b, i) => {

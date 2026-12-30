@@ -63,7 +63,6 @@ describe('buildings stage', () => {
     const undescribed = lotsOf().flatMap(({ buildings }) => buildings.filter(b => !b.data?.building).map(b => b.id));
     expect(gaveUp.filter(g => g.stage === 'buildings').map(g => g.piece).sort()).toEqual(undescribed.sort());
     const known = [
-      /^buildings: [LH]R main: building: a house on several parts waits for wings$/,
       /^blocks: [\w-]+ block: no zone of its district may face its roads$/,
     ];
     expect(kindsOf(gaveUp).filter(k => !known.some(r => r.test(k.kind)))).toEqual([]);

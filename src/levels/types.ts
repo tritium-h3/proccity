@@ -53,6 +53,24 @@ export interface Context {
 /** A stretch of a side, in m along it from its first corner. */
 export interface Span { left: number; right: number }
 
+/** One wing (or part) of a building as another it runs into sees it: enough to carry its lines on past the
+ *  seam (2026-12-30-wings-design.md). */
+export interface WingPlan {
+  /** its outline, carried on past the sides where it meets others */
+  poly: P2[];
+  /** how far in from each side its walls' faces are */
+  line: number[];
+  /** how far its roof reaches past the walls on each side */
+  over: number[];
+  /** which way its ridge runs along its own outline: beside its first side (`along`), or its second */
+  ridge: string;
+  /** where its walls end and its roof begins, and the top of that (the same: a flat roof, over all the parts alike) */
+  top: number;
+  high: number;
+}
+/** Where another part stands against a side, and (once it's settled) what stands there. */
+export interface Join extends Span { wing?: WingPlan }
+
 /** One side of a shape, with the entrances on it (in m along this side). */
 export interface Side {
   facing: Facing;
@@ -60,7 +78,7 @@ export interface Side {
   entrances: Opening[];
   /** where another part of the same compound meets this side (the rest faces `facing`); a side
    *  wholly against another part faces `inside` instead */
-  joins?: Span[];
+  joins?: Join[];
 }
 
 /** A volume: a convex polygon (ordered as footprints are) and a height range, with what each
@@ -204,7 +222,7 @@ export type Detail = 'full' | 'coarse';
 
 /** A value a rule hands down the derivation. Per-side values are arrays as long as the shape's
  *  sides. */
-export type AttrValue = number | string | boolean | number[];
+export type AttrValue = number | string | boolean | number[] | WingPlan;
 export type Attrs = Record<string, AttrValue>;
 
 /** What a rule is given: its shape's inputs, and a way to decide, make children or draw. A rule

@@ -25,16 +25,18 @@ import { chained, ownOf } from '../declared.js';
 import type { BlockKit, BlockMade, Stage } from '../types.js';
 
 const mm = (v: number) => Math.round(v * 1000) / 1000;
-/** A shape with its corners and distances to the millimeter: what's stored is what's derived. */
-export function roundShape(s: Shape): Shape {
+/** A shape with its corners and distances to the millimeter (parts' finer, or those of a building at an angle come apart): what's
+ *  stored is what's derived. */
+export function roundShape(s: Shape, fine = false): Shape {
+  const at = (v: number) => (fine ? Math.round(v * 1e5) / 1e5 : mm(v));
   return {
-    poly: s.poly.map(([x, z]) => [mm(x), mm(z)]), low: mm(s.low), high: mm(s.high),
+    poly: s.poly.map(([x, z]) => [at(x), at(z)]), low: mm(s.low), high: mm(s.high),
     sides: s.sides.map(x => ({
       ...x, distance: mm(x.distance),
       entrances: x.entrances.map(e => ({ ...e, left: mm(e.left), right: mm(e.right), low: mm(e.low), high: mm(e.high) })),
-      ...(x.joins ? { joins: x.joins.map(j => ({ left: mm(j.left), right: mm(j.right) })) } : {}),
+      ...(x.joins ? { joins: x.joins.map(j => ({ left: at(j.left), right: at(j.right) })) } : {}),
     })),
-    ...(s.parts ? { parts: s.parts.map(roundShape) } : {}),
+    ...(s.parts ? { parts: s.parts.map(p => roundShape(p, true)) } : {}),
   };
 }
 
