@@ -105,6 +105,8 @@ stopping at the edge of a yard.
 
 ## M lots
 
+(Since built: `2026-12-30-shared-lots-design.md`. They can be declared there too.)
+
 They get the real stories and the spaces. Their coverage and floor ratio are shown but can't be declared yet: how several
 buildings share a lot is the next group (item 5), and it settles both properly.
 

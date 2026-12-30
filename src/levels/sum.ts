@@ -8,14 +8,18 @@ import type { Candidates, Declared, RuleKit } from './types.js';
 
 export interface Part {
   name: string;
+  /** how many of it there are in the total (a row of equal buildings); else one */
+  times?: number;
   /** what can be built */
   possible: Span;
   /** what it is when nothing's said */
   usual: Span;
   /** its usual span once the parts before it are settled, by what they leave for it and those after */
-  within?: (room: number) => Span;
+  within?: (room: number, settled: Record<string, number>) => Span;
+  /** and what it can be at all, given them */
+  limits?: (settled: Record<string, number>) => Span;
   /** nearest this with nothing to draw from */
-  fallback?: (room: number) => number;
+  fallback?: (room: number, settled: Record<string, number>) => number;
   step: number;
   /** what it was before is kept only where it's still usual (`Candidates.follows`) */
   follows?: boolean;
@@ -33,13 +37,15 @@ export function heldTo(p: Part, d: Declared | undefined): [number, number] {
   if (typeof d === 'number') return meet(p.possible, [d, d]);
   return isRange(d) ? meet(p.possible, [d.min, d.max]) : [Infinity, -Infinity];
 }
+/** What all of a part's take of the total, and what a share of it is for each. */
+const all = (p: Part, [a, b]: Span): Span => [a * (p.times ?? 1), b * (p.times ?? 1)], one = (p: Part, [a, b]: Span): Span => [a / (p.times ?? 1), b / (p.times ?? 1)];
 const usually = (p: Part, held: Span): [number, number] => toward(held, p.usual);
 
 /** Whether parts can make up a total with all that's declared of them: at all, and as they usually are. */
 export function adds(total: number, parts: Part[], declared: SeesDeclared): { possible: boolean; usual: boolean } {
   const held = parts.map(p => heldTo(p, declared(p.name)));
   if (!held.every(some)) return { possible: false, usual: false };
-  const [lo, hi] = leftOf([total, total], held), usual = parts.map((p, i) => usually(p, held[i]));
+  const [lo, hi] = leftOf([total, total], held.map((h, i) => all(parts[i], h))), usual = parts.map((p, i) => all(p, usually(p, held[i])));
   const possible = lo <= MM && hi >= -MM;
   return { possible, usual: possible && parts.every((p, i) => some(meet(held[i], p.usual)) || declared(p.name) !== undefined) && usual.reduce((t, u) => t + u[0], 0) <= total + MM };
 }
@@ -62,30 +68,31 @@ export function settle(k: RuleKit, total: number, parts: Part[], why: string): R
   const out: Record<string, number> = {};
   let room = total;
   /** what's declared leaves it, whatever is drawn */
-  const could = (p: Part) => meet(p.possible, leftOf([total, total], parts.filter(x => x !== p).map(x => held.get(x)!)));
+  const could = (p: Part) => meet(p.possible, one(p, leftOf([total, total], parts.filter(x => x !== p).map(x => all(x, held.get(x)!)))));
   const candidates = (p: Part, [lo, hi]: Span): Candidates => { const [min, max] = onSteps([lo, hi], p.step); return { min, max, step: p.step }; };
   const waiting = [...parts];
   for (const p of parts) {
     if (p === last) continue;
     waiting.splice(waiting.indexOf(p), 1);
-    const h = held.get(p)!;
+    const h = p.limits ? meet(held.get(p)!, p.limits(out)) : held.get(p)!;
     // what's declared can't be built here: the decision refuses it by name
     if (!some(h)) { k.decide(p.name, candidates(p, p.possible)); return k.refuse(why); }
-    const fits = meet(p.possible, leftOf([room, room], waiting.map(x => held.get(x)!)));
+    const fits = meet(p.limits ? meet(p.possible, p.limits(out)) : p.possible, one(p, leftOf([room, room], waiting.map(x => all(x, held.get(x)!)))));
     if (!some(meet(h, fits))) return k.refuse(why);
     let v: number;
     if (!open.includes(p)) k.left(p.name, v = p.possible[0], candidates(p, p.possible));
     else {
-      const own = toward(meet(h, fits), p.within?.(room) ?? p.usual), left = leftOf([room, room], waiting.map(x => usually(x, held.get(x)!)));
+      const own = toward(meet(h, fits), p.within?.(room, out) ?? p.usual), left = one(p, leftOf([room, room], waiting.map(x => all(x, usually(x, held.get(x)!)))));
       const usual = onSteps(toward(own, left), p.step), base = candidates(p, fits) as Extract<Candidates, { min: number }>;
-      const c = { ...base, min: Math.min(base.min, usual[0]), max: Math.max(base.max, usual[1]), usual, ...(p.follows ? { follows: true } : {}), ...(p.fallback ? { fallback: Math.min(usual[1], Math.max(usual[0], Math.round(p.fallback(room) / p.step) * p.step)) } : {}) };
+      const c = { ...base, min: Math.min(base.min, usual[0]), max: Math.max(base.max, usual[1]), usual, ...(p.follows ? { follows: true } : {}), ...(p.fallback ? { fallback: Math.min(usual[1], Math.max(usual[0], Math.round(p.fallback(room, out) / p.step) * p.step)) } : {}) };
       v = Number(k.decide(p.name, c, candidates(p, could(p))));
     }
     out[p.name] = v;
-    room = Number((room - v).toFixed(6));
+    room = Number((room - v * (p.times ?? 1)).toFixed(6));
   }
   const h = held.get(last)!;
   if (!some(h)) { k.decide(last.name, candidates(last, last.possible)); return k.refuse(why); }
+  room = Number((room / (last.times ?? 1)).toFixed(6));
   if (room < h[0] - 0.01 || room > h[1] + 0.01) return k.refuse(why);
   k.left(last.name, room, candidates(last, could(last)));
   out[last.name] = room;

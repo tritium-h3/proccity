@@ -129,8 +129,8 @@ The list agreed with the owner (2026-12-28), from going through every rule. *New
 3. **Coverage and floor area**: width × depth, × stories. *New*: both. (Built: `2026-12-29-how-much-is-built-design.md`.)
 4. **Parking and floor area**: it assumes a story every 3.5 m, not the real ones, and is cut short where it doesn't fit. (Built, with 3.)
    *New*: the number of spaces.
-5. **Several buildings on an M lot**: count × size + gaps, with the count settled last.
-6. **The back yard**: garage, garden and rear path are settled in turn, so a declared garden can't claim its room.
+5. **Several buildings on an M lot**: count × size + gaps, with the count settled last. (Built, with 6: `2026-12-30-shared-lots-design.md`.)
+6. **The back yard**: garage, garden and rear path are settled in turn, so a declared garden can't claim its room. (Built.)
 
 **In a block or district**
 
