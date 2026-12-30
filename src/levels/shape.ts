@@ -6,7 +6,7 @@
 
 import { resolveSizes, type Size } from '../grammar/ops.js';
 import { frame, ModelBuilder, type Frame } from './mesh.js';
-import type { Context, Footprint, Material, Opening, P2, Shape, Side } from './types.js';
+import type { Context, Footprint, Join, Material, Opening, P2, Shape, Side } from './types.js';
 
 const EPS = 1e-7;
 const INSIDE: Side = { facing: 'inside', distance: 0, entrances: [] };
@@ -52,6 +52,12 @@ function within(es: Opening[], from: number, L: number): Opening[] {
     .map(e => ({ ...e, left: e.left - from, right: e.right - from }));
 }
 
+/** Where others stand on the stretch [from, from + L] of a side, in its own measures. */
+function joinsIn(js: Join[] | undefined, from: number, L: number): { joins?: Join[] } {
+  const some = (js ?? []).map(j => ({ ...j, left: Math.max(0, j.left - from), right: Math.min(L, j.right - from) })).filter(j => j.right - j.left > 1e-6);
+  return some.length ? { joins: some } : {};
+}
+
 /** The part of a shape where f(p) ≤ 0, f linear (`g·p - c`). Sutherland–Hodgman, each output
  *  vertex tagged with the parent side (and how far along it) that starts there. */
 export function clip(s: Shape, g: P2, c: number): Shape {
@@ -78,7 +84,7 @@ export function clip(s: Shape, g: P2, c: number): Shape {
     sides: v.map((o, k) => {
       if (o.side < 0) return INSIDE;
       const p = s.sides[o.side], L = len(sub(v[(k + 1) % v.length].p, o.p));
-      return { facing: p.facing, distance: p.distance, entrances: within(p.entrances, o.off, L) };
+      return { facing: p.facing, distance: p.distance, entrances: within(p.entrances, o.off, L), ...joinsIn(p.joins, o.off, L) };
     }),
   };
 }
@@ -154,6 +160,29 @@ function ring(s: Shape, depth: number | number[]) {
 export function shell(s: Shape, depth: number): { walls: Shape[]; inner: Shape } {
   const { pieces, q } = ring(s, depth);
   return { walls: pieces, inner: { poly: q, low: s.low, high: s.high, sides: q.map(() => INSIDE) } };
+}
+
+/** Where a point is no farther in past side i of `A` (counted from `a` in from it) than past side j of `B` (from `b`): as `clip` takes it. */
+export function nearer(A: P2[], i: number, a: number, B: P2[], j: number, b: number): [P2, number] {
+  const p = sideAxes(A, i), q = sideAxes(B, j);
+  return [sub(q.n, p.n), dot(q.a, q.n) - dot(p.a, p.n) + a - b];
+}
+
+/** A story's walls: each stands back from its side of the outline by its `depth`, is `thick`, and has the space in front
+ *  of it out to the outline. Two meet on the line where their faces do. A side against the rest of the building
+ *  (`inside`) has no wall, and the others run square up to it. Side 0 of each is its stretch of the outline. */
+export function wallsOf(s: Shape, depth: number[], thick: number): { walls: { shape: Shape; side: number }[]; inner: Shape } {
+  single(s, 'a story');
+  const own = s.poly.map((_, i) => i).filter(i => s.sides[i].facing !== 'inside');
+  const walls = own.map(i => {
+    const turn = <T>(xs: T[]) => [...xs.slice(i), ...xs.slice(0, i)];
+    let w: Shape = { ...s, poly: turn(s.poly), sides: turn(s.sides) };
+    for (const k of own) if (k !== i && w.poly.length) w = clip(w, ...nearer(s.poly, i, depth[i], s.poly, k, depth[k]));
+    return { shape: w.poly.length ? inset(w, 0, depth[i] + thick).front : w, side: i };
+  });
+  let inner = s;
+  for (const i of own) if (inner.poly.length) { const { a, n } = sideAxes(s.poly, i); inner = clip(inner, n, dot(a, n) - depth[i] - thick); }
+  return { walls, inner };
 }
 
 /** The shape moved in from each side by its depth: the core still faces what the shape faced

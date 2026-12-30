@@ -410,7 +410,15 @@ const layout: Rule = (s, k) => {
     wides.set(key, w);
     return w;
   };
-  const roomy = (r: Row, deep: number, t0: number, t1: number, w: number): Span | null => { const ts = steps(t0, t1).filter(t => wideAt(r, t, deep) >= w - 0.01); return ts.length ? [ts[0], ts.at(-1)!] : null; };
+  const roomy = (r: Row, deep: number, t0: number, t1: number, w: number): Span | null => {
+    const holds = (t: number) => wideAt(r, t, deep) >= w - 0.01, ts = steps(t0, t1).filter(holds);
+    if (!ts.length) return null;
+    // (tried at intervals, then to the half meter)
+    let lo = ts[0], hi = ts.at(-1)!;
+    while (lo - 0.5 >= t0 && holds(lo - 0.5)) lo -= 0.5;
+    while (hi + 0.5 <= t1 && holds(hi + 0.5)) hi += 0.5;
+    return [lo, hi];
+  };
   const widthOf = (r: Row, [U0, U1]: Span, N: number | null = null, deep: Span | null = null, parkable = Infinity): Part[] => {
     const W = U1 - U0;
     const own = r.garage === 'house' ? DRIVE : 0, least = Math.max(MIN_WIDE, stem, roomAcross) + own, band = bandOf(r);
@@ -446,11 +454,12 @@ const layout: Rule = (s, k) => {
     // Its cars take their part of the depth: enough for a building over most of the width.
     const parked = (deep: number) => (needs && (front || r.parking === 'rear') ? 0.6 * needs * deep : 0), deepest = parked(1) ? (D - (front ? 2 + back[0] : least + P.back + 1)) / (1 + parked(1)) : Infinity;
     const firstBack = Math.max(front ? inFront + 2 : zone[0] === 'L' ? 1 : 0, opens);
+    // where the lot is wide enough for what's declared of its area
+    const wideFor = (room: number) => (f && f[0] > 0 ? roomy(r, D - room, firstBack, room - yard, solve(f[0], D - room, x => footprintOf(planLike, own, x, D - room))) : null);
     const setbackIn = (room: number): Span => {
       const deep = D - room, from = front ? Math.max(least, 2 + parked(deep)) : least, spare = Math.max(from, room - Math.max(back[0], front ? 0 : parked(deep) + P.back + 1)), hi = clamp(most, from, spare);
       const usual: Span = [from + share[0] * (spare - from), hi + share[1] * (spare - hi)];
-      // (where the lot is wide enough for what's declared of its area)
-      const at = f && f[0] > 0 ? roomy(r, deep, firstBack, room - yard, solve(f[0], deep, x => footprintOf(planLike, own, x, deep))) : null;
+      const at = wideFor(room);
       if (!at) return usual;
       const both = meet(usual, at);
       return both[0] <= both[1] ? both : usual[1] < at[0] ? [at[0], at[0]] : [at[1], at[1]];
@@ -478,7 +487,7 @@ const layout: Rule = (s, k) => {
     return [
       { name: 'layout.building-depth', possible: sized, usual: [Math.max(P.depth.min, stem ? 3 + BAR_MIN : 0), Math.max(P.depth.min, Math.min(P.depth.max, deepest))], fallback: () => (P.square ? clamp(P.square * wide, P.depth.min, P.depth.max) : P.depth.fallback), step: 0.5 },
       { name: 'layout.setback', possible: [Math.max(front ? inFront + 2 : zone[0] === 'L' ? 1 : 0, opens), 200], usual: [least, Infinity], within: setbackIn,
-        fallback: room => { const spare = Math.max(least, room - back[0]), sb = clamp(front ? inFront + 3 : P.setback.fallback, least, spare); return sb + (share[0] + share[1]) / 2 * (spare - sb); }, step: 0.5, follows: !!f },
+        fallback: room => { const spare = Math.max(least, room - back[0]), sb = clamp(front ? inFront + 3 : P.setback.fallback, least, spare); return sb + (share[0] + share[1]) / 2 * (spare - sb); }, step: 0.5, follows: wideFor },
       { name: 'layout.back-yard', possible: [yard, 200], usual: back, step: 0.5 },
     ];
   };

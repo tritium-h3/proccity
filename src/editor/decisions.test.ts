@@ -63,7 +63,8 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
   const at = (doc: CityDoc, id: string) => ancestry(doc.tree, id).at(-1)!;
   const sheet = (doc: CityDoc, id: string): Sheet => sheetOf(doc, at(doc, id), declaredIn(doc, STAGES));
   const row = (s: Sheet, key: string) => [...s.here, ...s.inside].find(r => r.entry.key === key)!;
-  const built = (doc: CityDoc) => gather(doc.tree, 'building').find(b => b.id.startsWith(`${suburb.id}/`) && b.data?.building && b.attrs.role === 'main' && containsPoint(b.geometry.footprint, centroid(b.geometry.footprint)))!;
+  // (a house of one wing: with several, a story is in one of them)
+  const built = (doc: CityDoc) => gather(doc.tree, 'building').find(b => b.id.startsWith(`${suburb.id}/`) && b.data?.building && !b.data.building.shape.parts && b.attrs.role === 'main' && containsPoint(b.geometry.footprint, centroid(b.geometry.footprint)))!;
 
   beforeAll(() => {
     const d = { ...createCityDoc({ name: 'd', seed: 1, now: 'n', id: 'o', size: 5000, stages: STAGES }), generatedThrough: STAGES.length - 1 };
@@ -217,6 +218,22 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
     }
     expect([...tried]).toEqual(expect.arrayContaining(['wall.color', 'roof.pitch', 'body.stories', 'layout.setback', 'layout.building-depth']));
     expect(bad).toEqual([]);
+  });
+
+  it('shows what a house settles for its wings on the house, and on a wing what it may have of its own', () => {
+    const b = gather(base.tree, 'building').find(x => x.data?.building && Number(x.data.building.decisions['wing.stories']) >= 2)!;
+    const declared = declaredIn(base, STAGES), given = declared(at(base, b.id)), s = sheet(base, b.id), root = derivationOf(base, ancestry(base.tree, b.id), declared)!, parts = partsIn(root);
+    const wing = parts.find(p => p.path.startsWith('wing:') && p.path !== 'wing:main')!, rows = partSheet(b.id, wing, given, s);
+    expect(rows.find(r => r.entry.key === 'wing.stories')).toMatchObject({ source: 'above', from: { id: b.id } });
+    // roofs that meet are alike: it's changed on the house
+    expect(partSheet(b.id, wayTo(parts, `${wing.path}/roof`).at(-1)!, given, s).find(r => r.entry.key === 'roof.form')).toMatchObject({ source: 'above', there: true });
+    const byLevel = rowsByLevel(b.id, levelsIn(root), s, given), listed = [...byLevel.values()].flat().map(r => r.entry.key);
+    for (const name of ['roof.form', 'wing.stories', 'wall.color']) expect(listed.filter(k => k === name).length, name).toBeLessThan(2);
+    // one wing lowered, and only that one
+    const r = generate({ doc: { ...base, overrides: [{ ...on(b, { 'wing.stories': 1 }), piece: wing.path }] }, fromStage: STAGES.findIndex(x => x.id === 'buildings'), stages: STAGES });
+    const doc = { ...base, tree: r.tree, overrides: r.overrides }, now = partsIn(derivationOf(doc, ancestry(doc.tree, b.id), declaredIn(doc, STAGES))!);
+    if (r.overrides.length) for (const p of now.filter(p => p.path.startsWith('wing:'))) expect(p.node.attrs['wing.stories'], p.path).toBe(p.path === wing.path ? 1 : parts.find(q => q.path === p.path)!.node.attrs['wing.stories']);
+    else expect(r.dropped).toHaveLength(1);
   });
 
   it('lists each of a building’s variables once, on the level where it’s set', () => {

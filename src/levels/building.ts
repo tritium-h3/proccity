@@ -8,9 +8,11 @@
 
 import { checkFootprint } from './footprint.js';
 import { ZONE_CODES } from './layout.js';
-import { choices, HOUSE_STYLES, margins, ROOFS, standsIn, STYLES, suits, WALLS, type Weights } from './house.js';
+import { withPlans } from './compound.js';
+import { faces } from './roofs.js';
+import { AIR, choices, HOUSE_STYLES, margins, ROOFS, standsIn, STYLES, suits, WALLS, type Weights } from './house.js';
 import { GLASS } from './palette.js';
-import { partsOf, setback, splitHeight } from './shape.js';
+import { partsOf, splitHeight } from './shape.js';
 import { choice, number } from './entries.js';
 import { countName, DECK, followsHeight, heightCandidates, heightName, roofFor, settleStories, STORY, usesOf } from './stories.js';
 import type { Candidates, Decisions, Declared, Entry, Level, RuleKit, Shape, Start } from './types.js';
@@ -25,16 +27,18 @@ function stackWeights(zone: string): Weights {
   return offices ? { glass: 3, concrete: 2 } : { concrete: 3, glass: 1, brick: 1 };
 }
 
+/** how far a part's walls are carried on past where it meets another, m: past the space in front of its wall */
+const ON = 2;
 const zoneOf = (k: RuleKit) => String(k.attr('block.zone'));
 
 /** What a lot's buildings share (2026-12-12: a garage looks like its house, a campus like one
  *  development): its first main building decides them, and the rest are given them. */
 export const LOT_DECISIONS = ['building.style', 'wall.color', 'roof.color'] as const;
 
-/** The house styles that can stand on a building's footprint, in its height: they need one part of four corners near
- *  square (`checkFootprint`), as their roofs assume. */
+/** The house styles that can stand on a building's footprint, in its height: they need a footprint of four corners near
+ *  square (`checkFootprint`), or several that make wings. */
 export const houseStyles = (s: Shape, plinth: number, garage: boolean, stories: Declared | undefined): string[] =>
-  (s.parts || checkFootprint(s.poly) ? [] : HOUSE_STYLES.filter(name => standsIn(STYLES[name], s.sides, s.poly, s.high, plinth, garage, stories)));
+  (!s.parts && checkFootprint(s.poly) ? [] : HOUSE_STYLES.filter(name => standsIn(STYLES[name], s, s.high, plinth, garage, stories)));
 
 /** The styles a row block of this zone chooses among, by weight: for houses, the house styles all of them can take
  *  (`houses`); without any, or for the rest, the others by density and use. */
@@ -76,18 +80,15 @@ export const buildingDecisions: Entry[] = [
 
 export const buildingLevels: Record<string, Level> = {
   // What the building is (given by the city: its zone and role; never retried), then its style: a house style where
-  // houses stand (a main building or its garage in a residential zone of low or high density, on one
-  // part) and one fits the volume, else one of the others.
+  // houses stand (a main building or its garage in a residential zone of low or high density)
+  // and one fits the volume, else one of the others.
   building(s, k) {
     const zone = String(k.decide('block.zone', { values: ZONE_CODES.map(value => ({ value, weight: value === 'LR' ? 1 : 0 })), fixed: true }));
     const garage = k.decide('building.role', { values: ROLES.map(value => ({ value, weight: value === 'main' ? 1 : 0 })), fixed: true }) === 'garage';
     const houses = zone === 'LR' || zone === 'HR' ? houseStyles(s, k.plinth, garage, k.declared('body.stories')) : [];
     let fit: Weights = Object.fromEntries(houses.map(name => [name, STYLES[name].weight]));
     if (!Object.keys(fit).length) {
-      if (zone === 'LR' || zone === 'HR') {
-        if (s.parts) k.refuse('a house on several parts waits for wings');
-        fit = { stucco: 2, brick: 1 };
-      } else fit = stackWeights(zone);
+      fit = zone === 'LR' || zone === 'HR' ? { stucco: 2, brick: 1 } : stackWeights(zone);
     }
     if (!Object.keys(fit).length) k.refuse(`no style fits in ${s.high.toFixed(1)} m on this footprint`);
     // those that go with what's declared of what a style restricts: three stories, a color
@@ -104,7 +105,7 @@ export const buildingLevels: Record<string, Level> = {
     if (k.plinth > 0) {
       const base = pieces.shift()!;
       if (s.parts) partsOf(base).forEach(p => k.add('foundation', p));
-      else k.add('base', base, { 'house.setback': ms });
+      else k.add('base', base, { 'stack.setback': ms });
     }
     // How many stories each use takes, then how high they are, stretched to meet the roof.
     const b = pieces[0], room = b.high - b.low, roof = roofFor(k.declared), follows = followsHeight(k.declared), { parts, counts } = settleStories(k, zoneOf(k), room);
@@ -122,9 +123,9 @@ export const buildingLevels: Record<string, Level> = {
     k.decide('wall.window-style', choices(style.windows));
     const total = stories.reduce((t, x) => t + x.h, 0), over = Math.min(room - total, roof[1]);
     const [lower, space, air] = room - total - over > 0.01 ? splitHeight(b, [total, over, '1r']) : splitHeight(b, [total, '1r']);
-    let core: Shape = lower;
-    if (!s.parts) { const r = setback(lower, ms); r.ring.forEach(x => k.add('void', x)); core = r.core; }
-    splitHeight(core, stories.map(x => x.h)).forEach((st, j) => k.add('story', st, { 'stack.use': stories[j].use }));
+    // each part told what stands against it: the others are as high, their walls as far in
+    const met = withPlans(lower, p => ({ poly: faces(p.poly, p.sides.map(x => (x.facing === 'inside' || x.joins ? -ON : 0))), line: p.sides.map(() => AIR), over: p.sides.map(() => 0), ridge: 'along', top: lower.high, high: lower.high }));
+    splitHeight(met, stories.map(x => x.h)).forEach((st, j) => k.add('story', st, { 'stack.use': stories[j].use, ...(s.parts ? {} : { 'story.depth': ms.map(m => m + AIR) }) }));
     k.add('roof', space);
     if (air) k.add('airspace', air);
   },

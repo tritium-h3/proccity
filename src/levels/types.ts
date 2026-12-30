@@ -53,6 +53,26 @@ export interface Context {
 /** A stretch of a side, in m along it from its first corner. */
 export interface Span { left: number; right: number }
 
+/** One wing (or part) of a building as another it runs into sees it: enough to carry its lines on past the
+ *  seam (2026-12-30-wings-design.md). */
+export interface WingPlan {
+  /** its outline, carried on past the sides where it meets others */
+  poly: P2[];
+  /** how far in from each side its walls' faces are */
+  line: number[];
+  /** how far its roof reaches past the walls on each side */
+  over: number[];
+  /** which way its ridge runs along its own outline: beside its first side (`along`), or its second */
+  ridge: string;
+  /** where its walls end and its roof begins, and the top of that (the same: a flat roof, over all the parts alike) */
+  top: number;
+  high: number;
+  /** its own colors, where they aren't the building's */
+  colors?: { wall?: string; roof?: string };
+}
+/** Where another part stands against a side, and (once it's settled) what stands there. */
+export interface Join extends Span { wing?: WingPlan }
+
 /** One side of a shape, with the entrances on it (in m along this side). */
 export interface Side {
   facing: Facing;
@@ -60,7 +80,7 @@ export interface Side {
   entrances: Opening[];
   /** where another part of the same compound meets this side (the rest faces `facing`); a side
    *  wholly against another part faces `inside` instead */
-  joins?: Span[];
+  joins?: Join[];
 }
 
 /** A volume: a convex polygon (ordered as footprints are) and a height range, with what each
@@ -162,8 +182,9 @@ export type Entry =
  *  drawn or retried: the rest is for a user to declare. With nothing stored and nothing to draw from, the first heaviest value, or `fallback` (else the
  *  middle step) of a range. `fixed`: what the piece is rather than a choice it makes (a building's
  *  zone), so a refusal below never makes it try another value. `follows`: something linked to it is
- *  declared, so what it drew before is kept only while it's usual (a height follows the stories declared). */
-export type Candidates = { follows?: boolean } & (
+ *  declared, so what it drew before is kept only while it's usual (a height follows the stories declared),
+ *  or within a span of its own. */
+export type Candidates = { follows?: boolean | [number, number] } & (
   | { values: { value: Decision; weight?: number; unusual?: boolean }[]; fixed?: boolean }
   | { min: number; max: number; step: number; fallback?: number; usual?: [number, number] });
 
@@ -204,7 +225,7 @@ export type Detail = 'full' | 'coarse';
 
 /** A value a rule hands down the derivation. Per-side values are arrays as long as the shape's
  *  sides. */
-export type AttrValue = number | string | boolean | number[];
+export type AttrValue = number | string | boolean | number[] | WingPlan;
 export type Attrs = Record<string, AttrValue>;
 
 /** What a rule is given: its shape's inputs, and a way to decide, make children or draw. A rule
@@ -227,6 +248,9 @@ export interface RuleKit {
   /** a decision that's what the others in its sum leave (`sum.ts`): its value, neither drawn nor stored. Refuses if
    *  something else is declared for it (`within`: how near counts as the same, 0.05 unless given). */
   left(name: string, value: number, options: Candidates, within?: number): void;
+  /** what users declared on each of the pieces this one is about to hand on, where others must know it too (how many
+   *  stories a wing has, for the wing it runs into); `further`: on the piece of that name in it */
+  inside(pieces: { rule: string; shape: Shape }[], further?: string): Attrs[];
   /** this piece can't be built: why */
   refuse(reason: string): never;
   /** hand a piece to a rule (`void` draws nothing), setting attributes on it */

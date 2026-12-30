@@ -9,19 +9,32 @@ import { answersOf } from '../../stages/declared.js';
 import { groundUnder } from '../../stages/blocks/relief.js';
 import { describe, type Described } from '../../stages/buildings/describe.js';
 import { appearance } from '../../levels/building.js';
+import { derive, nodes, Refusal } from '../../levels/derive.js';
+import type { Decisions } from '../../levels/types.js';
 import type { Keyed } from '../paint/picture.js';
 import type { RenderContext } from './index.js';
 import { bandsByUse, standing, type Bands, type Standing } from './layout.js';
 
-function decidedBands(d: Described | null): Bands | null {
-  if (!d) return null;
-  const look = appearance({ ...answersOf(d.given), ...d.decisions });
-  return { bands: [...(look.shop ? [{ to: look.shop, color: look.glass }] : []), { to: null, color: look.wall }], top: look.roof, ...(look.top !== undefined ? { height: look.top } : {}) };
+function decidedBands(d: Described, height: number, plinth: number): Bands {
+  const made = { ...answersOf(d.given), ...d.decisions }, look = appearance(made), wings = lowerWings(d, made, height, plinth);
+  return { bands: [...(look.shop ? [{ to: look.shop, color: look.glass }] : []), { to: null, color: look.wall }], top: look.roof, ...(look.top !== undefined ? { height: look.top } : {}), ...(wings ? { wings } : {}) };
+}
+
+
+/** A house's wings, where some have fewer stories than the rest (`wing.stories`, or one set on a wing itself). */
+function lowerWings(d: Described, made: Decisions, height: number, plinth: number): Bands['wings'] {
+  const own = d.given['wing.stories'];
+  if (!d.shape.parts || made['wing.stories'] === undefined || (Number(made['wing.stories']) >= Number(made['body.stories']) && !Array.isArray(own))) return undefined;
+  try {
+    const { tree } = derive('building', { footprint: [], context: { sides: [], entrances: [] }, shape: d.shape, height, plinth, given: d.given, decisions: d.decisions, draw: false });
+    const all = [...nodes(tree)], story = Number(all.find(n => n.rule === 'body')?.attrs['body.story-height']);
+    return all.filter(n => n.rule === 'wing').map(n => ({ ring: n.shape.poly.map(([x, z]): [number, number] => [x + d.origin[0], z + d.origin[1]]), height: Number(n.attrs['wing.stories']) * story + Number(n.attrs['wing.reach']) }));
+  } catch (e) { if (e instanceof Refusal) return undefined; throw e; }
 }
 
 export const renderBuildings = (nodes: RegionNode[], ctx: RenderContext, over?: Keyed, streets = false): Standing => standing(nodes, ctx, (b, lot, zone, heightAt) => {
-  const d = describe(b, lot, ctx.declared), bands = decidedBands(d) ?? bandsByUse(b, zone);
-  if (!d) return { item: null, bands };
-  const { high: floor, low } = groundUnder(b.geometry.footprint, heightAt);
-  return { bands, item: { id: b.id, origin: d.origin, shape: d.shape, given: d.given, decisions: d.decisions, height: Number(b.attrs.height ?? 6), floor, plinth: floor - low } };
+  const d = describe(b, lot, ctx.declared);
+  if (!d) return { item: null, bands: bandsByUse(b, zone) };
+  const { high: floor, low } = groundUnder(b.geometry.footprint, heightAt), height = Number(b.attrs.height ?? 6), plinth = floor - low;
+  return { bands: decidedBands(d, height, plinth), item: { id: b.id, origin: d.origin, shape: d.shape, given: d.given, decisions: d.decisions, height, floor, plinth } };
 }, over, streets);

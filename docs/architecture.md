@@ -283,8 +283,6 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
 **Buildings**
 - **A building's shape is stored** (`data.building.shape`, 9.9 MB), though its lot's answers rebuild it.
   It saves laying out the lot again to draw. Whether that's worth it is open.
-- **A house is one four-cornered part.** L and T houses wait for wings, and are drawn as boxes until
-  then.
 
 **Accepted, not to be fixed**
 - Stages run over the whole site at once, and terrain is a field rather than cuts (principle 5).

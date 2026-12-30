@@ -9,7 +9,7 @@ export const FINGERPRINTS: Record<string, string> = {
   'massing/second empire': '910038dd',
   'building/fallbacks': 'cbb7bda9',
   'building/skewed corner on a plinth': '23621029',
-  'building/town-core row': 'ea13634c',
+  'building/town-core row': '3a999bac',
   'building/second empire': 'ec2fc33c',
   'barrier/fallbacks': '68f99b71',
   'barrier/skewed corner on a plinth': 'dde56245',
