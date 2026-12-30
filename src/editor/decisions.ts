@@ -26,9 +26,10 @@ import { BY_STREET, curbsideCandidates, DISTRICTS, onSide, POWER_SIDE } from '..
 import { answersOn, blockOf, districtIdOf, furnitureOf, sideKey, type BlockSide } from '../stages/furniture/sides.js';
 import { piecesOn, roadsOf, routeOf, STREET_KINDS, streetGiven, stripsOf } from '../stages/streets/declared.js';
 import { blocksOf } from '../stages/streets/links.js';
+import { STREET_DECISIONS } from '../stages/streets/section.js';
 import { junctionCandidates, meetingOf } from '../stages/streets/junction.js';
 import { junctionGiven, OWN } from '../stages/streets/pieces.js';
-import { streetCandidates } from '../stages/streets/section.js';
+import { leftOn, streetOptions } from '../stages/streets/settle.js';
 import { isShared, isStreets, LEVEL_ORDER, levelOfKind, settable, settableOn, settingNamed, STREET_LEVELS } from '../stages/values.js';
 
 /** Where a declaration was made: a piece (by id), or null for the whole city. */
@@ -242,13 +243,22 @@ function streetSheet(doc: CityDoc, node: RegionNode, path: RegionNode[], declare
   for (const [name, ds] of Object.entries(given)) if (!isShared(name) && Array.isArray(ds)) given[name] = ds.map(d => (d.depth === path.length && madeOn(doc, path, d) !== node.id ? { ...d, depth: path.length - 0.5 } : d));
   const at = { depth: path.length, whence: (d: Declaration): From => ({ id: madeOn(doc, path, d), by: d.by }) };
   const { net } = blocksOf(doc.tree), ss = [...new Set([...roads].flatMap(r => net.roads.get(r)?.s ?? []))], [s] = ss;
+  // what's declared of it all, less what gave way; and what's declared on this very piece
+  const gone = ss.flatMap(x => x.gaveWay ?? []), chains = new Map(Object.entries(given).map(([name, ds]) => [name, Array.isArray(ds) ? ds.filter(d => !gone.some(g => g.name === name && g.id === d.id)) : []]));
+  const says = (name: string) => declaredAs(chains.get(name)), own = (name: string) => declaredAs((chains.get(name) ?? []).filter(d => d.depth === path.length));
+  const left = ss.length === 1 ? leftOn(s, s.decisions) : null;
   const here: Row[] = [], inside: Row[] = [];
   for (const { field } of settable(STAGES, node.kind)) {
     if (levelOf(field.key) === 'curbside') { inside.push(alongRow(doc, node, path, field, given[field.key], at)); continue; }
     // (where its roads differ, there's no one answer)
     const g = given[field.key], value = ss.every(x => x.decisions[field.key] === s.decisions[field.key]) ? s?.decisions[field.key] : undefined;
-    const row = rowOf(field, path, Array.isArray(g) ? g : [], value === undefined ? undefined : { value, candidates: streetCandidates(s!, field.key) }, ss.flatMap(x => x.gaveWay ?? []).filter(x => x.name === field.key), at);
-    (s?.decisions[field.key] === undefined ? inside : here).push(row);
+    const isLeft = left?.name === field.key, made = isLeft ? left.value : value;
+    const row = rowOf(field, path, Array.isArray(g) ? g : [], made === undefined ? undefined : { value: made, candidates: streetOptions(s!, s!.decisions, says, field.key), ...(isLeft ? { left: true as const } : {}) }, gone.filter(x => x.name === field.key), at);
+    if (row.options && levelOf(field.key) === 'street') {
+      const wider = streetOptions(s!, s!.decisions, own, field.key), above = STREET_DECISIONS.flatMap(({ key }) => { const d = key === field.key ? undefined : effective((chains.get(key) ?? []).filter(x => (x.depth ?? 0) < path.length)).at(-1); return d ? [{ name: key, value: d.value, from: at.whence(d) }] : []; });
+      if (above.length && size(wider) > size(row.options) + 1e-6) { row.wider = wider; row.linked = above; }
+    }
+    (s?.decisions[field.key] === undefined && !isLeft ? inside : here).push(row);
   }
   return { here, inside };
 }

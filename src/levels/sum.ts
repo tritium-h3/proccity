@@ -61,7 +61,7 @@ function onSteps([lo, most]: Span, step: number): [number, number] {
 }
 
 /** Settles a sum, its parts in the order they're drawn. What's left is the last of them that no answer is declared for. */
-export function settle(k: RuleKit, total: number, parts: Part[], why: string): Record<string, number> {
+export function settle(k: Pick<RuleKit, 'decide' | 'declared' | 'left' | 'refuse'>, total: number, parts: Part[], why: string): Record<string, number> {
   const held = new Map(parts.map(p => [p, heldTo(p, k.declared(p.name))]));
   const open = parts.filter(p => p.possible[1] - p.possible[0] > EPS), free = open.filter(p => typeof k.declared(p.name) !== 'number');
   const last = free.at(-1) ?? open.at(-1) ?? parts.at(-1)!;

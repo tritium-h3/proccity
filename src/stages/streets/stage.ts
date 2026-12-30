@@ -15,7 +15,7 @@ import { STREET_DECISIONS, type Beside } from './section.js';
 import { JUNCTION_DECISIONS, meetingOf, settleJunction } from './junction.js';
 import { networkOf } from './network.js';
 import { junctionGiven, junctionPieces } from './pieces.js';
-import { settle } from './settle.js';
+import { settleStreet } from './settle.js';
 import { mostly, stretchesOf, type Unit } from './stretches.js';
 
 export const streets: Stage = {
@@ -67,10 +67,12 @@ export const streets: Stage = {
       const routeType = mostly(routeTypes);
       const stretches = stretchesOf(units, category, meets(route));
       stats.streets++; stats.stretches += stretches.length; stats.changes += stretches.length - 1;
-      for (const s of stretches) {
-        const first = byRoad.get(s.units[0].unit.id)!, g = given.get(s.units[0].unit.id)!;
+      const settled = settleStreet(stretches.map(s => ({
+        beside: { category, width: widthOf(byRoad.get(s.units[0].unit.id)!), type: s.type, routeType, sidewalks: s.sidewalks }, given: given.get(s.units[0].unit.id)!, key: `${route}|${category}|${s.index}`,
+      })), seed, `${route}|${category}`);
+      for (const [k, s] of stretches.entries()) {
+        const first = byRoad.get(s.units[0].unit.id)!, g = given.get(s.units[0].unit.id)!, { decisions, gaveWay } = settled[k];
         const beside: Beside = { category, width: widthOf(first), type: s.type, routeType, sidewalks: s.sidewalks };
-        const { decisions, gaveWay } = settle(beside, g, seed, `${route}|${category}`, `${route}|${category}|${s.index}`);
         for (const [name, ds] of Object.entries(g)) if (Array.isArray(ds)) {
           const users = ds.filter(d => d.by === 'user'), lost = gaveWay.filter(x => x.name === name).map(x => x.declaration);
           for (const d of lost) kernel.count({ id: pieceKey(first[0].on.id, s.units[0].unit.id), kind: 'street' }, name, d, false, 'the road isn’t wide enough');

@@ -61,18 +61,22 @@ export function stripsOf(tree: RegionNode): Strips {
 export const piecesOn = (byRoad: Strips['byRoad'], road: string): RegionNode[] => (byRoad.get(road) ?? []).map(l => l.on);
 
 /** What's declared for a road: on the way down to its pieces (`above`), then the street's own, at `depth`: on the
- *  pieces it runs through (`own`), or, for what a street's pieces share, on any of them (`route`). */
+ *  pieces it runs through (`own`), or, for what a street's pieces share, on any of them or above it (`route`): the
+ *  nearest holds along the whole street, the newest of several as near. */
 export function streetGiven(above: RegionNode[], own: RegionNode[], route: RegionNode[], on: (n: RegionNode) => Given, depth = 99, levels = ['street']): Given {
   const over = new Map<string, Map<string, Declaration>>(), mine = new Map<string, Declaration>();
   const each = (n: RegionNode, fn: (name: string, d: Declaration, its: boolean) => void) => {
     const deep = n.id.split('/').length;
     for (const [name, ds] of Object.entries(on(n))) if (levels.includes(levelOf(name)) && Array.isArray(ds)) for (const d of ds) if (!d.piece) fn(name, d, d.depth === deep);
   };
-  for (const n of above) each(n, (name, d, its) => {
+  // (what's above any of a street's pieces, too, for what they share)
+  const higher = (name: string, d: Declaration, its: boolean) => {
     if (its) return;
     if (!over.has(name)) over.set(name, new Map());
     over.get(name)!.set(d.id ?? `${d.depth}|${JSON.stringify(d.value)}`, d);
-  });
+  };
+  for (const n of above) each(n, higher);
+  for (const n of route) each(n, (name, d, its) => { if (isShared(name)) higher(name, d, its); });
   const newest = (name: string, d: Declaration, its: boolean) => { if (its && (!mine.has(name) || (d.at ?? '') > (mine.get(name)!.at ?? ''))) mine.set(name, { ...d, depth }); };
   for (const n of own) each(n, (name, d, its) => { if (!isShared(name)) newest(name, d, its); });
   for (const n of route) each(n, (name, d, its) => { if (isShared(name)) newest(name, d, its); });

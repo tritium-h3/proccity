@@ -11,9 +11,10 @@ type Setting = 'town' | 'suburb' | 'country';
 export const settingOf = (type: string): Setting => (type === 'rural' ? 'country' : type === 'suburban' ? 'suburb' : 'town');
 
 export const LEAST = { lane: 2.5, sidewalk: 1.5, planting: 0.8 }; // m
-const MEDIAN = 3, PARKING: Record<Category, number> = { A: 2.2, C: 2.2, L: 2.1 }; // m
+/** how wide a median and a parking lane usually are, m */
+export const MEDIAN = 3, PARKING: Record<Category, number> = { A: 2.2, C: 2.2, L: 2.1 };
 /** beside the lanes of a road without curbs */
-const SHOULDER: Record<Category, number> = { A: 1.5, C: 1.2, L: 0 };
+export const SHOULDER: Record<Category, number> = { A: 1.5, C: 1.2, L: 0 };
 
 const choice = (key: string, label: string, options: [string, string][], help?: string): Entry => ({ key, label, type: 'choice', options: options.map(([value, l]) => ({ value, label: l })), ...(help ? { help } : {}) });
 /** (`isShared`) */
@@ -25,7 +26,10 @@ export const STREET_DECISIONS: Entry[] = [
   choice('street.median', 'Median', [['none', 'None'], ['planted', 'Planted']], `What lies between the two directions. ${WHOLE}`),
   choice('street.parking', 'Parking', [['both', 'Both sides'], ['one', 'One side'], ['none', 'None']], 'Which sides have a lane of parked cars'),
   choice('street.planting', 'Planting', [['strip', 'Lawn strips'], ['none', 'None']], 'Lawn between the curb and the sidewalk'),
-  { key: 'street.sidewalk-width', label: 'Sidewalk width', type: 'number', min: LEAST.sidewalk, max: 6, step: 0.1, unit: 'm', help: 'Beside a lawn strip; without one, sidewalks take all the room there is' },
+  { key: 'street.sidewalk-width', label: 'Sidewalk width', type: 'number', min: LEAST.sidewalk, max: 8, step: 0.1, unit: 'm', help: 'Undeclared, sidewalks without a lawn strip take all the room there is' },
+  { key: 'street.planting-width', label: 'Lawn strip width', type: 'number', min: LEAST.planting, max: 8, step: 0.1, unit: 'm', help: 'Of the lawn between the curb and the sidewalk, where there is one. Undeclared, it takes what the rest leaves' },
+  { key: 'street.median-width', label: 'Median width', type: 'number', min: 1, max: 8, step: 0.1, unit: 'm', help: 'Of what lies between the two directions, where there is a median' },
+  { key: 'street.parking-width', label: 'Parking lane width', type: 'number', min: 1.8, max: 3, step: 0.1, unit: 'm', help: 'Of each lane of parked cars, where there is one' },
 ];
 
 /** What a stretch is settled from. */
@@ -60,7 +64,10 @@ export function streetCandidates(b: Beside, name: string): Candidates {
       const strip = at !== 'town' ? 1 : b.type === 'town-core' && c === 'L' ? 0.7 : b.type === 'urban' || b.type === 'low-urban' ? 0.3 : 0;
       return pick(['strip', 'none'], { strip, none: 1 - strip });
     }
-    case 'street.sidewalk-width': return { min: LEAST.sidewalk, max: 6, step: 0.1, usual: at === 'town' ? [1.8, 2.4] : [1.5, 2] };
+    case 'street.sidewalk-width': return { min: LEAST.sidewalk, max: 8, step: 0.1, usual: at === 'town' ? [1.8, 2.4] : [1.5, 2] };
+    case 'street.planting-width': return { min: LEAST.planting, max: 8, step: 0.1 };
+    case 'street.median-width': return { min: 1, max: 8, step: 0.1, usual: [MEDIAN, MEDIAN] };
+    case 'street.parking-width': return { min: 1.8, max: 3, step: 0.1, usual: [PARKING[c], PARKING[c]] };
     default: throw new Error(`no street decision ${name}`);
   }
 }
@@ -74,15 +81,16 @@ export interface Section { parts: Part[]; /** the roadway's edges */ left: numbe
 export function section(category: Category, width: number, d: Decisions): Section {
   const lanes = Number(d['street.lanes']), lane = Number(d['street.lane-width']);
   const walks = d['street.sidewalk'], park = d['street.parking'], curbed = walks !== 'none';
-  const median = d['street.median'] === 'planted' ? MEDIAN : 0, shoulder = curbed ? 0 : SHOULDER[category];
+  const parked = Number(d['street.parking-width'] ?? PARKING[category]);
+  const median = d['street.median'] === 'planted' ? Number(d['street.median-width'] ?? MEDIAN) : 0, shoulder = curbed ? 0 : SHOULDER[category];
   const core: [PartKind, number][] = [
-    ...(park === 'both' ? [['parking', PARKING[category]] as [PartKind, number]] : []),
+    ...(park === 'both' ? [['parking', parked] as [PartKind, number]] : []),
     ...(shoulder ? [['shoulder', shoulder] as [PartKind, number]] : []),
     ...Array.from({ length: lanes / 2 }, (): [PartKind, number] => ['lane', lane]),
     ...(median ? [['median', median] as [PartKind, number]] : []),
     ...Array.from({ length: lanes / 2 }, (): [PartKind, number] => ['lane', lane]),
     ...(shoulder ? [['shoulder', shoulder] as [PartKind, number]] : []),
-    ...(park !== 'none' ? [['parking', PARKING[category]] as [PartKind, number]] : []),
+    ...(park !== 'none' ? [['parking', parked] as [PartKind, number]] : []),
   ];
   const side = (width - core.reduce((t, [, w]) => t + w, 0)) / 2, EPS = 1e-9;
   if (side < -EPS) throw new Refusal('street', `the roadway is wider than the road’s ${width} m`);
@@ -92,8 +100,9 @@ export function section(category: Category, width: number, d: Decisions): Sectio
       if (side < LEAST.sidewalk - EPS) throw new Refusal('street', `only ${side.toFixed(1)} m is left for each sidewalk`);
       return [['sidewalk', side]];
     }
-    const w = Number(d['street.sidewalk-width']), strip = side - w;
-    if (strip < LEAST.planting - EPS) throw new Refusal('street', 'no room for a lawn strip');
+    // (whichever wasn't settled is what's left)
+    const w = Number(d['street.sidewalk-width'] ?? side - Number(d['street.planting-width'])), strip = side - w;
+    if (strip < LEAST.planting - 0.01) throw new Refusal('street', 'no room for a lawn strip');
     return [['planting', strip], ['sidewalk', w]];
   };
   const parts: Part[] = [];
