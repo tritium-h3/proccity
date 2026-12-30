@@ -13,10 +13,14 @@ export type Category = 'A' | 'C' | 'L';
 
 export const FACES: Record<Zone, Category[]> = {
   LR: ['L'], LC: ['L', 'C'], LO: ['L', 'C'],
-  HR: ['L'], HC: ['C'], HO: ['L', 'C'], HCR: ['L', 'C'], HCO: ['L', 'C'],
+  HR: ['L'], HC: ['C', 'A'], HO: ['L', 'C'], HCR: ['L', 'C'], HCO: ['L', 'C'],
   MR: ['L'], MC: ['C', 'A'], MO: ['C', 'A'], MCR: ['C'],
   UR: ['L'], UO: ['L', 'C'], UCR: ['L', 'C'], UCO: ['L', 'C'], UCOR: ['L', 'C'],
 };
+
+/** The roads a zone's lots may face: `FACES`. The roads its block needs somewhere along it, for one to be usual there: a zone
+ *  without homes is on a collector or an arterial (the owner, 2026-12-30), and MCR on a collector, as in the notes. */
+export const needsOf = (z: Zone): Category[] | null => (z === 'MCR' ? ['C'] : USES[z].includes('R') ? null : ['C', 'A']);
 
 export type Developed = Exclude<DistrictType, 'undeveloped'>;
 
@@ -46,10 +50,16 @@ export const USE_WEIGHTS: Record<DistrictType, Record<Use, number>> = {
   financial: { R: 0.5, C: 1, O: 4 },
 };
 
-/** A mixed zone weighs the mean of its uses, so it neither dominates nor vanishes. */
+/** Shops and offices gather on the larger roads, where the district isn't mostly homes: there the quiet blocks they're no
+ *  longer on make it more residential (the owner, 2026-12-30: fewer of them, but not too far). */
+const GATHER = 1.5;
+const mostlyHomes = (t: DistrictType) => USE_WEIGHTS[t].R >= Math.max(USE_WEIGHTS[t].C, USE_WEIGHTS[t].O);
+
+/** A mixed zone weighs the mean of its uses, so it neither dominates nor vanishes. HC doesn't gather: there was a little too
+ *  much of it already (the owner). */
 export function zoneWeight(t: DistrictType, z: Zone): number {
-  const u = USES[z];
-  return u.reduce((s, x) => s + USE_WEIGHTS[t][x], 0) / u.length;
+  const u = USES[z], usual = u.reduce((s, x) => s + USE_WEIGHTS[t][x], 0) / u.length;
+  return u.includes('R') || z === 'HC' || mostlyHomes(t) ? usual : usual * GATHER;
 }
 
 export type Family = 'sparse' | 'dense';

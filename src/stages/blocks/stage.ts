@@ -55,9 +55,9 @@ const NONE: Settings = {};
  *  generator could have picked it (set on a sub-district or above, it holds on the blocks that can take it). */
 const zone: BlockRule = {
   settles: ['block.zone'],
-  reads: ['district.type'],
+  reads: ['district.type', 'subdistrict.step'],
   make(block, { attr, kernel }) {
-    const { candidates, restricted } = zoneCandidates(attr('district.type') as Developed, facesOn(block));
+    const { candidates, restricted } = zoneCandidates(attr('district.type') as Developed, Number(attr('subdistrict.step')), block.data?.sides ?? []);
     const z = none(candidates) ? null : kernel.decide({ id: block.id, kind: 'block', footprint: block.geometry.footprint }, 'block.zone', candidates);
     return { attrs: z === null ? NONE : { 'block.zone': z }, counts: { [z === null ? 'unzoned' : `zone:${z}`]: 1, ...(restricted ? { zoneRestricted: 1 } : {}) },
       ...(z === null ? { gaveUp: [{ piece: block.id, what: `${attr('district.type')} block`, why: 'no zone of its district may face its roads', handed: { faces: facesOn(block).join('') } }] } : {}) };
