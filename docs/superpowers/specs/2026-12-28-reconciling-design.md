@@ -148,7 +148,7 @@ The list agreed with the owner (2026-12-28), from going through every rule. *New
 13. **A street's section**: already reconciled, by its own list of what to drop first. It moves onto the shared tools.
 
 **Order**: the lot's footprint (1, 2, 7, with the inspector's links: `2026-12-28-lot-footprint-design.md`); how much is
-built (3, 4); M lots and back yards (5, 6); lots, blocks and zones (8–10); then 13, 11 and 12. A guide, as ever.
+built (3, 4); M lots and back yards (5, 6); lots, blocks and zones (8–10); then 13 (`2026-12-30-street-width-design.md`). 11 and 12 are deferred (the owner, 2026-12-30).
 
 **Left alone**: terrain, the district puzzle and arterial routes search the whole map rather than settle one piece.
 Junctions, street furniture and barriers have few decisions that depend on each other.
