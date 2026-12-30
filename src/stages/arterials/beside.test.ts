@@ -27,6 +27,15 @@ describe('roads beside another', () => {
       expect(stretchesBeside(part, [road], 60, 50)).toEqual([]);
     }
   });
+  it('goes straight across, or gives it all up, where it never gets clear', () => {
+    const off: Point2[] = [[500, 60], [900, 0]], bow: Point2[] = [[500, 0], [700, 40], [900, 0]];
+    expect(without(off, [120, 404], [road], 62.5, turn)).toBeNull();
+    const [across, ...more] = without(off, [120, 404], [road], 62.5, turn, true)!;
+    expect(more).toEqual([]);
+    expect(across).toHaveLength(2);
+    expect(project(road, across[1]).d).toBeLessThan(1e-6);
+    expect(without(bow, [100, 300], [road], 62.5, turn, true)).toEqual([]);
+  });
   it('leaves nothing of a road that lies along it all the way', () => {
     expect(without([[500, 10], [900, 15]], [0, 400], [road], 150, turn)).toEqual([]);
   });

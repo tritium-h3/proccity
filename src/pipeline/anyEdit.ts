@@ -51,20 +51,21 @@ export function edits(city: CityDoc, sweep = 0): Edit[] {
   });
 }
 
-/** Edits one decision at a time wouldn't try: each flat raised a little, so that slopes change under blocks that stay;
+/** Edits one decision at a time wouldn't try: each flat raised a little, and each slope gentler, so that slopes change under blocks that stay;
  *  and two made in one run, as quick ones are, one high up and one of those already there taken back. */
 export function moreEdits(city: CityDoc): Edit[] {
-  const flats: RegionNode[] = [], subs: RegionNode[] = [];
-  walk(city.tree, n => { if (n.kind === 'flat') flats.push(n); if (n.kind === 'subdistrict' && n.children.length > 3) subs.push(n); });
+  const flats: RegionNode[] = [], slopes: RegionNode[] = [], subs: RegionNode[] = [];
+  walk(city.tree, n => { if (n.kind === 'flat') flats.push(n); if (n.kind === 'slope') slopes.push(n); if (n.kind === 'subdistrict' && n.children.length > 3) subs.push(n); });
   const raised = flats.flatMap(n => [-1, 1, 3].map((up): Edit => {
     const value = Number(n.attrs['region.elevation']) + up;
     return { name: 'region.elevation', on: `flat ${n.id}`, value, make: d => ({ ...d, overrides: [...d.overrides, override(n, { 'region.elevation': value }, 'edit')] }) };
   }));
+  const gentler = slopes.map((n): Edit => ({ name: 'region.grade', on: `slope ${n.id}`, value: 4, make: d => ({ ...d, overrides: [...d.overrides, override(n, { 'region.grade': 4 }, 'edit')] }) }));
   const both = city.overrides.map((was, i): Edit => {
     const n = subs[i % subs.length];
     return { name: 'subdistrict.block-size', on: `subdistrict ${n.id}, with ${was.id} taken back`, value: 0.9, make: d => ({ ...d, overrides: [...d.overrides.filter(o => o.id !== was.id), override(n, { 'subdistrict.block-size': 0.9 }, 'edit')] }) };
   });
-  return [...raised, ...both];
+  return [...raised, ...gentler, ...both];
 }
 
 /** (what's left of a lot isn't stored on it) */

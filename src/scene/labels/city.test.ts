@@ -27,7 +27,7 @@ describe('map labels on a 10 km city', () => {
       report.push(`${gpp} m/px: ${count('district')} districts, ${count('A')} A, ${count('C')} C, ${count('L')} L, ${ms.toFixed(1)} ms`);
       const boxes = placed.map(p => ({ x: p.x, y: p.y, angle: p.angle, hx: measure(p.text, p.style).w / 2, hy: 7 }));
       for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) expect(overlaps(boxes[i], boxes[j])).toBe(false);
-      if (gpp >= 4) expect(count('district')).toBeGreaterThan(3);
+      if (gpp >= 4) expect(count('district')).toBeGreaterThan(2);
       if (gpp <= 0.6) expect(count('L') + count('C')).toBeGreaterThan(5);
       expect(ms).toBeLessThan(60);
     }

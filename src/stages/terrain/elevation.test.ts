@@ -5,23 +5,29 @@ import { difference, offsetPolygons, union } from '../../grammar/clipper.js';
 import { area, containsPoint, rect } from '../../grammar/polygon.js';
 import { createRng } from '../../pipeline/seeds.js';
 import { buildCells, vkey } from './cells.js';
-import { computeLevels, riverSurfaceAt } from './elevation.js';
+import { Ways } from './climb.js';
+import { banksOf, computeLevels, kindOf, riverSurfaceAt } from './elevation.js';
 import { constrainedSurface } from './ground.js';
-import { classify, mergeRegions } from './rules.js';
+import { classify, mergeRegions, type Classified, type RegionGroup } from './rules.js';
 import { riverProfile } from './water.js';
 
 const site = rect(-1000, -1000, 1000, 1000);
 const sea = rect(-1000, 700, 1000, 1000);
 const river = rect(-20, -1000, 20, 700);
 const course: Point2[] = [[0, -1000], [0, 0], [0, 700]];
-const profile = riverProfile(course, 150, true);
+const profile = riverProfile(course, true);
 const land = difference(site, union(sea, river));
 const cells = buildCells(land, site, sea, river, 120, createRng(1));
+
+const ways = new Ways(cells, 120), banks = banksOf(cells, ways, { course, profile, sea, river });
+/** at the same grade for all of a kind */
+const levelsOf = (c: Classified, groups: RegionGroup[], overrides: { group: number; elevation: number }[] = []) =>
+  computeLevels(cells, c, groups, ways, { relief: 150, grades: groups.map(g => ({ flat: 0.4, slope: 6, hills: 15, pond: 0 })[g.kind]), banks, overrides });
 
 function setup(seed: number, overrides: { group: number; elevation: number }[] = []) {
   const c = classify(cells, { flatWidth: 2, hilliness: 0.5, ponds: 4 }, createRng(seed));
   const groups = mergeRegions(cells, c);
-  const levels = computeLevels(cells, c, groups, { relief: 150, hilliness: 0.5, flatWidth: 2, course, profile, sea, river, overrides }, createRng(seed + 100));
+  const levels = levelsOf(c, groups, overrides);
   return { c, groups, levels };
 }
 const verts = (poly: MultiPolygon) => poly.flat(2);
@@ -34,18 +40,21 @@ describe('computeLevels', () => {
     for (const v of levels.vertex.values()) expect(Number.isFinite(v)).toBe(true);
   });
 
-  it('puts coastal and river flats at their levels', () => {
-    const { c, levels } = setup(2);
-    cells.forEach((cell, i) => {
-      // Never above the formula level (2 m + hop, or the river floor); capped flats can come down
-      // to what their edge allows, but never below the 0.5 m bank.
-      if (c.flatType[i] === 'coastal') expect(levels.flatLevel[i]!).toBeGreaterThanOrEqual(0.5 - 1e-9);
-      if (c.flatType[i] === 'river') {
-        const highest = Math.max(...cell.poly[0].map(p => riverSurfaceAt(course, profile, p)));
-        expect(levels.flatLevel[i]!).toBeLessThanOrEqual(Math.max(riverSurfaceAt(course, profile, cell.seed) + 1.5 + cell.hop, highest + 0.5) + 1e-9);
-        expect(levels.flatLevel[i]!).toBeGreaterThanOrEqual(0.5 - 1e-9);
-      }
-    });
+  it('climbs no steeper than each cell’s grade between any two of its corners', () => {
+    for (const seed of [1, 2, 3]) {
+      const { c, groups, levels } = setup(seed), of = new Map(groups.flatMap(g => g.cells.map(ci => [ci, { flat: 0.4, slope: 6, hills: 15, pond: 0 }[g.kind]] as const)));
+      cells.forEach((cell, i) => {
+        if (c.kind[i] === 'pond') return;
+        // (the banks are where the water has them)
+        const free = cell.poly[0].filter(p => !banks.has(ways.corner.get(vkey(p))!));
+        for (const p of free) for (const q of free)
+          expect(levels.vertex.get(vkey(p))! - levels.vertex.get(vkey(q))!).toBeLessThanOrEqual((of.get(i)! / 100) * Math.hypot(p[0] - q[0], p[1] - q[1]) + 1e-6);
+      });
+    }
+  });
+
+  it('calls land what it’s clearly become, and leaves a near miss', () => {
+    expect([kindOf('slope', 0.5), kindOf('slope', 2.5), kindOf('slope', 20), kindOf('flat', 2.3), kindOf('flat', 6), kindOf('hills', 9), kindOf('hills', 5)]).toEqual(['flat', 'slope', 'hills', 'flat', 'slope', 'hills', 'slope']);
   });
 
   it('keeps pond banks above the water and the bed below it', () => {
@@ -75,11 +84,9 @@ describe('computeLevels', () => {
       : base.groups.findIndex(g => g.kind === 'flat');
     const { groups, levels } = setup(4, [{ group: gi, elevation: 90 }]);
     for (const ci of groups[gi].cells) {
-      expect(levels.flatLevel[ci]).toBe(90);
-      for (const p of verts([cells[ci].poly])) {
-        const v = levels.vertex.get(vkey(p))!;
-        expect(v).toBeLessThanOrEqual(90 + 1e-9); // shared corners take the lowest touching level
-      }
+      expect(levels.centre[ci]).toBe(90);
+      // (a bank stays with its water)
+      for (const p of verts([cells[ci].poly])) if (!banks.has(ways.corner.get(vkey(p))!)) expect(levels.vertex.get(vkey(p))!).toBe(90);
     }
   });
 });
@@ -114,7 +121,7 @@ describe('pond cluster elevations', () => {
     for (const seed of [1, 2, 3, 4]) {
       const c = classify(cells, { flatWidth: 2, hilliness: 0.5, ponds: 3, pondSize: 6 }, createRng(seed));
       const groups = mergeRegions(cells, c);
-      const levels = computeLevels(cells, c, groups, { relief: 150, hilliness: 0.5, flatWidth: 2, course, profile, sea, river, overrides: [] }, createRng(seed + 100));
+      const levels = levelsOf(c, groups);
       for (const g of groups.filter(gg => gg.kind === 'pond')) {
         const surface = levels.pondSurface[g.cells[0]]!;
         for (const ci of g.cells) expect(levels.pondSurface[ci]).toBe(surface); // one level per pond
@@ -131,24 +138,14 @@ describe('pond cluster elevations', () => {
 });
 
 describe('ponds sit in a hollow (a "levitating" pond was seen in the browser)', () => {
-  it('never lifts a flat it borders to hold its water', () => {
-    // A pond far from the river took a river floor that rises with distance from the river,
-    // so it sat above the flat beside it, and the flat ramped up to its rim.
+  it('has a level rim, no higher than the lowest land round it can climb to', () => {
     let rims = 0;
     for (let seed = 1; seed <= 12; seed++) {
-      const c = classify(cells, { flatWidth: 2, hilliness: 0.5, ponds: 4, pondSize: 6 }, createRng(seed));
-      const groups = mergeRegions(cells, c);
-      const { vertex, flatLevel } = computeLevels(cells, c, groups, { relief: 150, hilliness: 0.5, flatWidth: 2, course, profile, sea, river, overrides: [] }, createRng(seed + 100));
-      cells.forEach((cell, i) => {
-        if (c.kind[i] !== 'flat') return;
-        for (const p of cell.poly[0]) {
-          const k = vkey(p);
-          const onPond = cells.some((o, j) => c.kind[j] === 'pond' && o.poly[0].some(q => vkey(q) === k));
-          if (!onPond) continue;
-          rims++;
-          expect(vertex.get(k)!, `seed ${seed}, flat cell ${i}`).toBeLessThanOrEqual(flatLevel[i]! + 1e-9);
-        }
-      });
+      const c = classify(cells, { flatWidth: 2, hilliness: 0.5, ponds: 4, pondSize: 6 }, createRng(seed)), groups = mergeRegions(cells, c), { vertex, pondSurface } = levelsOf(c, groups);
+      for (const g of groups) if (g.kind === 'pond') {
+        const rim = g.cells.flatMap(ci => cells[ci].poly[0]).map(vkey).filter(k => cells.some((o, j) => c.kind[j] !== 'pond' && o.poly[0].some(q => vkey(q) === k)));
+        for (const k of rim) { rims++; expect(vertex.get(k)!, `seed ${seed}`).toBeCloseTo(pondSurface[g.cells[0]]! + 0.5, 6); }
+      }
     }
     expect(rims).toBeGreaterThan(0);
   }, 60_000);

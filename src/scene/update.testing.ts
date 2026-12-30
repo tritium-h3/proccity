@@ -108,7 +108,7 @@ export function updating(stage: string, pick: (all: Edit[]) => Edit[]) {
     const was = city!, { v, update } = viewing(was, at), next = e.make(was), part = edited(was, next), doc = part?.doc ?? next;
     const places = looking(was, doc), kept = update(was, doc);
     // only the land itself being moved draws it all again
-    expect(kept).toBe(e.name !== 'region.elevation');
+    expect(kept).toBe(!['region.elevation', 'region.grade'].includes(e.name));
     if (!kept) return;
     matches(v, doc, at, places);
     const back = edited(doc, { ...doc, overrides: was.overrides, parameters: was.parameters })?.doc ?? was;

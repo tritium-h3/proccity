@@ -9,7 +9,7 @@ A **shape grammar** for cities, built in stages (terrain → districts → arter
 lots → lot sections → building parts). Each stage **divides** the regions the previous one
 produced, never adds. The design is `docs/superpowers/specs/2026-11-20-foundation-design.md`.
 Stages so far: **terrain**, now v2 (`docs/superpowers/specs/2026-11-21-terrain-v2-design.md`;
-v1's height-grid design is superseded), and **districts**
+v1's height-grid design is superseded; its heights are `2026-12-30-terrain-grades-design.md`'s), and **districts**
 (`docs/superpowers/specs/2026-11-23-districts-design.md`; the owner's zoning notes are in
 `docs/notes/zoningBlocks.md`), **arterials**
 (`docs/superpowers/specs/2026-11-23-arterials-design.md`), **sub-districts**
@@ -35,7 +35,7 @@ slivers. A 10 km city generates in under a second. Tests of the 30 km scale pin 
 **30 km** by default until 2026-11-25. Layout sizes grew ×15 from the original 2 km
 (1.8 km terrain cells, ~4,500 ha regions, ~1,800 ha districts, 900 ha ponds), and the
 structure stayed the same: about the same numbers of cells, regions, districts and
-triangles. Relief is 600 m, rivers 150 m wide, roads 25 m wide, and arterials about 2 km
+triangles. Relief (the highest land may climb) is 600 m, rivers 150 m wide, roads 25 m wide, and arterials about 2 km
 apart. **No layout distance is hard-coded in metres:** each derives from a setting (cell
 size, river width, district size, spacing, site size), giving the old values at the old
 settings. Physical things don't scale: road width, max grade, vertical tolerances, park
@@ -134,36 +134,36 @@ update the document's list of departures.
   `scene/renderers/`. A stage inserted mid-pipeline steps older saved cities back to just before it
   (`editor/normalize.ts`), since `generatedThrough` is an index.
 - **`stages/terrain/` (v2, all polygons):**
-  - `water.ts`: the sea and river carve the site, with a gentle coast and a monotonic river
-    profile.
+  - `water.ts`: the sea and river carve the site, with a gentle coast. The river falls
+    0.2% (`RIVER_FALL`), and lies lower where the sea is nearer than its own mouth.
   - `cells.ts`: irregular cells. Random variable-density seeds become Voronoi cells
     (`d3-delaunay`). Close corners snap together (boundary-aware, memoised). A share of cells,
     set by `irregularity`, is cut by straight lines into wedges and triangles, with each cut
     point mirrored into the neighbour so there are no T-junctions (Clipper preserves in-line
     points). Each cell gets a neighbour graph with shared edge lengths, corner adjacency,
-    hop distance, nearest water and `riverHop`.
+    hop distance and nearest water.
   - `rules.ts`: `TERRAIN_RULES`, a declarative weighted rule table (a stochastic grammar),
     then smoothing (votes weighted by shared edge length), flat subtypes (coastal, river,
     shelf), ponds (seeded, then grown to about `pondSize` hectares; no contact at all, not even
     a corner, with sea, river, another pond or the site edge), and merging same-kind cells,
-    ponds included, into regions (later cut down to size by `split.ts`). `steppedFlats` keeps flats at very different levels from
-    touching: where cells of two flat regions touch, even at a corner, and differ by more than
-    `FLAT_STEP` (2 m), the higher cell becomes slope. The stage repeats this with fresh levels
-    until it's stable.
+    ponds included, into regions (later cut down to size by `split.ts`). Flats are likelier near water,
+    slopes and hills away from it (`near water`, by hops).
   - `ponds.ts`: rounded pond shorelines, made before elevations. Shoreline edges are
     subdivided, then their vertices Gaussian-smoothed. Each vertex moves in every ring that
     holds it, so the partition stays exact. Moves that would fold or cross a cell are refused.
-  - `elevation.ts`: vertex and centre elevations. Flats, ponds and banks are pinned. Other
-    land comes from a smooth Gaussian height field over position, rising from the nearest
-    pinned edge over about a cell's distance, never below the river floor (river surface +
-    `riverHop`). Per-cell averages made cliffs with irregular cells.
+  - `elevation.ts`, `climb.ts`: **a region's kind is a range of grades** (the owner, 2026-12-30: "flat" and "slope" felt
+    arbitrary): flat up to 2% (usually 0.2–0.5), slope 3–10% (4–9), hills over 10%. A point's height is the least climb to it
+    from the water (Dijkstra over cells' corners, middles and points along their edges, `Ways`), each cell at its region's grade; ponds are level. So land
+    is never steeper than its kind, but for what crosses a cell between those points. Relief is a cap: grades ease to fit under it. **Land that can't be as
+    steep as its kind becomes the kind it is** (`kindOf`, with some leeway), and its neighbors climb from it, until settled. The user's
+    `region.grade` (any land) and `region.elevation` (flats) come after, on the land as it would be: theirs keeps its kind.
+    Long cell edges are bent where the climb leaves the straight line (`bent`).
   - `split.ts`: once levels are settled, flat, slope and hills regions over 1.5 × `regionSize`
     are cut at their necks: the cut along cell edges with the lowest cut length / sqrt(smaller
     piece's area), with each piece ≥ 0.4 × the target. Candidates come from a spectral
     (Fiedler) sweep plus a graph-distance sweep. It's repeated until nothing is oversized, and
     a group with no legal cut is final. Small regions and slivers are never cut or merged, and
-    water is never split. Flat levels are per cell (shelves share one), so the pieces' ground
-    is unchanged.
+    water is never split. The pieces share their grade, and what a user sets on one (`levelGroup`).
   - `ground.ts`: constrained Delaunay surfaces (`delaunator` + `constrainautor`, with an
     `earcut` fallback).
   - `decimate.ts`: every region's finished surface is simplified. Interior vertices are

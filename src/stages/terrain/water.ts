@@ -119,12 +119,12 @@ export function layoutWater(i: WaterInput): Water {
   return { site, sea, coastline, river };
 }
 
-/** River surface per course point: from 0.3 × relief at the source, linear in arc length,
- *  down to 0 at a coastal mouth (or 0.05 × relief where it leaves the site inland). */
-export function riverProfile(course: Point2[], relief: number, coastal: boolean): number[] {
-  const cum = [0];
-  for (let k = 1; k < course.length; k++) cum.push(cum[k - 1] + Math.hypot(course[k][0] - course[k - 1][0], course[k][1] - course[k - 1][1]));
-  const L = cum[cum.length - 1] || 1;
-  const top = 0.3 * relief, bottom = coastal ? 0 : 0.05 * relief;
-  return cum.map(c => Math.round((top + (bottom - top) * (c / L)) * 100) / 100);
+/** how much a river falls, m a meter: gently, or the flats along it would have to fall with it */
+export const RIVER_FALL = 0.002;
+
+/** River surface per course point: down to 0 at a coastal mouth, or to 5 m where it leaves the site inland. */
+export function riverProfile(course: Point2[], coastal: boolean): number[] {
+  const out = [coastal ? 0 : 5];
+  for (let k = course.length - 1; k > 0; k--) out.unshift(out[0] + RIVER_FALL * Math.hypot(course[k][0] - course[k - 1][0], course[k][1] - course[k - 1][1]));
+  return out.map(v => Math.round(v * 100) / 100);
 }
