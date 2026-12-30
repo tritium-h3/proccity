@@ -47,8 +47,7 @@ describe('buildings stage', () => {
     const s = countsOf(city(), 'buildings');
     expect(s.buildings).toBeGreaterThan(10_000);
     expect(s.threw).toBe(0);
-    // houses on L and T plans wait for wings; little else refuses
-    expect(s.refused / s.buildings).toBeLessThan(0.08);
+    expect(s.refused).toBe(0);
     walk(city(), n => { expect(n.stage, n.id).not.toBe('buildings'); });
   });
 
@@ -62,9 +61,7 @@ describe('buildings stage', () => {
   it('gives up only on what is known to be left to do', () => {
     const undescribed = lotsOf().flatMap(({ buildings }) => buildings.filter(b => !b.data?.building).map(b => b.id));
     expect(gaveUp.filter(g => g.stage === 'buildings').map(g => g.piece).sort()).toEqual(undescribed.sort());
-    const known = [
-      /^blocks: [\w-]+ block: no zone of its district may face its roads$/,
-    ];
+    const known: RegExp[] = [];
     expect(kindsOf(gaveUp).filter(k => !known.some(r => r.test(k.kind)))).toEqual([]);
   });
 

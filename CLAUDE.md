@@ -391,6 +391,8 @@ update the document's list of departures.
     **What's declared on the block itself steers its zone** (`keeps.ts`): one that can't keep it is drawn again among those that can, found by
     building on a usual lot of each, so there's no table. Not what's declared above. A user's zone (`block.zone`, on the
     block or above it) holds only where the generator could have chosen it.
+  - **A scrap has no zone** (`isScrap`; the owner, 2026-12-30: empty space is always our fallback): a block too small for any lot of its district, left where an
+    arterial weaves along a border (0–3 a city), unless a user zones it. The lots stage makes any block with no zone open ground.
   - Site data: `streets` (centrelines) and `blockStats` (its own key: the arterials own `stats`). Zones are counted in the blocks' reports.
 - **`stages/lots/`:** every zoned block is cut into lots (and open ground), each lot facing at
   least one road its zone allows; other sides may face anything. Lot size comes from the zone

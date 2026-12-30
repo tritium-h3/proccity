@@ -12,14 +12,16 @@ import type { MultiPolygon, Point2, RegionData, RegionNode, Settings } from '../
 import { area, bounds, centroid } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { TYPE_LABEL } from '../districts/rules.js';
-import type { BlockRule, SettingField, Stage } from '../types.js';
+import type { BlockMade, BlockRule, SettingField, Stage } from '../types.js';
 import { STEP_BLOCKS, STEPS } from '../subdistricts/rules.js';
 import type { BlockSettings } from './divide.js';
 import { heightRaster } from './height.js';
 import { developed, laidBefore, streetIds, subdistrict, type Cut, type Handed } from './subdistrict.js';
 import { BLOCKS_NAMES } from './settings.js';
 import { RoadIndex } from './roads.js';
-import { ZONES, type Developed, type Zone } from './rules.js';
+import { DISTRICT_ZONES, smallestLot, ZONES, type Developed, type Zone } from './rules.js';
+import { lotScale } from '../lots/rules.js';
+import type { Declared } from '../../levels/types.js';
 import { LOT_DEPTH, LOT_FRONTAGE, LOT_SIZE, lotDecisions, lotSettings } from '../lots/settings.js';
 import { steering, zoneKeeps } from './keeps.js';
 import { rankedRoads } from './rank.js';
@@ -53,13 +55,21 @@ function stepFields(): SettingField[] {
 export type StreetData = NonNullable<RegionData['streets']>[number];
 
 const NONE: Settings = {};
+/** Whether a block is a scrap: too small for any lot of its district (what's left where a road weaves along a border), however
+ *  small its lots are declared. */
+function isScrap(block: RegionNode, type: Developed, step: number, says: (name: string) => Declared | undefined): boolean {
+  const size = says(LOT_SIZE), by = lotScale(DISTRICT_ZONES[type], type, step, typeof size === 'number' ? size : 1, says);
+  return area(block.geometry.footprint) < smallestLot(type, step, { frontage: Math.min(1, by.frontage), depth: Math.min(1, by.depth) }).area;
+}
 /** A block's zone, among its district's zones whose lots may face a road it borders: the user's holds only where the
  *  generator could have picked it (set on a sub-district or above, it holds on the blocks that can take it). */
 const zone: BlockRule = {
   settles: ['block.zone'],
   reads: ['district.type', 'subdistrict.step', LOT_SIZE, LOT_FRONTAGE, LOT_DEPTH],
-  make(block, { attr, kernel }) {
+  make(block, { attr, kernel }): BlockMade {
     const type = attr('district.type') as Developed, step = Number(attr('subdistrict.step')), piece = { id: block.id, kind: 'block', footprint: block.geometry.footprint };
+    // A scrap is open ground, unless the user zones it themselves.
+    if (kernel.own(piece)['block.zone'] === undefined && isScrap(block, type, step, name => kernel.declared(piece, name))) return { attrs: NONE, counts: { scraps: 1 } };
     const { candidates, restricted } = zoneCandidates(type, step, block.data?.sides ?? []);
     let z = none(candidates) ? null : kernel.decide(piece, 'block.zone', candidates);
     // What's declared on the block itself steers it: a zone that can't keep it is drawn again among those that can. (Not what's
