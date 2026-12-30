@@ -182,8 +182,9 @@ export type Entry =
  *  drawn or retried: the rest is for a user to declare. With nothing stored and nothing to draw from, the first heaviest value, or `fallback` (else the
  *  middle step) of a range. `fixed`: what the piece is rather than a choice it makes (a building's
  *  zone), so a refusal below never makes it try another value. `follows`: something linked to it is
- *  declared, so what it drew before is kept only while it's usual (a height follows the stories declared). */
-export type Candidates = { follows?: boolean } & (
+ *  declared, so what it drew before is kept only while it's usual (a height follows the stories declared),
+ *  or within a span of its own. */
+export type Candidates = { follows?: boolean | [number, number] } & (
   | { values: { value: Decision; weight?: number; unusual?: boolean }[]; fixed?: boolean }
   | { min: number; max: number; step: number; fallback?: number; usual?: [number, number] });
 

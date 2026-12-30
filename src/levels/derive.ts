@@ -89,7 +89,7 @@ export function derive(start: string, input: BuildInput, levels: Record<string, 
   /** What it drew before, where that says something: a number moves to the nearest that fits, a choice is drawn again. */
   const kept = (name: string, c: Candidates): Decision | undefined => {
     const v = input.keep?.decisions[name];
-    const u = c.follows ? usualOf(c) : c;
+    const u = c.follows === true ? usualOf(c) : c.follows && 'min' in c ? { ...c, min: Math.max(c.min, c.follows[0]), max: Math.min(c.max, c.follows[1]) } : c;
     if (v === undefined || fits(u, v)) return v;
     return typeof v !== 'number' ? undefined : 'values' in u ? nearest(u, v) : nearestStep(u, v);
   };

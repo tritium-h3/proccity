@@ -8,7 +8,7 @@ import { plinthOf } from '../stages/blocks/relief.js';
 import { ancestry, near, walk } from '../doc/tree.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { declaredAs, effective, isSeveral, isRange, levelOf } from '../levels/decide.js';
-import { derive, nodes, Refusal, type Decided, type DerivationNode } from '../levels/derive.js';
+import { makerOf, derive, nodes, Refusal, type Decided, type DerivationNode } from '../levels/derive.js';
 import type { Candidates, Declaration, Declared, Entry, Given } from '../levels/types.js';
 import type { LevelPiece, Part } from '../levels/parts.js';
 import type { BlockPart, JunctionPart, SidePart, StreetPart } from '../naming/streetParts.js';
@@ -445,6 +445,8 @@ export function partSheet(building: string, part: Pick<Part, 'path' | 'node'>, g
     // made here, unless it was declared on the building or above it
     const o = d && !over ? outer.get(entry.key) : undefined, held = o?.source === 'here' ? { value: o.value!, from: above } : o?.source === 'above' ? { value: o.value!, from: o.from! } : undefined;
     if (held && !mine) return [{ entry, value, source: 'above', from: held.from, limit: held, options: d!.candidates }];
+    // settled for several pieces at once, by one they're all in (wings' stories, and their roofs, which must be alike)
+    if (d?.above && !mine && !over && makerOf(part.node, entry.key)) return [{ entry, value, source: 'above', from: above, limit: { value: d.value, from: above }, options: d.candidates, ...('values' in d.candidates && d.candidates.values.length < 2 ? { there: true as const } : {}) }];
     const limit = held ? held : d && !over ? undefined : up ? { value: up.attrs[entry.key] as Declared, from: above } : undefined;
     return [{ entry, value, source: mine ? 'here' : limit ? 'above' : 'drawn', ...(mine ? { mine: mine.value } : limit ? { from: above } : {}), ...(limit ? { limit } : {}), ...(d ? { options: d.candidates } : {}) }];
   });
