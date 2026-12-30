@@ -139,7 +139,7 @@ The list agreed with the owner (2026-12-28), from going through every rule. *New
 8. **Lots along a block**: frontage × count. *New*: frontage, depth and count.
 9. **Block size and lot size**: two tables that agree only on a minimum.
 10. **Zone, district type and density step**: they only narrow downward. What's declared on a block or above it should steer its
-    zone; what's declared on one lot or building shouldn't. (8–10: `2026-12-30-lots-blocks-zones-design.md`.)
+    zone; what's declared on one lot or building shouldn't. (8–10: `2026-12-30-lots-blocks-zones-design.md`, built.)
 
 **Buildings and streets**
 

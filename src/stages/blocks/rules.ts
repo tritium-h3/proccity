@@ -66,8 +66,8 @@ export type Family = 'sparse' | 'dense';
 export const familyOf = (t: DistrictType): Family => (t === 'suburban' || t === 'rural' ? 'sparse' : 'dense');
 
 /** The smallest lot any of a district's zones allows at this step (area and depth): a block must
- *  hold at least one. From the lots stage's table, so the two stages agree. */
-export function smallestLot(t: Developed, step: number): { area: number; depth: number } {
-  const lots = DISTRICT_ZONES[t].map(z => minLot(z, step));
+ *  hold at least one. `by`: how much larger the lots declared there are. From the lots stage's table, so the two stages agree. */
+export function smallestLot(t: Developed, step: number, by = { frontage: 1, depth: 1 }): { area: number; depth: number } {
+  const lots = DISTRICT_ZONES[t].map(z => minLot(z, step)).map(l => ({ frontage: l.frontage * by.frontage, depth: l.depth * by.depth }));
   return { area: Math.min(...lots.map(l => l.frontage * l.depth)), depth: Math.min(...lots.map(l => l.depth)) };
 }

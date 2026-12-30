@@ -2,7 +2,7 @@
 // snapshot and the editor regenerates from the earliest stage that differs —
 // per-stage seeds make that exact.
 
-import { first, NOTHING, runOf, together, type Run } from '../pipeline/run.js';
+import { first, NOTHING, runOf, runOfValue, together, type Run } from '../pipeline/run.js';
 import { nameKnown, fieldsOf, settingNamed } from '../stages/values.js';
 import type { CityDoc, Override, StageState } from '../doc/types.js';
 import type { Declarations, Declared } from '../levels/types.js';
@@ -121,7 +121,7 @@ export function runBetween(a: EditState, b: EditState, stages: Stage[]): Run {
       // on a building it only reaches the building: the stage that builds it, not the one that lays out its lot
       const last = o.kind === 'building' ? stages.findLastIndex(st => fieldsOf(st).some(f => f.key === key)) : -1;
       const i = last >= 0 ? last : named && !stages.find(st => st.id === o.stage)?.overridable?.[o.kind]?.some(f => f.key === key) ? named.index : stages.findIndex(st => st.id === o.stage);
-      if (i >= 0) take(i, key);
+      if (i >= 0) run = together(run, runOfValue(stages, i, key, o.kind));
     }
   }
   for (let i = Math.min(a.generatedThrough, b.generatedThrough) + 1; i <= Math.max(a.generatedThrough, b.generatedThrough); i++) take(i);

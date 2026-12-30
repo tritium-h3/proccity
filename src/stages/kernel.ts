@@ -66,6 +66,7 @@ export function cityKernel(o: { tree: RegionNode; overrides: Override[]; seed: n
   return {
     given, count,
     declared: (piece, name) => declaredAs(declaredOn(piece, name)),
+    own: piece => newestFirst.filter(x => x.kind === piece.kind && !x.piece && containsPoint(piece.footprint, x.anchor)).reduceRight<Declarations>((all, x) => ({ ...all, ...x.settings }), {}),
     declaredOn: (node, row) => declared.on(pathOf(node), row),
     decide(piece, name, c) {
       const g = given(piece, name, c);

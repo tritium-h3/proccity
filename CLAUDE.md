@@ -384,7 +384,12 @@ update the document's list of departures.
     with the road's route and its rank among the block's own. Written once the streets are laid and named, so nothing below a block looks for a road.
   - `relief.ts`: how the ground lies under a block (`data.relief`), from its lowest point; none where it's level. Raising a flat hands its blocks the same.
   - `zones.ts`: a block's zone is a weighted pick among its district's zones whose lots may face
-    one of them, decided by the kernel from the block's own stream. A user's zone (`block.zone`, on the
+    one of them, decided by the kernel from the block's own stream. **Roads direct it** (the owner, 2026-12-30;
+    `2026-12-30-lots-blocks-zones-design.md`): a zone without homes is usual only with a collector or arterial along the block (`needsOf`), so
+    quiet blocks have homes; HC, MC and MO lots face only those (a mall doesn't belong in a neighborhood but at its border), and HC needs its road along a
+    quarter of the block (`LINED`). Shops and offices weigh 1.5× more in dense districts only (`GATHER`; the owner: fewer in residential settings, not too far).
+    **What's declared on the block itself steers its zone** (`keeps.ts`): one that can't keep it is drawn again among those that can, found by
+    building on a usual lot of each, so there's no table. Not what's declared above. A user's zone (`block.zone`, on the
     block or above it) holds only where the generator could have chosen it.
   - Site data: `streets` (centrelines) and `blockStats` (its own key: the arterials own `stats`). Zones are counted in the blocks' reports.
 - **`stages/lots/`:** every zoned block is cut into lots (and open ground), each lot facing at
@@ -395,6 +400,9 @@ update the document's list of departures.
   financial districts, a couple to a block) take a
   block-sized target, so most of their blocks stay one lot.
   The blocks stage's `smallestLot` reads the same table.
+  **Declared** (`lots/settings.ts`, listed by the blocks stage): `block.lot-size` (×), `block.lot-frontage`, `.lot-depth`, `.lot-count`. `fit.ts` cuts again until the lots
+  come out as declared, or the nearest. A sub-district's blocks follow (`lotScale`): their depth goes with the lots' depth, their length with the frontage, unless
+  declared themselves. On one block, its streets stay.
   - **Roads have a total order** (`2026-11-29-lot-fronts-design.md`; the owner: lots favour fronting
     the same road, larger always beating lesser): category, then the longer route, then the route
     id. It drives both the cutting and the front.

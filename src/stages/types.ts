@@ -3,7 +3,7 @@
 // regions look lives in src/scene/renderers/, keyed by stage id.
 
 import type { MultiPolygon, Override, RegionData, RegionNode, SettingValue, Settings } from '../doc/types.js';
-import type { Candidates, Declaration, Declared, Decision, Decisions, Entry, Given } from '../levels/types.js';
+import type { Candidates, Declaration, Declarations, Declared, Decision, Decisions, Entry, Given } from '../levels/types.js';
 
 /** A decision with its rule's default, for the stages' own (an `Entry`, plus what it is undeclared). */
 export type SettingField =
@@ -50,6 +50,8 @@ export interface CityKernel {
   decide(piece: Piece, name: string, candidates: Candidates): Decision;
   /** What's declared on a decision, on the piece or above it, as a rule sees it (`RuleKit.declared`). */
   declared(piece: Piece, name: string): Declared | undefined;
+  /** what a user declared on the very piece, not above it */
+  own(piece: Piece): Declarations;
   /** everything declared on the way down to a piece already in the tree, itself included (`row`: a row
    *  being tried on its block): what a structure is given */
   declaredOn(node: RegionNode, row?: Decisions): Given;

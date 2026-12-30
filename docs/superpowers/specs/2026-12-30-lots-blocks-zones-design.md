@@ -3,7 +3,24 @@
 Items 8–10 of the reconciling list (`2026-12-28-reconciling-design.md`, "What else"), and the owner's rule (2026-12-30): shops and offices only
 where a collector or arterial faces the block.
 
-**Status: proposed, for the owner to review.** Measured on seeds 1–6 at 10 km (20,741 blocks) unless it says otherwise.
+**Status: built**, with these changes from what's below.
+
+- The owner: **HC, MC and MO lots face only collectors and arterials**, never local streets (a mall or a grocery doesn't belong in a residential
+  neighborhood, except at its border on a larger street). So the one change to the notes' table is that HC may face arterials too. HC's empty
+  middles came from blocks with their larger road along a short end (about 40% open ground, against 1%), so HC needs it along a quarter of the block. There are fewer of
+  them, as the owner prefers: 21% of town core blocks became 13% (seed 1), 14% became 8% (seed 4).
+- The owner: **fewer shops and offices in residential settings, but not too far**. The 1.5 weight is only for town cores, town business and
+  financial districts, and never for HC. Suburban blocks without homes: 25% before, about 20% now; rural 37%, now 30–38% (few blocks).
+- A block's zone is steered by trying: a usual lot of each zone, and its building, are derived with what's declared. No table. A zone that can keep it stays.
+- A count that can't be had exactly on a block isn't kept there (the user is told the nearest), like any value that holds nowhere. Declared above, blocks
+  that can't take the nearest.
+- A declared frontage is aimed at, not a minimum: cut again with smaller targets until the lots come out nearest it. A size within a quarter counts as held.
+- Lots at 0.6 come out 1.7 times what was asked in H zones (1.9 before), and about right elsewhere; at 1.5 and 2, about right everywhere.
+- A quiet block's draw is among fewer zones, so some whose zone was still allowed changed too.
+- Found on the way: a row's coverage was worked out too low where its street bends (42% for a declared 35%). It's measured on the lot itself now.
+- Time: a 6 km city takes about as long as before (12 s, 11 before) with nothing declared; 23 s with a lot count declared for all of it, 19 s with a frontage.
+
+What follows is the design as proposed. Measured on seeds 1–6 at 10 km (20,741 blocks) unless it says otherwise.
 
 ## 1. Roads direct a block's zone
 

@@ -19,13 +19,15 @@ import { heightRaster } from './height.js';
 import { developed, laidBefore, streetIds, subdistrict, type Cut, type Handed } from './subdistrict.js';
 import { BLOCKS_NAMES } from './settings.js';
 import { RoadIndex } from './roads.js';
-import { ZONES, type Developed } from './rules.js';
+import { ZONES, type Developed, type Zone } from './rules.js';
+import { LOT_DEPTH, LOT_FRONTAGE, LOT_SIZE, lotDecisions, lotSettings } from '../lots/settings.js';
+import { steering, zoneKeeps } from './keeps.js';
 import { rankedRoads } from './rank.js';
 import { facesOn, sidesOf } from './sides.js';
 import { numberSides, type NumberedRoute } from './numbers.js';
 import { reliefOf } from './relief.js';
 import { zoneCandidates } from './zones.js';
-import { none } from '../../levels/decide.js';
+import { isSeveral, narrow, none } from '../../levels/decide.js';
 import { CATEGORY, joinStreets, roadsOf, STREET_KINDS, streetScope } from '../streets/declared.js';
 import { meetsOf } from '../streets/network.js';
 import { COLLECTOR_WIDTH } from '../subdistricts/borders.js';
@@ -55,10 +57,19 @@ const NONE: Settings = {};
  *  generator could have picked it (set on a sub-district or above, it holds on the blocks that can take it). */
 const zone: BlockRule = {
   settles: ['block.zone'],
-  reads: ['district.type', 'subdistrict.step'],
+  reads: ['district.type', 'subdistrict.step', LOT_SIZE, LOT_FRONTAGE, LOT_DEPTH],
   make(block, { attr, kernel }) {
-    const { candidates, restricted } = zoneCandidates(attr('district.type') as Developed, Number(attr('subdistrict.step')), block.data?.sides ?? []);
-    const z = none(candidates) ? null : kernel.decide({ id: block.id, kind: 'block', footprint: block.geometry.footprint }, 'block.zone', candidates);
+    const type = attr('district.type') as Developed, step = Number(attr('subdistrict.step')), piece = { id: block.id, kind: 'block', footprint: block.geometry.footprint };
+    const { candidates, restricted } = zoneCandidates(type, step, block.data?.sides ?? []);
+    let z = none(candidates) ? null : kernel.decide(piece, 'block.zone', candidates);
+    // What's declared on the block itself steers it: a zone that can't keep it is drawn again among those that can. (Not what's
+    // declared above: two office stories on a district may only mean where there are offices.)
+    const asked = z === null ? [] : steering(kernel.own(piece)), says = (name: string) => kernel.declared(piece, name), zoned = says('block.zone');
+    const keeps = (x: unknown) => zoneKeeps(x as Zone, type, step, asked, says);
+    if (asked.length && (zoned === undefined || isSeveral(zoned)) && !keeps(z)) {
+      const left = zoned === undefined ? candidates : narrow(candidates, zoned), able = 'values' in left ? { values: left.values.filter(x => keeps(x.value)) } : left;
+      if (!none(able)) z = kernel.decide(piece, 'block.zone', able);
+    }
     return { attrs: z === null ? NONE : { 'block.zone': z }, counts: { [z === null ? 'unzoned' : `zone:${z}`]: 1, ...(restricted ? { zoneRestricted: 1 } : {}) },
       ...(z === null ? { gaveUp: [{ piece: block.id, what: `${attr('district.type')} block`, why: 'no zone of its district may face its roads', handed: { faces: facesOn(block).join('') } }] } : {}) };
   },
@@ -71,6 +82,7 @@ export const blocks: Stage = {
     { key: BLOCKS_NAMES.localWidth, label: 'Local road width', type: 'number', min: 8, max: 20, step: 1, default: 12, unit: 'm', help: 'Including verges' },
     { key: BLOCKS_NAMES.blockSize, label: 'Block size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every step’s block depth, length and collector spacing' },
     { key: BLOCKS_NAMES.localGrade, label: 'Max grade', type: 'number', min: 4, max: 20, step: 1, default: 10, unit: '%', help: 'For collectors and local roads' },
+    ...lotSettings,
     ...stepFields(),
   ],
   uses: [COLLECTOR_WIDTH],
@@ -84,7 +96,7 @@ export const blocks: Stage = {
 
   subdistrict,
   block: zone,
-  decisions: [{ key: 'block.zone', label: 'Zone', type: 'choice', options: ZONES.map(z => ({ value: z, label: z })), help: 'What may be built on the block: its density (L, M, H, U) and its uses (R homes, C shops, O offices)' }],
+  decisions: [{ key: 'block.zone', label: 'Zone', type: 'choice', options: ZONES.map(z => ({ value: z, label: z })), help: 'What may be built on the block: its density (L, M, H, U) and its uses (R homes, C shops, O offices)' }, ...lotDecisions],
 
   run(input) {
     // Each sub-district is divided already, by its own rule (`subdistrict.ts`). Here the streets are joined up across

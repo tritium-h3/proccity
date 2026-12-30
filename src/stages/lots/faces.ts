@@ -31,7 +31,7 @@ const SAMPLE = 2; // m between samples along the outline when finding the front
  *  lots favor fronting the same road, so a total order on roads, larger always beating lesser),
  *  else the allowed road it runs along furthest. Sampled along the whole outline, so a short allowed
  *  stretch at the end of a side that is mostly another road still counts. */
-export function frontOf(lot: MultiPolygon, on: (p: Point2) => OutlineSide | null, allowed: Category[], minRun = 0): { category: Category; road?: string } | null {
+export function frontOf(lot: MultiPolygon, on: (p: Point2) => OutlineSide | null, allowed: Category[], minRun = 0): { category: Category; road?: string; /** how far it runs along it, m */ run: number } | null {
   // By road, so the front's road (its route) comes with its category: addresses use it.
   const found = new Map<string, { side: OutlineSide; run: number }>();
   for (const poly of lot) for (const ring of poly) for (let i = 0; i < ring.length; i++) {
@@ -46,5 +46,5 @@ export function frontOf(lot: MultiPolygon, on: (p: Point2) => OutlineSide | null
   }
   const all = [...found.values()], rank = (x: { side: OutlineSide }) => x.side.rank ?? 0;
   const pick = all.filter(x => x.run >= minRun).sort((x, y) => rank(y) - rank(x))[0] ?? all.sort((x, y) => y.run - x.run)[0];
-  return pick ? { category: pick.side.facing as Category, ...(pick.side.road ? { road: pick.side.road } : {}) } : null;
+  return pick ? { category: pick.side.facing as Category, run: pick.run, ...(pick.side.road ? { road: pick.side.road } : {}) } : null;
 }

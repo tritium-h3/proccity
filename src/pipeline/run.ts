@@ -19,6 +19,12 @@ export function runOf(stages: Stage[], i: number, name?: string): Run {
   return s.block && (!s.run || (name !== undefined && s.block.settles?.includes(name))) ? { site: null, block: i } : { site: i, block: null };
 }
 
+/** What a change to a value declared on a kind of piece takes. One on a block reaches nothing outside it, but may be read by any
+ *  of the blocks' rules, from the first: it can steer the block's zone. */
+export function runOfValue(stages: Stage[], i: number, name: string, kind?: string): Run {
+  return kind === 'block' ? { site: null, block: stages.findIndex(s => s.block) } : runOf(stages, i, name);
+}
+
 const least = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : Math.min(a, b));
 export const together = (a: Run, b: Run): Run => ({ site: least(a.site, b.site), block: least(a.block, b.block) });
 /** Every rule of a stage and of those after it. */
