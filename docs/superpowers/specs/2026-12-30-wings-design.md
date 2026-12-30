@@ -80,6 +80,15 @@ the eaves (up to about a meter), on every story. Today that ring round the walls
 - **The join goes beside the main wing's stories, not inside them**, because a lower wing's roof there doesn't stop at the main wing's floors.
 - The foundation carries on under it in the same way.
 
+**Walls that reach the seam** (the owner asked whether a story's walls reach the edge of its box: they don't). A wall's face stands 6 cm inside its box, the room its frames, trim and doors stick out into. And where two
+parts meet, the end of a side wall is mitered back as at an outside corner. So on L- and T-shaped apartment buildings, today, a 12 cm slit runs up every story where the parts meet: the main
+wall's face is at 7.94 m, the boxes meet at 8.00, and the wing's walls start at 8.06. Two rules, for every building of several parts:
+
+- **A side against another part has no wall and takes no corner.** The walls beside it run square to the edge of the box.
+- **Where another part stands against a wall, that stretch of the wall comes out to the edge of the box**, between the other part's wall faces. Nothing is attached to it there, so it needs no room for trim.
+
+So from the main wall outward, everything touches: the main wall's stretch at the edge of its story's box, the join's walls from one edge of its box to the other, and the wing's walls from the seam.
+
 A join decides nothing. It's named for what it is ("where the front wing meets the house"), since clicking the roof there selects it.
 
 ## Stories
@@ -107,15 +116,16 @@ do. A `roof.ridge` declared the other way gives way, and the user is told.
 
 ## Steps
 
-1. Every house through `wing`, with one wing. **Rectangular houses come out as they are now.**
-2. Eaves, foundations and steps for several wings, the join under the eaves with its stories, and the join in the roof, under gables.
-3. Hips and mansards.
-4. Lower wings: `wing.stories`, the floor area, the far boxes, the names.
+1. Walls that reach the seam. This closes the slit in the apartment buildings.
+2. Every house through `wing`, with one wing. **Rectangular houses come out as they are now.**
+3. Eaves, foundations and steps for several wings, the join under the eaves with its stories, and the join in the roof, under gables.
+4. Hips and mansards.
+5. Lower wings: `wing.stories`, the floor area, the far boxes, the names.
 
 **Tests**
 
 - At every seam, the two profiles are the same, whatever the pitch, overhang, widths and form.
-- On every story, a wing's walls run unbroken from its own corner to the main wing's wall, foundation included.
+- On every story, a wing's walls run unbroken from its own corner to the main wing's wall, foundation included: measured on the drawn faces, with no gap at any seam. Apartment buildings too.
 - Each wing and join stays inside its own space, and together they fill the house's. Its surfaces are closed.
 - From above, no ray falls through a roof, and every point of an equal-story roof is the higher of the two wings' roofs on their own.
 - Every L and T house in a city is built, or gives a reason that isn't its plan. The "waits for wings" kind goes from the log.
