@@ -87,6 +87,9 @@ export interface RegionData {
    *  its derivation made. What it's given from above is found by the walk down to it (`describe.ts`). Its model is derived from them when
    *  drawn; the ground gives the plinth. */
   building?: { origin: Point2; shape: Shape; decisions: Decisions };
+  /** a lot's fences: the strip of each stretch of one, its first side on the lot line, wound as the grammar has it. What they're like is
+   *  among the lot's own decisions (`barrier.kind`, …) */
+  barrier?: { strips: Point2[][] };
   /** a street's piece: what its roads meet, as the rule that laid the streets left it (a list: keyed by road, thousands of
    *  objects each with keys of its own, copying a city took twice as long) */
   meets?: RoadMeets[];

@@ -10,7 +10,7 @@
 
 import { group, openSpans } from './compound.js';
 import { checkConvexFootprint } from './footprint.js';
-import { area, clip, inset, isEmpty, sideAxes, splitHeight } from './shape.js';
+import { area, clip, isEmpty, outerSide, sideAxes, splitHeight, stripsAlong } from './shape.js';
 import { choice, number, yesNo } from './entries.js';
 import { none } from './decide.js';
 import { houseRoof, STYLES } from './house.js';
@@ -21,7 +21,11 @@ import type { Candidates, EntranceKind, Entry, Level, P2, Rule, RuleKit, Shape, 
 
 /** The level the main building and the garage are handed to: boxes until the buildings stage. */
 const BUILDING = 'massing';
-const FENCE = 0.6, BARRIER_HEIGHT = 2.2;
+const FENCE = 0.6;
+/** the space a fence or hedge may take up, m */
+export const BARRIER_HEIGHT = 2.2;
+/** the shortest stretch worth fencing, m */
+export const LEAST_FENCE = 1;
 const DRIVE = 3.6, PATH = 1.2, DOOR = 1.0, GARAGE_DOOR = 2.6;
 // tall enough for a story under its house's roof (the buildings stage gives it the house's style)
 /** how much of a house's front must be before the street, for its door and path, m */
@@ -151,16 +155,6 @@ export const layoutStart: Start = {
   check: checkConvexFootprint,
 };
 
-/** The side of a shape whose outward normal is nearest `n`. */
-function toward(s: Shape, n: P2): number {
-  let best = -1, bestDot = -Infinity;
-  for (let i = 0; i < s.poly.length; i++) {
-    const x = sideAxes(s.poly, i);
-    if (x.L > 1e-6 && dot(x.n, n) > bestDot) { best = i; bestDot = dot(x.n, n); }
-  }
-  return best;
-}
-
 /** Where the line p·n = v crosses a convex polygon: its range along d, or null. */
 function chord(poly: P2[], d: P2, n: P2, v: number): [number, number] | null {
   let lo = Infinity, hi = -Infinity;
@@ -225,17 +219,11 @@ function withDoor(b: Shape, p: P2, n: P2, width: number, kind: EntranceKind, mai
   return b.parts ? { ...b, parts: b.parts.map(one) } : one(b);
 }
 
-/** A fence strip along a lot line, its slanted ends trimmed off square (the barrier level wants
- *  near-square ends): the barrier, and the ends as yard. */
-function fence(k: RuleKit, strip: Shape, n: P2) {
+/** A fence's strip along a lot line; one too short for a fence is yard. */
+function fence(k: RuleKit, strip: Shape) {
   if (isEmpty(strip)) return;
-  const i = toward(strip, n), { d } = sideAxes(strip.poly, i), us = strip.poly.map(p => dot(p, d)).sort((x, y) => x - y);
-  const lo = us[1], hi = us[us.length - 2];
-  const mid = clip(clip(strip, neg(d), -lo), d, hi);
-  if (strip.poly.length !== 4 || mid.poly.length !== 4 || hi - lo < 3 * FENCE + 0.5) { k.add('yard', strip); return; }
-  k.add('yard', clip(strip, d, lo));
-  k.add('yard', clip(strip, neg(d), -hi));
-  const [low, high] = splitHeight(mid, [k.plinth + BARRIER_HEIGHT, '1r']);
+  if (sideAxes(strip.poly, Math.max(0, outerSide(strip))).L < LEAST_FENCE) { k.add('yard', strip); return; }
+  const [low, high] = splitHeight(strip, [k.plinth + BARRIER_HEIGHT, '1r']);
   k.add('barrier', low);
   k.add('void', high);
 }
@@ -608,20 +596,16 @@ const layout: Rule = (s, k) => {
   const at = (what: string) => bounds(widths.findIndex(([x]) => x === what));
 
   // Fences along lot lines that aren't streets (houses): the back, and the sides without a party wall.
-  let rest = s;
+  let rest = s, strips: { shape: Shape; back: boolean }[] = [];
   if (P.house) {
     const lines = s.sides.map((x, i) => ({ i, x, ax: sideAxes(s.poly, i) })).filter(l => !(l.x.facing in RANK) && l.ax.L > 1);
     const backs = lines.filter(l => dot(l.ax.n, n) < -0.5);
     const sides = lines.filter(l => Math.abs(dot(l.ax.n, n)) <= 0.5 && !(dot(l.ax.n, d) < 0 ? wallL : wallR));
     const fences = [{ value: 'none' }, ...(backs.length ? [{ value: 'back' }] : []), ...(backs.length && sides.length ? [{ value: 'back-and-sides' }] : [])];
     const fenced = String(k.decide('layout.fence', { values: fences }));
-    for (const l of fenced === 'none' ? [] : fenced === 'back' ? backs : [...backs, ...sides]) {
-      const j = toward(rest, l.ax.n);
-      if (j < 0) continue;
-      const { front: along, back: inner } = inset(rest, j, FENCE);
-      fence(k, along, l.ax.n);
-      rest = inner;
-    }
+    const { walls, inner } = stripsAlong(s, (fenced === 'none' ? [] : fenced === 'back' ? backs : [...backs, ...sides]).map(l => l.i), s.sides.map(() => 0), FENCE);
+    strips = walls.map(({ shape, side }) => ({ shape, back: backs.some(l => l.i === side) }));
+    rest = inner;
   }
 
   // The building's band, and where its door is.
@@ -757,6 +741,13 @@ const layout: Rule = (s, k) => {
 
   // Side yards.
   for (const [j, [what]] of widths.entries()) if (what === 'yard') k.add(grounds, byU(core, ...bounds(j)));
+
+  // Fences: a side's starts beside the building's front, not at the street, and a path out of the back goes through.
+  for (const { shape, back } of strips) {
+    if (!back) { k.add('yard', byDepth(shape, 0, front)); fence(k, byDepth(shape, front, Infinity)); }
+    else if (rearPath) { fence(k, byU(shape, -Infinity, doorU - PATH / 2)); k.add('path', byU(shape, doorU - PATH / 2, doorU + PATH / 2)); fence(k, byU(shape, doorU + PATH / 2, Infinity)); }
+    else fence(k, shape);
+  }
 
   // The building: one piece of its parts, facing what lies beyond the yards, with its doors.
   let house = faced(group(parts.filter(p => !isEmpty(p)).map(fresh)), s);

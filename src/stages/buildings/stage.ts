@@ -13,9 +13,9 @@
 import type { RegionData, RegionNode } from '../../doc/types.js';
 import { buildingDecisions, LOT_DECISIONS } from '../../levels/building.js';
 import { givingWay, pieceStream, withoutUsers } from '../../levels/decide.js';
-import { derive, nodes, Refusal, type DerivationNode } from '../../levels/derive.js';
+import { decidedIn, derive, Refusal } from '../../levels/derive.js';
 import { houseDecisions } from '../../levels/house.js';
-import type { Decision, Decisions, Given, Shape } from '../../levels/types.js';
+import type { Decisions, Given, Shape } from '../../levels/types.js';
 import { plinthOf } from '../blocks/relief.js';
 import { blockStream } from '../layout/rows.js';
 import { drawnUnder, fare, givenOn, LAYOUT_DECISIONS, layLot, noted, piecesOf, without } from '../layout/stage.js';
@@ -44,7 +44,6 @@ export function roundShape(s: Shape, fine = false): Shape {
 const ownHere = (g: Given[string] | undefined) => Array.isArray(g) && g.some(d => !d.piece);
 /** What a building decides: what users declare of anything else moves nothing in it. */
 const BUILDING_DECISIONS: ReadonlySet<string> = new Set([...buildingDecisions, ...houseDecisions].map(e => e.key));
-const decidedIn = (tree: DerivationNode, name: string): Decision | undefined => { for (const n of nodes(tree)) for (const d of n.decided) if (d.name === name) return d.value; return undefined; };
 
 export const buildings: Stage = {
   id: 'buildings',

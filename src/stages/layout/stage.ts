@@ -23,6 +23,8 @@ import { partsOf, startShape } from '../../levels/shape.js';
 import { HEIGHT_PARTS } from '../../levels/stories.js';
 import { LINKED } from '../../levels/links.js';
 import type { Declaration, Decisions, Given, P2, Shape } from '../../levels/types.js';
+import { barrierDecisions } from '../../levels/barrier.js';
+import { sharedFences, stored } from './fences.js';
 import { blockRow, blockStream, rowLook } from './rows.js';
 import { LEFT_OUT, NO_ROW } from '../declared.js';
 import { settingsAt, settingsFrom, type Names } from '../settings.js';
@@ -39,7 +41,8 @@ export interface Laid {
    *  faces and how far, and its doors, for the buildings stage */
   buildings: { footprint: MultiPolygon; height: number; role: string; shape: Shape }[];
   origin: P2;
-  barriers: MultiPolygon;
+  /** its fences' strips, in the lot's own frame */
+  barriers: Shape[];
   ground: Record<string, MultiPolygon>;
   decisions: Decisions;
   tree: DerivationNode;
@@ -57,24 +60,23 @@ export function layLot(lot: RegionNode, given: Given, seed: number, stored?: Dec
   if (!input || checkConvexFootprint(input.footprint)) return null;
   const r = derive('lot', { footprint: input.footprint, context: input.context, height: VOLUME, plinth: 0, draw: false, given: { ...given, 'lot.area': area(lot.geometry.footprint), ...(input.front !== undefined ? { 'layout.front': input.front } : {}) }, ...(stored ? { decisions: stored } : { rng: blockStream(seed, lot.id) }), ...(keep ? { keep: { decisions: keep, stream: name => pieceStream(seed, lot.id, name) } } : {}) });
   const out: Laid = { buildings: [], barriers: [], ground: {}, decisions: r.decisions, origin: input.origin, tree: r.tree };
-  const barriers: P2[][] = [], ground: Record<string, P2[][]> = {};
+  const ground: Record<string, P2[][]> = {};
   const visit = (n: DerivationNode) => {
     if (n.rule === 'massing') {
       out.buildings.push({ footprint: toCity(partsOf(n.shape).map(p => p.poly), input.origin), height: n.shape.high, role: String(n.attrs['layout.role'] ?? 'main'), shape: n.shape });
       return;
     }
-    if (n.rule === 'barrier') { barriers.push(...partsOf(n.shape).map(p => p.poly)); return; }
+    if (n.rule === 'barrier') { out.barriers.push(n.shape); return; }
     if ((GROUND_LEVELS as readonly string[]).includes(n.rule)) { (ground[n.rule] ??= []).push(...partsOf(n.shape).map(p => p.poly)); return; }
     for (const c of n.children) visit(c);
   };
   for (const n of r.tree.children) visit(n);
-  out.barriers = toCity(barriers, input.origin);
   for (const [k, v] of Object.entries(ground)) out.ground[k] = toCity(v, input.origin);
   return out;
 }
 
 /** What a layout decides: what users declare of anything else moves nothing on a lot. */
-export const LAYOUT_DECISIONS: ReadonlySet<string> = new Set([...layoutDecisions.map(e => e.key), ...HEIGHT_PARTS, 'roof.parapet']);
+export const LAYOUT_DECISIONS: ReadonlySet<string> = new Set([...[...layoutDecisions, ...barrierDecisions].map(e => e.key), ...HEIGHT_PARTS, 'roof.parapet']);
 
 /** What a finished lot is given: everything declared on the way down to it, less what gave way on it (a
  *  row that gave way there gives none of its answers). */
@@ -118,20 +120,20 @@ export function fare(kernel: CityKernel, piece: { id: string; kind: string }, gi
 
 /** The lot's children: each piece clipped to the lot and to what came before it, so they partition
  *  it exactly; the yard takes what's left (a concave lot's other parts, straightened corners). */
-export function piecesOf(lot: RegionNode, laid: Laid | null): RegionNode[] {
+export function piecesOf(lot: RegionNode, laid: Laid | null, /** its fences, less those its neighbors' stand for */ fences: Shape[] = laid?.barriers ?? []): RegionNode[] {
   const fp = lot.geometry.footprint;
   let left: MultiPolygon = fp;
   const out: RegionNode[] = [];
-  const add = (name: string, kind: string, piece: MultiPolygon, attrs: Settings = {}) => {
+  const add = (name: string, kind: string, piece: MultiPolygon, attrs: Settings = {}, data?: RegionData) => {
     // slivers left by clipping (a piece's edge against its neighbor's) stay with the yard
     const own = intersect(union(piece, []), left).filter(p => area([p]) >= CRUMB);
     if (!own.length) return;
     left = remaining(left, own);
-    out.push({ id: childId(lot.id, name), name, kind, stage: 'layout', geometry: makeSlab(own), attrs, children: [] });
+    out.push({ id: childId(lot.id, name), name, kind, stage: 'layout', geometry: makeSlab(own), attrs, ...(data ? { data, dataStage: Object.fromEntries(Object.keys(data).map(k => [k, 'layout'])) } : {}), children: [] });
   };
   if (laid) {
     laid.buildings.forEach((b, i) => add(`building:${i}`, 'building', b.footprint, { height: b.height, role: b.role }));
-    add('barrier', 'barrier', laid.barriers, { height: 2.2 });
+    if (fences.length) add('barrier', 'barrier', toCity(fences.map(s => s.poly), laid.origin), {}, { barrier: { strips: fences.map(s => stored(s, laid.origin)) } });
     for (const kind of ['parking', 'drive', 'path', 'garden', 'plaza'] as const) if (laid.ground[kind]) add(kind, kind, laid.ground[kind]);
   }
   // Slivers of what's left, narrower than 0.9 m (the layout straightens a lot's corners under 3°, so its
@@ -177,7 +179,7 @@ export const layout: Stage = {
   // anything above it; rows only in H zones.
   // Anything else a layout decides may be declared too, what a row decides for its buildings, and a flat roof's parapet,
   // which leaves its stories less of the height.
-  decisions: [...layoutDecisions.filter(e => e.key !== 'lot.empty' && e.key !== 'layout.front'), ...HEIGHT_PARTS.map(decisionEntry), ...['roof.parapet', 'building.row', 'building.style', 'wall.color', 'roof.color'].map(decisionEntry)],
+  decisions: [...layoutDecisions.filter(e => e.key !== 'lot.empty' && e.key !== 'layout.front'), ...barrierDecisions, ...HEIGHT_PARTS.map(decisionEntry), ...['roof.parapet', 'building.row', 'building.style', 'wall.color', 'roof.color'].map(decisionEntry)],
 
   // a row holds its whole block together
   block: { reads: ['district.type', 'subdistrict.step'], make: laidOut },
@@ -260,6 +262,7 @@ function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): 
   }
   if (Object.keys(row).length) data.set(block.id, { row });
   if (row['layout.party-wall'] === 'both') stats.rowBlocks++;
+  const fences = sharedFences(laid.map(t => (t.laid === 'threw' ? null : t.laid)));
   lots.forEach((lot, i) => {
     stats.lots++;
     const t = laid[i], l = t.laid === 'threw' ? null : t.laid;
@@ -275,7 +278,7 @@ function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): 
       else stats.built++;
       stats.buildings += l.buildings.length;
     }
-    children.set(lot.id, piecesOf(lot, l));
+    children.set(lot.id, piecesOf(lot, l, fences[i]));
   });
   return { children, data, counts: stats, gaveUp };
 }
