@@ -6,11 +6,15 @@ import type { Override, RegionNode } from '../../doc/types.js';
 import { checkPartition } from '../../grammar/partition.js';
 import { area } from '../../grammar/polygon.js';
 import { blockRow, rowLook } from './rows.js';
+import { derive, nodes } from '../../levels/derive.js';
+import { sampleFootprint } from '../../levels/footprint.js';
+import type { Given } from '../../levels/types.js';
 import { cityKernel } from '../kernel.js';
 import { rect } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
 import { STAGES } from '../index.js';
 import { declaredIn } from '../../pipeline/declaredIn.js';
+import { LEFT_OUT } from '../declared.js';
 import { givenOn, layLot, piecesOf } from './stage.js';
 
 let cached: RegionNode | undefined;
@@ -59,7 +63,7 @@ describe('layout stage', () => {
   it('builds a row block\'s lots side line to side line, at its setback', () => {
     let rows = 0;
     for (const { lot, block } of lotsOf()) {
-      if (block.data?.row?.['layout.party-wall'] !== 'both' || lot.data?.layout?.['lot.empty'] !== false) continue;
+      if (block.data?.row?.['layout.party-wall'] !== 'both' || lot.data?.layout?.['lot.empty'] !== false || lot.data.gaveWay?.some(g => g.id === LEFT_OUT)) continue;
       rows++;
       expect(lot.children.some(c => c.kind === 'building'), lot.id).toBe(true);
       // made above: the lot stores none of the block's decisions
@@ -67,6 +71,20 @@ describe('layout stage', () => {
       expect(lot.data!.layout!['layout.left-yard'], lot.id).toBeUndefined();
     }
     expect(rows).toBeGreaterThan(500);
+  });
+
+  it('builds a lot that can\'t take its block\'s row without it, the rest keeping theirs', () => {
+    const declared = declaredIn({ tree: city(), parameters: {}, overrides: [] }, STAGES), rule = (n: RegionNode, name: string) => { const ds = declared(n)[name]; return Array.isArray(ds) ? ds.findLast(d => d.by === 'rule')?.value : undefined; };
+    const out = lotsOf().filter(x => x.lot.data?.gaveWay?.some(g => g.id === LEFT_OUT));
+    expect(out.length).toBeGreaterThan(5);
+    for (const { lot, block } of out) {
+      expect(block.data!.row!['layout.party-wall']).toBe('both');
+      const all = block.children.filter(c => c.kind === 'lot' && c.attrs['lot.empty'] !== true), without = all.filter(l => l.data?.gaveWay?.some(g => g.id === LEFT_OUT));
+      expect(without.length * 2, block.id).toBeLessThanOrEqual(all.length);
+      // none of the row's answers reach it, nor its building
+      for (const n of [lot, ...lot.children.filter(c => c.kind === 'building')]) { expect(rule(n, 'layout.party-wall')).toBe('none'); for (const name of ['layout.setback', 'layout.height', 'building.row']) expect(rule(n, name), name).toBeUndefined(); }
+      expect(piecesOf(lot, layLot(lot, givenOn(declared, lot), 1, lot.data!.layout)).map(c => [c.kind, c.geometry])).toEqual(lot.children.map(c => [c.kind, c.geometry]));
+    }
   });
 
   it('stores a lot\'s decisions, which rebuild the same pieces', () => {
@@ -90,14 +108,37 @@ describe('the block\'s row decisions', () => {
     expect(Number(blockRow('HR', piece('site/c'), k(), { storefront: 0, other: 1 }).row['layout.setback'])).toBeGreaterThanOrEqual(2);
   });
   it('fits the shallowest of its lots, keeping what was declared', () => {
-    const row = (least: number, settings?: Override['settings']) => blockRow('HR', piece('site/c'), k(settings ? [{ id: 'u', stage: 'layout', kind: 'block', anchor: [25, 25], settings, createdAt: 't' }] : []), { storefront: 0, other: 1 }, { least, mean: [least, least] }).row;
+    const row = (least: number, settings?: Override['settings']) => blockRow('HR', piece('site/c'), k(settings ? [{ id: 'u', stage: 'layout', kind: 'block', anchor: [25, 25], settings, createdAt: 't' }] : []), { storefront: 0, other: 1 }, [[least, least]]).row;
     const of = (r: ReturnType<typeof row>) => [Number(r['layout.setback']), Number(r['layout.building-depth'])];
     for (let least = 14; least < 30; least += 0.7) { const [setback, depth] = of(row(least)); expect(setback + depth + 3, `${least} m`).toBeLessThanOrEqual(least); expect(depth).toBeGreaterThanOrEqual(9); }
     // a setback or a back yard declared leaves the building less
     expect(of(row(20, { 'layout.setback': 7 }))[0]).toBe(7);
     expect(of(row(20, { 'layout.setback': 7 }))[1]).toBeLessThanOrEqual(10);
-    const [setback, depth] = of(row(22, { 'layout.back-yard': 10 }));
-    expect(setback + depth).toBeLessThanOrEqual(12);
+  });
+  it('leaves how deep a building is to each lot where something declared depends on it', () => {
+    const row = (zone: string, lots: [number, number][], settings: Override['settings']) => blockRow(zone, piece('site/c'), k([{ id: 'u', stage: 'layout', kind: 'block', anchor: [25, 25], settings, createdAt: 't' }]), { storefront: 1, other: 1 }, lots).row;
+    for (const s of [{ 'layout.back-yard': 8 }, { 'layout.coverage': 0.6 }, { 'layout.floor-area-ratio': 1.5 }] as Override['settings'][]) for (const zone of ['HCR', 'HR']) {
+      const r = row(zone, [[30, 30], [45, 40]], s);
+      expect(r['layout.party-wall']).toBe('both');
+      expect(r['layout.building-depth']).toBeUndefined();
+      expect(Number(r['layout.setback'])).toBeLessThanOrEqual(4);
+    }
+    // its setback leaves the shallowest room for a building
+    expect(Number(row('HR', [[18, 18], [45, 40]], { 'layout.back-yard': 8 })['layout.setback'])).toBeLessThanOrEqual(1);
+    // a depth declared is each lot's already
+    expect(row('HR', [[40, 40]], { 'layout.building-depth': 11 })['layout.building-depth']).toBeUndefined();
+  });
+  it('hands down answers every lot can hold what was declared with, whatever its own depth', () => {
+    const lots: [string, [number, number]][] = [['HC', [16, 32]], ['HCO', [16, 46]], ['HCR', [18, 38]], ['HR', [14, 30]], ['HR', [14, 44]]];
+    for (const s of [{ 'layout.back-yard': 8 }, { 'layout.back-yard': { min: 6, max: 10 } }, { 'layout.coverage': 0.55 }, { 'layout.floor-area-ratio': 1.4 }] as Override['settings'][]) for (const [zone, [w, d]] of lots) {
+      const { row } = blockRow(zone, piece('site/c'), k([{ id: 'u', stage: 'layout', kind: 'block', anchor: [25, 25], settings: s, createdAt: 't' }]), { storefront: 1, other: 1 }, [[d, d], [36, 36]]);
+      const user = Object.fromEntries(Object.entries(s).map(([name, value]) => [name, [{ value, by: 'user' as const, id: 'u', depth: 0 }]]));
+      const sides = (['street-L', 'neighbor', 'neighbor', 'neighbor'] as const).map(facing => ({ facing, distance: 0 }));
+      const r = derive('layout', { footprint: sampleFootprint(w, d), context: { sides, entrances: [] }, height: 200, plinth: 0, draw: false, rng: () => 0.4, given: { 'block.zone': zone, ...row, ...user } as Given });
+      const at = [...nodes(r.tree)].flatMap(n => n.decided).find(x => x.name === Object.keys(s)[0])!, says = Object.values(s)[0] as number | { min: number; max: number };
+      const [lo, hi] = typeof says === 'number' ? [says, says] : [says.min, says.max];
+      expect(Number(at.value), `${zone} ${JSON.stringify(s)}`).toBeGreaterThanOrEqual(lo - 0.02); expect(Number(at.value)).toBeLessThanOrEqual(hi + 0.02);
+    }
   });
   it('gives a row a house style only where all its buildings can take it', () => {
     const at = (houses: string[]) => rowLook('HR', piece('site/c'), k(), { 'building.row': 'one-style' }, houses)['building.style'];

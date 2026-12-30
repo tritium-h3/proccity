@@ -26,6 +26,11 @@ const isDecisionName = (k: string) => {
   return v;
 };
 
+/** Noted on a lot (`data.gaveWay`) that its block's row was given up on: it's built without it, and takes none of its answers. */
+export const LEFT_OUT = 'row';
+export const NO_ROW: Decisions = { 'layout.party-wall': 'none' };
+export const leftOut = (n?: RegionNode) => n?.data?.gaveWay?.some(g => g.id === LEFT_OUT) === true;
+
 export interface Declarer {
   /** everything declared on a path from the site down, most distant first. `row`: a row being tried, in
    *  place of the one stored on its block (the path's last piece but one) */
@@ -64,10 +69,12 @@ export function declarer(parameters: Declarations, layer: Layer = EMPTY_LAYER): 
       path.forEach((n, i) => {
         // each piece's is worked out once, but a row being tried is its own
         const trying = row && i === path.length - 2, below = row && i === path.length - 1;
-        const had = !trying && !below ? seen.get(n) : undefined;
+        // (nor is its block's for a lot left out of the row)
+        const without = !row && n.data?.row !== undefined && leftOut(path[i + 1]), once = !trying && !below && !without;
+        const had = once ? seen.get(n) : undefined;
         if (had) { c = had; return; }
-        c = step(c, n, i + 1, trying ? row : undefined);
-        if (!trying && !below) seen.set(n, c);
+        c = step(c, n, i + 1, trying ? row : without ? NO_ROW : undefined);
+        if (once) seen.set(n, c);
       });
       return { ...c };
     },
