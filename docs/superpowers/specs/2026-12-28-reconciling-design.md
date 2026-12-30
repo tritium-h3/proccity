@@ -134,7 +134,8 @@ The list agreed with the owner (2026-12-28), from going through every rule. *New
 
 **In a block or district**
 
-7. **A row and its lots**: a row guesses a depth and setback, then retries.
+7. **A row and its lots**: a row guesses a depth and setback, then retries. (Mostly built, with 1 and 2. What's left, values that
+   depend on each lot's own depth: `2026-12-29-rows-design.md`.)
 8. **Lots along a block**: frontage × count. *New*: frontage, depth and count.
 9. **Block size and lot size**: two tables that agree only on a minimum.
 10. **Zone, district type and density step**: they only narrow downward. What's declared on a block or above it should steer its
