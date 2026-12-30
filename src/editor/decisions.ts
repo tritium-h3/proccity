@@ -18,7 +18,7 @@ import { describe } from '../stages/buildings/describe.js';
 import { PARAMETER } from '../stages/declared.js';
 import { STAGES } from '../stages/index.js';
 import { givenOn, layLot, RULED, without } from '../stages/layout/stage.js';
-import { FOOTPRINT_PARTS } from '../levels/layout.js';
+import { SHARED_PARTS } from '../levels/layout.js';
 import { LINKED } from '../levels/links.js';
 import { heightNeeds, HEIGHT_PARTS } from '../levels/stories.js';
 import { optionsAt, storyOptions } from '../stages/options.js';
@@ -204,10 +204,10 @@ function storiesOn(doc: CityDoc, lot: RegionNode, path: RegionNode[], declared: 
  *  to each, and what it could be if those gave way (from laying the lot out without them). */
 function footprintOn(lot: RegionNode, path: RegionNode[], given: Given): ((row: Row) => void) | undefined {
   const depth = path.length, under = without(given, (lot.data?.gaveWay ?? []).filter(g => g.id !== RULED));
-  const above = FOOTPRINT_PARTS.flatMap(name => { const ds = under[name], d = Array.isArray(ds) ? effective(ds.filter(x => (x.depth ?? 0) < depth)).at(-1) : undefined; return d ? [{ name, d }] : []; });
+  const above = SHARED_PARTS.flatMap(name => { const ds = under[name], d = Array.isArray(ds) ? effective(ds.filter(x => (x.depth ?? 0) < depth)).at(-1) : undefined; return d ? [{ name, d }] : []; });
   if (!above.length) return undefined;
   const own: Given = Object.fromEntries(Object.entries(under).flatMap(([name, ds]) => {
-    if (!FOOTPRINT_PARTS.includes(name) || !Array.isArray(ds)) return [[name, ds]];
+    if (!SHARED_PARTS.includes(name) || !Array.isArray(ds)) return [[name, ds]];
     const mine = ds.filter(x => x.depth === depth);
     return mine.length ? [[name, mine]] : [];
   }));
@@ -215,7 +215,7 @@ function footprintOn(lot: RegionNode, path: RegionNode[], given: Given): ((row: 
   try { for (const n of nodes(layLot(lot, own, 0, lot.data!.layout)!.tree)) for (const d of n.decided) free.set(d.name, d.candidates); } catch (e) { if (!(e instanceof Refusal)) throw e; }
   return row => {
     const name = row.entry.key, wider = free.get(name);
-    if (!FOOTPRINT_PARTS.includes(name) || !row.options || !wider || size(wider) <= size(row.options) + 1e-6) return;
+    if (!SHARED_PARTS.includes(name) || !row.options || !wider || size(wider) <= size(row.options) + 1e-6) return;
     const held = above.filter(x => LINKED[name].includes(x.name));
     if (!held.length) return;
     row.wider = wider;

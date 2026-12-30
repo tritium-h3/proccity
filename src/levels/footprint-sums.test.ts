@@ -77,6 +77,7 @@ describe('a lot’s footprint', () => {
       expect(v['lot.empty'], name).toBe(false);
       const m = measured(r, w, h), yards = [v['layout.left-yard'], v['layout.right-yard']];
       // (a strip mall's is the mall's own, behind its pads)
+      if (Number(v['layout.building-count'] ?? 1) > 1) continue; // (several: `shared-lots.test.ts`)
       if (v['layout.fill'] as unknown !== 'strip') expect(v['layout.setback'], name).toBeCloseTo(m.setback, 2);
       expect(v['layout.back-yard'], name).toBeCloseTo(m.back, 2);
       expect(v['layout.building-width'], name).toBeCloseTo(m.width, 2);

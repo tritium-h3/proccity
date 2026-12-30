@@ -15,7 +15,7 @@ import { choice, number, yesNo } from './entries.js';
 import { none } from './decide.js';
 import { houseRoof, STYLES } from './house.js';
 import { buildsToPark, heightsWithin, leastParking, parkingPer, reaching, SPACE, spacesFor, spacesPer, spanDeclared, storiesPossible, usualCounts, usualStory } from './amounts.js';
-import { goesWith, heightIn, heightNeeds, partsFor, settleStories, withStories, type SeesDeclared, type Span, type StoryLimit, type Use } from './stories.js';
+import { goesWith, heightIn, heightNeeds, leftOf, partsFor, settleStories, withStories, type SeesDeclared, type Span, type StoryLimit, type Use } from './stories.js';
 import { adds, heldTo, settle, type Part } from './sum.js';
 import type { Candidates, EntranceKind, Entry, Level, P2, Rule, RuleKit, Shape, Side, Start } from './types.js';
 
@@ -33,6 +33,9 @@ const GARAGE = { depth: 6.5, height: 5.4, gap: 1 };
 /** a parking lot: a row of stalls and its aisle, deep (front, rear) or wide (beside) */
 const PARK = 12;
 const MIN_WIDE = 6, BACK_MIN = 3, STEM_MIN = 4.5, NOTCH_MIN = 2.5, BAR_MIN = 6;
+/** a pad building at a strip mall's street corner, a courtyard's least width and depth, a campus building's least width; how near
+ *  each other and how far apart buildings on a lot stand, m */
+const PAD = 14, COURT = 12, CAMPUS_MIN = 15, GAP_MIN = 12, GAP_MAX = 60;
 const RANK: Record<string, number> = { 'street-A': 3, 'street-C': 2, 'street-L': 1 };
 
 /** The blocks stage's zones (docs/notes/zoningBlocks.md): a density letter, then uses. */
@@ -87,9 +90,9 @@ export const layoutDecisions: Entry[] = [
   // A lot's depth is its setback, building and back yard; its width its building and the yards beside it. Each is the real
   // distance, with whatever drive or parking stands in it.
   number('layout.setback', 'Setback', [0, 200], 0.5, 'm', { help: 'From the street to the building\u2019s front (a strip mall\u2019s own, whatever stands in front of it)' }),
-  number('layout.building-depth', 'Building depth', [6, 200], 0.5, 'm', { help: 'From the building\u2019s front to its back' }),
+  number('layout.building-depth', 'Building depth', [6, 200], 0.5, 'm', { help: 'Of one main building, from its front to its back (round a courtyard, of each wing)' }),
   number('layout.back-yard', 'Back yard', [0, 200], 0.5, 'm', { help: 'From the building\u2019s back to the back of the lot' }),
-  number('layout.building-width', 'Building width', [6, 200], 0.1, 'm', { help: 'Across the lot, with a garage in the house; on a lot with several buildings, all of them together' }),
+  number('layout.building-width', 'Building width', [6, 200], 0.1, 'm', { help: 'Of one main building, across the lot, with any garage in the house' }),
   number('layout.left-yard', 'Left yard', [0, 200], 0.1, 'm', { help: 'From the side of the lot to the building, seen from the street' }),
   number('layout.right-yard', 'Right yard', [0, 200], 0.1, 'm', { help: 'From the side of the lot to the building, seen from the street' }),
   // How much is built (2026-12-29-how-much-is-built-design.md)
@@ -107,9 +110,9 @@ export const layoutDecisions: Entry[] = [
   choice('layout.grounds', 'Grounds', ['yard', 'plaza'], { help: 'What the open ground round a large building is: grass, or a paved plaza' }),
   choice('layout.fill', 'Fill', ['perimeter', 'bars', 'strip', 'box', 'campus'], { labels: { strip: 'Strip mall', perimeter: 'Round a courtyard' }, help: 'How an M lot is filled' }),
   choice('layout.courtyard', 'Courtyard', ['garden', 'yard', 'plaza'], { help: 'What fills the courtyard of a building that goes round one' }),
-  number('layout.building-count', 'Buildings', [2, 6], 1, undefined, { help: 'How many bars, or buildings of a campus' }),
-  number('layout.pad-count', 'Pads', [0, 2], 1, undefined, { help: 'Small separate buildings at the street corners of a strip mall' }),
-  number('layout.building-spacing', 'Building spacing', [12, 40], 0.5, 'm', { help: 'Between bars, or the buildings of a campus' }),
+  number('layout.courtyard-depth', 'Courtyard depth', [COURT, 200], 0.5, 'm', { help: 'From the front of a building round a courtyard to the courtyard\u2019s open end, behind the front wing' }),
+  number('layout.building-count', 'Buildings', [1, 6], 1, undefined, { help: 'How many main buildings the lot has (a strip mall\u2019s 2 or 3 are the mall and its pads)' }),
+  number('layout.building-spacing', 'Building spacing', [GAP_MIN, GAP_MAX], 0.5, 'm', { help: 'Between one main building and the next, where a lot has several' }),
 ];
 
 const dot = (a: P2, b: P2) => a[0] * b[0] + a[1] * b[1];
@@ -261,8 +264,12 @@ const lotArea = (s: Shape, k: RuleKit) => Number(k.declared('lot.area') ?? Math.
 /** Why a yard, a depth or a width can't be what it's declared: it's told with the lot's own size. */
 const SMALL = { wide: (W: number) => `too narrow to build on (${W.toFixed(1)} m wide)`, deep: (D: number) => `too shallow to build on (${D.toFixed(1)} m deep)` };
 const DEPTH_PARTS = ['layout.setback', 'layout.building-depth', 'layout.back-yard'], WIDTH_PARTS = ['layout.building-width', 'layout.left-yard', 'layout.right-yard'];
+/** What's settled only where several buildings may share a lot. */
+const SEVERAL_PARTS = ['layout.fill', 'layout.building-count', 'layout.building-spacing', 'layout.courtyard-depth'];
 /** What a lot's footprint is settled from: declaring one may ask another to give way, a row's above it too. */
 export const FOOTPRINT_PARTS = [...DEPTH_PARTS, ...WIDTH_PARTS, 'layout.party-wall', 'layout.parking', 'layout.garage', 'layout.drive-side', 'layout.plan', 'layout.coverage', 'layout.floor-area-ratio', 'layout.parking-spaces'];
+/** All that settle each other where several may share a lot. */
+export const SHARED_PARTS = [...FOOTPRINT_PARTS, ...SEVERAL_PARTS];
 
 /** A lot's layout: fences, then bands across the lot (side yards, the building's, a drive's or
  *  parking's), each cut by depth from the front line; parking may also run across the front or the
@@ -303,7 +310,7 @@ const layout: Rule = (s, k) => {
   if (zone[0] === 'M') {
     const [U0, U1] = across(M_SETBACK, D * 0.5);
     if (U1 - U0 < MIN_WIDE) return k.refuse(SMALL.wide(U1 - U0));
-    return fill(s, k, { zone, d, n, vf, D, U0, U1, W: U1 - U0, street, byU, byDepth, point });
+    return fill(s, k, { zone, d, n, vf, D, U0, U1, W: U1 - U0, street, across, byU, byDepth, point });
   }
 
   // Party walls: only H zones may have them, and a row's lots must agree, so the block decides. A walled side has no yard.
@@ -743,19 +750,16 @@ const M_PARKING: Record<string, Record<string, number>> = {
 };
 /** an apartment or office slab's depth, m */
 const SLAB = { min: 12, max: 18, fallback: 14 };
-/** a pad building at a strip mall's street corner, a courtyard's least width, a campus building's least
- *  width, m */
-const PAD = 14, COURT = 12, CAMPUS_MIN = 15, GAP_MIN = 12;
 /** a two-way drive, and a driveway through the front strip, m */
 const LANE = 6.5, ENTRY = 7;
-/** campus grids by count: rows × columns, the first that fits */
-const GRIDS: Record<number, [number, number][]> = { 2: [[1, 2], [2, 1]], 3: [[1, 3]], 4: [[2, 2]], 6: [[2, 3]] };
 
 /** The lot in its front's frame: u along the front, t back from it. */
 interface Frame {
   zone: string; d: P2; n: P2; vf: number; D: number; U0: number; U1: number; W: number;
   /** where the street runs along the front */
   street: Span;
+  /** where a stretch of its depth is all inside it */
+  across(t0: number, t1: number): Span;
   byU(x: Shape, lo: number, hi: number): Shape;
   byDepth(x: Shape, t0: number, t1: number): Shape;
   point(u: number, t: number): P2;
@@ -763,239 +767,270 @@ interface Frame {
 /** A piece of building b: across [u0, u1], over [t0, t1] back from the front line. */
 interface Piece { u0: number; u1: number; t0: number; t1: number; b: number }
 
-/** An M lot filled by one of the schemes: buildings as rectangles in the lot's frame, and the ground
- *  labeled around them; the lot is cut on every line they make, row by row, so the pieces tile it. */
+/** What each scheme can be: where its cars may go, and its grids of buildings (rows × columns; the first that fits) by how many. */
+const SCHEMES: Record<Fill, { parks: string[]; grids: Record<number, [number, number][]> }> = {
+  perimeter: { parks: ['rear', 'none'], grids: { 1: [[1, 1]] } },
+  bars: { parks: ['rear', 'side', 'none'], grids: { 2: [[2, 1]], 3: [[3, 1]], 4: [[4, 1]] } },
+  // the mall itself, and up to two pads at the street corners
+  strip: { parks: ['front'], grids: { 1: [[1, 1]], 2: [[1, 1]], 3: [[1, 1]] } },
+  box: { parks: ['front', 'rear', 'none'], grids: { 1: [[1, 1]] } },
+  campus: { parks: ['around', 'none'], grids: { 2: [[1, 2], [2, 1]], 3: [[1, 3]], 4: [[2, 2]], 6: [[2, 3]] } },
+};
+/** One way to fill a lot: a scheme, where its cars go and how many buildings it has, in rows and columns (`pads`: those apart from them). */
+interface Way { fill: Fill; parking: string; count: number; rows: number; cols: number; pads: number }
+/** How it goes with what's declared: under how many stories, where the floor area asks for whole ones; whether it's as such lots usually are. */
+interface Fits { way: Way; N: number | null; usual: boolean }
+/** a campus building at its widest, unless it's declared wider, m */
+const CAMPUS_WIDE = 60;
+
+/** An M lot filled by one of the schemes (2026-12-30-shared-lots-design.md): a grid of equal buildings, whose widths and spacings
+ *  add up to the lot's width with the yards beside them, and depths to its depth. The ground is labeled around them, and the lot cut
+ *  on every line they make, row by row, so the pieces tile it. */
 function fill(s: Shape, k: RuleKit, F: Frame): void {
-  const { zone, n, vf, U0, U1, W, byU, byDepth, point } = F;
+  const { zone, n, vf, W: W0, byU, byDepth, point } = F;
+  let { U0, U1 } = F;
   // the depth the lot holds across its width: to its nearest back corner
   const Dfull = Math.min(F.D, ...s.poly.map(p => vf - dot(p, n)).filter(t => t > F.D / 2));
-  const says = (name: string) => k.declared(name);
+  const says = (name: string) => k.declared(name), held = (name: string, possible: Span) => heldTo({ name, possible, usual: possible, step: 1 }, says(name));
+  const size = (t0: number, t1: number, a = -Infinity, b = Infinity) => { const x = byU(byDepth(s, t0, t1), a, b); return isEmpty(x) ? 0 : Math.abs(area(x.poly)); };
   // A drive to parking behind runs down the side of the lot, the left if it reaches there: a lot narrowing at the back cuts it off.
   const back = chord(s.poly, F.d, n, vf - (Dfull - BACK_MIN)), reachesOn = { left: !!back && back[0] <= U0 + 0.5 && F.street[0] <= U0 + 0.5, right: !!back && back[1] >= U1 - 0.5 && F.street[1] >= U1 - 0.5 };
-  const laneReaches = reachesOn.left || reachesOn.right, laneOn = reachesOn.left || !reachesOn.right ? 'left' : 'right', laneYard = `layout.${laneOn}-yard`;
-  /** the least of a part, usually `usual`, with what's declared of it */
-  const low = (name: string, usual: number) => { const h = heldTo({ name, possible: [0, 200], usual: [0, 0], step: 1 }, says(name)); return says(name) === undefined || h[0] > h[1] ? usual : h[0]; };
-  /** parking stands in a yard: whether what's declared of it leaves the room, and how much more depth that takes */
-  const holds = (name: string, least: number) => { const h = heldTo({ name, possible: [least, 200], usual: [0, 0], step: 1 }, says(name)); return h[0] <= h[1]; };
-  const costs = (name: string, least: number) => (says(name) === undefined ? least : Math.max(0, least - low(name, 0)));
-  // Parking (2026-12-29-how-much-is-built-design.md): the cars asked for, or room for what the usual building needs.
-  const cars = spanDeclared(says('layout.parking-spaces')), asked = cars ? Math.ceil(cars[0] - 1e-6) : 0, parkArea = asked * SPACE, A = lotArea(s, k);
-  const inFront = Math.max(2 * PARK, (parkArea + (zone === 'MC' ? 2 * PAD * PAD : 0)) / W), inBack = Math.max(PARK, parkArea / (0.95 * W)), beside = Math.max(PARK, parkArea / (0.6 * Dfull));
-  const before = costs('layout.setback', inFront), behindIt = costs('layout.back-yard', inBack + 1);
-  const canBe = { front: holds('layout.setback', inFront), rear: holds('layout.back-yard', inBack + 1) && holds(laneYard, LANE + 2), side: holds('layout.left-yard', beside + YARD_MIN) };
-  const yards = low('layout.left-yard', 3) + low('layout.right-yard', 3), wLow = Math.max(0, LANE + 2 - low(laneYard, 3));
-  /** how wide and deep what's built may be, with the least yards round it (they're settled once its scheme is) */
-  const most = Math.min(W - yards, heldTo({ name: '', possible: [0, W], usual: [0, 0], step: 1 }, says('layout.building-width'))[1]);
-  if (most < 14) return k.refuse(SMALL.wide(W));
-  // and a drive to parking behind must reach it: a lot narrowing at the back on the left would cut it off
-  /** where driveways cross the front strip (centers), and how far back the side lane runs */
-  let entries: number[] = [], laneTo: number | null = null;
-  const spread = (m: number) => { const a = Math.max(U0, F.street[0]), b = Math.min(U1, F.street[1]); return Array.from({ length: m }, (_, i) => a + (b - a) * (i + 1) / (m + 1)); };
-  /** the depth buildings and parking may take, between the least setback and back yard */
-  const Db = Dfull - low('layout.setback', M_SETBACK) - low('layout.back-yard', BACK_MIN);
-  if (Db < SLAB.min) return k.refuse(SMALL.deep(Dfull));
+  const laneReaches = reachesOn.left || reachesOn.right, laneOn = reachesOn.left || !reachesOn.right ? 'left' : 'right';
 
-  /** with both declared, what's built takes all that's between them: one building's to do, not several's */
-  const filled = ['layout.setback', 'layout.back-yard'].every(name => typeof says(name) === 'number');
-  const wideCampus = Db >= 2 * CAMPUS_MIN + GAP_MIN ? CAMPUS_MIN : 2 * CAMPUS_MIN + GAP_MIN;
-  /** the least width each scheme takes */
-  const takes: Record<Fill, number> = { box: Math.min(20, most), perimeter: 2 * SLAB.min + COURT, bars: 30, strip: 40, campus: wideCampus };
-  const fits: Record<Fill, boolean> = {
-    box: true,
-    perimeter: most >= takes.perimeter && Db >= SLAB.min + COURT,
-    bars: !filled && most >= takes.bars && Db >= 2 * SLAB.min + GAP_MIN,
-    strip: canBe.front && most >= takes.strip && Db >= 15 + before,
-    campus: !filled && most >= takes.campus && Db >= CAMPUS_MIN,
+  // How much is built, as far as it's declared, in m²: the cars asked for, else room for what the usual building needs.
+  const A = lotArea(s, k), over = (d: Span | null): Span | null => d && [d[0] * A, d[1] * A];
+  const cover = over(spanDeclared(says('layout.coverage'))), floors = over(spanDeclared(says('layout.floor-area-ratio'))), cars = spanDeclared(says('layout.parking-spaces'));
+  const asked = cars ? Math.ceil(cars[0] - 1e-6) : 0, parkArea = asked * SPACE, homes = zone.includes('R');
+  const heightOf = (fill: Fill) => (fill === 'strip' || (fill === 'campus' && zone === 'MC') ? LOW : M_HEIGHT[zone] ?? M_HEIGHT.MO);
+  /** m² of parking a square meter of footprint needs at the least, under N stories, or the usual ones */
+  const needsOf = (fill: Fill, N: number | null) => {
+    if (cars) return 0;
+    const parts = partsFor(zone, says), usual = usualCounts(zone, says, heightOf(fill).fallback), n = usual.reduce((t, c) => t + c, 0);
+    return 0.8 * parkingPer(zone, parts, usual) * (N === null ? 1 : N / Math.max(1, n));
   };
-  // Where each can park: apartments mostly take one that does.
-  const rear: Record<string, boolean> = { box: canBe.rear && laneReaches && Db - behindIt >= SLAB.min && most - wLow >= 20, bars: canBe.rear && laneReaches && Db - 2 * SLAB.min - GAP_MIN >= behindIt && most - wLow >= 30, perimeter: canBe.rear && laneReaches && Db - SLAB.min - COURT >= behindIt && most - wLow >= 2 * SLAB.min + COURT };
-  const front = canBe.front && Db - before >= SLAB.min, fw = M_FILLS[zone] ?? { box: 1 }, homes = zone.includes('R');
-  const parksAt = (x: Fill) => rear[x] || x === 'campus' || (x === 'box' && front) || (x === 'bars' && canBe.side && most - PARK >= 30);
-  const could = FILLS.filter(x => fits[x] && (fw[x] || x === 'box')), someParks = homes && could.some(x => fw[x] && parksAt(x));
-  const scheme = String(k.decide('layout.fill', { values: could.map(x => ({ value: x, weight: (fw[x] ?? 0) * (someParks && !parksAt(x) ? 0.1 : 1) })) })) as Fill;
-  const H = scheme === 'strip' || (scheme === 'campus' && zone === 'MC') ? LOW : M_HEIGHT[zone] ?? M_HEIGHT.MO;
-  /** m² of parking a square meter of footprint needs, under a building of the usual height */
-  const needs = cars ? 0 : 0.8 * parkingPer(zone, partsFor(zone, says), usualCounts(zone, says, H.fallback));
-  /** how deep a yard across the lot parks a footprint's cars */
-  const yardOf = (footprint: number) => (needs * footprint) / (0.95 * W);
-  /** The height and its stories: no more than the parking there is allows, where there is any. */
-  let height = 0, floor: number[] = [], under: ReturnType<typeof settleStories>['parts'] = [];
-  const rise = (footprint: number, room: number) => {
-    const limits: StoryLimit[] = room && !cars ? [{ per: use => 0.8 * spacesPer(zone, use) * SPACE * footprint, span: [0, room], firm: false }] : [];
-    let hc = heightFor(zone, H, s.high, says);
-    const span = hc && limits.length ? heightsWithin(zone, says, limits) : null;
-    if (hc && span) hc = heightIn(hc, span);
-    if (!hc || none(hc)) return k.refuse('no room for a building');
-    height = Number(k.decide('layout.height', hc));
-    ({ parts: under, counts: floor } = settleStories(k, zone, height, limits));
+  const padsTall = !!heightNeeds(zone, says)?.fills, padArea = (w: Way) => w.pads * PAD * PAD;
+  /** the footprint of the buildings but the pads that what's declared asks for, under N stories */
+  const footprintFor = (w: Way, N: number | null, counts: Span): Span | null => {
+    if (!cover && !floors) return null;
+    const pads = padArea(w), out: [number, number] = [0, Infinity];
+    if (cover) { out[0] = cover[0] - pads; out[1] = cover[1] - pads; }
+    if (floors) { const tall = (c: number) => (padsTall ? c : 1) * pads; out[0] = Math.max(out[0], (floors[0] - tall(N ?? counts[1])) / (N ?? counts[1])); out[1] = Math.min(out[1], (floors[1] - tall(N ?? counts[0])) / (N ?? counts[0])); }
+    return out;
   };
-  const grounds = String(k.decide('layout.grounds', { values: zone === 'MR' ? [{ value: 'yard', weight: 2 }, { value: 'plaza', weight: 1 }] : [{ value: 'plaza', weight: 1 }, { value: 'yard', weight: 1 }] }));
-  /** parking among what the scheme allows, the lot fits and the zone weighs */
-  const parkingOf = (allowed: Record<string, boolean>) => {
-    const w = M_PARKING[zone] ?? { none: 1 };
-    const some = Object.keys(allowed).filter(p => p !== 'none' && allowed[p] && (w[p] !== undefined || asked) && (!cars || cars[1] >= 1)).map(p => ({ value: p, weight: w[p] ?? 1 }));
-    // (apartments go without about one time in ten)
-    const v = asked ? some : [...some, { value: 'none', weight: zone.includes('R') ? some.reduce((t, x) => t + x.weight, 0) / 9 : w.none ?? 0 }];
-    if (!v.length) return k.refuse(`no room to park ${asked} cars`);
-    return String(k.decide('layout.parking', { values: v }));
-  };
+  const footprintOf = (w: Way, d: number, wide: number, court: number) => (w.fill === 'perimeter' ? d * wide + 2 * d * court : w.rows * w.cols * d * wide);
 
-  const pieces: Piece[] = [], heights: number[] = [], extraU: number[] = [], extraT: number[] = [];
-  let label: (u: number, t: number) => string = () => grounds;
-  let u0 = U0, u1 = U1, Wb = W;
-  // Beside, a band as wide as two slabs' cars take over the depth they reach.
-  const slabs = 2 * SLAB.fallback * needs, sideBand = Math.max(beside, Math.min(slabs * (W - 6) / (0.75 * Dfull + slabs), most - 30));
-  /** the parking: its area up to a line `at`, from the street's or the building's side of its yard */
-  interface Yard { from: number; to: number; least: number; area(at: number): number }
-  let park = null as Yard | null, cutAt = Infinity;
-  const parkable = () => { const y = park as Yard | null; return y ? y.area(y.to) : 0; };
-  const size = (t0: number, t1: number, a = -Infinity, b = Infinity) => { const x = byU(byDepth(s, t0, t1), a, b); return isEmpty(x) ? 0 : Math.abs(area(x.poly)); };
-  /** what buildings take of a stretch of depth */
-  const taken = (t0: number, t1: number) => pieces.reduce((t, p) => t + Math.max(0, Math.min(t1, p.t1) - Math.max(t0, p.t0)) * (p.u1 - p.u0), 0);
-  /** The width: what's built, and the yards beside it, one with the drive to parking behind (the left with parking beside). */
-  const across = (parking: string) => {
-    const by = parking === 'rear' ? laneOn : 'left';
-    const lane = parking === 'rear' ? LANE + 2 : parking === 'side' ? beside + YARD_MIN : YARD_MIN, need = takes[scheme];
-    const usual: Span = parking === 'rear' ? [LANE + 2, 12] : parking === 'side' ? [sideBand + 3, sideBand + 12] : [3, 12];
-    const r = settle(k, W, [
-      { name: 'layout.building-width', possible: [need, W], usual: [need, W], fallback: () => W - usual[0] - 5, step: 0.5 },
-      { name: `layout.${by}-yard`, possible: [lane, W], usual, fallback: () => usual[0] + 1, step: 0.5 },
-      { name: `layout.${by === 'left' ? 'right' : 'left'}-yard`, possible: [YARD_MIN, W], usual: [3, 12], step: 0.5 },
-    ], SMALL.wide(W));
-    u0 = U0 + r['layout.left-yard']; Wb = r['layout.building-width']; u1 = u0 + Wb;
+  // The parts of the lot's depth and width.
+  const inBack = Math.max(PARK, parkArea / (0.95 * W0)), beside = Math.max(PARK, parkArea / (0.6 * Dfull));
+  const aheadOfIt = (w: Way) => (w.parking !== 'front' ? 0 : Math.max(w.pads ? M_SETBACK + PAD + 2 * PARK : 2 * PARK, asked ? M_SETBACK + (parkArea + padArea(w)) / W0 : 0));
+  const behindIt = (w: Way) => (w.parking === 'rear' ? inBack + 1 : 0);
+  /** a building's usual width: at least, and at most */
+  const wides: Record<Fill, Span> = { box: [Math.min(20, Math.max(14, W0 - 6)), Infinity], bars: [30, Infinity], strip: [40, Infinity], campus: [CAMPUS_MIN, CAMPUS_WIDE], perimeter: [2 * SLAB.min + COURT, Infinity] };
+  const widePossible: Record<Fill, number> = { box: 6, bars: 12, strip: 30, campus: 6, perimeter: 12 + COURT };
+  /** where its cars stand beside bars: a band as wide as they take over the depth they reach */
+  const bandOf = (w: Way, N: number | null) => { const x = w.count * SLAB.fallback * needsOf(w.fill, N); return Math.max(beside, Math.min((x * (W0 - 6)) / (0.75 * Dfull + x), W0 - 36)); };
+  const widthParts = (w: Way, N: number | null, sized: Span = [0, Infinity]): Part[] => {
+    const by = w.parking === 'rear' ? laneOn : 'left', band = w.parking === 'side' ? bandOf(w, N) : 0, pads = w.pads ? 2 * PAD + 2 * PARK : 0;
+    const least = w.parking === 'rear' ? LANE + 2 : w.parking === 'side' ? beside + YARD_MIN : YARD_MIN, usual: Span = w.parking === 'rear' ? [LANE + 2, 12] : [band + 3, band + 12];
+    // width to spare widens both yards alike, or the one without a drive or parking in it
+    const wider = (room: number) => (w.parking === 'rear' || w.parking === 'side' ? 0 : Math.max(0, room / 2 - 7.5));
+    const yard = (side: string, [a, b]: Span, from: number): Part => ({ name: `layout.${side}-yard`, possible: [from, W0], usual: [a, b], within: room => [a + wider(room), b + wider(room)], fallback: room => a + 1 + wider(room), step: 0.5 });
+    return [
+      { name: 'layout.building-width', times: w.cols, possible: [Math.max(widePossible[w.fill], pads, sized[0]), Math.min(W0, sized[1])], usual: [Math.max(wides[w.fill][0], pads), Math.min(W0, w.cols > 1 ? wides[w.fill][1] : W0)], fallback: room => room / w.cols - usual[0] - 5, step: 0.5 },
+      yard(by, usual, least), yard(by === 'left' ? 'right' : 'left', [3, 12], YARD_MIN),
+    ];
   };
-  /** The depth: that of the buildings (`T`, or the part of the sum it is), their setback (with `ahead` of parking in it), and the back yard with any parking behind.
-   *  With depth to spare they stand back by a share of it. Returns where they start and how deep they are. */
-  const along = (T: number | Part, parking: string, ahead: number, [lo, hi]: Span, atBack = false, footprint = (deep: number) => deep * Wb) => {
-    const behind = parking === 'rear' ? inBack + 1 : 0, yard = behind + BACK_MIN;
-    // what its cars take of the depth, in front or behind
-    const cars = (room: number) => yardOf(footprint(typeof T === 'number' ? T : Dfull - room)), front = (room: number) => (ahead ? Math.max(ahead, cars(room)) : 0), least = (room: number) => M_SETBACK + front(room);
-    const spare = (room: number) => Math.max(0, room - least(room) - (behind ? Math.max(behind, cars(room) + 1) : BACK_MIN));
-    const setback: Part = { name: 'layout.setback', possible: [ahead, 200], usual: [Math.min(2, M_SETBACK) + ahead, Infinity],
-      within: room => (hi ? [least(room) + lo * spare(room), least(room) + hi * spare(room)] : [2 + front(room), Math.max(2, Math.min(8, 4 + spare(room))) + front(room)]), fallback: room => least(room) + (lo + hi) / 2 * spare(room), step: 0.5 };
-    const rear: Part = { name: 'layout.back-yard', possible: [behind, 200], usual: [behind ? behind : BACK_MIN, atBack ? yard + 3 : Infinity], fallback: () => yard, step: 0.5 };
-    const round = atBack ? [rear, setback] : [setback, rear];
-    const r = typeof T === 'number' ? settle(k, Dfull - T, round, SMALL.deep(Dfull)) : settle(k, Dfull, [T, ...round], SMALL.deep(Dfull));
-    return { t0: r['layout.setback'], deep: r['layout.building-depth'] };
+  const usualDepth = (w: Way): Span => {
+    const mean = A / W0;
+    if (w.fill === 'box') { const lo = clamp(0.35 * mean, SLAB.min, 200); return [lo, Math.max(lo, 0.6 * mean)]; }
+    return w.fill === 'strip' ? [15, 30] : w.fill === 'campus' ? [CAMPUS_MIN, 40] : [SLAB.min, SLAB.max];
   };
+  /** how wide each building may be */
+  const wideSpan = (w: Way, g: number, N: number | null): Span => {
+    const ps = widthParts(w, N), [body, a, b] = ps.map(p => heldTo(p, says(p.name))), left = leftOf([W0, W0].map(x => x - (w.cols - 1) * g) as [number, number], [a, b]);
+    return [Math.max(body[0], left[0] / w.cols), Math.min(body[1], left[1] / w.cols)];
+  };
+  /** how wide such buildings usually are, all but as wide as they may be */
+  const usualWide = (w: Way, [lo, hi]: Span, N: number | null) => { const ys = widthParts(w, N).slice(1); return clamp(hi - ys.reduce((t, y) => t + (says(y.name) === undefined ? y.usual[0] - y.possible[0] : 0), 0) / w.cols, lo, Math.max(lo, Math.min(hi, wides[w.fill][1]))); };
 
-  /** parking behind the buildings, or before them */
-  const behind = (t: number) => { park = { from: t, to: F.D, least: t + PARK, area: x => size(t, x) }; };
-  const ahead0 = (t: number) => { const edge = Math.min(M_SETBACK, t); park = { from: t, to: edge, least: Math.max(edge, t - PARK), area: x => size(x, t) - taken(x, t) }; };
-
-  if (scheme === 'box') {
-    // One big building over 35–60% of the lot, centered in the depth it has to spare.
-    const parking = parkingOf({ front: front && !(homes && rear.box), rear: rear.box, none: true });
-    across(parking);
-    if (parking === 'front') entries = spread(W > 90 ? 2 : 1);
-    const ahead = parking === 'front' ? inFront : 0, hi = Math.min(Db - (parking === 'front' ? before : parking === 'rear' ? behindIt : 0), parking === 'none' ? Infinity : Math.max(SLAB.min, Db / (1 + yardOf(Wb))));
-    const across0 = Math.abs(area(s.poly)) / Wb, lo = clamp(0.35 * across0, SLAB.min, hi), top = clamp(0.6 * across0, lo, hi);
-    const { t0, deep } = along({ name: 'layout.building-depth', possible: [6, 200], usual: [lo, top], fallback: () => 0.45 * across0, step: 0.5 }, parking, ahead, parking === 'front' ? [0, 0.5] : [0.3, 0.7]), t1 = t0 + deep;
-    pieces.push({ u0, u1, t0, t1, b: 0 });
-    if (parking === 'rear') { laneTo = t1; behind(t1); }
-    if (parking === 'front') ahead0(t0);
-    rise(deep * Wb, parkable()); heights.push(height);
-    label = (_u, t) => t < M_SETBACK ? grounds : t < t0 ? (parking === 'front' ? 'parking' : grounds) : t > t1 && parking === 'rear' ? 'parking' : grounds;
-  } else if (scheme === 'strip') {
-    // A strip mall along the back, parking in front, pads at the street corners.
-    across('front');
-    const { t0, deep } = along({ name: 'layout.building-depth', possible: [6, 200], usual: [15, Math.max(15, Math.min(30, Db - before, Db / (1 + yardOf(Wb))))], fallback: () => 20, step: 0.5 }, 'front', inFront, [1, 1], true), t1 = t0 + deep, edge = M_SETBACK;
-    pieces.push({ u0, u1, t0, t1, b: 0 });
-    const padsFit = t0 - edge >= PAD + 2 * PARK && Wb >= 2 * PAD + 2 * PARK;
-    const pads = padsFit ? Number(k.decide('layout.pad-count', { values: [{ value: 0, weight: 1 }, { value: 1, weight: 1 }, { value: 2, weight: 2 }].filter(x => size(edge, t0) - x.value * PAD * PAD >= parkArea) })) : 0;
-    if (pads >= 1) pieces.push({ u0, u1: u0 + PAD, t0: edge, t1: edge + PAD, b: 1 });
-    if (pads >= 2) pieces.push({ u0: u1 - PAD, u1, t0: edge, t1: edge + PAD, b: 2 });
-    ahead0(t0);
-    rise(deep * Wb, parkable()); heights.push(height);
-    const padHeight = heightNeeds(zone, k.declared)?.fills ? height : Math.min(height, 6);
-    for (let i = 0; i < pads; i++) heights.push(padHeight);
-    entries = spread(W > 120 ? 2 : 1);
-    label = (_u, t) => t < edge || t > t0 ? grounds : 'parking';
-  } else if (scheme === 'bars') {
-    // Parallel slabs across the lot, spaced by their height.
-    const parking = parkingOf({ rear: rear.bars, side: canBe.side && most - PARK >= 30, none: true });
-    across(parking);
-    const lane = parking === 'side' ? Math.max(PARK, Math.min(sideBand, u0 - U0 - YARD_MIN)) : 0;
-    // (their height first, for how far apart they stand: what two of them can park)
-    rise(2 * SLAB.fallback * Wb, parking === 'rear' ? W * Math.max(behindIt, Db - 2 * SLAB.fallback - GAP_MIN) : lane * 0.75 * Dfull);
-    const room = Db - (parking === 'rear' ? behindIt : 0);
-    const deep = Number(k.decide('layout.building-depth', range(SLAB.min, Math.min(SLAB.max, (room - GAP_MIN) / 2), SLAB.fallback, 0.5, [6, (room - GAP_MIN) / 2])!));
-    const gHi = room - 2 * deep, gLo = Math.min(Math.max(GAP_MIN, 0.8 * height), gHi);
-    const gap = Number(k.decide('layout.building-spacing', range(gLo, Math.min(Math.max(gLo, 2 * height), gHi), Math.min(Math.max(gLo, height), gHi))!));
-    const counts = [2, 3, 4].filter(c => c * deep + (c - 1) * gap <= room + 1e-9);
-    // (as many as can park behind, or the fewest)
-    const roomy = (x: number) => parking !== 'rear' || x === counts[0] || x * deep + (x - 1) * gap + yardOf(x * deep * Wb) <= Db + 1e-9;
-    const c = Number(k.decide('layout.building-count', { values: counts.map(x => (roomy(x) ? { value: x, weight: x } : { value: x, weight: x, unusual: true })) }));
-    const T = c * deep + (c - 1) * gap, { t0 } = along(T, parking, 0, [0.2, 0.6], false, () => c * deep * Wb);
-    for (let i = 0; i < c; i++) { const t = t0 + i * (deep + gap); pieces.push({ u0, u1, t0: t, t1: t + deep, b: i }); heights.push(height); }
-    if (lane) { extraU.push(u0 - lane); extraT.push(t0 + T); }
-    if (parking === 'rear') { laneTo = t0 + T; behind(t0 + T); }
-    if (lane) park = { from: 0, to: F.D, least: PARK, area: x => size(0, x, u0 - lane, u0) };
-    // side parking runs from the street along the bars, no further
-    label = (u, t) => lane && u > u0 - lane && u < u0 ? 'parking' : t > t0 + T && parking === 'rear' ? 'parking' : grounds;
-  } else if (scheme === 'campus') {
-    // A grid of separate buildings, parking around them or grounds.
-    const parking = parkingOf({ around: !cars || cars[1] >= 1, none: true });
-    across(parking);
-    // the spacing first, then a depth at which two buildings fit, side by side or one behind the other
-    const gap = Number(k.decide('layout.building-spacing', range(GAP_MIN, Math.max(GAP_MIN, Math.min(30, Wb - 2 * CAMPUS_MIN, Db - 2 * CAMPUS_MIN)), 16)!));
-    const deep = Number(k.decide('layout.building-depth', range(CAMPUS_MIN, Math.min(40, Wb >= 2 * CAMPUS_MIN + gap ? Db : (Db - gap) / 2), 24, 0.5, [6, Wb >= 2 * CAMPUS_MIN + gap ? Db : (Db - gap) / 2])!));
-    const gridOf = (count: number) => GRIDS[count].find(([r, c]) => (Wb - (c - 1) * gap) / c >= CAMPUS_MIN && r * deep + (r - 1) * gap <= Db + 1e-9);
-    const counts = [2, 3, 4, 6].filter(x => gridOf(x));
-    if (!counts.length) return k.refuse('no room for a campus');
-    const [r, c] = gridOf(Number(k.decide('layout.building-count', { values: counts.map(x => ({ value: x, weight: 1 })) })))!;
-    // (buildings at most 60 m wide: more than that widens the gaps between them)
-    const bw = Math.min(c > 1 ? 60 : Infinity, (Wb - (c - 1) * gap) / c), gu = c > 1 ? (Wb - c * bw) / (c - 1) : gap;
-    const T = r * deep + (r - 1) * gap, { t0 } = along(T, parking, 0, [0.1, 0.5]), edge = Math.min(M_SETBACK, t0);
-    for (let i = 0; i < r; i++) for (let j = 0; j < c; j++) {
-      const t = t0 + i * (deep + gap), u = u0 + j * (bw + gu);
-      pieces.push({ u0: u, u1: u + bw, t0: t, t1: t + deep, b: i * c + j });
+  /** The depths its buildings may have, spaced g apart, with all that's declared; and the deepest whose cars usually fit, if one does. */
+  const deeps = (w: Way, g: number, N: number | null, f: Span | null): { span: Span; cars: number | null } | null => {
+    const room = Dfull - (w.rows - 1) * g, setback = held('layout.setback', [aheadOfIt(w), 200]), yard = held('layout.back-yard', [behindIt(w), 200]), court: Span = w.fill === 'perimeter' ? held('layout.courtyard-depth', [COURT, 200]) : [0, 0];
+    const body = held('layout.building-depth', [6, 200]), wide = wideSpan(w, g, N);
+    if ([setback, yard, court, body, wide].some(x => x[0] > x[1] + 1e-3)) return null;
+    const fits = leftOf([room, room], [setback, yard, court]).map(x => x / w.rows), lo = Math.max(body[0], fits[0]), hi = Math.min(body[1], fits[1]);
+    if (lo > hi + 1e-3) return null;
+    const usualW = usualWide(w, wide, N), needs = needsOf(w.fill, N), low = (name: string, x: Span, usual: number) => (says(name) === undefined ? Math.max(usual, x[0]) : x[0]);
+    const all = [lo, hi]; for (let d = Math.ceil(lo * 2) / 2; d < hi; d += 0.5) all.push(d);
+    let a = Infinity, b = -Infinity, cars: number | null = null;
+    for (const d of all) {
+      const left = leftOf([room - w.rows * d, room - w.rows * d], [setback, yard]), c: Span = [Math.max(court[0], left[0]), Math.min(court[1], left[1])];
+      const w0 = w.fill === 'perimeter' ? Math.max(wide[0], 2 * d + COURT) : wide[0];
+      if (w.fill === 'perimeter' && (c[0] > c[1] + 1e-3 || w0 > wide[1] + 1e-3)) continue;
+      const [cLo, cHi] = w.fill === 'perimeter' ? c : [0, 0], most = footprintOf(w, d, wide[1], cHi), least = footprintOf(w, d, w0, cLo);
+      if (f && (most < f[0] - 0.5 || least > f[1] + 0.5)) continue;
+      a = Math.min(a, d); b = Math.max(b, d);
+      // its cars take their part of the depth, in front or behind; round a campus, of what's not built on
+      const built = f ? clamp(footprintOf(w, d, usualW, cLo), f[0], f[1]) : footprintOf(w, d, usualW, cLo), take = (needs * built) / (0.95 * W0);
+      const front = low('layout.setback', setback, M_SETBACK + (w.parking === 'front' ? Math.max(take + padArea(w) / W0, aheadOfIt(w) - M_SETBACK) : 0)), rear = low('layout.back-yard', yard, w.parking === 'rear' ? Math.max(take + 1, behindIt(w)) : BACK_MIN);
+      const enough = w.parking === 'front' ? take + padArea(w) / W0 <= Math.max(front, setback[1] === 200 ? 0 : setback[1]) + 1e-6 : w.parking === 'rear' ? take <= Math.max(rear, yard[1] === 200 ? 0 : yard[1]) + 1e-6 : w.parking !== 'around' || built * (1 + needs) <= 0.9 * W0 * (Dfull - M_SETBACK);
+      if (enough && w.rows * d + (says('layout.setback') === undefined || says('layout.back-yard') === undefined ? front + rear : 0) + cLo <= room + 1e-3) cars = Math.max(cars ?? 0, d);
     }
-    if (parking === 'around') park = { from: edge, to: F.D, least: edge + PARK, area: x => size(edge, x) - taken(edge, x) };
-    rise(r * c * bw * deep, parkable()); heights.push(...Array.from({ length: r * c }, () => height));
-    // driveways into the gaps between the columns, or beside the grid
-    if (parking === 'around') entries = c > 1 ? Array.from({ length: c - 1 }, (_, j) => u0 + (j + 1) * bw + j * gu + gu / 2) : [u0 - U0 >= ENTRY ? (U0 + u0) / 2 : (u1 + U1) / 2];
-    label = (_u, t) => t >= edge && parking === 'around' ? 'parking' : grounds;
-  } else {
-    // Perimeter: buildings line the street and wrap the corners round a courtyard, open at the back.
-    const parking = parkingOf({ rear: rear.perimeter, none: true });
-    across(parking);
-    const room = Db - (parking === 'rear' ? behindIt : 0);
-    const deep = Number(k.decide('layout.building-depth', range(SLAB.min, Math.min(SLAB.max, (Wb - COURT) / 2, room - COURT), SLAB.fallback, 0.5, [6, Math.min((Wb - COURT) / 2, room - COURT)])!));
-    const ring = (x: number) => deep * Wb + 2 * deep * (x - deep), full = Math.min(room, Math.max(Wb, deep + COURT));
-    // (its wings only as long as leaves its cars their room behind)
-    const L = filled || parking !== 'rear' ? (filled ? room : full) : Math.max(deep + COURT, Math.min(full, (Db + needs * deep * (2 * deep - Wb) / (0.95 * W)) / (1 + 2 * needs * deep / (0.95 * W))));
-    const { t0 } = along(L, parking, 0, [0, 0], false, () => ring(L)), tb = t0 + deep, te = t0 + L;
-    pieces.push({ u0, u1, t0, t1: tb, b: 0 }, { u0, u1: u0 + deep, t0: tb, t1: te, b: 0 }, { u0: u1 - deep, u1, t0: tb, t1: te, b: 0 });
-    if (parking === 'rear') behind(te);
-    rise(ring(L), parkable()); heights.push(height);
-    const court = String(k.decide('layout.courtyard', { values: [{ value: 'garden', weight: 1 }, { value: grounds, weight: 1 }] }));
-    if (parking === 'rear') laneTo = te;
-    label = (u, t) => u > u0 + deep && u < u1 - deep && t > tb && t < te ? court : t > te && parking === 'rear' ? 'parking' : grounds;
+    return a <= b ? { span: [a, b], cars } : null;
+  };
+
+  // The ways that go with everything declared (a table), each under the first number of stories it usually fits.
+  const exact = !!floors && floors[0] > 0 && floors[1] < 2 * floors[0], counts: Span = floors ? storiesPossible(zone, says, Math.min(150, s.high, spanDeclared(says('layout.height'))?.[1] ?? Infinity)) : [1, 1];
+  const storiesFor = (fill: Fill): (number | null)[] => {
+    if (!exact) return [null];
+    const likely = Math.sqrt((Math.max(1, heightOf(fill).fallback / usualStory(zone, says)) * floors![0]) / (0.35 * A));
+    return Array.from({ length: Math.max(0, counts[1] - counts[0] + 1) }, (_, i) => counts[0] + i).sort((x, y) => Math.abs(Math.log(x / likely)) - Math.abs(Math.log(y / likely)) || x - y);
+  };
+  const several = (w: Way) => w.rows * w.cols > 1;
+  const goes = (w: Way, g: number, N: number | null): { usual: boolean } | null => {
+    const at = deeps(w, g, N, footprintFor(w, N, counts));
+    if (!at) return null;
+    const width = adds(W0 - (w.cols - 1) * g, widthParts(w, N), says), lo = w.fill === 'box' ? SLAB.min : usualDepth(w)[0], said = says('layout.building-depth') !== undefined || !!cover || !!floors || says('layout.setback') !== undefined || says('layout.back-yard') !== undefined;
+    return width.possible ? { usual: width.usual && at.cars !== null && (said || at.cars >= lo) } : null;
+  };
+  const gaps = held('layout.building-spacing', [GAP_MIN, GAP_MAX]);
+  const fitting: Fits[] = [];
+  for (const fill of FILLS) for (const parking of SCHEMES[fill].parks) {
+    if (parking === 'none' ? asked > 0 : cars && cars[1] < 1) continue;
+    if (parking === 'rear' && !laneReaches) continue;
+    if (!goesWith([fill], says('layout.fill')) || !goesWith([parking], says('layout.parking'))) continue;
+    for (const [m, grids] of Object.entries(SCHEMES[fill].grids)) {
+      const count = Number(m);
+      if (!goesWith([count], says('layout.building-count')) || (says('layout.courtyard-depth') !== undefined && fill !== 'perimeter')) continue;
+      let found: Fits | null = null;
+      for (const [rows, cols] of grids) for (const N of storiesFor(fill)) {
+        if (found?.usual) break;
+        const way: Way = { fill, parking, count, rows, cols, pads: fill === 'strip' ? count - 1 : 0 };
+        if (several(way) && gaps[0] > gaps[1]) continue;
+        const r = goes(way, several(way) ? gaps[0] : 0, N);
+        if (r && (!found || r.usual)) found = { way, N, usual: r.usual };
+      }
+      if (found) fitting.push(found);
+    }
+  }
+  const small = () => (W0 < 20 ? SMALL.wide(W0) : SMALL.deep(Dfull));
+  if (!fitting.length || (!fitting.some(x => x.usual) && !SHARED_PARTS.some(name => says(name) !== undefined))) return k.refuse(small());
+  const weights = M_FILLS[zone] ?? { box: 1 }, parkWeights = M_PARKING[zone] ?? { none: 1 };
+  // Apartments mostly take a scheme that parks on their lot, and in front only where they can't behind.
+  const parks = (x: Fits) => x.usual && x.way.parking !== 'none', someParks = homes && fitting.some(x => parks(x) && weights[x.way.fill]);
+  const from = <T extends string | number>(xs: Fits[], of: (w: Way) => T, weight: (v: T) => number, rare: (v: T) => boolean = () => false): Candidates =>
+    ({ values: [...new Set(xs.map(x => of(x.way)))].map(value => (rare(value) || !xs.some(x => x.usual && of(x.way) === value) ? { value, weight: weight(value), unusual: true } : { value, weight: weight(value) })) });
+  const scheme = String(k.decide('layout.fill', from(fitting, w => w.fill, x => (weights[x] ?? 1) * (someParks && !fitting.some(f => f.way.fill === x && parks(f)) ? 0.1 : 1), x => !weights[x]))) as Fill;
+  const ofIt = fitting.filter(x => x.way.fill === scheme), places = [...new Set(ofIt.filter(parks).map(x => x.way.parking))].reduce((t, p) => t + (parkWeights[p] ?? 0), 0);
+  // (apartments go without about one time in ten)
+  const parking = String(k.decide('layout.parking', from(ofIt, w => w.parking, p => (p === 'none' && homes ? places / 9 || 1 : parkWeights[p] ?? 1), p => p !== 'none' && (parkWeights[p] === undefined || (homes && p === 'front' && ofIt.some(x => parks(x) && x.way.parking === 'rear'))))));
+  const those = ofIt.filter(x => x.way.parking === parking);
+  const many = Number(k.decide('layout.building-count', from(those, w => w.count, c => (scheme === 'bars' ? c : scheme === 'strip' && c === 3 ? 2 : 1))));
+  const { way, N } = those.find(x => x.way.count === many)!, { rows, cols, pads } = way, f = footprintFor(way, N, counts);
+
+  // How far apart: usually about as far as they're tall.
+  let g = 0;
+  if (several(way)) {
+    /** the widest spacing that still goes, on half meters */
+    const widest = (ok: (g: number) => boolean) => { let lo = gaps[0], hi = gaps[1]; if (ok(hi)) return hi; while (hi - lo > 0.26) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; } return Math.max(gaps[0], Math.floor(lo * 2) / 2); };
+    const most = widest(x => !!goes(way, x, N)), easy = widest(x => !!goes(way, x, N)?.usual), says0 = spanDeclared(says('layout.height')), tall = says0 ? (says0[0] + Math.min(says0[1], 40)) / 2 : heightOf(scheme).fallback;
+    const [lo, hi, near] = scheme === 'bars' ? [Math.max(GAP_MIN, 0.8 * tall), 2 * tall, tall] : [GAP_MIN, 30, 16], top = Math.max(GAP_MIN, Math.min(hi, easy)), low = Math.min(lo, top);
+    g = Number(k.decide('layout.building-spacing', range(low, top, clamp(near, low, top), 0.5, [GAP_MIN, Math.max(top, most)])!));
   }
 
+  // The depth: the buildings', a courtyard's behind the front wing, their setback (with any parking in it), and the back yard with any behind.
+  const need = needsOf(scheme, N), wide0 = wideSpan(way, g, N), usualW = usualWide(way, wide0, N), at = deeps(way, g, N, f);
+  if (!at) return k.refuse(small());
+  // (a big box is only as deep as its cars leave room for)
+  const [dUsual, dHi] = usualDepth(way), dLo = scheme === 'box' ? Math.min(dUsual, Math.max(SLAB.min, at.cars ?? 0)) : dUsual, open = Dfull - (rows - 1) * g, atBack = scheme === 'strip', share: Span = scheme === 'box' ? (parking === 'front' ? [0, 0.5] : [0.3, 0.7]) : scheme === 'strip' ? [1, 1] : scheme === 'bars' ? [0.2, 0.6] : scheme === 'campus' ? [0.1, 0.5] : [0, 0];
+  const least = aheadOfIt(way), behind = behindIt(way);
+  const takes = (o: Record<string, number>) => (need * footprintOf(way, o['layout.building-depth'] ?? dLo, usualW, o['layout.courtyard-depth'] ?? 0)) / (0.95 * W0);
+  const stands = (room: number, o: Record<string, number>): Span => {
+    const first = parking === 'front' ? Math.max(least + 2, M_SETBACK + takes(o) + padArea(way) / W0) : M_SETBACK, spare = Math.max(0, room - first - (behind ? Math.max(behind, takes(o) + 1) : BACK_MIN));
+    return share[1] ? [first + share[0] * spare, first + share[1] * spare] : [2, Math.max(2, Math.min(8, first + spare))];
+  };
+  const depthPart: Part = { name: 'layout.building-depth', times: rows, possible: at.span, usual: [dLo, Math.max(dLo, Math.min(dHi, at.cars ?? dLo))], fallback: () => (scheme === 'box' ? 0.45 * A / W0 : scheme === 'campus' ? 24 : scheme === 'strip' ? 20 : SLAB.fallback), step: 0.5 };
+  const courtPart: Part = { name: 'layout.courtyard-depth', possible: [COURT, 200], usual: [COURT, 200], step: 0.5,
+    limits: f ? o => { const d = o['layout.building-depth']; return [(f[0] / d - wide0[1]) / 2, (f[1] / d - Math.max(wide0[0], 2 * d + COURT)) / 2]; } : undefined,
+    // wings about as long as the front one is wide, but for the room their cars need behind them
+    within: (room, o) => { const d = o['layout.building-depth'], most = Math.max(COURT, Math.min(usualW - d, behind ? (room - M_SETBACK - 1 - (need * d * usualW) / (0.95 * W0)) / (1 + (2 * need * d) / (0.95 * W0)) : Infinity, room - M_SETBACK - behind - BACK_MIN)); return [Math.max(COURT, 0.8 * most), most]; } };
+  const setbackPart: Part = { name: 'layout.setback', possible: [least, 200], usual: [2, 200], within: stands, fallback: (room, o) => { const [a, b] = stands(room, o); return (a + b) / 2; }, step: 0.5 };
+  const backPart: Part = { name: 'layout.back-yard', possible: [behind, 200], usual: [behind || BACK_MIN, atBack ? BACK_MIN + 3 : Infinity], within: atBack ? undefined : (_, o) => [behind ? Math.max(behind, takes(o) + 1) : BACK_MIN, Infinity], fallback: () => behind + BACK_MIN, step: 0.5 };
+  const along = settle(k, open, [depthPart, ...(scheme === 'perimeter' ? [courtPart] : []), ...(atBack ? [backPart, setbackPart] : [setbackPart, backPart])], SMALL.deep(Dfull));
+  const deep = along['layout.building-depth'], court = along['layout.courtyard-depth'] ?? 0, t0 = along['layout.setback'], te = t0 + rows * deep + (rows - 1) * g + court;
+
+  // The width, all the way across what's built; but where a slanted lot would lose much of its width so, the lot line cuts a
+  // corner off what's built instead.
+  const each = rows * cols * deep, sized: Span = [Math.max(scheme === 'perimeter' ? 2 * deep + COURT : 0, f ? (f[0] - 2 * deep * court) / each : 0), f ? (f[1] - 2 * deep * court) / each : Infinity];
+  const [a0, a1] = [Math.max(U0, F.across(t0, te)[0]), Math.min(U1, F.across(t0, te)[1])];
+  if (a1 - a0 >= 0.75 * W0 && adds(a1 - a0 - (cols - 1) * g, widthParts(way, N, sized), says).possible) { U0 = a0; U1 = a1; }
+  const W = U1 - U0, across = settle(k, W - (cols - 1) * g, widthParts(way, N, sized), SMALL.wide(W));
+  const wide = across['layout.building-width'], u0 = U0 + across['layout.left-yard'], u1 = u0 + cols * wide + (cols - 1) * g;
+
+  const pieces: Piece[] = [], extraU: number[] = [], extraT: number[] = [], edge = Math.min(M_SETBACK, t0);
+  if (scheme === 'perimeter') pieces.push({ u0, u1, t0, t1: t0 + deep, b: 0 }, { u0, u1: u0 + deep, t0: t0 + deep, t1: te, b: 0 }, { u0: u1 - deep, u1, t0: t0 + deep, t1: te, b: 0 });
+  else for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { const t = t0 + i * (deep + g), u = u0 + j * (wide + g); pieces.push({ u0: u, u1: u + wide, t0: t, t1: t + deep, b: i * cols + j }); }
+  if (pads >= 1) pieces.push({ u0, u1: u0 + PAD, t0: edge, t1: edge + PAD, b: 1 });
+  if (pads >= 2) pieces.push({ u0: u1 - PAD, u1, t0: edge, t1: edge + PAD, b: 2 });
+  /** what's really built of each: an odd-shaped lot may cut a corner off */
+  const areas = pieces.map(p => size(p.t0, p.t1, p.u0, p.u1)), built = areas.reduce((t, x) => t + x, 0), padded = pieces.reduce((t, p, i) => t + (pads && p.b ? areas[i] : 0), 0);
+  /** what buildings take of a stretch of depth */
+  const taken = (a: number, b: number) => pieces.reduce((t, p) => t + Math.max(0, Math.min(b, p.t1) - Math.max(a, p.t0)) * (p.u1 - p.u0), 0);
+
+  // The parking's yard: its area up to a line `at`, from the building's side of it.
+  interface Yard { from: number; to: number; least: number; area(at: number): number }
+  const lane = parking === 'side' ? Math.max(PARK, Math.min(bandOf(way, N), u0 - U0 - YARD_MIN)) : 0;
+  const yardCars: Yard | null = parking === 'front' ? { from: t0, to: edge, least: Math.max(edge, t0 - PARK), area: x => size(x, t0) - taken(x, t0) }
+    : parking === 'rear' ? { from: te, to: F.D, least: te + PARK, area: x => size(te, x) }
+      : parking === 'side' ? { from: 0, to: F.D, least: PARK, area: x => size(0, x, u0 - lane, u0) }
+        : parking === 'around' ? { from: edge, to: F.D, least: edge + PARK, area: x => size(edge, x) - taken(edge, x) } : null;
+  const grounds = String(k.decide('layout.grounds', { values: zone === 'MR' ? [{ value: 'yard', weight: 2 }, { value: 'plaza', weight: 1 }] : [{ value: 'plaza', weight: 1 }, { value: 'yard', weight: 1 }] }));
+  const inside = scheme === 'perimeter' ? String(k.decide('layout.courtyard', { values: [{ value: 'garden', weight: 1 }, { value: grounds, weight: 1 }] })) : grounds;
+  let label = (u: number, t: number): string => {
+    if (scheme === 'perimeter' && u > u0 + deep && u < u1 - deep && t > t0 + deep && t < te) return inside;
+    // side parking runs from the street along the bars, no further
+    const parked = parking === 'front' ? t > edge && t < t0 : parking === 'rear' ? t > te : parking === 'side' ? u > u0 - lane && u < u0 : parking === 'around' && t >= edge;
+    return parked ? 'parking' : grounds;
+  };
+  if (lane) extraU.push(u0 - lane);
+
+  // The height and its stories: within the floor area declared, and no more than the parking there is allows.
+  const limits: StoryLimit[] = [], main = built - padded;
+  if (floors) limits.push({ per: () => (padsTall ? built : main), span: [floors[0] - 0.01 * A - (padsTall ? 0 : padded), floors[1] + 0.01 * A - (padsTall ? 0 : padded)], firm: true });
+  if (yardCars && !cars) limits.push({ per: use => 0.8 * spacesPer(zone, use) * SPACE * main, span: [0, yardCars.area(yardCars.to)], firm: false });
+  let hc = heightFor(zone, heightOf(scheme), s.high, says);
+  const span = hc && limits.length ? heightsWithin(zone, says, limits) ?? (floors ? heightsWithin(zone, says, limits.slice(0, 1)) : null) : null;
+  if (floors && !span) return k.refuse(`no number of stories makes that floor area over ${main.toFixed(0)} m\u00b2`);
+  if (hc && span) hc = heightIn(hc, span);
+  if (!hc || none(hc)) return k.refuse('no room for a building');
+  const height = Number(k.decide('layout.height', hc)), { parts: under, counts: floor } = settleStories(k, zone, height, limits), low = padsTall ? height : Math.min(height, 6);
+  const heights = [...Array.from({ length: rows * cols }, () => height), ...Array.from({ length: pads }, () => low)];
+
   // The cars: as many as its floors need, or as fit, in as much of its yard as they take, from the building out.
-  const footprint = pieces.reduce((t, p) => t + (p.u1 - p.u0) * (p.t1 - p.t0), 0);
   /** a building's stories, by use (a strip mall's low pads have one) */
-  const over = (b: number) => (heights[b] >= Math.max(...heights) - 1e-6 ? floor : floor.map((_, i) => (i ? 0 : 1)));
-  const each = (of: (use: Use) => number) => pieces.reduce((t, p) => t + (p.u1 - p.u0) * (p.t1 - p.t0) * under.reduce((n, x, i) => n + over(p.b)[i] * of(x.use), 0), 0);
+  const storiesIn = (b: number) => (heights[b] >= height - 1e-6 ? floor : floor.map((_, i) => (i ? 0 : 1)));
+  const overAll = (of: (use: Use) => number) => pieces.reduce((t, p, j) => t + areas[j] * under.reduce((n, x, i) => n + storiesIn(p.b)[i] * of(x.use), 0), 0);
   const roomFor = { min: 0, max: Math.max(0, Math.floor((A - SLAB.min * 20) / SPACE)), step: 1 };
-  const yardCars = park as Yard | null;
+  let cutAt = Infinity;
   if (yardCars) {
-    const c = spacesFor(each(use => spacesPer(zone, use)), yardCars.area(yardCars.to), !!cars);
+    const c = spacesFor(overAll(use => spacesPer(zone, use)), yardCars.area(yardCars.to), !!cars);
     if (none(c) || c.max < asked) return k.refuse(`no room to park ${Math.max(1, asked)} cars`);
-    const need = SPACE * Number(k.decide('layout.parking-spaces', c, roomFor)), way = yardCars.to > yardCars.from ? 1 : -1;
-    cutAt = way * reaching(need, way * yardCars.least, way * yardCars.to, x => yardCars.area(way * x));
+    const want = SPACE * Number(k.decide('layout.parking-spaces', c, roomFor)), to = yardCars.to > yardCars.from ? 1 : -1;
+    cutAt = to * reaching(want, to * yardCars.least, to * yardCars.to, x => yardCars.area(to * x));
     extraT.push(cutAt);
     const all = label;
-    label = (u, t) => { const x = all(u, t); return x === 'parking' && way * t > way * cutAt ? grounds : x; };
+    label = (u, t) => { const x = all(u, t); return x === 'parking' && to * t > to * cutAt ? grounds : x; };
   } else k.left('layout.parking-spaces', 0, roomFor);
-  // What it comes to (not yet something to declare: how several buildings share a lot is its own design).
-  const note = (name: string, value: number) => { const d = spanDeclared(says(name)); if (!d || (value >= d[0] - 0.011 && value <= d[1] + 0.011)) k.left(name, value, { min: value, max: value, step: 0.01 }, 0.011); };
-  note('layout.coverage', round3(footprint / A));
-  note('layout.floor-area-ratio', round3(each(() => 1) / A));
+  // What it comes to.
+  k.left('layout.coverage', round3(built / A), { min: 0.01, max: 1, step: 0.01 }, 0.011);
+  k.left('layout.floor-area-ratio', round3(overAll(() => 1) / A), { min: 0.01, max: storiesPossible(zone, says, Math.min(150, s.high))[1], step: 0.05 }, 0.011);
 
   // Parking always reaches the street: driveways through the front strip (and any lawn before the cars), a lane down the side.
+  const spread = (m: number) => { const a = Math.max(U0, F.street[0]), b = Math.min(U1, F.street[1]); return Array.from({ length: m }, (_, i) => a + ((b - a) * (i + 1)) / (m + 1)); };
+  /** where driveways cross the front strip (centers): into the gaps between a campus's columns, or beside its one, where the street reaches */
+  const between = cols > 1 ? Array.from({ length: cols - 1 }, (_, j) => u0 + (j + 1) * wide + (j + 0.5) * g) : [u0 - U0 >= ENTRY ? (U0 + u0) / 2 : (u1 + U1) / 2], reached = between.filter(c => c - ENTRY / 2 >= F.street[0] && c + ENTRY / 2 <= F.street[1]);
+  const entries = parking === 'front' ? spread(W > (scheme === 'strip' ? 120 : 90) ? 2 : 1)
+    : parking !== 'around' ? [] : reached.length ? reached : spread(1);
+  const laneTo = parking === 'rear' ? te : null;
   const ground = label, strip = Math.min(M_SETBACK, ...pieces.map(p => p.t0)), reach = yardCars && yardCars.to < yardCars.from ? Math.max(strip, cutAt) : strip;
   label = (u, t) => {
     if (t < reach && !pieces.some(p => u > p.u0 && u < p.u1 && t > p.t0 && t < p.t1) && entries.some(c => Math.abs(u - c) < ENTRY / 2)) return 'drive';

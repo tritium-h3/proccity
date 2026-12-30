@@ -54,7 +54,7 @@ for (const seed of seeds) {
         const key = `${zone} ${r.decisions['layout.fill']}`, c = cover[key] ??= { n: 0, sum: 0, lo: 1, hi: 0 }, f = built / Math.abs(area(input.footprint));
         c.n++; c.sum += f; c.lo = Math.min(c.lo, f); c.hi = Math.max(c.hi, f);
       }
-      for (const k of ['layout.plan', 'layout.garage', 'layout.parking', 'layout.fill', 'layout.building-count', 'layout.pad-count']) if (r.decisions[k] !== undefined) bump(picks, `${k} ${r.decisions[k]}`);
+      for (const k of ['layout.plan', 'layout.garage', 'layout.parking', 'layout.fill', 'layout.building-count']) if (r.decisions[k] !== undefined) bump(picks, `${k} ${r.decisions[k]}`);
     } catch (e) {
       ms += performance.now() - t0;
       bump(counts, 'threw'); bump(why, `threw: ${(e as Error).message.slice(0, 120)}`);
