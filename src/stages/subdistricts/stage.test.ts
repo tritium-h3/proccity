@@ -6,9 +6,9 @@ import { intersect } from '../../grammar/clipper.js';
 import { checkPartition } from '../../grammar/partition.js';
 import { area, centroid, containsPoint } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
-import type { Developed } from '../blocks/rules.js';
 import { STAGES } from '../index.js';
 import { allowed, codeOf, STEPS } from './rules.js';
+import type { DistrictType } from '../districts/rules.js';
 
 const THROUGH = STAGES.findIndex(s => s.id === 'subdistricts');
 function gen(seed: number, overrides: Override[] = []) {
@@ -50,7 +50,7 @@ describe('sub-districts stage', () => {
       const tree = city(seed);
       let off = 0;
       for (const s of subs(tree)) {
-        const t = typeOf(tree, s) as Developed, step = Number(s.attrs['subdistrict.step']);
+        const t = typeOf(tree, s) as DistrictType, step = Number(s.attrs['subdistrict.step']);
         expect(allowed(t, step), `${s.id} ${t} ${step}`).toBe(true);
         expect(s.attrs.code).toBe(codeOf(t, step));
         expect(typeof s.attrs.label).toBe('string');

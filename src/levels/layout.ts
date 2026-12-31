@@ -15,7 +15,7 @@ import { choice, number, yesNo } from './entries.js';
 import { none } from './decide.js';
 import { houseRoof, STYLES } from './house.js';
 import { buildsToPark, heightsWithin, leastParking, parkingPer, reaching, SPACE, spacesFor, spacesPer, spanDeclared, storiesPossible, usualCounts, usualStory } from './amounts.js';
-import { between as mix, thickened, thickness } from './density.js';
+import { between as mix, builtAs, thickened, thickness } from './density.js';
 import { goesWith, heightIn, heightNeeds, leftOf, partsFor, settleStories, withStories, type SeesDeclared, type Span, type StoryLimit, type Use } from './stories.js';
 import { adds, heldTo, settle, type Part } from './sum.js';
 import type { Candidates, EntranceKind, Entry, Level, P2, Rule, RuleKit, Shape, Side, Start, Declared } from './types.js';
@@ -43,8 +43,9 @@ const MIN_WIDE = 6, BACK_MIN = 3, STEM_MIN = 4.5, NOTCH_MIN = 2.5, BAR_MIN = 6;
 const PAD = 14, COURT = 12, CAMPUS_MIN = 15, GAP_MIN = 12, GAP_MAX = 60;
 const RANK: Record<string, number> = { 'street-A': 3, 'street-C': 2, 'street-L': 1 };
 
-/** The blocks stage's zones (docs/notes/zoningBlocks.md): a density letter, then uses. */
-export const ZONE_CODES = ['LR', 'LC', 'LO', 'HR', 'HC', 'HO', 'HCR', 'HCO', 'MR', 'MC', 'MO', 'MCR', 'UR', 'UO', 'UCR', 'UCO', 'UCOR'] as const;
+/** The blocks stage's zones with buildings (docs/notes/zoningBlocks.md): a density letter, then uses; or a special zone, built as
+ *  one of those (`builtAs`). */
+export const ZONE_CODES = ['LR', 'LC', 'LO', 'HR', 'HC', 'HO', 'HCR', 'HCO', 'MR', 'MC', 'MO', 'MCR', 'UR', 'UO', 'UCR', 'UCO', 'UCOR', 'CV', 'UT', 'AG'] as const;
 export const PARTY_WALLS = ['none', 'left', 'right', 'both'] as const;
 export const PARKING = ['none', 'drive', 'front', 'side', 'rear'] as const;
 
@@ -74,8 +75,8 @@ function profileAt(zone: string, t: number): Profile {
 }
 
 /** What a zone's lots are like: by density, and whether it's houses. */
-export function profileOf(zone: string): Profile {
-  const d = zone[0], uses = zone.slice(1), r = uses === 'R';
+export function profileOf(code: string): Profile {
+  const zone = builtAs(code), d = zone[0], uses = zone.slice(1), r = uses === 'R';
   // Placement (the owner, 2026-12-08: layouts crowded the front, with long flat buildings): a building sits
   // partway back into the depth it has to spare, centered in the bigger zones, and prefers a square plan.
   if (d === 'L' && r) return { house: true, wide: 20, back: BACK_MIN, front: [0.25, 0.5], square: 0.8, setback: { min: 3, max: 10, fallback: 6 }, side: { min: 1.2, max: 4, fallback: 1.8 }, depth: { min: 8, max: 14, fallback: 11 }, height: { min: 5, max: 10, fallback: 7.5 }, parking: { drive: 1, none: 0.3 } };
@@ -277,7 +278,7 @@ const layout: Rule = (s, k) => {
   const f = Number(k.decide('layout.front', { values: streets.map((x, j) => ({ value: x.i, weight: j === 0 ? 8 : 1 })) }));
   // The zone is the block's (`block.zone`): given from above in the city; on the bench, where the lot
   // stands in for the levels above it, chosen here.
-  const zone = String(k.decide('block.zone', { values: ZONE_CODES.map(z => ({ value: z, weight: z === 'LR' ? 1 : 0 })) }));
+  const zone = builtAs(String(k.decide('block.zone', { values: ZONE_CODES.map(z => ({ value: z, weight: z === 'LR' ? 1 : 0 })) })));
   const t = thickness(zone, k.attr('subdistrict.step')), P = profileAt(zone, t);
   const { a, d, n } = sideAxes(s.poly, f), vf = dot(a, n);
   /** depth behind the front line */

@@ -13,7 +13,8 @@ import { STAGES } from '../index.js';
 
 /** these tests need the city only through the blocks (a 30 km city through every stage runs out of memory) */
 const THROUGH = STAGES.findIndex(s => s.id === 'blocks');
-import { smallestLot, type Developed } from './rules.js';
+import { smallestLot } from './rules.js';
+import type { DistrictType } from '../districts/rules.js';
 
 const cache = new Map<number, RegionNode>();
 export function city(seed: number): RegionNode {
@@ -47,7 +48,7 @@ describe('blocks stage', () => {
       const tol = (edges * 1e-3) / area(n.geometry.footprint);
       const check = checkPartition(n.geometry, n.children.map(k => k.geometry), Math.max(1e-6, tol));
       expect(check.problems.map(p => p.slice(0, 300)), n.id).toEqual([]);
-      const lot = smallestLot(type as Developed, Number(n.attrs['subdistrict.step']));
+      const lot = smallestLot(type as DistrictType, Number(n.attrs['subdistrict.step']));
       const blocks = n.children.filter(k => k.kind === 'block');
       if (blocks.length > 1) for (const b of blocks) expect(area(b.geometry.footprint), b.id).toBeGreaterThanOrEqual(lot.area);
     });
@@ -60,7 +61,7 @@ describe('blocks stage', () => {
     let scraps = 0;
     walk(tree, n => {
       if (n.kind !== 'block') return;
-      const scrap = area(n.geometry.footprint) < smallestLot(typeOf(n.id) as Developed, Number(stepOf(n.id))).area;
+      const scrap = area(n.geometry.footprint) < smallestLot(typeOf(n.id) as DistrictType, Number(stepOf(n.id))).area;
       if (scrap) scraps++;
       expect(n.attrs['block.zone'] === undefined, n.id).toBe(scrap);
     });

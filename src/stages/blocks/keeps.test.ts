@@ -7,9 +7,10 @@ import type { Declarations, Declared } from '../../levels/types.js';
 import { generate } from '../../pipeline/generate.js';
 import { STAGES } from '../index.js';
 import { steering, zoneKeeps } from './keeps.js';
-import { USES, ZONES, type Developed, type Zone } from './rules.js';
+import { USES, ZONES, type Zone } from './rules.js';
+import type { DistrictType } from '../districts/rules.js';
 
-const AT: Record<string, [Developed, number]> = { L: ['suburban', 3], H: ['town-core', 5], M: ['low-urban', 6], U: ['financial', 9] };
+const AT: Record<string, [DistrictType, number]> = { L: ['suburban', 3], H: ['town-core', 5], M: ['low-urban', 6], U: ['financial', 9] };
 const keeping = (name: string, v: Declared) => ZONES.filter(z => zoneKeeps(z, ...AT[z[0]], [[name, v]], () => undefined));
 
 describe('which zones can keep a value', () => {

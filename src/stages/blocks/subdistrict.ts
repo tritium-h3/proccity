@@ -21,16 +21,17 @@ import { heightRaster, onSlope, type Slope } from './height.js';
 import { Junctions } from './junctions.js';
 import { BLOCKS_NAMES } from './settings.js';
 import { nearStretches, RoadIndex, type RoadLine } from './roads.js';
-import { DISTRICT_ZONES, familyOf, smallestLot, type Developed } from './rules.js';
+import { builtIn, familyOf, smallestLot } from './rules.js';
 import { lotScale, type Size } from '../lots/rules.js';
 import { kernelOf } from '../kernel.js';
 import type { CityKernel } from '../types.js';
+import type { DistrictType } from '../districts/rules.js';
 
 const VERGE_WIDTH = 60; // m a street carries on over leftover land, at most
 
 export interface Handed {
   footprint: MultiPolygon;
-  type: Developed;
+  type: DistrictType;
   step: number;
   settings: BlockSettings;
   /** how much larger than usual the lots declared for it are */
@@ -59,15 +60,15 @@ export function laidBefore(tree: RegionNode): { arterialHalf: number; along: Map
   return { arterialHalf, along, lines: [...(tree.data?.roads ?? []).map((r): RoadLine => ({ points: r.points, category: 'A', half: arterialHalf })), ...[...along.values()].map((st): RoadLine => ({ points: st.points, category: 'C', half: st.width / 2 }))] };
 }
 
-/** The sub-districts with streets to lay, in order. */
-export const developed = (leaves: RegionNode[]) => leaves.filter(n => n.kind === 'subdistrict' && n.attrs['subdistrict.step'] !== 0).sort((a, b) => a.id.localeCompare(b.id));
+/** The sub-districts, in order. */
+export const subdistrictsOf = (leaves: RegionNode[]) => leaves.filter(n => n.kind === 'subdistrict').sort((a, b) => a.id.localeCompare(b.id));
 export const streetIds = (subdistrict: string) => `st:${digest(subdistrict).slice(0, 6)}`;
 
 /** Its settings, with its blocks as deep and as long as the lots declared for it need, where that isn't declared itself: they
  *  keep their rows, and about as many lots. */
-function forLots(n: RegionNode, type: Developed, step: number, s: Settings & BlockSettings, kernel: CityKernel): { settings: BlockSettings; lots: Size } {
+function forLots(n: RegionNode, type: DistrictType, step: number, s: Settings & BlockSettings, kernel: CityKernel): { settings: BlockSettings; lots: Size } {
   const { lotSize, ...own } = s, says = (name: string) => kernel.declared({ id: n.id, kind: n.kind, footprint: n.geometry.footprint }, name);
-  const lots = lotScale(DISTRICT_ZONES[type], type, step, typeof lotSize === 'number' ? lotSize : 1, says), usual = spacing(step, { ...own, blockSize: 1 }), settings: Settings = { ...own };
+  const lots = lotScale(builtIn(type), type, step, typeof lotSize === 'number' ? lotSize : 1, says), usual = spacing(step, { ...own, blockSize: 1 }), settings: Settings = { ...own };
   // (where a block's size is declared too, that holds, and its lots make do)
   if (says(`subdistrict.block-depth-${step}`) !== undefined) lots.depth = 1;
   if (says(`subdistrict.block-length-${step}`) !== undefined) lots.frontage = 1;
@@ -92,7 +93,7 @@ function toRoadway(points: Point2[], hostAt: (p: Point2) => RoadLine | null): Po
 export const subdistrict: SubdistrictRule<Handed, Cut> = {
   hand(input: StageInput) {
     const { tree, leaves, settings, attr } = input, kernel = kernelOf(input);
-    const subs = developed(leaves), { lines } = laidBefore(tree), roads = new RoadIndex(), s = settingsFrom(settings, BLOCKS_NAMES) as Settings & BlockSettings;
+    const subs = subdistrictsOf(leaves), { lines } = laidBefore(tree), roads = new RoadIndex(), s = settingsFrom(settings, BLOCKS_NAMES) as Settings & BlockSettings;
     for (const l of lines) roads.add(l);
     const site = bounds(tree.geometry.footprint), height = heightRaster(tree, (site.maxX - site.minX) / 500);
     // What's open round each: water, the site's edge, Countryside with no street beside it.
@@ -113,7 +114,7 @@ export const subdistrict: SubdistrictRule<Handed, Cut> = {
     }, corners);
     const typeOf = heldBy(tree, 'district', 'district.type');
     const each = subs.map(n => {
-      const type = typeOf(n.id) as Developed, step = Number(n.attrs['subdistrict.step']);
+      const type = typeOf(n.id) as DistrictType, step = Number(n.attrs['subdistrict.step']);
       return { id: n.id, footprint: n.geometry.footprint, type, step, ...forLots(n, type, step, settingsAt(k => attr(n, k), BLOCKS_NAMES, s) as Settings & BlockSettings, kernel) };
     });
     const offers = placeCrossings(lines, each.map(x => ({ id: x.id, fp: x.footprint, ...spacing(x.step, x.settings), axis: obb(x.footprint).axis })));

@@ -1,4 +1,4 @@
-// Sub-districts: stage 4. Each developed superblock is divided into its share of the cells its district grew over (pieces.ts), each with
+// Sub-districts: stage 4. Each superblock is divided into its share of the cells its district grew over (pieces.ts), each with
 // its cell's density step. What's below thickens or thins by the step: block sizes, zones, how tall and how close buildings are.
 // Design: docs/superpowers/specs/2026-12-31-density-and-open-land-design.md
 
@@ -7,7 +7,6 @@ import { childId, walk } from '../../doc/tree.js';
 import type { MultiPolygon, RegionNode, Settings } from '../../doc/types.js';
 import { area } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
-import type { Developed } from '../blocks/rules.js';
 import { RoadIndex } from '../blocks/roads.js';
 import { familyOf } from '../blocks/rules.js';
 import { nameStreets, type StreetToName } from '../blocks/names.js';
@@ -44,7 +43,7 @@ export const subdistricts: Stage = {
 
   // A sub-district's step, among its district type's (or open land): set by the user on a
   // sub-district, or above it for every sub-district there, it holds where the type allows it.
-  decisions: [{ key: 'subdistrict.step', label: 'Density step', type: 'number', min: 0, max: 9, step: 1, help: '1 the sparsest to 9 the densest; 0 left as open land' }],
+  decisions: [{ key: 'subdistrict.step', label: 'Density step', type: 'number', min: 0, max: 9, step: 1, help: '0 the sparsest to 9 the densest; 0 in any type but Countryside leaves open land' }],
 
   run(input) {
     const { tree, leaves, settings, attr } = input, kernel = kernelOf(input), seed = input.seed ?? 0;
@@ -60,14 +59,16 @@ export const subdistricts: Stage = {
     for (const r of tree.data?.roads ?? []) roads.add({ points: r.points, category: 'A', half: arterialHalf });
 
     // 1. Cut.
-    interface Piece { parent: RegionNode; id: string; name: string; fp: MultiPolygon; type: Developed; step: number }
+    interface Piece { parent: RegionNode; id: string; name: string; fp: MultiPolygon; type: DistrictType; step: number }
     const pieces: Piece[] = [];
-    const superblocks = leaves.filter(n => n.kind === 'superblock' && attr(n, 'district.type') !== 'countryside').sort((a, b) => a.id.localeCompare(b.id));
+    const superblocks = leaves.filter(n => n.kind === 'superblock').sort((a, b) => a.id.localeCompare(b.id));
     // Each superblock's settings: set on it or above it, else the site's.
     const own = new Map(superblocks.map(sb => [sb.id, settingsAt(k => attr(sb, k), SUBDISTRICTS_NAMES, s) as Settings & { subdistrictSize: number }]));
     for (const sb of superblocks) {
-      const type = attr(sb, 'district.type') as Developed;
-      piecesIn(sb.geometry.footprint, cellsOf.get(sb.id.slice(0, sb.id.lastIndexOf('/')))!, own.get(sb.id)!.subdistrictSize * 1e4, pieceStream(seed, sb.id, 'cut')).forEach(({ fp, step }, i) => {
+      const type = attr(sb, 'district.type') as DistrictType;
+      // (the countryside is all at one density, so nothing divides it but its roads)
+      const cut = type === 'countryside' ? [{ fp: sb.geometry.footprint, step: 0 }] : piecesIn(sb.geometry.footprint, cellsOf.get(sb.id.slice(0, sb.id.lastIndexOf('/')))!, own.get(sb.id)!.subdistrictSize * 1e4, pieceStream(seed, sb.id, 'cut'));
+      cut.forEach(({ fp, step }, i) => {
         const name = `sub:${i}`, id = childId(sb.id, name);
         // The step a user set on it or above it, where its type allows it; else its cell's.
         const set = kernel.given({ id, kind: 'subdistrict', parent: sb, footprint: fp }, 'subdistrict.step', stepCandidates(type));
@@ -108,7 +109,7 @@ export const subdistricts: Stage = {
       if (!rest[i].length) return; // (all street)
       stats.subdistricts++;
       const step = p.step, code = codeOf(p.type, step), ha = area(p.fp) / 1e4;
-      if (step === 0) stats.openLand++;
+      if (step === 0 && p.type !== 'countryside') stats.openLand++;
       stats[`ha:${code}`] = Math.round((stats[`ha:${code}`] ?? 0) + ha);
       const node: RegionNode = {
         id: p.id, name: p.name, kind: 'subdistrict', stage: 'subdistricts', geometry: makeSlab(rest[i]),

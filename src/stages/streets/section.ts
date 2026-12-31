@@ -8,7 +8,7 @@ import type { Candidates, Decisions, Entry } from '../../levels/types.js';
 export type Category = 'A' | 'C' | 'L';
 /** The three ways a cross-section goes: built up, houses, far rural (R1). */
 type Setting = 'town' | 'suburb' | 'country';
-export const settingOf = (type: string): Setting => (type === 'rural' ? 'country' : type === 'suburban' ? 'suburb' : 'town');
+export const settingOf = (type: string): Setting => (type === 'rural' || type === 'countryside' ? 'country' : type === 'suburban' ? 'suburb' : 'town');
 
 export const LEAST = { lane: 2.5, sidewalk: 1.5, planting: 0.8 }; // m
 /** how wide a median and a parking lane usually are, m */

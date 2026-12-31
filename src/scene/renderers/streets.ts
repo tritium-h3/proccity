@@ -5,6 +5,7 @@ import type { RegionNode } from '../../doc/types.js';
 import { Placer } from '../../stages/furniture/place.js';
 import { furnitureOf } from '../../stages/furniture/sides.js';
 import { blocksOf } from '../../stages/streets/links.js';
+import { groundsIn } from '../../stages/furniture/planting.js';
 import { FurnitureDetail } from '../furniture/detail.js';
 import { CurbDetail } from '../streets/curbs.js';
 import { GroundIndex } from '../streets/drape.js';
@@ -21,7 +22,7 @@ const render = (nodes: RegionNode[], ctx: RenderContext, furnished: boolean): Re
   let index: GroundIndex | undefined;
   const ground = () => (index ??= new GroundIndex(drawn));
   const placer = () => new Placer(shown.around, furnitureOf(ctx.tree)!);
-  const curbs = new CurbDetail(() => shown, ground, drawn.material), things = furnished ? new FurnitureDetail(placer(), ground) : null;
+  const curbs = new CurbDetail(() => shown, ground, drawn.material), things = furnished ? new FurnitureDetail(placer(), ground, groundsIn(ctx.tree)) : null;
   const all: Live[] = [out.detail, curbs, ...(things ? [things] : [])];
   out.object.add(curbs.group);
   if (things) out.object.add(things.group);
@@ -47,7 +48,7 @@ const render = (nodes: RegionNode[], ctx: RenderContext, furnished: boolean): Re
     }
     pieces(changed, again);
     if (again.size) curbs.again();
-    if (again.size || above) things?.again(placer());
+    things?.again(again.size || above ? placer() : null, groundsIn(ctx.tree));
   };
   return out;
 };

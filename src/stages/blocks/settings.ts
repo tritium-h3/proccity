@@ -9,7 +9,7 @@ export const BLOCKS_NAMES: Names = {
   blockSize: 'subdistrict.block-size',
   localGrade: 'subdistrict.max-grade',
   lotSize: LOT_SIZE,
-  ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => i + 1).flatMap(k => [
+  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => i).flatMap(k => [
     [`depth${k}`, `subdistrict.block-depth-${k}`], [`length${k}`, `subdistrict.block-length-${k}`], [`collectors${k}`, `subdistrict.collector-spacing-${k}`],
   ])),
 };
