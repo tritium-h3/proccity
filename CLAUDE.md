@@ -16,6 +16,8 @@ and leaves a person a place to stop and look. Each real stage is designed with t
   before changing it, and keep it true when you do.** Keep detail there, not here.
 - `docs/superpowers/specs/`: designs, by date. Each is a record of what was agreed then; `README.md` there says which have been replaced.
 - `docs/notes/zoningBlocks.md`: the owner's zoning notes, the source of truth for zones.
+- `docs/city-report/`: what 20 generated cities come to (land, density, people, what went wrong), with maps. **When a stage's rules change, run
+  `npx tsx scripts/city-report/index.ts`** (about a minute) on the branch: it compares with `main`. Look at the maps too, and commit what it writes.
 - `docs/2026-12-31-review.md`: what a review of the whole project found, and what's still to do about it.
 
 | folder | |
