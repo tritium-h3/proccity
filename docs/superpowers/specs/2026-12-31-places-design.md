@@ -1,6 +1,6 @@
 # Places: enough of each service, large parks, and names
 
-*A proposal, for the owner to review. It builds on section 5 of [density and open land](2026-12-31-density-and-open-land-design.md).*
+*Agreed with the owner, 2026-12-31. It builds on section 5 of [density and open land](2026-12-31-density-and-open-land-design.md).*
 
 A sub-district sets aside land for services without knowing what its neighbors do. So the land comes to the right share, but nobody makes
 sure the city has enough fire stations, or that they're apart. In seed 1 a home in town is typically 1 km from a fire station and at worst 3.3 km, and there are
@@ -15,7 +15,7 @@ The city's rule knows each sub-district's shape, type and density, so it can exp
 service the city needs, and puts each where the most people are farthest from one. **Each sub-district is handed a list** (a school and a fire station,
 say) and picks the blocks itself, as it does now: on a larger road, of a fitting size. The lot is then that use.
 
-One of each for about this many residents, each a setting:
+One of each for about this many residents, each a setting (`subdistrict.residents-per-hospital`), which may be declared on the city, a district or a sub-district:
 
 | service | residents | seed 1 would have | has now |
 |---|--:|--:|--:|
@@ -29,7 +29,10 @@ One of each for about this many residents, each a setting:
 | Depot | 40,000 | 11 | 36 |
 | Water works | 250,000 | 2 | 6 |
 
-- These replace the shares of land for CV and UT. The land that frees goes to homes, shops and offices, or to more parks.
+- These replace the shares of land for CV and UT. The land that frees goes to parks and open space.
+- However dense it is, two schools are never side by side: each service has a nearest distance.
+- **Parks are set by the walk**, not a share of the land: `subdistrict.park-walk` is how far homes are from a park or shore on average, 100 m in urban districts to 170 m in
+  suburbs, and a sub-district sets blocks aside until it's met. Anyone may ask for a shorter one.
 - A service has a farthest reach too, so thinly settled edges aren't left without a fire station.
 - An edit remakes only the sub-districts whose list changed.
 - A person may still declare a `lot.use` anywhere. The plan doesn't count it.
@@ -68,4 +71,4 @@ Civic buildings are laid out as small offices. They get rules of their own when 
 
 ## In what order
 
-1. The services plan. 2. Large parks, and parks across borders. 3. Names. Each ends with a city to look at.
+1. **Done.** The services plan, and parks by the walk. 2. Large parks, and parks across borders. 3. Names. Each ends with a city to look at.

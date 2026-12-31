@@ -3,7 +3,7 @@
 // gets a zone.
 // Design: docs/superpowers/specs/2026-11-25-blocks-design.md (zones: docs/notes/zoningBlocks.md)
 
-import { settingsFrom } from '../settings.js';
+import { settingsAt, settingsFrom } from '../settings.js';
 import { NAME_FIELD } from '../../naming/fields.js';
 import { nameStreets, type StreetToName } from './names.js';
 import { chainRoutes } from '../../naming/routes.js';
@@ -18,10 +18,11 @@ import { STEP_BLOCKS, STEPS } from '../subdistricts/rules.js';
 import type { BlockSettings } from './divide.js';
 import { heightRaster } from './height.js';
 import { laidBefore, streetIds, subdistrict, subdistrictsOf, type Cut, type Handed } from './subdistrict.js';
-import { BLOCKS_NAMES } from './settings.js';
+import { BLOCKS_NAMES, servicesField } from './settings.js';
 import { RoadIndex } from './roads.js';
 import { builtIn, smallestLot, ZONES, type Special, type Zone } from './rules.js';
-import { setAside, type Plot } from './aside.js';
+import { BANK, setAside, type Plot } from './aside.js';
+import { planServices, SERVICES, type Service, serviceSettings, type Place } from './services.js';
 import { areaAt, areaOf, beyond } from '../subdistricts/borders.js';
 import { pieceStream } from '../../levels/decide.js';
 import { lotScale } from '../lots/rules.js';
@@ -76,7 +77,7 @@ const zone: BlockRule = {
     const sides = block.data?.sides ?? [], other: Special = facesOn(block).length ? 'PK' : 'OS';
     // A scrap is a pocket park (open space, with no road to it), unless the user zones it themselves.
     if (kernel.own(piece)['block.zone'] === undefined && isScrap(block, type, step, name => kernel.declared(piece, name))) return { attrs: { 'block.zone': other }, counts: { scraps: 1 } };
-    let { candidates, restricted } = zoneCandidates(type, step, sides, block.data?.aside);
+    let { candidates, restricted } = zoneCandidates(type, step, sides, block.data?.aside?.zone);
     // So is one where nothing else may face its roads.
     if (!('values' in candidates) || !candidates.values.some(v => !v.unusual)) ({ candidates, restricted } = zoneCandidates(type, step, sides, other));
     let z = none(candidates) ? null : kernel.decide(piece, 'block.zone', candidates);
@@ -125,6 +126,7 @@ export const blocks: Stage = {
     { key: BLOCKS_NAMES.blockSize, label: 'Block size', type: 'number', min: 0.5, max: 2, step: 0.05, default: 1, unit: '×', help: 'Scales every step’s block depth, length and collector spacing' },
     { key: BLOCKS_NAMES.localGrade, label: 'Max grade', type: 'number', min: 4, max: 20, step: 1, default: 10, unit: '%', help: 'For collectors and local roads' },
     ...lotSettings,
+    ...serviceSettings,
     ...stepFields(),
   ],
   uses: [COLLECTOR_WIDTH],
@@ -232,6 +234,7 @@ export const blocks: Stage = {
     const laid = new RoadIndex(), { lines, rankOf } = rankedRoads({ roads: tree.data?.roads, streets }, arterialHalf);
     for (const r of lines) laid.add(r);
     const water = tree.children.filter(n => WATER.has(n.kind)).map(n => areaOf(n.geometry.footprint));
+    const seed = input.seed ?? 0, plotsOf = new Map<string, Plot[]>(), places: Place[] = [];
     for (const sb of superblocks) {
       const plots: Plot[] = [], mine = children.get(sb.id)!.filter(b => b.kind === 'block');
       for (const block of mine) {
@@ -240,8 +243,21 @@ export const blocks: Stage = {
         block.dataStage = { sides: 'blocks', ...(relief ? { relief: 'blocks' } : {}) };
         plots.push(plotOf(block, p => !!areaAt(water, p)));
       }
-      const aside = setAside(attr(sb, 'district.type') as DistrictType, Number(sb.attrs['subdistrict.step']), plots, pieceStream(input.seed ?? 0, sb.id, 'aside'));
-      for (const block of mine) { const z = aside.get(block.id); if (z) { block.data!.aside = z; block.dataStage!.aside = 'blocks'; } }
+      plotsOf.set(sb.id, plots);
+      const type = attr(sb, 'district.type') as DistrictType, step = Number(sb.attrs['subdistrict.step']);
+      for (const p of plots) places.push({ id: p.id, sub: sb.id, at: p.at, ha: p.area / 1e4, type, step, major: p.along.A + p.along.C > 0, able: p.water < BANK && p.along.A + p.along.C + p.along.L > 0, awkward: p.awkward });
+    }
+    const kinds = Object.keys(SERVICES) as Service[], perOf = new Map(superblocks.map(sb => {
+      const own = settingsAt(k => attr(sb, k), BLOCKS_NAMES, s);
+      return [sb.id, Object.fromEntries(kinds.map(x => [x, Number(own[servicesField(x)])])) as Record<Service, number>];
+    }));
+    // The city says which services each sub-district has; then each sets land aside, for those and for its parks.
+    const wanted = planServices(places, (x, sub) => perOf.get(sub)![x], (id, what) => pieceStream(seed, id, what)());
+    for (const sb of superblocks) {
+      const walkTo = sb.attrs['subdistrict.park-walk'];
+      const aside = setAside(attr(sb, 'district.type') as DistrictType, Number(sb.attrs['subdistrict.step']), plotsOf.get(sb.id)!, pieceStream(seed, sb.id, 'aside'),
+        { services: wanted.get(sb.id), ...(walkTo === undefined ? {} : { parkWalk: Number(walkTo) }) });
+      for (const block of children.get(sb.id)!) { const z = aside.get(block.id); if (z) { block.data!.aside = z; block.dataStage!.aside = 'blocks'; } }
     }
     // Their numbers, each street counted out from the main center: a country road's by distance.
     const counted = new Map<string, NumberedRoute>(), land = new Map<string, { all: number; rural: number }>(), typeOf = heldBy(tree, 'district', 'district.type');

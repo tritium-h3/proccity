@@ -97,7 +97,7 @@ export const lots: Stage = {
         // carries it: a lot not empty leaves its layout free to fall back to empty.
         const p = vacancy(own, type, step), lot = { id: childId(block.id, `lot:${i}`), kind: 'lot', parent: block, footprint: fp };
         if (special) {
-          const { short } = obb(fp), c = home && i === 0 ? { values: [{ value: 'farmhouse' }] } : useCandidates(special, { ha: area(fp) / 1e4, short, step, water: (block.data?.sides ?? []).some(s => s.water) });
+          const { short } = obb(fp), c = home && i === 0 ? { values: [{ value: 'farmhouse' }] } : useCandidates(special, { ha: area(fp) / 1e4, short, step, water: (block.data?.sides ?? []).some(s => s.water) }, block.data?.aside?.use);
           const use = kernel.decide(lot, USE, c) as LotUse;
           attrs[USE] = use;
           const given = givenBy(use, short, chance(lot.id, 'given'));

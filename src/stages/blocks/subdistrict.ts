@@ -19,7 +19,7 @@ import { makeField } from './field.js';
 import { obb } from './geometry.js';
 import { heightRaster, onSlope, type Slope } from './height.js';
 import { Junctions } from './junctions.js';
-import { BLOCKS_NAMES } from './settings.js';
+import { BLOCKS_NAMES, forCutting } from './settings.js';
 import { nearStretches, RoadIndex, type RoadLine } from './roads.js';
 import { builtIn, familyOf, smallestLot } from './rules.js';
 import { lotScale, type Size } from '../lots/rules.js';
@@ -93,7 +93,7 @@ function toRoadway(points: Point2[], hostAt: (p: Point2) => RoadLine | null): Po
 export const subdistrict: SubdistrictRule<Handed, Cut> = {
   hand(input: StageInput) {
     const { tree, leaves, settings, attr } = input, kernel = kernelOf(input);
-    const subs = subdistrictsOf(leaves), { lines } = laidBefore(tree), roads = new RoadIndex(), s = settingsFrom(settings, BLOCKS_NAMES) as Settings & BlockSettings;
+    const subs = subdistrictsOf(leaves), { lines } = laidBefore(tree), roads = new RoadIndex(), s = forCutting(settingsFrom(settings, BLOCKS_NAMES)) as Settings & BlockSettings;
     for (const l of lines) roads.add(l);
     const site = bounds(tree.geometry.footprint), height = heightRaster(tree, (site.maxX - site.minX) / 500);
     // What's open round each: water, the site's edge, Countryside with no street beside it.
@@ -115,7 +115,7 @@ export const subdistrict: SubdistrictRule<Handed, Cut> = {
     const typeOf = heldBy(tree, 'district', 'district.type');
     const each = subs.map(n => {
       const type = typeOf(n.id) as DistrictType, step = Number(n.attrs['subdistrict.step']);
-      return { id: n.id, footprint: n.geometry.footprint, type, step, ...forLots(n, type, step, settingsAt(k => attr(n, k), BLOCKS_NAMES, s) as Settings & BlockSettings, kernel) };
+      return { id: n.id, footprint: n.geometry.footprint, type, step, ...forLots(n, type, step, forCutting(settingsAt(k => attr(n, k), BLOCKS_NAMES, s)) as Settings & BlockSettings, kernel) };
     });
     const offers = placeCrossings(lines, each.map(x => ({ id: x.id, fp: x.footprint, ...spacing(x.step, x.settings), axis: obb(x.footprint).axis })));
     return new Map(each.map(({ id, ...x }) => {

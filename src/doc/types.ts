@@ -62,8 +62,8 @@ export interface RegionData {
   gaveWay?: GaveWay[];
   /** a block's: what each stretch of its outline faces, as the rule that laid the streets left it */
   sides?: OutlineSide[];
-  /** a block's: the special zone its sub-district set it aside for, if any (`stages/blocks/aside.ts`) */
-  aside?: 'PK' | 'CV' | 'UT' | 'OS' | 'AG';
+  /** a block's: the special zone its sub-district set it aside for, if any, and the service it's for (`stages/blocks/aside.ts`) */
+  aside?: { zone: 'PK' | 'CV' | 'UT' | 'OS' | 'AG'; use?: string };
   /** a block's: how the ground lies under it, from its lowest point (none where it's level) */
   relief?: GroundSurface;
   /** a block's: a digest of all it was made from, down to its buildings (`pipeline/blocks.ts`) */

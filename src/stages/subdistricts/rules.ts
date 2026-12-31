@@ -67,3 +67,7 @@ export function spacing(step: number, s: SpacingSettings = {}): BlockSpacing {
     collectors: num(s[`collectors${step}`], t.collectors) * k,
   };
 }
+
+/** How far homes are from a park, m on average as the crow flies, where nobody says otherwise: shorter where more people share it. */
+export const PARK_WALK: Partial<Record<DistrictType, number>> = { suburban: 170, 'town-core': 110, 'town-business': 120, 'low-urban': 100, urban: 100, financial: 110 };
+export const ANY_WALK = { min: 40, max: 1000, step: 5 };
