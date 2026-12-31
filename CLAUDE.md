@@ -248,7 +248,7 @@ update the document's list of departures.
     strays into doesn't count), junctions along a road, and cutting a piece out of one.
   - `space.ts`: slivers (narrower than the Usable width, or tinier than its square).
   - `stage.ts`:
-    - Builds the graph: border links, river links (the shortest bridge between facing banks)
+    - Builds the graph: border links, river links (the shortest bridge between facing banks, within 45° of square to both: on the inside of a bend the shortest way over water led back to the same bank)
       and exit links.
     - Places gateways as links are chosen.
     - Lays bridges, then each district's roads. Through roads leave and enter square, along

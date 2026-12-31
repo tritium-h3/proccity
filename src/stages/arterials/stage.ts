@@ -40,6 +40,8 @@ const LOOP_DISTRICTS = 3;
 // to arrive square; a route arriving at an angle is tried instead.
 const DETOUR = 2;
 
+const SQUARE = Math.SQRT1_2; // the cosine of how far off square to a bank a bridge may leave it (45°)
+
 interface Road { id: string; points: Point2[]; exit: boolean; required: boolean; how: 'through' | 'border' | 'direct' | 'tee' | 'join' | 'star' | 'bridge' | 'connector' | 'extension' }
 
 /** Metres along a polyline to its point nearest p. */
@@ -261,21 +263,26 @@ export const arterials: SiteStage = {
       cands.push({ a: i, b: j, kind: 'border', line, spare: lineLength(line) < minBorder, cost: estimate(centres[i], mid) + estimate(mid, centres[j]) });
     }
     // River links: districts facing each other across the river, joined by the shortest bridge
-    // between their banks that crosses only river.
+    // between their banks that crosses only river, near enough square to both.
     if (river) {
       const rfp = river.geometry.footprint;
       const riverWidth = (2 * area(rfp)) / Math.max(1, rfp.flat().reduce((t, r) => t + lineLength([...r, r[0]]), 0));
       const banks = dists.map(d => sharedBorder(d.geometry.footprint, rfp, 1).flatMap(l => {
-        const L = lineLength(l), out: Point2[] = [];
-        for (let t = s.usableWidth; t <= L - s.usableWidth; t += g.cell / 2) out.push(pointAlong(l, t));
+        const L = lineLength(l), out: { at: Point2; /** out over the river, square to the bank */ over: Point2 }[] = [];
+        for (let t = s.usableWidth; t <= L - s.usableWidth; t += g.cell / 2) {
+          const at = pointAlong(l, t), a = pointAlong(l, t - s.roadWidth), b = pointAlong(l, t + s.roadWidth), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, m: Point2 = [(b[1] - a[1]) / d, (a[0] - b[0]) / d];
+          out.push({ at, over: containsPoint(rfp, [at[0] + m[0] * 5, at[1] + m[1] * 5]) ? m : [-m[0], -m[1]] });
+        }
         return out;
       }));
       for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
         if (!banks[i].length || !banks[j].length) continue;
         let best: [Point2, Point2] | null = null, bd = 4 * riverWidth;
-        for (const p of banks[i]) for (const q of banks[j]) {
-          const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        for (const { at: p, over: m } of banks[i]) for (const { at: q, over: o } of banks[j]) {
+          const x = q[0] - p[0], z = q[1] - p[1], d = Math.hypot(x, z);
           if (d >= bd) continue;
+          // Across, not along: on the inside of a bend, the shortest way over water was to the same bank.
+          if (Math.min(x * m[0] + z * m[1], -x * o[0] - z * o[1]) < SQUARE * d) continue;
           // Only river between: three points along it are all in the river.
           if (![0.25, 0.5, 0.75].every(t => containsPoint(rfp, [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]))) continue;
           bd = d; best = [p, q];
@@ -811,6 +818,7 @@ export const arterials: SiteStage = {
           let cut = -1, cutAt: Point2 | null = null;
           for (const sp of spokes.slice(1)) {
             const j = sp.points[sp.points.length - 1];
+            if (!meets(j, first)) continue; // (it joined another road)
             const at = perimOn(first.points, j);
             if (at > cut) { cut = at; cutAt = j; }
           }
@@ -1120,8 +1128,8 @@ export const arterials: SiteStage = {
         if ((from < 1 && edgeDist(r.points[0]) < 1) || (to > L - 1 && edgeDist(r.points[r.points.length - 1]) < 1)) return null;
         const rest = roads.filter(o => o !== r), parts = without(r.points, stretch, rest.map(o => o.points), apart, turn, short);
         if (!parts || parts.some(l => sharp(l) || selfCrossing(l))) return null;
-        const last = (l: Point2[], end: boolean) => { const M = lineLength(l), by = Math.min(M, 2 * apart); return end ? slice(l, M - by, M) : slice(l, 0, by); };
-        if ((from > 1 && parts.length && !dry(last(parts[0], true))) || (to < L - 1 && parts.length && !dry(last(parts[parts.length - 1], false)))) return null;
+        // Only where it moved: it may have crossed the river already.
+        if (parts.some(l => !samples(l, g.cell / 4).every(p => (usable(cellOf(g, p[0], p[1])) && !wetAt(p)) || project(r.points, p).d < 1))) return null;
         // (of an exit, only the part at the site's edge still is one)
         const made = parts.map(points => ({ ...r, points, exit: r.exit && [points[0], points[points.length - 1]].some(p => edgeDist(p) < 1) })), starts = (p: Point2) => parts.some(l => [l[0], l[l.length - 1]].some(q => q[0] === p[0] && q[1] === p[1]));
         const [p0, p1] = endsOf(r), gone = slice(r.points, starts(p0) ? from : 0, starts(p1) ? to : L);

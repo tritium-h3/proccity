@@ -218,6 +218,22 @@ describe('arterials stage', () => {
     for (const d of districtsOf(tree)) expect(partition(d, out.children.get(d.id) ?? []), d.id).toEqual([]);
   }, 120_000);
 
+  it('crosses the river from one bank to the other, near enough square', () => {
+    // (seed 30 had a bridge along the inside of a bend, back to the bank it left; seed 56 a road straightened over one)
+    for (const seed of [30, 56]) {
+      const { tree } = generate({ doc: { ...createCityDoc({ name: 'b', seed, now: 'n', id: 'b', stages: STAGES }), generatedThrough: STAGES.findIndex(x => x.id === 'arterials') }, fromStage: 0, stages: STAGES });
+      const river = tree.children.find(n => n.kind === 'river')!.geometry.footprint, width = (2 * area(river)) / river.flat().reduce((t, r) => t + r.reduce((x, p, i) => x + Math.hypot(p[0] - r[(i + 1) % r.length][0], p[1] - r[(i + 1) % r.length][1]), 0), 0);
+      for (const r of tree.data!.roads!) {
+        let wet = 0, most = 0;
+        for (let i = 1; i < r.points.length; i++) {
+          const [a, b] = [r.points[i - 1], r.points[i]], k = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5);
+          for (let j = 0; j < k; j++) { wet = containsPoint(river, [a[0] + ((b[0] - a[0]) * j) / k, a[1] + ((b[1] - a[1]) * j) / k]) ? wet + Math.hypot(b[0] - a[0], b[1] - a[1]) / k : 0; most = Math.max(most, wet); }
+        }
+        expect(most, `${seed} ${r.id}`).toBeLessThan(2 * width);
+      }
+    }
+  });
+
   it('at 30 km, bridges every river crossing and partitions the river', () => {
     for (const seed of [1, 2, 3]) {
       const site = createSite(30000);
