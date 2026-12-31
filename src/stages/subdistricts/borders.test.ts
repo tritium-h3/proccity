@@ -73,4 +73,28 @@ describe('streets along sub-districts’ borders', () => {
     expect(Math.min(...[line[0], line.at(-1)!].map(p => project(slant, p).d))).toBeLessThan(1);
     expect(stretchesBeside(line, [slant], 36, 18)).toEqual([]);
   });
+
+  it('turns a street that comes up to an arterial at a slant, on whoever’s land that is, and leaves one that’s square enough', () => {
+    // the arterial crosses under a border at 30°, along the far edge of both
+    const road = (deg: number): Point2[] => [[500 - 900, 1000 + 900 / Math.tan((deg * Math.PI) / 180)], [500 + 900, 1000 - 900 / Math.tan((deg * Math.PI) / 180)]];
+    const met = (deg: number) => {
+      const [p, q] = road(deg), at = (x: number) => p[1] + ((x - p[0]) / (q[0] - p[0])) * (q[1] - p[1]), gap = 12.5 / Math.sin((deg * Math.PI) / 180);
+      const under = (x0: number, x1: number, parent: string): Bordering => sub(parent + x0, [[[[x0, -2000], [x1, -2000], [x1, at(x1) - gap], [x0, at(x0) - gap]]]], { parent });
+      const subs = [under(0, 500, 'p'), under(500, 1000, 'q')], r = layBorders(subs, 18, x => Math.abs(project([p, q], x).d - 12.5) < 1, { lines: [[p, q]], half: 12.5 });
+      expect(r.streets).toHaveLength(1);
+      expect(total(r)).toBeCloseTo(subs.reduce((t, x) => t + area(x.fp), 0), 0);
+      const l = r.streets[0].line, line = project([p, q], l[0]).d < 1 ? [...l].reverse() : l, a = line.at(-2)!, b = line.at(-1)!;
+      expect(project([p, q], b).d).toBeLessThan(1);
+      const u = [b[0] - a[0], b[1] - a[1]], v = [q[0] - p[0], q[1] - p[1]];
+      return (Math.acos(Math.abs(u[0] * v[0] + u[1] * v[1]) / Math.hypot(u[0], u[1]) / Math.hypot(v[0], v[1])) * 180) / Math.PI;
+    };
+    expect(met(30)).toBeCloseTo(60, 0);
+    expect(met(55)).toBeCloseTo(55, 0);
+  });
+
+  it('lays no stub from an arterial to nowhere', () => {
+    const at = (p: Point2) => Math.abs(p[1]) < 1, arterials = { lines: [[[-500, -12.5], [1500, -12.5]] as Point2[]], half: 12.5 };
+    expect(layBorders([sub('a', box(0, 0, 500, 50)), sub('b', box(500, 0, 1000, 50))], 18, at, arterials).streets).toEqual([]);
+    expect(layBorders([sub('a', box(0, 0, 500, 200)), sub('b', box(500, 0, 1000, 200))], 18, at, arterials).streets).toHaveLength(1);
+  });
 });

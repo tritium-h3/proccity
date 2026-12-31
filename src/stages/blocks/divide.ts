@@ -8,7 +8,7 @@ import { offsetPolygons, offsetPolyline, union } from '../../grammar/clipper.js'
 import { chordsAlong, chordThrough, extend, outlineSamples, sideOf, obb, offsetPath, splitBand, walkToRoad, type Box } from './geometry.js';
 import type { Field } from './field.js';
 import type { Smoothed } from './height.js';
-import type { RoadIndex } from './roads.js';
+import type { RoadIndex, RoadLine } from './roads.js';
 import { junctionCost, snapEnds, type Junctions } from './junctions.js';
 import { traceCut } from './trace.js';
 import { spacing, type SpacingSettings } from '../subdistricts/rules.js';
@@ -41,6 +41,8 @@ export interface DivideCtx {
   junctions: Junctions;
   /** is p on the superblock's outline against open land (water, Undeveloped land, the site edge)? */
   openAt: (p: Point2) => boolean;
+  /** the road whose leftover land is there: a street ending on it carries on over it, to the roadway */
+  vergeAt?: (p: Point2) => RoadLine | null;
   /** which way cuts should run (terrain-following); none = straight cuts */
   field?: Field;
   /** the ground, for the grade check; none = flat */
@@ -258,12 +260,12 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
     for (let line of cands) {
       const lineIn = line;
       const ends = [line[0], line[line.length - 1]];
-      const onRoad = ends.map(e => !!ctx.roads.at(e)), open = ends.map((e, i) => !onRoad[i] && ctx.openAt(e));
+      const hosts = ends.map(e => ctx.roads.at(e) ?? ctx.vergeAt?.(e) ?? null), onRoad = hosts.map(h => !!h), open = ends.map((e, i) => !onRoad[i] && ctx.openAt(e));
       const walks = ends.map((e, i) => (onRoad[i] || open[i] ? null : walkToRoad(piece, e, q => !!ctx.roads.at(q), maxRun)));
       if (walks.some((wk, i) => !wk && !onRoad[i] && !open[i]) || open.every(o => o)) { stats.rejectedEnds++; continue; }
       // Collectors take traffic from arterials and other collectors: both ends on a road, one of
       // them an A or C. Locals may meet arterials, but the arterial's junction spacing disfavours it.
-      const cats = ends.map(e => ctx.roads.at(e)?.category);
+      const cats = hosts.map(h => h?.category);
       if (category === 'C' && (!onRoad.every(o => o) || !cats.some(c => c === 'A' || c === 'C'))) { stats.rejectedEnds++; continue; }
       if (!onArterial && cats.some(c => c === 'A') && category === 'L') { stats.rejectedEnds++; continue; }
       const run = walks.reduce((m, wk) => m + (wk?.length ?? 0), 0) + open.filter(o => o).length * OPEN_COST + ends.filter((e, i) => onRoad[i] && missesOffer(e, ctx)).length * MISS_COST;

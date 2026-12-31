@@ -5,8 +5,13 @@ import { walk } from '../../doc/tree.js';
 import type { Point2 } from '../../doc/types.js';
 import { rect } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
+import { project } from '../arterials/loops.js';
 import { STAGES } from '../index.js';
+import { defaultsFor, settingsFrom } from '../settings.js';
+import type { BlockSettings } from './divide.js';
 import { nearStretches } from './roads.js';
+import { BLOCKS_NAMES } from './settings.js';
+import { blocks } from './stage.js';
 import { subdistrict } from './subdistrict.js';
 
 describe('a sub-district’s rule', { timeout: 60_000 }, () => {
@@ -29,5 +34,17 @@ describe('a sub-district’s rule', { timeout: 60_000 }, () => {
     const line = (...points: Point2[]) => ({ points, category: 'A' as const, half: 12 }), fp = rect(0, 0, 400, 400);
     const along: Point2[] = [[-3000, -12], [-200, -12], [200, -12], [600, -12], [3000, -12], [3000, 412], [600, 412], [200, 412], [-200, 412]];
     expect(nearStretches([line(...along), line([0, -100], [400, -100])], fp).map(r => r.points)).toEqual([[[-200, -12], [200, -12], [600, -12]], [[600, 412], [200, 412], [-200, 412]]]);
+  });
+
+  it('carries its streets on over a road’s leftover land, to the roadway', () => {
+    const settings = settingsFrom(defaultsFor([...blocks.settings, ...blocks.uses!]), BLOCKS_NAMES) as unknown as BlockSettings;
+    // roads close by on three sides, and one 40 m off along the top
+    const line = (category: 'A' | 'C', ...points: Point2[]) => ({ points, category, half: category === 'A' ? 12.5 : 9 }), top = line('C', [-50, 449], [650, 449]);
+    const roads = [line('C', [-9, -9], [-9, 449]), line('C', [-9, -9], [609, -9]), line('C', [609, -9], [609, 449]), top];
+    const slope = { x: -500, z: -500, cell: 100, from: [0, 0] as [number, number], size: [20, 20] as [number, number], heights: new Array(400).fill(0) };
+    const { streets } = subdistrict.make({ footprint: rect(0, 0, 600, 400), type: 'urban', step: 6, settings, lots: { frontage: 1, depth: 1 }, roads, open: [], verge: [[[600, 400], [0, 400]]], offers: [], slope });
+    const up = streets.flatMap(st => [st.points[0], st.points.at(-1)!]).filter(p => p[1] > 399);
+    expect(up.length).toBeGreaterThan(0);
+    for (const p of up) expect(Math.abs(project(top.points, p).d - 9)).toBeLessThan(1.5);
   });
 });
