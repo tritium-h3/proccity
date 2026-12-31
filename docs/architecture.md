@@ -206,10 +206,11 @@ empty, isn't one.
 
 ## As built
 
-Checked against the code 2026-12-27. The words above are the target's; where the code uses others, they're
+Checked against the code 2026-12-31. The words above are the target's; where the code uses others, they're
 given here.
 
-**The stages** (`src/stages/`, run by `src/pipeline/`) run in this order, each over the whole site:
+**The stages** (`src/stages/`, run by `src/pipeline/`) run in this order. Down to the sub-districts, and for the streets and
+their furniture, a rule runs over the whole site; a sub-district's and a block's rules run for that piece alone:
 
 | stage | divides | into | stored as |
 |---|---|---|---|
@@ -221,7 +222,7 @@ given here.
 | lots | blocks | lots, open ground | regions |
 | layout | lots | buildings' footprints, yards, drives, parking, … | regions, and each lot's answers (`data.layout`) |
 | buildings | buildings | stories, walls, roofs, bays | each building's description (`data.building`), derived when drawn |
-| streets | roads, across their width | lanes, parking, planting, sidewalks | the site's list of stretches (`data.sections`) and junctions' answers (`data.junctions`), derived when drawn |
+| streets | roads, across their width | lanes, parking, planting, sidewalks | each street piece's cross-sections (`data.sections`) and its junctions' answers (`data.junctions`), derived when drawn |
 | street furniture | block sides (a street from one junction to the next, one side) | trees, lights, power poles, hydrants, bus shelters, benches, trash cans; signals and signs from each junction’s control | each district’s and street’s answers, and block sides’ exceptions (`data.furniture`), derived when drawn |
 
 **Two kinds of piece.** In the city a piece is a `RegionNode`: a multipolygon with a height range, kept in
@@ -281,7 +282,7 @@ Each item is fixed when its part is next reworked, unless it says otherwise.
   on the others, and what's drawn for it is kept on each. The streets' lines are still listed on the site.
 
 **Buildings**
-- **A building's shape is stored** (`data.building.shape`, 9.9 MB), though its lot's answers rebuild it.
+- **A building's shape is stored** (`data.building.shape`, most of `data.building`'s 14 MB), though its lot's answers rebuild it.
   It saves laying out the lot again to draw. Whether that's worth it is open.
 
 **Accepted, not to be fixed**
