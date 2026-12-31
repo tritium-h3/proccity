@@ -199,12 +199,6 @@ export function onLand(piece: MultiPolygon, points: Point2[], w: number): boolea
   return true;
 }
 
-/** Divide the pieces of one superblock (what's left after its border streets). */
-export function divideSuperblock(pieces: MultiPolygon[], ctx: DivideCtx): Divided & { stats: Record<string, number> } {
-  const out = divideAll(pieces.map(piece => ({ owner: '', piece, ctx })));
-  return { ...(out.byOwner.get('') ?? { streets: [], strips: [], blocks: [] }), stats: out.stats };
-}
-
 /** Divide pieces in one queue, largest first, each by its own context (step, family, field, lot size), so a street can
  *  carry on from one into the next. The stage divides each sub-district on its own, from the crossings it's handed. */
 export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats: Record<string, number> } {

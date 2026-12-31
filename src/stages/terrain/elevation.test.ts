@@ -107,7 +107,7 @@ describe('constrainedSurface', () => {
 
 import { flatSurface } from './ground.js';
 
-describe('flatSurface (old v1 cities)', () => {
+describe('flatSurface', () => {
   it('covers a footprint at height 0', () => {
     const fp: MultiPolygon = [[[[0, 0], [10, 0], [10, 10], [0, 10]]]];
     const g = flatSurface(fp);

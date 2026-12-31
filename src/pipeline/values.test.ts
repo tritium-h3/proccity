@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { createCityDoc } from '../doc/create.js';
 import { childId, walk } from '../doc/tree.js';
 import type { CityDoc, Override, RegionNode } from '../doc/types.js';
-import { split } from '../grammar/ops.js';
+import { split } from '../grammar/split.testing.js';
 import { settingsAt } from '../stages/settings.js';
 import type { Stage } from '../stages/types.js';
 import { settable, settableOn } from '../stages/values.js';

@@ -30,7 +30,7 @@ export function heightOnSurface(g: GroundSurface, x: number, z: number): number 
 const WATER = new Set(['sea', 'river', 'pond']);
 
 /** Ground elevation at a point: the terrain region containing it (water first), interpolated
- *  on its surface; 0 where there's no ground data (no terrain yet, or an old v1 city). */
+ *  on its surface; 0 where there's no ground data (no terrain yet). */
 export function groundHeightAt(tree: RegionNode, x: number, z: number): number {
   const kids = [...tree.children].sort((a, b) => Number(WATER.has(b.kind)) - Number(WATER.has(a.kind)));
   for (const c of kids) {

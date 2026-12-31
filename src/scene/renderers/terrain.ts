@@ -138,9 +138,7 @@ export function buildTerrain(nodes: RegionNode[], opts: { tint?: GroundTint; exa
   const vk = opts.exaggeration ?? 1;
   const t0 = performance.now();
   const group = new THREE.Group();
-  // Old v1 cities have no ground data: draw their regions flat at 0 so they still show.
-  const groundOf = new Map(nodes.map(n => [n, n.data?.ground ?? flatSurface(n.geometry.footprint)]));
-  const withGround = nodes;
+  const groundOf = new Map(nodes.flatMap(n => (n.data?.ground ? [[n, n.data.ground] as const] : []))), withGround = [...groundOf.keys()];
   if (!withGround.length) return { object: group, pickables: [] };
   let extent = 0;
   for (const n of withGround) for (const p of n.geometry.footprint.flat(2)) extent = Math.max(extent, Math.abs(p[0]), Math.abs(p[1]));

@@ -1,5 +1,10 @@
 import { FORMAT, type CityDoc } from './types.js';
-import { decodeHeights } from './heightfield.js';
+
+/** Whether a saved city is one this version makes. Nothing is migrated: one that isn't can't be opened. */
+export function isCurrent(doc: CityDoc, stages: { id: string }[]): boolean {
+  return !!doc.parameters && doc.stages.length === stages.length && doc.stages.every((s, i) => s.id === stages[i].id)
+    && Number.isInteger(doc.generatedThrough) && doc.generatedThrough >= -1 && doc.generatedThrough < stages.length;
+}
 
 export class CityDocError extends Error {
   constructor(message: string) {
@@ -56,17 +61,6 @@ function checkNode(v: unknown, path: string) {
   checkSettings(v.attrs, `${path}.attrs`);
   if (v.data !== undefined) {
     if (!isObj(v.data)) fail(`${path}.data`, 'should be an object');
-    const hf = v.data.heightfield;
-    if (hf !== undefined) {
-      const at = `${path}.data.heightfield`;
-      if (!isObj(hf) || typeof hf.cell !== 'number' || !Number.isInteger(hf.cols) || !Number.isInteger(hf.rows) || typeof hf.heights !== 'string') {
-        fail(at, 'should be { origin, cell, cols, rows, heights }');
-      }
-      checkPoint(hf.origin, `${at}.origin`);
-      let n = -1;
-      try { n = decodeHeights(hf.heights).length; } catch { /* reported below */ }
-      if (n !== (hf.cols as number) * (hf.rows as number)) fail(at, `heights should hold cols × rows = ${(hf.cols as number) * (hf.rows as number)} values`);
-    }
     if (v.data.course !== undefined) {
       if (!Array.isArray(v.data.course)) fail(`${path}.data.course`, 'should be an array of points');
       v.data.course.forEach((p: unknown, i: number) => checkPoint(p, `${path}.data.course[${i}]`));

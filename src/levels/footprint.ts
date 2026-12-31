@@ -1,6 +1,5 @@
 // Footprints: checks, side frames and the sample shapes the bench uses.
 
-import { frame, type Frame } from './mesh.js';
 import { ENTRANCE_KINDS, OUTSIDE_FACINGS, type Context, type Footprint, type P2, type V3 } from './types.js';
 
 export const MIN_CORNER = 85, MAX_CORNER = 95;
@@ -75,12 +74,6 @@ export function checkContext(ctx: unknown, fp: Footprint): string | null {
     if (other >= 0) return `${what} overlaps entrance ${other + 1}`;
   }
   return null;
-}
-
-/** The frame along side i (origin at corner i, at the ground floor) and the side's length. */
-export function sideFrame(fp: Footprint, i: number): { F: Frame; L: number } {
-  const a = fp[i], b = fp[(i + 1) % fp.length], L = len(a, b);
-  return { F: frame([a[0], 0, a[1]], [(b[0] - a[0]) / L, 0, (b[1] - a[1]) / L]), L };
 }
 
 export const at = (p: P2, y: number): V3 => [p[0], y, p[1]];

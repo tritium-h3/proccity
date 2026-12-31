@@ -3,7 +3,7 @@
 
 import { childId } from '../doc/tree.js';
 import type { RegionNode } from '../doc/types.js';
-import { split } from '../grammar/ops.js';
+import { split } from '../grammar/split.testing.js';
 import type { SettingField, SiteStage } from './types.js';
 
 export const FAKE_COLOURS = ['red', 'amber', 'green', 'teal', 'blue', 'violet'] as const;
@@ -71,7 +71,7 @@ export const fakeAnnotate: SiteStage = {
   run({ tree }) {
     return {
       children: new Map(),
-      data: new Map([[tree.id, { heightfield: { origin: [0, 0], cell: 8, cols: 2, rows: 2, heights: 'AACAPwAAAEAAAEBAAACAQA==' } }]]),
+      data: new Map([[tree.id, { profile: [1, 2] }]]),
     };
   },
 };

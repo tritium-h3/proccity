@@ -89,17 +89,3 @@ export function slabMesh(
     },
   };
 }
-
-/** Thin outlines of each footprint, to show where regions divide. */
-export function footprintEdges(nodes: RegionNode[], y: number, colour: number, opacity = 0.35): THREE.LineSegments {
-  const pts: number[] = [];
-  for (const n of nodes) for (const poly of n.geometry.footprint) for (const ring of poly) {
-    for (let i = 0; i < ring.length; i++) {
-      const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
-      pts.push(ax, y, az, bx, y, bz);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: colour, transparent: true, opacity }));
-}

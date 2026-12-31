@@ -1,5 +1,5 @@
-// The city's naming settings: its stems (chosen at the site stage, editable) and Familiarity. An
-// older city without stored stems draws them from its seed, the same every time.
+// The city's naming settings: its stems (chosen at the site stage, editable) and Familiarity. Without
+// stored stems (tests, scripts) they're drawn from its seed, the same every time.
 
 import type { CityDoc } from '../doc/types.js';
 import { createRng, stageSeed } from '../pipeline/seeds.js';

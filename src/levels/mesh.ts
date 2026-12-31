@@ -12,8 +12,6 @@ export const centroid = (ps: V3[]): V3 => {
   return [c[0] / ps.length, c[1] / ps.length, c[2] / ps.length];
 };
 
-export const UP: V3 = [0, 1, 0];
-export const DOWN: V3 = [0, -1, 0];
 export const neg = (a: V3): V3 => [-a[0], -a[1], -a[2]];
 
 /** A convex polygon face as drawn: its corners in order, turned (`flip`) if they wind against

@@ -100,8 +100,8 @@ describe('stage annotations (terrain plan Task 2)', () => {
 
   it('merges annotation data onto existing regions and records its stage', () => {
     const r = generate({ doc: annotDoc(), fromStage: 0, stages: [fakeAnnotate] });
-    expect(r.tree.data?.heightfield?.cols).toBe(2);
-    expect(r.tree.dataStage?.heightfield).toBe('fake-annotate');
+    expect(r.tree.data?.profile).toEqual([1, 2]);
+    expect(r.tree.dataStage?.profile).toBe('fake-annotate');
   });
 
   it('strips annotation data when its stage is pruned, keeping earlier stages', () => {
@@ -110,10 +110,10 @@ describe('stage annotations (terrain plan Task 2)', () => {
       generatedThrough: 1,
     });
     const first = generate({ doc: doc2(), fromStage: 0, stages: [fakeGrid, fakeAnnotate] });
-    expect(first.tree.data?.heightfield).toBeDefined();
+    expect(first.tree.data?.profile).toBeDefined();
     const cleared = generate({ doc: { ...doc2(), tree: first.tree, generatedThrough: 0 }, fromStage: 1, stages: [fakeGrid, fakeAnnotate] });
-    expect(cleared.tree.data?.heightfield).toBeUndefined();
-    expect(cleared.tree.dataStage?.heightfield).toBeUndefined();
+    expect(cleared.tree.data?.profile).toBeUndefined();
+    expect(cleared.tree.dataStage?.profile).toBeUndefined();
     expect(cleared.tree.children).toHaveLength(4); // fake-grid cells kept
   });
 

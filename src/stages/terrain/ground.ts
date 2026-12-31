@@ -85,7 +85,7 @@ function distanceToBoundary(mp: MultiPolygon, p: Point2): number {
   return best;
 }
 
-/** A flat (height 0) surface for a footprint: old v1 cities have no ground data. */
+/** A flat (height 0) surface for a footprint (water's is drawn from its outline alone). */
 export function flatSurface(footprint: MultiPolygon): GroundSurface {
   return constrainedSurface(footprint, () => 0, []);
 }

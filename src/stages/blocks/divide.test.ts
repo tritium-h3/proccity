@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
 import { rect } from '../../grammar/polygon.js';
 import { defaultsFor } from '../settings.js';
-import { divideAll, divideSuperblock, onLand, type BlockSettings, type DivideCtx } from './divide.js';
+import { divideAll, onLand, type BlockSettings, type DivideCtx } from './divide.js';
 import { Junctions } from './junctions.js';
 import { checkPartition } from '../../grammar/partition.js';
 import { makeSlab } from '../../grammar/slab.js';
@@ -12,6 +12,9 @@ import { RoadIndex } from './roads.js';
 import { blocks } from './stage.js';
 
 const S = settingsFrom(defaultsFor([...blocks.settings, ...blocks.uses!]), BLOCKS_NAMES) as unknown as BlockSettings;
+
+/** Divides the pieces of one sub-district. */
+const divide = (pieces: MultiPolygon[], ctx: DivideCtx) => divideAll(pieces.map(piece => ({ owner: '', piece, ctx }))).byOwner.get('')!;
 
 /** A superblock with arterials (25 m) all round. */
 function ringed(w: number, h: number): DivideCtx {
@@ -24,7 +27,7 @@ function ringed(w: number, h: number): DivideCtx {
 describe('dividing a superblock', () => {
   it('lays collectors in a big dense superblock, each meeting an arterial or collector', () => {
     const ctx = ringed(1600, 1000);
-    const out = divideSuperblock([rect(0, 0, 1600, 1000)], ctx);
+    const out = divide([rect(0, 0, 1600, 1000)], ctx);
     const cs = out.streets.filter(s => s.category === 'C');
     expect(cs.length).toBeGreaterThan(0);
     for (const c of cs) {
@@ -34,13 +37,13 @@ describe('dividing a superblock', () => {
   });
 
   it('lays no collector in a small superblock', () => {
-    const out = divideSuperblock([rect(0, 0, 300, 200)], ringed(300, 200));
+    const out = divide([rect(0, 0, 300, 200)], ringed(300, 200));
     expect(out.streets.filter(s => s.category === 'C')).toHaveLength(0);
     expect(out.blocks.length).toBeGreaterThan(1);
   });
 
   it('leaves a sliver whole', () => {
-    const out = divideSuperblock([rect(0, 0, 40, 40)], ringed(40, 40));
+    const out = divide([rect(0, 0, 40, 40)], ringed(40, 40));
     expect(out.streets).toHaveLength(0);
     expect(out.blocks).toHaveLength(1);
   });
@@ -49,7 +52,7 @@ describe('dividing a superblock', () => {
     const roads = new RoadIndex();
     roads.add({ points: [[-100, -12.5], [1100, -12.5]], category: 'A', half: 12.5 });
     const ctx: DivideCtx = { family: 'dense', step: 9, s: S, minBlockArea: 200, minDepth: 25, roads, junctions: new Junctions(), openAt: () => true };
-    const out = divideSuperblock([rect(0, 0, 1000, 300)], ctx);
+    const out = divide([rect(0, 0, 1000, 300)], ctx);
     expect(out.streets.length).toBeGreaterThan(0);
     // Every street meets a road at one end at least.
     for (const st of out.streets) expect([st.points[0], st.points[st.points.length - 1]].some(e => ctx.roads.at(e)), JSON.stringify(st.points.slice(0, 2))).toBe(true);

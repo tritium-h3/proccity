@@ -4,7 +4,6 @@
 // side's facing and the entrances wholly on it (shifted into the piece's own measures); a side
 // along a cut faces `inside`. Pure.
 
-import { resolveSizes, type Size } from '../grammar/ops.js';
 import { frame, ModelBuilder, type Frame } from './mesh.js';
 import type { Context, Footprint, Join, Material, Opening, P2, Shape, Side } from './types.js';
 
@@ -14,6 +13,23 @@ const INSIDE: Side = { facing: 'inside', distance: 0, entrances: [] };
 const sub = (a: P2, b: P2): P2 => [a[0] - b[0], a[1] - b[1]];
 const dot = (a: P2, b: P2) => a[0] * b[0] + a[1] * b[1];
 const len = (a: P2) => Math.hypot(a[0], a[1]);
+
+/** Absolute meters, or a relative weight of what remains (`'1r'`). */
+export type Size = number | `${number}r`;
+
+const isRel = (s: Size): s is `${number}r` => typeof s === 'string';
+const weight = (s: `${number}r`) => Number(s.slice(0, -1));
+
+/** Piece lengths along an extent. With no relative sizes, the last piece absorbs any slack. */
+export function resolveSizes(extent: number, sizes: Size[]): number[] {
+  const abs = sizes.reduce<number>((t, s) => t + (isRel(s) ? 0 : s), 0);
+  if (abs > extent + 1e-9) throw new Error(`split: absolute sizes (${abs}) exceed extent (${extent})`);
+  const rel = sizes.filter(isRel);
+  const totalW = rel.reduce((t, s) => t + weight(s), 0);
+  const lengths = sizes.map(s => (isRel(s) ? ((extent - abs) * weight(s)) / totalW : s));
+  if (rel.length === 0 && lengths.length) lengths[lengths.length - 1] += extent - abs;
+  return lengths;
+}
 
 /** Unit direction of side i, its outward normal and its length. */
 export function sideAxes(poly: P2[], i: number): { a: P2; d: P2; n: P2; L: number } {
