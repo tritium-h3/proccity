@@ -29,6 +29,8 @@ export interface Street {
 
 
 export interface DivideCtx {
+  /** m²: one piece about this size is left uncut, for a large park */
+  park?: number;
   /** how cuts follow the terrain (plan direction or contours) */
   family: Family;
   /** the sub-district's density step: block size and collector spacing */
@@ -157,6 +159,11 @@ export function plans(box: Box, t: { depth: number; length: number }): Plan[] {
 }
 
 export interface Item { owner: string; piece: MultiPolygon; ctx: DivideCtx }
+/** Whether a piece will do as a large park: about the size asked for (m²), and neither a strip nor a wedge. */
+export function parkLike(piece: MultiPolygon, size: number): boolean {
+  const a = area(piece), box = obb(piece);
+  return a >= 0.6 * size && a <= 1.4 * size && box.long <= 2.6 * box.short && a >= 0.65 * box.long * box.short;
+}
 export interface Divided { streets: Street[]; strips: MultiPolygon[]; blocks: MultiPolygon[] }
 interface Best { run: number; /** the street's centerline, edge runs included */ points: Point2[]; line: Point2[]; walks: (ReturnType<typeof walkToRoad>)[]; split: [MultiPolygon, MultiPolygon, MultiPolygon]; snapped: boolean }
 
@@ -215,9 +222,11 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
   type Queued = Item & { a: number; b: ReturnType<typeof bounds> };
   const enqueue = (it: Item): Queued => ({ ...it, a: area(it.piece), b: bounds(it.piece) });
   const queue: Queued[] = items.map(enqueue);
+  let parked = false;
   while (queue.length) {
     queue.sort((x, y) => y.a - x.a);
     const it = queue.shift()!;
+    if (!parked && it.ctx.park && parkLike(it.piece, it.ctx.park)) { parked = true; outOf(it.owner).blocks.push(it.piece); continue; }
     if (!tryCut(it)) outOf(it.owner).blocks.push(it.piece);
   }
   for (const it of items) outOf(it.owner);

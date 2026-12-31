@@ -71,3 +71,14 @@ export function spacing(step: number, s: SpacingSettings = {}): BlockSpacing {
 /** How far homes are from a park, m on average as the crow flies, where nobody says otherwise: shorter where more people share it. */
 export const PARK_WALK: Partial<Record<DistrictType, number>> = { suburban: 170, 'town-core': 110, 'town-business': 120, 'low-urban': 100, urban: 100, financial: 110 };
 export const ANY_WALK = { min: 40, max: 1000, step: 5 };
+
+/** A large park (the owner: two or three to a city, well apart): a sub-district with one leaves a piece this large, in ha, uncut. */
+export const LARGE_PARK = 'subdistrict.large-park', LARGE_PARKS = 'site.large-parks';
+export const LARGE_PARK_HA = 6;
+/** Which sub-districts have the city's large parks: in town, with room to spare, well apart. Each has its own luck, so a change to one seldom moves the rest. */
+export function largeParks(subs: { id: string; type: DistrictType; step: number; ha: number; at: readonly [number, number] }[], many: number, site: number, luck: (id: string) => number): Set<string> {
+  const able = subs.filter(s => s.step > 0 && s.type !== 'rural' && s.type !== 'countryside' && s.ha >= 8 * LARGE_PARK_HA).map(s => ({ ...s, luck: luck(s.id) })).sort((a, b) => b.luck - a.luck || (a.id < b.id ? -1 : 1)), out: typeof able = [];
+  // (as far apart as they can be, up to a quarter of the site)
+  for (let far = 0.25 * site; out.length < many && far > 0.02 * site; far /= 1.5) for (const s of able) if (out.length < many && !out.includes(s) && out.every(o => Math.hypot(o.at[0] - s.at[0], o.at[1] - s.at[1]) > far)) out.push(s);
+  return new Set(out.map(s => s.id));
+}

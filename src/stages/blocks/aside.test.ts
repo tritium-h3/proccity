@@ -57,6 +57,17 @@ describe('what a sub-district sets aside', () => {
     for (let s = 0; s < 20; s++) got += of(parksOf(all, 140, s)) / 20;
     expect(got).toBeGreaterThan(2 * of(all));
   });
+  it('makes the piece left uncut a park, whatever else it would be, and needs fewer others near it', () => {
+    const all = plots((i, j) => (i === 5 && j === 5 ? { area: 6.5e4, water: 0.3 } : {})), made = setAside('urban', 6, all, createRng(2), { parkWalk: 140, largePark: 6e4 });
+    expect(made.get('b55')).toEqual({ zone: 'PK', use: 'park' });
+    expect([...made.values()].filter(a => a.use === 'park').length).toBe(1);
+    expect([setAside('urban', 6, plots(), createRng(2), { parkWalk: 140, largePark: 6e4 }).values()].flatMap(v => [...v]).some(a => a.use === 'park')).toBe(false);
+  });
+  it('puts no park beside one across its border, and counts it as somewhere to walk', () => {
+    const all = plots(), greens: [number, number][] = [[-110, 0], [-110, 330], [-110, 660], [-110, 990]], parks = (g?: [number, number][]) => { const made = setAside('urban', 6, all, createRng(2), { parkWalk: 140, greens: g }); return all.filter(p => made.get(p.id)?.zone === 'PK'); };
+    expect(parks(greens).length).toBeLessThan(parks().length);
+    expect(parks(greens).some(p => greens.some(g => Math.hypot(p.at[0] - g[0], p.at[1] - g[1]) < 120))).toBe(false);
+  });
   it('is all of the countryside, and all open land where a user leaves a district undeveloped', () => {
     expect([...new Set(setAside('countryside', 0, plots(), createRng(1)).values())].map(a => a.zone).sort()).toEqual(expect.arrayContaining(['AG', 'OS']));
     expect(setAside('countryside', 0, plots(), createRng(1)).size).toBe(100);
