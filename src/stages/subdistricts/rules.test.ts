@@ -3,7 +3,7 @@ import { TYPES } from '../districts/rules.js';
 import type { Developed } from '../blocks/rules.js';
 import { allowed, clampStep, codeOf, labelOf, nominal, spacing, STEP_BLOCKS, STEPS } from './rules.js';
 
-const DEV = TYPES.filter(t => t !== 'undeveloped') as Developed[];
+const DEV = TYPES.filter(t => t !== 'countryside') as Developed[];
 
 describe('density ladder', () => {
   it('codes a sub-district by type letter and step', () => {
@@ -28,7 +28,7 @@ describe('density ladder', () => {
     expect(clampStep('low-urban', 5.4)).toBe(5);
     expect(clampStep('low-urban', 6.6)).toBe(7);
     expect(nominal('suburban')).toBe(3);
-    expect(nominal('undeveloped')).toBe(0);
+    expect(nominal('countryside')).toBe(0);
   });
   it('lists level 1 as the densest step', () => {
     expect(STEPS.financial).toEqual([9, 8]);

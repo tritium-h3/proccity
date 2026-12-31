@@ -33,6 +33,11 @@ describe('numberSides', () => {
     const rs = b.map(([s]) => range(s));
     for (let i = 1; i < rs.length; i++) expect(rs[i][0]).toBeGreaterThan(rs[i - 1][1]);
   });
+  it('leaves room for every lot of a block whose stretch another lies along too', () => {
+    const b = [[side([10, 6], [390, 6])], [side([100, 6], [200, 6])], [side([150, 6], [300, 6])]];
+    numberSides(b, routes, [0, 0]);
+    for (const [s] of b) expect(range(s)[1] - range(s)[0], JSON.stringify(s)).toBeGreaterThanOrEqual(2 * (Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]) / 10 - 1));
+  });
   it('gives nothing to a side on no street', () => {
     const open: OutlineSide = { from: [0, 0], to: [10, 0], facing: 'open' };
     numberSides([[open]], routes, [0, 0]);

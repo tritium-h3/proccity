@@ -5,14 +5,13 @@ spreading out over an area, stepping partway at an edge) and open land appearing
 thins, but **no core-to-edge gradient and no rings**: density comes from neighboring districts
 only. Each developed superblock over 1.5 × Sub-district size (150 ha) is cut (the districts'
 Voronoi, `districts/cut.ts`) into sub-districts, each with a density **step** or Undeveloped.
-- `rules.ts`: the **ladder**, steps 1 (sparsest) to 9 (densest), one scale for every type; each
+- `rules.ts`: the **ladder**, steps 1 (sparsest) to 9 (densest), one scale for every type (`RANGE`, the districts'); each
   type covers a few (its levels, level 1 densest: Financial 9–8, Rural 1 only). Codes are the
   type's letter and the step (**F9**; **U0** is an Undeveloped piece of an Urban district), names
   the type and a level word (**Financial High**). A step sets **spacing only** (block size,
   collector spacing, and later lot size together with the zone); buildings follow the zone.
-- `field.ts`: the implied density field. Each district's nominal density (mid-range; Undeveloped
-  0), blurred over half a district's width, normalized over land (water and the site edge don't
-  thin it: that would bring back a ring), plus noise (Variation).
+- `field.ts`: the density field: that of the cells each district grew over (`data.cells`), blurred over half a district's width,
+  normalized over land (water and the site edge don't thin it: that would make a ring), plus noise (Variation).
 - `assign.ts`: a step is the type's nominal plus 1.5 × the piece's difference from its
   **district's mean** field (on the raw field the densest type, whose neighbors are always
   sparser, never reached its top level). Undeveloped is likelier where the raw field is low and

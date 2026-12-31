@@ -29,9 +29,9 @@ describe('stretches', () => {
   it('keep sidewalks unless it’s all far rural', () => {
     const walks = (t: Record<string, number>) => stretchesOf([unit('a', 0, 1000, t)], 'C', always)[0].sidewalks;
     expect(walks({ rural: 1000 })).toBe(false);
-    expect(walks({ rural: 600, undeveloped: 400 })).toBe(false);
+    expect(walks({ rural: 600, countryside: 400 })).toBe(false);
     expect(walks({ rural: 990, suburban: 10 })).toBe(true);
-    expect(walks({ undeveloped: 1000 })).toBe(true);
+    expect(walks({ countryside: 1000 })).toBe(true);
   });
   it('change where a user declared something on part of the way', () => {
     expect(stretchesOf([unit('a', 0, 100, { urban: 100 }), unit('b', 100, 200, { urban: 100 }, 'x')], 'L', always).length).toBe(2);

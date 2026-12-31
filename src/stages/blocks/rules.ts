@@ -22,7 +22,7 @@ export const FACES: Record<Zone, Category[]> = {
  *  without homes is on a collector or an arterial (the owner, 2026-12-30), and MCR on a collector, as in the notes. */
 export const needsOf = (z: Zone): Category[] | null => (z === 'MCR' ? ['C'] : USES[z].includes('R') ? null : ['C', 'A']);
 
-export type Developed = Exclude<DistrictType, 'undeveloped'>;
+export type Developed = Exclude<DistrictType, 'countryside'>;
 
 export const DISTRICT_ZONES: Record<Developed, Zone[]> = {
   rural: ['LR', 'LC', 'LO', 'MC', 'MO'],
@@ -42,7 +42,7 @@ export const USES = Object.fromEntries(ZONES.map(z => [z, [...z.slice(1)] as Use
 // How often each use turns up, per district type (the spec's table; the owner tunes these).
 const SPARSE = { R: 6, C: 1, O: 1 }, MIXED = { R: 3, C: 3, O: 1 };
 export const USE_WEIGHTS: Record<DistrictType, Record<Use, number>> = {
-  undeveloped: { R: 0, C: 0, O: 0 },
+  countryside: { R: 0, C: 0, O: 0 },
   rural: SPARSE, suburban: SPARSE,
   'town-core': { R: 1, C: 4, O: 1 },
   'town-business': { R: 1, C: 1, O: 4 },

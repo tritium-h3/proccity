@@ -5,7 +5,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ancestry } from '../doc/tree.js';
 import type { CityDoc, Point2, RegionNode } from '../doc/types.js';
-import { area } from '../grammar/polygon.js';
+import { area, containsPoint } from '../grammar/polygon.js';
 import { isSeveral, isName, levelOf } from '../levels/decide.js';
 import { levelsIn, partsIn, pathLabel, wayTo, type LevelPiece } from '../levels/parts.js';
 import type { Declared } from '../levels/types.js';
@@ -86,11 +86,13 @@ function Piece({ doc, node, editor, onPart, start, onStarted, onOther }: { doc: 
   const way = path ? wayTo(parts, path) : [], part = way.at(-1)?.path === path ? way.at(-1) : undefined;
   const inside = part && levels ? find(levels, part.path) : undefined;
   const outlined = over ?? part, origin = node.data?.building?.origin;
+  // The cell of a district that was clicked: a type set here is that cell's.
+  const { pickedAt } = editor, cells = node.data?.cells, cell = useMemo(() => (pickedAt && cells && cells.length > 1 ? cells.find(c => containsPoint(c.footprint, pickedAt))?.footprint[0]?.[0] : undefined), [cells, pickedAt]);
   useEffect(() => {
     const at = overSpot ?? spot;
-    onPart(at ? { ground: at.ground } : outlined && origin ? { building: node.id, origin, shape: outlined.node.shape } : null);
+    onPart(at ? { ground: at.ground } : outlined && origin ? { building: node.id, origin, shape: outlined.node.shape } : cell ? { ground: cell } : null);
     return () => onPart(null);
-  }, [onPart, outlined, origin, node.id, overSpot, spot]);
+  }, [onPart, outlined, origin, node.id, overSpot, spot, cell]);
   const unknown = useMemo(() => unknownOn({ tree, parameters, overrides }, node), [tree, parameters, overrides, node]);
   const lists = useMemo(() => {
     const own = spot ? insideStreet(doc, node, spot, declared) : part ? partSheet(node.id, part, declared(node), sheet) : [...sheet.here, ...sheet.inside];

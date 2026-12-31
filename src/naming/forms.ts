@@ -69,7 +69,7 @@ export function terrainName(n: Namer, c: TerrainCtx): string {
 }
 
 const DISTRICT_FORMS: Record<DistrictType, Form[]> = {
-  undeveloped: [[3, x => `${x} Woods`], [2, x => `${x} Common`], [2, x => `${x} Reserve`], [2, x => `${x} Fields`], [1, x => `${x} Wilds`], [1, x => `${x} Preserve`]],
+  countryside: [[3, x => `${x} Woods`], [2, x => `${x} Common`], [2, x => `${x} Reserve`], [2, x => `${x} Fields`], [1, x => `${x} Wilds`], [1, x => `${x} Preserve`]],
   rural: [[3, x => `${x} Corners`], [2, x => `${x} Farms`], [2, x => `${x} Hollow`], [2, x => `${x} Valley`], [1, x => `${x} Mills`], [1, x => `${x} Station`], [1, x => `${x} Crossroads`]],
   suburban: [[3, x => `${x} Park`], [2, x => `${x} Estates`], [2, x => `${x} Gardens`], [2, x => `${x} Woods`], [1, x => `${x} Acres`], [1, x => `${x} Glen`], [1, x => `${x} Terrace`], [1, x => `${x} Manor`]],
   'town-core': [[3, x => `Old ${x}`], [3, x => `${x} Village`], [2, x => `${x} Green`], [1, x => `${x} Town`], [1, x => `${x} Center`]],

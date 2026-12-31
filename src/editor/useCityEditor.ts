@@ -64,6 +64,12 @@ export function overrideOn(doc: CityDoc, node: RegionNode, key: string, piece?: 
     o.stage === node.stage && o.kind === node.kind && o.piece === piece && key in o.settings && containsPoint(node.geometry.footprint, o.anchor));
 }
 
+/** Whether two points on a piece are one place to declare something: a district's cells are places of their own. */
+export function samePlace(node: RegionNode, a: Point2, b: Point2): boolean {
+  const at = (p: Point2) => node.data?.cells?.findIndex(c => containsPoint(c.footprint, p)) ?? 0;
+  return at(a) === at(b);
+}
+
 /** The rename on a region: for a street, the newest on any of its pieces (a
  *  rename names the whole street). */
 export function renameFor(doc: CityDoc, node: RegionNode): Override | undefined {
@@ -86,6 +92,8 @@ export function useCityEditor() {
   const historyRef = useRef<History | null>(null);
   const clientRef = useRef<GeneratorClient | null>(null);
   const lastPickRef = useRef<Point2 | null>(null);
+  /** where the selection was clicked, for showing the cell of a district it's in */
+  const [pickedAt, setPickedAt] = useState<Point2 | null>(null);
   const selectedRef = useRef<string | null>(null);
   /** What superseded or failed requests were meant to rebuild but never applied. */
   const pendingRef = useRef<Work | null>(null);
@@ -368,6 +376,7 @@ export function useCityEditor() {
     pick(hit: PickHit | null) {
       select(hit?.nodeId ?? null);
       lastPickRef.current = hit?.point ?? null;
+      setPickedAt(lastPickRef.current);
     },
     /** where the selection was clicked */
     picked: () => lastPickRef.current,
@@ -375,6 +384,7 @@ export function useCityEditor() {
       select(id);
       const node = docRef.current && findById(docRef.current.tree, id);
       lastPickRef.current = node ? pointIn(node) : null;
+      setPickedAt(lastPickRef.current);
     },
     /** Declares a decision on a piece, or (undefined) makes it undeclared there again. On the site it's a
      *  parameter: it holds for the whole city. The user's own values further down that this newly goes
@@ -397,7 +407,7 @@ export function useCityEditor() {
         s.overrides = strip(s.overrides, new Set([...cleared, ...(moved ? [moved] : [])].map(o => o.id)));
         if (site) { if (value === undefined) delete s.parameters[name]; else s.parameters[name] = value; }
         else if (value === undefined) { if (existing) s.overrides = strip(s.overrides, new Set([existing.id])); }
-        else if (existing) { const o = s.overrides.find(x => x.id === existing.id)!; o.settings = { ...o.settings, [name]: value }; o.createdAt = now(); }
+        else if (existing && (name !== 'district.type' || samePlace(node, existing.anchor, anchor))) { const o = s.overrides.find(x => x.id === existing.id)!; o.settings = { ...o.settings, [name]: value }; o.createdAt = now(); }
         else s.overrides.push({ id: uuid(), stage: node.stage, kind: node.kind, anchor, ...(piece ? { piece } : {}), settings: { [name]: value }, createdAt: now() });
       }, coalesceKey);
       if (cleared.length) {
@@ -475,7 +485,7 @@ export function useCityEditor() {
   }, [actions]);
 
   return {
-    doc, cities, saveState, generating, waiting, toasts, currentStage, selectedId,
+    doc, cities, saveState, generating, waiting, toasts, currentStage, selectedId, pickedAt,
     canUndo: undoState.canUndo,
     canRedo: undoState.canRedo,
     historyDepth: undoState.depth,

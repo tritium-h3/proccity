@@ -32,7 +32,7 @@ import { ontoBorders, stretchesBeside, without } from './beside.js';
 // most ~300 cells across; other distances are in cells, spacing or district widths.
 const CELLS_PER_SPACING = 35, MAX_GRID = 300;
 const WATER = new Set(['sea', 'river', 'pond']);
-// Links touching Undeveloped land cost this much more: a road there only passes through.
+// Links touching Countryside land cost this much more: a road there only passes through.
 const WILD_LINK = 3;
 // Loops must take in at least this many districts (the owner, 2026-11-24: "I don't want rings
 // around a single district border").
@@ -106,8 +106,8 @@ export const arterials: SiteStage = {
     const blocked = terrainKids.filter(n => n.kind === 'sea' || n.kind === 'pond').map(n => n.geometry.footprint);
     const river = terrainKids.find(n => n.kind === 'river');
     const hills = dists.filter(d => d.attrs.terrain === 'hills').map(d => d.geometry.footprint);
-    // Undeveloped land: dearer to cross, and no road ends in or beside it (the owner).
-    const wild = dists.filter(d => d.attrs['district.type'] === 'undeveloped').map(d => d.geometry.footprint);
+    // Countryside land: dearer to cross, and no road ends in or beside it (the owner).
+    const wild = dists.filter(d => d.attrs['district.type'] === 'countryside').map(d => d.geometry.footprint);
     const sb = bounds(tree.geometry.footprint);
     const size = Math.max(sb.maxX - sb.minX, sb.maxZ - sb.minZ);
     const onSiteEdge = (p: Point2) => Math.min(Math.abs(p[0] - sb.minX), Math.abs(p[0] - sb.maxX), Math.abs(p[1] - sb.minZ), Math.abs(p[1] - sb.maxZ)) < 0.5;
@@ -115,7 +115,7 @@ export const arterials: SiteStage = {
     // Sectors (about 22.5°) a route may turn per step: as many as a curve of the Curve radius
     // turns in one cell, at least one. Two per step at 100 m cells made 90° Vs, drawn as hairpins.
     const maxTurn = Math.max(1, Math.min(2, Math.floor(cellM / ((s.curveRadius * Math.PI) / 8))));
-    // Road ends (hubs, spur ends) keep this far from water and Undeveloped land: hubs on the
+    // Road ends (hubs, spur ends) keep this far from water and Countryside land: hubs on the
     // flat ground beside a pond or river drew dead ends right up to the shore. A cell more
     // than the Usable width, since a road ends at a cell center.
     const keepOff = s.usableWidth + cellM;
@@ -160,7 +160,7 @@ export const arterials: SiteStage = {
     });
     const usable = (c: number) => isUsable(g.kind[c]);
     const STUB = 2.5; // cells a road runs square from a gateway before routing freely
-    // Clear of water and Undeveloped land. The bank field holds the site edge too; that
+    // Clear of water and Countryside land. The bank field holds the site edge too; that
     // doesn't count here (hubs have their own edge margin).
     const edgeDist = (p: Point2) => Math.min(p[0] - sb.minX, sb.maxX - p[0], p[1] - sb.minZ, sb.maxZ - p[1]);
     const clear = (c: number) => usable(c) && g.wild[c] >= keepOff && (g.bank[c] >= keepOff || edgeDist(centerOf(g, c)) <= g.bank[c] + 1);
@@ -189,7 +189,7 @@ export const arterials: SiteStage = {
     };
     // 2. The district graph (design: 2026-11-23-arterial-gateways-design.md).
     const n = dists.length;
-    const developed = dists.map(d => d.attrs['district.type'] !== 'undeveloped');
+    const developed = dists.map(d => d.attrs['district.type'] !== 'countryside');
     const boxes = dists.map(d => bounds(d.geometry.footprint));
     // Each district's own cells (center inside), plus a margin of the Usable width (at least a
     // cell) its roads may stray into: confined to the district itself, routes couldn't follow
@@ -261,7 +261,7 @@ export const arterials: SiteStage = {
         if (best) cands.push({ a: i, b: j, kind: 'river', bridge: best, cost: estimate(centers[i], best[0]) + estimate(best[0], best[1]) + estimate(best[1], centers[j]) });
       }
     }
-    // A road through Undeveloped land is only for passing through: links touching it cost more
+    // A road through Countryside land is only for passing through: links touching it cost more
     // (WILD_LINK), so the tree goes round where it reasonably can (at 1× a tenth of the network
     // ran through the wilds).
     for (const c of cands) if (!developed[c.a] || !developed[c.b]) c.cost *= WILD_LINK;

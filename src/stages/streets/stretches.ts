@@ -42,12 +42,12 @@ const sum = (us: { unit: Unit }[]) => {
 };
 /** The district type a road mostly runs through; open land counts only where there's nothing else. */
 export function mostly(types: Map<string, number>): string {
-  const [top] = [...types].filter(([k]) => k !== 'undeveloped').sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const [top] = [...types].filter(([k]) => k !== 'countryside').sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return top?.[0] ?? 'suburban';
 }
 /** Everything but far rural land has sidewalks, and so does a road only partly through it. */
 export const needsSidewalks = (types: Map<string, number>) =>
-  !types.has('rural') || [...types.keys()].some(k => k !== 'rural' && k !== 'undeveloped');
+  !types.has('rural') || [...types.keys()].some(k => k !== 'rural' && k !== 'countryside');
 
 /** `meets`: whether a collector or an arterial of another route meets this one at a point. */
 export function stretchesOf(units: Unit[], category: Category, meets: (p: Point2) => boolean): Stretch[] {

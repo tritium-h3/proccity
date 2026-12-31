@@ -1,9 +1,6 @@
-// The implied density field: each district's nominal density (the middle of its type's range on
-// the ladder; Undeveloped districts 0), blurred over about half a district's width so a district
-// is denser on the side of a denser neighbor and thins toward wild land, plus smooth noise so
-// same-type surroundings don't all come out level. Water and the site edge carry no weight (the
-// blur is normalized over land), so shores and the map edge aren't thinned: that would sneak in
-// the core-to-edge ring the owner doesn't want.
+// The density a sub-district is worked out from: that of the cells its district grew over, blurred over about half a district's
+// width so a piece is denser on the side of a denser neighbor, plus smooth noise so same-type surroundings don't all come out
+// level. Water and the site edge carry no weight (the blur is normalized over land), so shores and the map edge aren't thinned.
 
 import { walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
@@ -53,7 +50,9 @@ export function densityField(tree: RegionNode, o: { districtSize: number; variat
   const size = Math.max(sb.maxX - sb.minX, sb.maxZ - sb.minZ), cell = size / CELLS, n = CELLS;
   const width = Math.sqrt(o.districtSize * 1e4);
   const ds: { fp: MultiPolygon; b: ReturnType<typeof bounds>; v: number }[] = [];
-  walk(tree, d => { if (d.kind === 'district') ds.push({ fp: d.geometry.footprint, b: bounds(d.geometry.footprint), v: nominal(d.attrs['district.type'] as DistrictType) }); });
+  walk(tree, d => {
+    if (d.kind === 'district') for (const c of d.data?.cells ?? [{ footprint: d.geometry.footprint, step: nominal(d.attrs['district.type'] as DistrictType) }]) ds.push({ fp: c.footprint, b: bounds(c.footprint), v: c.step });
+  });
 
   const value = new Float64Array(n * n), weight = new Float64Array(n * n);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {

@@ -18,10 +18,10 @@ import { remade } from './testing.js';
 
 export interface Edit { name: string; /** its kind and id, or the city */ on: string; value: Declared; make(doc: CityDoc): CityDoc }
 
-/** A small city with a bit of everything (a town core, a financial district and country), and edits made in it already:
+/** A small city with every type of district, and edits made in it already:
  *  a style on a sub-district, bigger lots on a block, no parking on a lot, a color on a building. */
-export function smallCity(seed = 2, size = 3000): CityDoc {
-  const doc = { ...createCityDoc({ name: 'any', seed, now: 'n', id: 'o', size, stages: STAGES }), generatedThrough: STAGES.length - 1 };
+export function smallCity(seed = 5, size = 1600): CityDoc {
+  const doc = { ...createCityDoc({ name: 'any', seed, now: 'n', id: 'o', size, stages: STAGES }), parameters: { 'region.district-size': 30 }, generatedThrough: STAGES.length - 1 };
   const { tree } = generate({ doc, fromStage: 0, stages: STAGES }), all: RegionNode[] = [];
   walk(tree, n => { all.push(n); });
   const first = (kind: string, among: (n: RegionNode) => boolean) => { const l = all.filter(n => n.kind === kind && among(n)); return l[Math.floor(l.length / 3)]; };

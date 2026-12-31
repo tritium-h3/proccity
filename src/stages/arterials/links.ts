@@ -1,8 +1,8 @@
 // Which districts the arterials link (design: 2026-11-23-arterial-gateways-design.md). Over the
-// district graph: the cheapest spanning tree, without Undeveloped districts it merely hangs off;
+// district graph: the cheapest spanning tree, without Countryside districts it merely hangs off;
 // the exits; then every developed district with one link gets another (no leaves, so no dead
 // ends); then the Redundancy share of the remaining developed–developed links as loops. An
-// Undeveloped district ends with no links or with two or more, never one: a road only enters
+// Countryside district ends with no links or with two or more, never one: a road only enters
 // the wilds to pass through.
 
 export interface LinkCand {
@@ -22,7 +22,7 @@ export interface LinkOpts {
 export interface Links {
   /** chosen candidate indices, in the order they were placed */
   chosen: number[];
-  /** the tree's links (after Undeveloped leaves were dropped) */
+  /** the tree's links (after Countryside leaves were dropped) */
   tree: Set<number>;
   /** developed districts that couldn't get two links, and so got none */
   leaves: number[];
@@ -61,7 +61,7 @@ export function chooseLinks(n: number, developed: boolean[], cands: LinkCand[], 
     tree.add(i);
     deg[a]++; deg[b]++;
   }
-  // Undeveloped districts the tree only hangs off go, repeatedly.
+  // Countryside districts the tree only hangs off go, repeatedly.
   for (let changed = true; changed;) {
     changed = false;
     for (const i of [...tree]) {
@@ -86,7 +86,7 @@ export function chooseLinks(n: number, developed: boolean[], cands: LinkCand[], 
   }
 
   // 3. No leaves. A developed district with one link takes its cheapest other link: straight to
-  //    a developed district (or one already linked), or through an Undeveloped district to a
+  //    a developed district (or one already linked), or through a Countryside district to a
   //    second link beyond it.
   const fixLeaves = () => {
     for (let guard = 0; guard <= n; guard++) {
@@ -99,7 +99,7 @@ export function chooseLinks(n: number, developed: boolean[], cands: LinkCand[], 
         const opts1 = touching(v).filter(i => !chosen.has(i) && !banned.has(i)).sort((x, y) => rank(x) - rank(y));
         const direct = opts1.find(i => { const u = other(i, v); return u === n || isDev(u) || deg[u] >= 1; });
         if (direct !== undefined) { place(direct, true); progress = true; continue; }
-        // Through the wilds: v - u - w, u Undeveloped and unlinked, w anything but v.
+        // Through the wilds: v - u - w, u Countryside and unlinked, w anything but v.
         let best: [number, number] | null = null, bestCost = Infinity;
         for (const i of opts1) {
           const u = other(i, v);
@@ -124,7 +124,7 @@ export function chooseLinks(n: number, developed: boolean[], cands: LinkCand[], 
     if (place(i, false)) loops--;
   }
 
-  // 5. No district with exactly one link: an Undeveloped one (the road would only enter the
+  // 5. No district with exactly one link: a Countryside one (the road would only enter the
   //    wilds to stop), or a developed one no link could save (an enclave with one neighbor; it
   //    goes unlinked, reached later from its neighbor's roads). Dropping a link may make a new
   //    leaf, which gets its chance at a second link first.

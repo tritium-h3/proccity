@@ -59,7 +59,7 @@ export const streets: Stage = {
       const units = ids.map((id): Unit => {
         const land = byRoad.get(id)!, points = lines.get(id)!.points, types = new Map<string, number>();
         const length = lengthOf(points);
-        for (const { on, footprint } of land) { const t = String(typeOf(on.id) ?? 'undeveloped'); types.set(t, (types.get(t) ?? 0) + area(footprint) / Number(on.attrs.width)); }
+        for (const { on, footprint } of land) { const t = String(typeOf(on.id) ?? 'countryside'); types.set(t, (types.get(t) ?? 0) + area(footprint) / Number(on.attrs.width)); }
         const declared = Object.entries(given.get(id)!).map(([name, ds]) => [name, Array.isArray(ds) ? ds.map(d => d.id ?? d.value) : ds]);
         return { id, points, length, types, declared: JSON.stringify(declared) };
       });

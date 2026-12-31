@@ -76,7 +76,7 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
   const built = (doc: CityDoc) => gather(doc.tree, 'building').find(b => b.id.startsWith(`${suburb.id}/`) && b.data?.building && !b.data.building.shape.parts && b.attrs.role === 'main' && containsPoint(b.geometry.footprint, centroid(b.geometry.footprint)))!;
 
   beforeAll(() => {
-    const d = { ...createCityDoc({ name: 'd', seed: 4, now: 'n', id: 'o', size: 5000, stages: STAGES }), generatedThrough: STAGES.length - 1 };
+    const d = { ...createCityDoc({ name: 'd', seed: 8, now: 'n', id: 'o', size: 5000, stages: STAGES }), generatedThrough: STAGES.length - 1 };
     const tree = generate({ doc: { ...d, generatedThrough: 5 }, fromStage: 0, stages: STAGES }).tree;
     const typeOf = heldBy(tree, 'district', 'district.type'), subs = gather(tree, 'subdistrict');
     suburb = subs.filter(s => typeOf(s.id) === 'suburban' && s.children.length > 40).sort((a, b) => a.children.length - b.children.length)[0];

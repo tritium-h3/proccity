@@ -41,7 +41,7 @@ export function maps(all: Measured[]): string {
 /** What land is used for, in the whole city and in each type of district. */
 export function landUse(all: Measured[]): string {
   const of = (types: readonly DistrictType[]) => LAND_USES.map(u => sum(all.flatMap(m => types.map(t => m.uses[t][u]))));
-  const rows = [{ label: 'Whole city', v: of(TYPES) }, ...TYPES.filter(t => t !== 'undeveloped').map(t => ({ label: TYPE_LABEL[t], v: of([t]) }))].filter(r => sum(r.v) > 0);
+  const rows = [{ label: 'Whole city', v: of(TYPES) }, ...TYPES.filter(t => t !== 'countryside').map(t => ({ label: TYPE_LABEL[t], v: of([t]) }))].filter(r => sum(r.v) > 0);
   const W = 928, x0 = 140, wide = W - x0 - 24, line = 40, top = 82;
   const shown = LAND_USES.filter((_, i) => rows.some(r => r.v[i] > 0));
   const body = rows.map((r, k) => {
@@ -68,6 +68,6 @@ export const density = (all: Measured[]) => columns('Land at each density', 'Sha
 export const jumps = (all: Measured[]) => columns('How far density jumps across a border', `Share of all borders between land of different densities. ${CLIFF} steps or more is a cliff`,
   Array.from({ length: 9 }, (_, i) => ({ label: String(i + 1), v: sum(all.map(m => m.jumps[i + 1])), fill: i + 1 >= CLIFF ? '#f47230' : '#257de0' })), 'Steps between one side and the other');
 export const downtown = (all: Measured[]) => {
-  const v = TYPES.filter(t => t !== 'financial').map(t => ({ label: t === 'undeveloped' ? 'Empty' : TYPE_LABEL[t], v: sum(all.map(m => m.downtown[t])), fill: t === 'undeveloped' ? '#f47230' : '#257de0' }));
+  const v = TYPES.filter(t => t !== 'financial').map(t => ({ label: t === 'countryside' ? 'Empty' : TYPE_LABEL[t], v: sum(all.map(m => m.downtown[t])), fill: t === 'countryside' ? '#f47230' : '#257de0' }));
   return columns('What stands beside downtown', 'Share of the border of Financial districts', v, 'Type of district on the other side');
 };

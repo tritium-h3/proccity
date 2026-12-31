@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { changedPieces, walk } from '../doc/tree.js';
 import type { CityDoc, Override, RegionNode } from '../doc/types.js';
 import { editStateOf, rework } from '../editor/history.js';
-import { centroid } from '../grammar/polygon.js';
+import { pointIn } from '../editor/reselect.js';
 import type { Declarations } from '../levels/types.js';
 import { STAGES } from '../stages/index.js';
 import type { Stage } from '../stages/types.js';
@@ -12,7 +12,7 @@ import { generate, type GenerateResult } from './generate.js';
 import { toldOf } from './reports.js';
 
 export const gather = (tree: RegionNode, kind: string) => { const out: RegionNode[] = []; walk(tree, n => { if (n.kind === kind) out.push(n); }); return out; };
-export const on = (n: RegionNode, settings: Declarations, id: string, piece?: string): Override => ({ id, stage: n.stage, kind: n.kind, anchor: centroid(n.geometry.footprint), ...(piece ? { piece } : {}), settings, createdAt: `2026-12-27T00:00:0${id.length}Z` });
+export const on = (n: RegionNode, settings: Declarations, id: string, piece?: string): Override => ({ id, stage: n.stage, kind: n.kind, anchor: pointIn(n), ...(piece ? { piece } : {}), settings, createdAt: `2026-12-27T00:00:0${id.length}Z` });
 
 /** An edit as the page makes it, worker and all. `was`: the city as it stood. Null: there's nothing to make again. */
 export function edited(was: CityDoc, next: CityDoc, stages: Stage[] = STAGES): { doc: CityDoc; result: Omit<GenerateResult, 'tree'>; answer: Answer } | null {

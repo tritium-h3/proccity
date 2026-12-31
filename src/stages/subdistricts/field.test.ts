@@ -36,7 +36,7 @@ describe('implied density field', () => {
     expect(B.at([600, 0])).toBeCloseTo(A.at([600, 0]), 1);
   });
   it('lets Undeveloped districts pull their neighbors down', () => {
-    const C = densityField(site([[-1000, 0, 'financial'], [0, 1000, 'undeveloped']]), opts);
+    const C = densityField(site([[-1000, 0, 'financial'], [0, 1000, 'countryside']]), opts);
     expect(C.at([-100, 0])).toBeLessThan(A.at([-100, 0]) - 0.5);
   });
   it('averages over a footprint', () => {

@@ -98,7 +98,7 @@ export const subdistrict: SubdistrictRule<Handed, Cut> = {
     // What's open round each: water, the site's edge, Undeveloped land with no street beside it.
     const lands: { district: (Area & { developed: boolean })[]; subdistrict: (Area & { developed: boolean })[] } = { district: [], subdistrict: [] };
     walk(tree, n => {
-      if (n.kind === 'district') lands.district.push({ ...areaOf(n.geometry.footprint), developed: n.attrs['district.type'] !== 'undeveloped' });
+      if (n.kind === 'district') lands.district.push({ ...areaOf(n.geometry.footprint), developed: n.attrs['district.type'] !== 'countryside' });
       if (n.kind === 'subdistrict') lands.subdistrict.push({ ...areaOf(n.geometry.footprint), developed: n.attrs['subdistrict.step'] !== 0 });
     });
     const offSite = (p: Point2) => p[0] < site.minX || p[0] > site.maxX || p[1] < site.minZ || p[1] > site.maxZ;

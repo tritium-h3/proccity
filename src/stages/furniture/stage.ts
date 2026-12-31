@@ -56,7 +56,7 @@ export const furniture: Stage = {
     walk(tree, n => { if (n.kind === 'subdistrict') steps.set(n.id, Number(n.attrs['subdistrict.step'])); });
     // What a stretch of street would have if nobody had declared it.
     const usually = (name: string, route: string, on: string): Decision => {
-      const district = districtIdOf(on), type = types.get(district) ?? 'undeveloped', step = steps.get(subdistrictIdOf(on));
+      const district = districtIdOf(on), type = types.get(district) ?? 'countryside', step = steps.get(subdistrictIdOf(on));
       if (BY_STREET.includes(name) && takes(name, type)) return routes[route]?.[name] ?? false;
       if (name === HYDRANTS && type === 'suburban' && step) return onMains(step);
       return choose('district', name, curbsideCandidates(type, name), { rng: pieceStream(seed, district, name) }).value;
@@ -84,7 +84,7 @@ export const furniture: Stage = {
         const here = piecesOn(byRoad, id), its = Object.entries(on(road.home));
         if (!here.some(touched)) continue;
         for (const b of sidesOf(road, links.get(id)!)) {
-          const key = sideKey(road, b.path), district = districtIdOf(b.on.id), base = aboveSides({ districts, subdistricts, routes }, route, b.on.id), type = types.get(district) ?? 'undeveloped';
+          const key = sideKey(road, b.path), district = districtIdOf(b.on.id), base = aboveSides({ districts, subdistricts, routes }, route, b.on.id), type = types.get(district) ?? 'countryside';
           const above = streetGiven([b.on], here, strips, on, 99, ['curbside']), mine: Decisions = {}, gone: GaveWay[] = [];
           for (const name of DISTRICTS) {
             const inside = its.flatMap(([k, ds]) => (k === name ? byUsers(ds).filter(d => d.piece === blockOf(b.path) || d.piece === b.path) : [])).sort((p, q) => p.piece!.length - q.piece!.length), users = [...byUsers(above[name]), ...inside];

@@ -6,13 +6,13 @@ developed one reachable, a few loops) and divides them (superblocks). **No dead 
 Density does **not** add roads. **Loops go through at least 3 districts**, whatever their
 size (`2026-11-24-arterial-loops-design.md`; the owner: no rings around one district border).
 - `links.ts`: over the district graph:
-  1. the cheapest spanning tree, without Undeveloped districts it merely hangs off;
+  1. the cheapest spanning tree, without Countryside districts it merely hangs off;
   2. the exits;
   3. **no leaves**: a developed district with one link gets another. Ordinary links come
      first, then exits, then spares (borders too short for the usual margins);
   4. the Redundancy share of loops.
 
-  An Undeveloped district ends with zero links or two or more, never one. A developed
+  A Countryside district ends with zero links or two or more, never one. A developed
   district with only one possible neighbor (an enclave) gets **no** link (`leaves`). A
   dropped link is banned from coming back (the clean-up oscillated).
 - `gateways.ts`: `sharedBorder` (the boundary two footprints share) and `placeOnBorder`. A
@@ -36,7 +36,7 @@ size (`2026-11-24-arterial-loops-design.md`; the owner: no rings around one dist
   30 km). Grade along the heading costs steeply past **Max grade**, but it's soft, never
   infinite. District borders are cheap corridors (×0.75), with a penalty for running parallel
   beside them out to the Usable width. Running along a placed road costs up to ×4 beside it
-  and ×9 on top of it; crossing is free. Shorelines are **not** borders. Undeveloped land costs
+  and ×9 on top of it; crossing is free. Shorelines are **not** borders. Countryside land costs
   ×3 to cross (and links touching it ×3 in the tree). Sea and ponds are blocked. The river
   costs ×30, more when not crossing square. Placed roads repel parallel neighbors.
 - `route.ts`: A\* with heading in the state: 16 directions and a turn cost. `maxTurn`

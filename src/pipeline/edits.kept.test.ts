@@ -58,7 +58,7 @@ describe('keeping what an edit leaves the same', { timeout: 60_000 }, () => {
   });
   check('a district’s type', 'districts', 0, 1, () => {
     const d = gather(base.tree, 'district').find(x => inIt(x) && gather(x, 'block').length > 5 && gather(x, 'block').length < 80)!;
-    return on(d, { 'district.type': (typeCandidates(d.attrs.terrain as TerrainKind) as Extract<Candidates, { values: unknown }>).values.map(v => String(v.value)).find(v => v !== d.attrs['district.type'] && v !== 'undeveloped')! }, 'u');
+    return on(d, { 'district.type': (typeCandidates(d.attrs.terrain as TerrainKind) as Extract<Candidates, { values: unknown }>).values.map(v => String(v.value)).find(v => v !== d.attrs['district.type'] && v !== 'countryside')! }, 'u');
   });
 });
 

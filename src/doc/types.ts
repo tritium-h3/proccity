@@ -32,6 +32,8 @@ export interface RegionData {
   ground?: GroundSurface;
   /** a centerline, e.g. a river's course from source to mouth */
   course?: Point2[];
+  /** a district's: the cells it grew over, each with its step of density (0–9); `seed`: it grew from this one */
+  cells?: { footprint: MultiPolygon; step: number; seed?: true }[];
   /** a street's piece: the roads it's made of, each with how many of the footprint's polygons are its land, in
    *  order; `points`: its line, where the site doesn't list it (those along sub-districts' borders) */
   along?: { road: string; polys: number; points?: Point2[] }[];

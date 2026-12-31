@@ -40,17 +40,30 @@ The full list of zones is:
 * *UCO* urban core commercial/office mixed use. Ex: office towers with ground-floor commercial.
 * *UCOR* urban core commercial/office/residential mixed use. Ex: multi-use complexes.
 
+### Special zones
+
+Land that's developed and occupied, but not by homes, shops or offices.
+
+* *PK* park. Ex: parks, plazas, squares, playgrounds, sports fields.
+* *CV* civic. Ex: schools, libraries, fire stations, hospitals, places of worship, cemeteries.
+* *UT* utility. Ex: substations, water works, depots.
+* *OS* open space. Ex: woods, meadows, river banks and shores, preserved right-of-way.
+* *AG* agricultural. Ex: fields, orchards, pasture.
+
 ## Zoning districts
 
 The city is divided into districts, each of which is of a district type. Blocks within a zoning district must be of a type valid for that type. The recognized district types are:
 
-* *Rural*: large lots, large centralized commercial. Valid zoning types: LR, LC, LO, MC, MO
-* *Suburban*: large lots, residential. Valid zoning types: LR, LC, LO
-* *Town core*: dense lots, commercial. Valid zoning types: LR, HR, HC, HO, HCR, HCO
-* *Town business district*: growing density. Valid zoning types: HR, HC, HO, HCR, HCO, MR, MC, MO, MCR
-* *Low urban*: high density and mid-height. Valid zoning types: MR, MC, MCR
-* *Urban*: high density and uncapped height. Valid zoning types: MR, MC, MCR, UR, UCR, UCO 
-* *Financial district*: high density, uncapped height, office focus. Valid zoning types: UO, UCO, UCOR
+* *Countryside* (R0): minimally developed, a few houses on a road. Valid zoning types: LR, UT, OS, AG
+* *Rural*: large lots, large centralized commercial. Valid zoning types: LR, LC, LO, MC, MO, PK, CV, UT, OS, AG
+* *Suburban*: large lots, residential. Valid zoning types: LR, LC, LO, PK, CV, UT, OS
+* *Town core*: dense lots, commercial. Valid zoning types: LR, HR, HC, HO, HCR, HCO, PK, CV
+* *Town business district*: growing density. Valid zoning types: HR, HC, HO, HCR, HCO, MR, MC, MO, MCR, PK, CV, UT
+* *Low urban*: high density and mid-height. Valid zoning types: MR, MC, MCR, PK, CV
+* *Urban*: high density and uncapped height. Valid zoning types: MR, MC, MCR, UR, UCR, UCO, PK, CV
+* *Financial district*: high density, uncapped height, office focus. Valid zoning types: UO, UCO, UCOR, PK, CV
+
+OS is also valid in any district along a river bank or a shore.
 
 ## Road categories and zone facing
 
@@ -81,5 +94,10 @@ A block is bordered by roads and natural features. A block is divided into one o
 * *UCR* L C
 * *UCO* L C
 * *UCOR* L C
+* *PK* L C A
+* *CV* L C A; large ones, such as a hospital, C A
+* *UT* C A
+* *OS* L C A, or no road at all: a river bank needn't be reached by one
+* *AG* L C A, or no road at all
 
 A zone without homes (LC, LO, HC, HO, HCO, MC, MO, UO, UCO) is only on a block with a collector or arterial somewhere along it; a block of local roads alone always has homes, perhaps over shops and offices. An MC is like a mall or a grocery: it doesn't belong in a residential neighborhood, except at its border on a larger street. HC, MC and MO lots face only those larger roads.

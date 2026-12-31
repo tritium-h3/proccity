@@ -92,7 +92,7 @@ export const subdistricts: Stage = {
     // 1. Cut.
     interface Piece { parent: RegionNode; id: string; name: string; fp: MultiPolygon; type: Developed; district: string }
     const pieces: Piece[] = [];
-    const superblocks = leaves.filter(n => n.kind === 'superblock' && attr(n, 'district.type') !== 'undeveloped').sort((a, b) => a.id.localeCompare(b.id));
+    const superblocks = leaves.filter(n => n.kind === 'superblock' && attr(n, 'district.type') !== 'countryside').sort((a, b) => a.id.localeCompare(b.id));
     // Each superblock's settings: set on it or above it, else the site's.
     const own = new Map(superblocks.map(sb => [sb.id, settingsAt(k => attr(sb, k), SUBDISTRICTS_NAMES, s) as Settings & { subdistrictSize: number; openLand: number }]));
     for (const sb of superblocks) {

@@ -5,18 +5,15 @@ import { byName } from '../settings.js';
 import { describe, it, expect } from 'vitest';
 import { createSite } from '../../doc/create.js';
 import { ancestry, attachChildren, leaves } from '../../doc/tree.js';
-import type { Override, RegionNode, Settings } from '../../doc/types.js';
+import type { Override, Point2, RegionNode, Settings } from '../../doc/types.js';
 import { checkPartition } from '../../grammar/partition.js';
-import { area, centroid } from '../../grammar/polygon.js';
+import { area, containsPoint } from '../../grammar/polygon.js';
 import { createRng } from '../../pipeline/seeds.js';
 import { defaultsFor, resolveAttr } from '../settings.js';
 import { terrain } from '../terrain/stage.js';
-import { tableViolations } from './fill.js';
-import { buildGraph, isWide, type DistrictInfo } from './graph.js';
-import { allowedOn, budgets, type DistrictType, type TerrainKind } from './rules.js';
+import { allowedOn, RANGE, TYPES, type DistrictType, type TerrainKind } from './rules.js';
 import { districts } from './stage.js';
 import { LARGE_SCALE, SMALL_SCALE } from '../testing.js';
-import { union } from '../../grammar/clipper.js';
 
 const LAND = new Set(['flat', 'slope', 'hills']);
 // Clipper rounds each place a cut crosses a region edge to the millimeter, kinking outlines by
@@ -50,14 +47,11 @@ function run(over: Partial<Settings> = {}, seed = 1, terrainOver: Partial<Settin
   return { tree, regions, out, all, settings };
 }
 
-/** Rebuild the graph from the output, the way a checker would. */
-function check(all: RegionNode[]) {
-  const infos: DistrictInfo[] = all.map(d => ({ footprint: d.geometry.footprint, terrain: d.attrs.terrain as TerrainKind, area: area(d.geometry.footprint), centroid: centroid(d.geometry.footprint) }));
-  const g = buildGraph(infos, 60);
-  const types = all.map(d => d.attrs['district.type'] as DistrictType);
-  const wide = (ids: number[]) => ids.some(i => infos[i].terrain === 'hills') || isWide(union(ids.map(i => infos[i].footprint).flat(), []));
-  return tableViolations(types, g, wide);
-}
+const typeOf = (d: RegionNode) => d.attrs['district.type'] as DistrictType;
+const at = (all: RegionNode[], p: Point2) => all.find(d => containsPoint(d.geometry.footprint, p))!;
+const set = (anchor: Point2, type: string, id = 'o1'): Override => ({ id, stage: 'districts', kind: 'district', anchor, settings: { 'district.type': type }, createdAt: '2026-12-31T00:00:00.000Z' });
+/** a point well inside a cell */
+const inside = (c: { footprint: RegionNode['geometry']['footprint'] }): Point2 => { const ring = c.footprint[0][0]; return [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length]; };
 
 describe('districts stage', () => {
   it('divides every land region and leaves water alone', () => {
@@ -72,27 +66,24 @@ describe('districts stage', () => {
     }
   });
 
-  it('obeys the neighbor table and the terrain', () => {
+  it('has every type, each where the terrain allows it, its cells within its density', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
-      const { all } = run({}, seed);
-      expect(check(all), `seed ${seed}`).toEqual([]);
-      for (const d of all) expect(allowedOn(d.attrs['district.type'] as DistrictType, d.attrs.terrain as TerrainKind), `seed ${seed} ${d.id}`).toBe(true);
+      const { all, out } = run({}, seed);
+      expect(out.data!.get('site')!.stats!.missing, `seed ${seed}`).toBe(0);
+      expect(new Set(all.map(typeOf)), `seed ${seed}`).toEqual(new Set(TYPES));
+      for (const d of all) {
+        expect(allowedOn(typeOf(d), d.attrs.terrain as TerrainKind), `seed ${seed} ${d.id}`).toBe(true);
+        expect(d.data!.cells!.length).toBeGreaterThan(0);
+        for (const c of d.data!.cells!) expect(RANGE[typeOf(d)], `seed ${seed} ${d.id}`).toContain(c.step);
+      }
     }
   });
 
-  it('has a financial main center, countryside, and budgets kept', () => {
+  it('has one downtown, small', () => {
     for (const seed of [1, 2, 3]) {
-      const { all, out } = run({}, seed);
-      const mains = all.filter(d => d.attrs.anchor === 'main');
-      expect(mains, `seed ${seed}`).toHaveLength(1);
-      expect(mains[0].attrs['district.type']).toBe('financial');
-      expect(all.some(d => d.attrs['district.type'] === 'rural')).toBe(true);
-      const land = all.reduce((s, d) => s + area(d.geometry.footprint), 0);
-      const overflows = out.data!.get('site')!.stats!.overflows;
-      const share: Record<string, number> = {};
-      for (const d of all) if (!d.attrs.anchor) share[d.attrs['district.type'] as string] = (share[d.attrs['district.type'] as string] ?? 0) + area(d.geometry.footprint) / land;
-      const maxDistrict = Math.max(...all.map(d => area(d.geometry.footprint))) / land;
-      for (const [t, s] of Object.entries(share)) expect(s, `seed ${seed} ${t}`).toBeLessThanOrEqual(budgets(0.5)[t as DistrictType] + overflows * maxDistrict + 1e-9);
+      const { all } = run({}, seed), core = all.filter(d => typeOf(d) === 'financial'), land = all.reduce((s, d) => s + area(d.geometry.footprint), 0);
+      expect(core.map(d => d.attrs.anchor), `seed ${seed}`).toEqual(['main']);
+      expect(area(core[0].geometry.footprint) / land, `seed ${seed}`).toBeLessThan(0.045);
     }
   });
 
@@ -107,42 +98,31 @@ describe('districts stage', () => {
     expect(types(1)).not.toEqual(types(2));
   });
 
-  it('pins a district type from an override and refuses dense types on slopes', () => {
-    const { all } = run();
-    const target = all.find(d => d.attrs.terrain === 'flat' && d.attrs['district.type'] !== 'rural' && !d.attrs.anchor)!;
-    const o: Override = { id: 'o1', stage: 'districts', kind: 'district', anchor: centroid(target.geometry.footprint), settings: { 'district.type': 'rural' }, createdAt: '2026-11-23T00:00:00.000Z' };
-    const pinned = run({}, 1, {}, [o]).all.find(d => d.id === target.id)!;
-    expect(pinned.attrs['district.type']).toBe('rural');
-    // On a slope a dense type isn't a candidate: the kernel drops it, and reports it.
-    const slope = all.find(d => d.attrs.terrain === 'slope')!;
-    const at = (t: string, id: string): Override => ({ ...o, id, anchor: centroid(slope.geometry.footprint), settings: { 'district.type': t } });
-    const tree = withTerrain({}, 1);
-    const kernel = cityKernel({ tree, overrides: [at('financial', 'o2')], seed: 0 });
-    const settings = { ...defaultsFor(districts.settings), ...SMALL_SCALE.districts } as Settings;
-    const out = [...districts.run({ tree, leaves: leaves(tree), settings, rng: createRng(8), attr: (n, k) => resolveAttr(ancestry(tree, n.id), k, settings), overridesForStage: [], kernel }).children.values()].flat();
-    expect(out.find(d => d.id === slope.id)!.attrs['district.type']).not.toBe('financial');
-    expect(kernel.report()).toMatchObject([{ override: 'o2', own: true, missed: 1, held: 0 }]);
-    const ok = run({}, 1, {}, [at('suburban', 'o3')]).all.find(d => d.id === slope.id)!;
-    expect(ok.attrs['district.type']).toBe('suburban');
+  it('takes a type set on a cell as a seed, and leaves the far side of the city alone', () => {
+    const { all } = run(), cells = all.flatMap(d => d.data!.cells!.map(c => ({ d, p: inside(c), c }))).filter(({ c, p }) => containsPoint(c.footprint, p));
+    const pick = cells.find(({ d }) => typeOf(d) === 'suburban' && d.attrs.terrain === 'flat')!;
+    const after = run({}, 1, {}, [set(pick.p, 'financial')]).all;
+    expect(typeOf(at(after, pick.p))).toBe('financial');
+    const moved = cells.filter(({ d, p }) => typeOf(at(after, p)) !== typeOf(d));
+    expect(moved.length).toBeLessThan(0.4 * cells.length);
+    const far = Math.max(...cells.map(({ p }) => Math.hypot(p[0] - pick.p[0], p[1] - pick.p[1])));
+    expect(moved.filter(({ p }) => Math.hypot(p[0] - pick.p[0], p[1] - pick.p[1]) > 0.75 * far).length).toBeLessThanOrEqual(2);
   });
 
-  it('changes only the pinned district when the new type obeys the rules', () => {
-    const { all } = run();
-    const types = all.map(d => d.attrs['district.type'] as DistrictType);
-    let pick: { i: number; t: DistrictType } | null = null;
-    for (let i = 0; i < all.length && !pick; i++) {
-      if (all[i].attrs.anchor) continue;
-      for (const t of ['rural', 'suburban', 'town-core'] as DistrictType[]) {
-        if (t === types[i] || !allowedOn(t, all[i].attrs.terrain as TerrainKind)) continue;
-        const trial = all.map((d, j) => (j === i ? { ...d, attrs: { ...d.attrs, 'district.type': t } } : d));
-        if (!check(trial).length) { pick = { i, t }; break; }
-      }
-    }
-    expect(pick).not.toBeNull();
-    const target = all[pick!.i];
-    const o: Override = { id: 'o2', stage: 'districts', kind: 'district', anchor: centroid(target.geometry.footprint), settings: { 'district.type': pick!.t }, createdAt: '2026-11-23T00:00:00.000Z' };
-    const after = run({}, 1, {}, [o]).all;
-    after.forEach((d, j) => expect(d.attrs['district.type'], d.id).toBe(j === pick!.i ? pick!.t : types[j]));
+  it('takes two seeds in what was one district', () => {
+    const { all } = run(), d = all.find(x => x.data!.cells!.length > 2 && x.attrs.terrain === 'flat')!, [a, , b] = d.data!.cells!.map(inside);
+    const after = run({}, 1, {}, [set(a, 'rural', 'o1'), set(b, 'urban', 'o2')]).all;
+    expect([typeOf(at(after, a)), typeOf(at(after, b))]).toEqual(['rural', 'urban']);
+  });
+
+  it('refuses dense types on slopes, and says so', () => {
+    const { all } = run(), slope = all.find(d => d.attrs.terrain === 'slope')!, p = inside(slope.data!.cells![0]), tree = withTerrain({}, 1);
+    const kernel = cityKernel({ tree, overrides: [set(p, 'financial', 'o2')], seed: 0 });
+    const settings = { ...defaultsFor(districts.settings), ...SMALL_SCALE.districts } as Settings;
+    const out = [...districts.run({ tree, leaves: leaves(tree), settings, rng: createRng(8), attr: (n, k) => resolveAttr(ancestry(tree, n.id), k, settings), overridesForStage: [], kernel }).children.values()].flat();
+    expect(typeOf(at(out, p))).not.toBe('financial');
+    expect(kernel.report()).toMatchObject([{ override: 'o2', own: true, missed: 1, held: 0 }]);
+    expect(typeOf(at(run({}, 1, {}, [set(p, 'suburban', 'o3')]).all, p))).toBe('suburban');
   });
 
   it('survives extremes with the partition intact', () => {
@@ -155,8 +135,7 @@ describe('districts stage', () => {
       for (const r of regions.filter(rr => LAND.has(rr.kind))) {
         expect(partition(r, out.children.get(r.id) ?? []), JSON.stringify([over, terr])).toEqual([]);
       }
-      const v = check(all);
-      expect(v.map(([a, b]) => `${all[a].id}:${all[a].attrs['district.type']}/${all[a].attrs.terrain} ${all[b].id}:${all[b].attrs['district.type']}/${all[b].attrs.terrain}`), JSON.stringify([over, terr])).toEqual([]);
+      expect(all.length).toBeGreaterThan(0);
     }
   }, 120_000);
 
@@ -169,7 +148,6 @@ describe('districts stage', () => {
       const all = [...districts.run({ tree, leaves: leaves(tree), settings: ds, rng: createRng(seed * 7 + 1), attr: () => undefined, overridesForStage: [] }).children.values()].flat();
       const small = run({}, seed).all;
       expect(Math.abs(all.length - small.length), `seed ${seed}: ${all.length} vs ${small.length}`).toBeLessThanOrEqual(0.25 * small.length);
-      expect(check(all), `seed ${seed}`).toEqual([]);
       expect(all.filter(d => d.attrs.anchor === 'main').map(d => d.attrs['district.type'])).toEqual(['financial']);
     }
   }, 120_000);

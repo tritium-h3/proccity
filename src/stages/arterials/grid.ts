@@ -8,7 +8,7 @@
 import type { GroundSurface, MultiPolygon, Point2 } from '../../doc/types.js';
 
 export const LAND = 0, HILLS = 1, RIVER = 2, BLOCKED = 3, WILD = 4;
-/** Ground a road may run on. WILD is Undeveloped land other than hills. */
+/** Ground a road may run on. WILD is Countryside land other than hills. */
 export const isUsable = (k: number) => k === LAND || k === HILLS || k === WILD;
 
 export interface Grid {
@@ -24,7 +24,7 @@ export interface Grid {
   road: Float32Array; roadNormal: Float32Array;
   /** m to the nearest water edge (land cells), and that edge's normal */
   bank: Float32Array; bankNormal: Float32Array;
-  /** m to the nearest Undeveloped land (other cells), recorded out to GridScale.wildReach */
+  /** m to the nearest Countryside land (other cells), recorded out to GridScale.wildReach */
   wild: Float32Array;
   /** distances the costs use (m), scaled with the city: see GridScale */
   band: number; edgeScale: number; roadReach: number; bankExtra: number;
@@ -32,7 +32,7 @@ export interface Grid {
 /** Distances that scale with the city. Defaults are the 2 km-scale values (20 m cells). */
 export interface GridScale {
   band?: number; edgeScale?: number; roadReach?: number; riverReach?: number; bankExtra?: number;
-  /** how far from water and Undeveloped land distances are recorded (default: band) */
+  /** how far from water and Countryside land distances are recorded (default: band) */
   bankReach?: number; wildReach?: number;
 }
 export interface GridInput {
@@ -45,7 +45,7 @@ export interface GridInput {
    *  one costs, so bands don't spill lengthwise over water (they became long "bridges" along
    *  the river) or hug the edge of the map; crossing is free */
   water?: MultiPolygon;
-  /** Undeveloped districts (hills included): costly to cross, and kept clear of road ends */
+  /** Countryside districts (hills included): costly to cross, and kept clear of road ends */
   wild?: MultiPolygon[];
   /** border segments to leave out, e.g. the site's own edge (roads hugged it) */
   skipSegment?(a: Point2, b: Point2): boolean;
@@ -62,7 +62,7 @@ const EDGE_SCALE = 125;   // m: about half a district; cost rises gently toward 
 const CORRIDOR = 0.75;
 const ROAD_REACH = 160;   // m: how far a placed road's influence is recorded (≥ max usable width)
 const RIVER_REACH = 100;  // m: river cells are never farther than this from a bank
-// Undeveloped land (hills included) costs this much more to cross: roads still cross it when
+// Countryside land (hills included) costs this much more to cross: roads still cross it when
 // it's the way, but at 1× (1.5× on hills) 8–14% of the network ran through it.
 const WILD_COST = 3;
 
