@@ -36,7 +36,7 @@ const partAt = (d: CityDoc, x: BlockSide) => streetParts(d.tree, x.road.home).bl
 let placer: Placer, all: { b: BlockSide; things: Standing[]; wires: Wire[] }[];
 
 beforeAll(() => {
-  const d: CityDoc = { ...createCityDoc({ name: 'd', seed: 4, now: 'n', id: 'o', size: 5000, stages: CITY }), generatedThrough: LAST };
+  const d: CityDoc = { ...createCityDoc({ name: 'd', seed: 8, now: 'n', id: 'o', size: 5000, stages: CITY }), generatedThrough: LAST };
   doc = { ...d, tree: generate({ doc: d, fromStage: 0, stages: CITY }).tree };
   walk(doc.tree, n => { if (n.kind === 'district') types.set(n.id, String(n.attrs['district.type'])); });
   placer = placerOf(doc);
@@ -53,7 +53,7 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
   });
   it('stores what each district and street drew, and nothing on a block side', () => {
     const f = furnitureOf(doc.tree)!;
-    let districts = 0; walk(doc.tree, n => { if (n.kind === 'district') { districts++; expect(f.districts[n.id]['curbside.trees']).toBe(['rural', 'undeveloped'].includes(String(n.attrs['district.type'])) ? false : undefined); } });
+    let districts = 0; walk(doc.tree, n => { if (n.kind === 'district') { districts++; expect(f.districts[n.id]['curbside.trees']).toBe(['rural', 'countryside'].includes(String(n.attrs['district.type'])) ? false : undefined); } });
     expect(Object.keys(f.districts)).toHaveLength(districts);
     expect(f.sides).toEqual({});
     expect(JSON.stringify(f).length).toBeLessThan(40_000);
@@ -61,7 +61,7 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
   it('lines the big streets with trees, some collectors and few local roads', () => {
     const lined: Record<string, [number, number]> = { A: [0, 0], C: [0, 0], L: [0, 0] };
     for (const { b, things } of all) {
-      if (['rural', 'undeveloped'].includes(typeOf(b)!) || b.side === 'median' || b.link.b - b.link.a < 50) continue;
+      if (['rural', 'countryside'].includes(typeOf(b)!) || b.side === 'median' || b.link.b - b.link.a < 50) continue;
       const k = lined[b.road.category];
       k[1]++; if (things.some(s => s.kind === 'tree')) k[0]++;
     }

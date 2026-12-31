@@ -14,7 +14,7 @@ const sum = (v: number[]) => v.reduce((a, b) => a + b, 0), mean = (v: number[]) 
 
 /** One process a city, a few at a time: each takes a core and over a gigabyte. */
 async function measureAll(seeds: number[]): Promise<Measured[]> {
-  const out: Measured[] = [], left = [...seeds], at = Math.max(1, Math.min(seeds.length, Math.floor(availableParallelism() / 2), Math.floor(freemem() / 2e9)));
+  const out: Measured[] = [], left = [...seeds], at = Math.max(1, Math.min(seeds.length, Math.floor(availableParallelism() * 0.65), Math.floor(freemem() / 2e9)));
   const one = (seed: number) => new Promise<Measured>((ok, bad) => {
     const p = spawn(process.execPath, [...process.execArgv, process.argv[1], '--seed', String(seed)], { stdio: ['ignore', 'pipe', 'inherit'] }), text: Buffer[] = [];
     p.stdout.on('data', d => text.push(d));
@@ -35,8 +35,8 @@ const share = (a: number, b: number) => (b ? a / b : 0);
 const FIGURES: { group: string; figures: Figure[] }[] = [
   { group: 'Land', figures: [
     { name: 'Empty land', of: m => share(landFor(m, 'empty'), m.land), show: percent, want: 'none' },
-    { name: 'Empty, in Undeveloped districts', of: m => share(m.uses.undeveloped.empty, m.land), show: percent },
-    { name: 'Empty, inside other districts', of: m => share(landFor(m, 'empty') - m.uses.undeveloped.empty, m.land), show: percent },
+    { name: 'Empty, in Countryside districts', of: m => share(m.uses.countryside.empty, m.land), show: percent },
+    { name: 'Empty, inside other districts', of: m => share(landFor(m, 'empty') - m.uses.countryside.empty, m.land), show: percent },
     { name: 'Parks and services', of: m => share(landFor(m, 'parks'), m.land), show: percent, want: 'some, everywhere' },
     { name: 'Spare ground in town', of: m => share(landFor(m, 'spare'), m.land), show: percent },
     { name: 'Streets', of: m => share(landFor(m, 'streets'), m.land), show: percent },
@@ -44,7 +44,7 @@ const FIGURES: { group: string; figures: Figure[] }[] = [
   ] },
   { group: 'Density', figures: [
     { name: 'Borders that are cliffs', of: m => share(sum(m.jumps.slice(CLIFF)), sum(m.jumps.slice(1))), show: percent, want: 'few' },
-    { name: 'Downtown’s border that’s empty', of: m => share(m.downtown.undeveloped, sum(Object.values(m.downtown))), show: percent, want: 'none' },
+    { name: 'Downtown’s border that’s empty', of: m => share(m.downtown.countryside, sum(Object.values(m.downtown))), show: percent, want: 'none' },
   ] },
   { group: 'People', figures: [
     { name: 'Residents', of: residents, show: count },

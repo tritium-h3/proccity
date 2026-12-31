@@ -59,7 +59,7 @@ describe('fences', () => {
 
   it('stand once along every line of a city, each on its own lot’s strip', () => {
     let strips = 0, meters = 0, twice = 0, off = 0;
-    walk(smallCity().tree, block => {
+    walk(smallCity(2).tree, block => {
       if (block.kind !== 'block') return;
       const all: { lot: string; x: ReturnType<typeof lineOf> }[] = [];
       const each = (l: RegionNode) => { for (const c of l.children) for (const s of c.data?.barrier?.strips ?? []) {

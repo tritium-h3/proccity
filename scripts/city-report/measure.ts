@@ -76,7 +76,7 @@ export function measure(seed: number): Measured {
     const fp = n.geometry.footprint, ha = () => area(fp) / HA, add = (u: LandUse) => { out.uses[type][u] += ha(); };
     if (WATER.has(n.kind)) { out.map.shapes.push(shape(fp, 'water')); return; }
     if (n.kind === 'district') { type = n.attrs['district.type'] as DistrictType; districts.push({ fp, type }); }
-    const step = n.kind === 'subdistrict' ? Number(n.attrs['subdistrict.step']) : n.kind === 'district' && type === 'undeveloped' ? 0 : null;
+    const step = n.kind === 'subdistrict' ? Number(n.attrs['subdistrict.step']) : n.kind === 'district' && type === 'countryside' ? 0 : null;
     if (step !== null) { dense.push({ fp, step }); out.steps[step] += ha(); }
     if (STREETS.has(n.kind)) { add('streets'); return; }
     if (n.kind === 'open') { add('spare'); return; }
@@ -93,11 +93,11 @@ export function measure(seed: number): Measured {
       }
       return;
     }
-    if (!n.children.length) { if (n.kind !== 'site') add(step === 0 || type === 'undeveloped' ? 'empty' : 'spare'); return; }
+    if (!n.children.length) { if (n.kind !== 'site') add(step === 0 || type === 'countryside' ? 'empty' : 'spare'); return; }
     // (a piece's children cover it)
     for (const c of n.children) visit(c, type, zone);
   };
-  visit(tree, 'undeveloped');
+  visit(tree, 'countryside');
   out.land = TYPES.reduce((t, k) => t + LAND_USES.reduce((s, u) => s + out.uses[k][u], 0), 0);
   out.refused = (countsOf(tree, 'layout').empty ?? 0) + (countsOf(tree, 'layout').unusable ?? 0);
   const stats = tree.data?.stats ?? {};

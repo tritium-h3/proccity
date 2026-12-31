@@ -1,7 +1,7 @@
-// Cuts a terrain region into k districts of similar size. Seeds are spread by farthest-point
+// Cuts a piece of land into k of similar size. Seeds are spread by farthest-point
 // sampling, then relaxed (Lloyd) so the pieces even out, then their Voronoi cells are clipped
 // to the region. A cell clipped by a concave region can fall into several parts; the stray
-// parts join the neighboring piece they share the most boundary with, so every district is
+// parts join the neighboring piece they share the most boundary with, so every one is
 // one polygon.
 
 import { Delaunay } from 'd3-delaunay';
@@ -34,7 +34,8 @@ export function cutRegion(fp: MultiPolygon, k: number, rng: () => number): Multi
   if (k <= 1) return [fp];
   const b = bounds(fp);
   const candidates: Point2[] = [];
-  for (let tries = 0; candidates.length < CANDIDATES && tries < CANDIDATES * 50; tries++) {
+  const many = Math.max(CANDIDATES, 8 * k);
+  for (let tries = 0; candidates.length < many && tries < many * 50; tries++) {
     const p: Point2 = [b.minX + rng() * (b.maxX - b.minX), b.minZ + rng() * (b.maxZ - b.minZ)];
     if (containsPoint(fp, p)) candidates.push(p);
   }

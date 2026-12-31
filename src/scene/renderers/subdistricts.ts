@@ -6,12 +6,9 @@ import type { Developed } from '../../stages/blocks/rules.js';
 import { STEPS } from '../../stages/subdistricts/rules.js';
 import { addBridges, ASPHALT, COLLECTOR } from './arterials.js';
 import type { StageRenderer } from './index.js';
-import { DISTRICT_COLOR, passOf, rgbaOf, tintedTerrain, type Rgba } from './tint.js';
+import { DISTRICT_COLOR, paleness, passOf, rgbaOf, tintedTerrain, towardWhite } from './tint.js';
 
 const ALPHA = 0.85;
-const PALEST = 0.55; // share of white mixed into a type's sparsest level
-
-const towardWhite = ([r, g, b, a]: Rgba, k: number): Rgba => [r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k, a].map(Math.round) as Rgba;
 
 export const renderSubdistricts: StageRenderer = (nodes, ctx) => addBridges(tintedTerrain(ctx, (n, above) => {
   // (as the arterials view; the streets later stages lay inside aren't shown)
@@ -21,6 +18,5 @@ export const renderSubdistricts: StageRenderer = (nodes, ctx) => addBridges(tint
   if (n.kind !== 'subdistrict') return [];
   const t = above.find(x => x.kind === 'district')?.attrs['district.type'] as Developed, step = Number(n.attrs['subdistrict.step']), hex = DISTRICT_COLOR[t];
   if (step === 0 || !hex) return [];
-  const levels = STEPS[t], i = Math.max(0, levels.indexOf(step));
-  return [{ footprint: n.geometry.footprint, rgba: towardWhite(rgbaOf(hex, ALPHA), levels.length > 1 ? (PALEST * i) / (levels.length - 1) : 0), pass: passOf(n) }];
+  return [{ footprint: n.geometry.footprint, rgba: towardWhite(rgbaOf(hex, ALPHA), paleness(STEPS[t], step)), pass: passOf(n) }];
 }, nodes[0]?.stage), ctx);

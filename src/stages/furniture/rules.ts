@@ -63,7 +63,7 @@ const BY_TYPE: Record<string, Look> = {
   'town-core': { shape: { round: 1 }, trees: [15, 18], lights: 'along', style: 'old-fashioned', apart: [18, 22] },
   suburban: { shape: { round: 0.65, cone: 0.35 }, trees: [18, 22], lights: 'along', style: 'plain', apart: [42, 48] },
   rural: { shape: { round: 1 }, trees: null, lights: 'junctions', style: 'plain', apart: [42, 48] },
-  undeveloped: { shape: { round: 1 }, trees: null, lights: 'along', style: 'plain', apart: [42, 48] },
+  countryside: { shape: { round: 1 }, trees: null, lights: 'along', style: 'plain', apart: [42, 48] },
 };
 
 const pick = (name: string, w: Record<string, number>): Candidates => {

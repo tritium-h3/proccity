@@ -16,9 +16,8 @@ import { rasterize } from '../rasterize.js';
 import type { Changed, RenderContext, Rendered } from './index.js';
 import { buildTerrain } from './terrain.js';
 
-export const DISTRICT_COLOR: Record<DistrictType, string | null> = {
-  undeveloped: null,
-  rural: '#c9b458', suburban: '#8fbf6a', 'town-core': '#d9884a', 'town-business': '#e0a03c',
+export const DISTRICT_COLOR: Record<DistrictType, string> = {
+  countryside: '#b7c69a', rural: '#c9b458', suburban: '#8fbf6a', 'town-core': '#d9884a', 'town-business': '#e0a03c',
   'low-urban': '#c86a8a', urban: '#a04aa8', financial: '#4a5ad0',
 };
 
@@ -28,6 +27,13 @@ export const rgbaOf = (hex: string, alpha: number): Rgba => {
   const v = parseInt(hex.slice(1), 16);
   return [v >> 16, (v >> 8) & 255, v & 255, Math.round(alpha * 255)];
 };
+
+/** Paler, by the share of white mixed in. */
+export const towardWhite = ([r, g, b, a]: Rgba, k: number): Rgba => [r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k, a].map(Math.round) as Rgba;
+/** share of white mixed into a type's sparsest land */
+const PALEST = 0.55;
+/** How pale land is at a step of its type's range, densest first. */
+export const paleness = (range: number[], step: number) => (range.length > 1 ? (PALEST * Math.max(0, range.indexOf(step))) / (range.length - 1) : 0);
 
 /** What a view paints for a piece, which lies in `above` (from the site down). */
 export type Paints = (n: RegionNode, above: readonly RegionNode[]) => Painted[];

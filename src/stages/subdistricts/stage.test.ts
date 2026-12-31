@@ -35,7 +35,7 @@ describe('sub-districts stage', () => {
     let developed = 0;
     walk(tree, n => {
       if (n.kind !== 'superblock') return;
-      if (typeOf(tree, n) === 'undeveloped') { expect(n.children, n.id).toHaveLength(0); return; }
+      if (typeOf(tree, n) === 'countryside') { expect(n.children, n.id).toHaveLength(0); return; }
       developed++;
       expect(n.children.length, n.id).toBeGreaterThan(0);
       const check = checkPartition(n.geometry, n.children.map(k => k.geometry), 1e-4);

@@ -64,6 +64,12 @@ export function overrideOn(doc: CityDoc, node: RegionNode, key: string, piece?: 
     o.stage === node.stage && o.kind === node.kind && o.piece === piece && key in o.settings && containsPoint(node.geometry.footprint, o.anchor));
 }
 
+/** Whether two points on a piece are one place to declare something: a district's cells are places of their own. */
+export function samePlace(node: RegionNode, a: Point2, b: Point2): boolean {
+  const at = (p: Point2) => node.data?.cells?.findIndex(c => containsPoint(c.footprint, p)) ?? 0;
+  return at(a) === at(b);
+}
+
 /** The rename on a region: for a street, the newest on any of its pieces (a
  *  rename names the whole street). */
 export function renameFor(doc: CityDoc, node: RegionNode): Override | undefined {
@@ -397,7 +403,7 @@ export function useCityEditor() {
         s.overrides = strip(s.overrides, new Set([...cleared, ...(moved ? [moved] : [])].map(o => o.id)));
         if (site) { if (value === undefined) delete s.parameters[name]; else s.parameters[name] = value; }
         else if (value === undefined) { if (existing) s.overrides = strip(s.overrides, new Set([existing.id])); }
-        else if (existing) { const o = s.overrides.find(x => x.id === existing.id)!; o.settings = { ...o.settings, [name]: value }; o.createdAt = now(); }
+        else if (existing && (name !== 'district.type' || samePlace(node, existing.anchor, anchor))) { const o = s.overrides.find(x => x.id === existing.id)!; o.settings = { ...o.settings, [name]: value }; o.createdAt = now(); }
         else s.overrides.push({ id: uuid(), stage: node.stage, kind: node.kind, anchor, ...(piece ? { piece } : {}), settings: { [name]: value }, createdAt: now() });
       }, coalesceKey);
       if (cleared.length) {

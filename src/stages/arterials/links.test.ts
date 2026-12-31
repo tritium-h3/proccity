@@ -21,15 +21,15 @@ describe('chooseLinks', () => {
     expect(r.leaves).toEqual([]);
   });
 
-  it('drops Undeveloped leaves from the tree', () => {
-    // 2 is Undeveloped and hangs off 1.
+  it('drops Countryside leaves from the tree', () => {
+    // 2 is Countryside and hangs off 1.
     const cands = [border(0, 1, 1), border(1, 2, 1), border(0, 3, 1), border(3, 1, 2)];
     const r = chooseLinks(4, [true, true, false, true], cands, { exits: 0, redundancy: 0 });
     expect(degrees(4, cands, r.chosen)[2]).toBe(0);
   });
 
-  it('never leaves an Undeveloped district with exactly one link', () => {
-    // 0 and 2 are developed and only meet through Undeveloped 1; 0 also meets 3.
+  it('never leaves an Countryside district with exactly one link', () => {
+    // 0 and 2 are developed and only meet through Countryside 1; 0 also meets 3.
     const cands = [border(0, 1, 1), border(1, 2, 1), border(0, 3, 1), border(2, 3, 9), border(1, 3, 3)];
     for (const red of [0, 0.5, 1]) {
       const r = chooseLinks(4, [true, false, true, true], cands, { exits: 0, redundancy: red });
@@ -38,8 +38,8 @@ describe('chooseLinks', () => {
     }
   });
 
-  it('passes through Undeveloped land to save a developed leaf', () => {
-    // 2 can only be reached through Undeveloped 1, and 0-1 is its only way on.
+  it('passes through Countryside land to save a developed leaf', () => {
+    // 2 can only be reached through Countryside 1, and 0-1 is its only way on.
     const cands = [border(0, 2, 1), border(2, 1, 1), border(1, 0, 1)];
     const r = chooseLinks(3, [true, false, true], cands, { exits: 0, redundancy: 0 });
     const d = degrees(3, cands, r.chosen);
@@ -97,7 +97,7 @@ describe('chooseLinks', () => {
   });
 
   it('places each link at most once, even when the clean-up drops links', () => {
-    // 0 developed hangs off Undeveloped 1, whose only other way is to developed 2, a dead end
+    // 0 developed hangs off Countryside 1, whose only other way is to developed 2, a dead end
     // too: the clean-up drops links, and the leaf fix must not keep re-adding them.
     const rng = createRng(7);
     for (let trial = 0; trial < 300; trial++) {

@@ -15,7 +15,7 @@ const step = (g: ReturnType<typeof grid>, x: number, z: number, h: number) => {
 };
 
 describe('stepCost', () => {
-  it('charges more to cross Undeveloped land', () => {
+  it('charges more to cross Countryside land', () => {
     expect(step(grid({ kindAt: () => WILD }), 105, 105, E)).toBeGreaterThan(2 * step(grid(), 105, 105, E));
   });
 
@@ -115,7 +115,7 @@ describe('buildGrid', () => {
     expect(g.borderFootZ[c]).toBeCloseTo(105);
   });
 
-  it('measures the distance to Undeveloped land, zero inside it', () => {
+  it('measures the distance to Countryside land, zero inside it', () => {
     const g = buildGrid({ bounds: { minX: 0, minZ: 0, size: 400 }, elevAt: () => 0, kindAt: () => LAND, districts: [], wild: [rect(200, 0, 400, 400)] }, 10, { wildReach: 100 });
     expect(g.wild[cellOf(g, 255, 105)]).toBe(0);
     expect(g.wild[cellOf(g, 155, 105)]).toBeCloseTo(45);

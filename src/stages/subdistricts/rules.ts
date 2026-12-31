@@ -4,14 +4,11 @@
 // letter and its step (F9); 0 is Undeveloped (U0). Its name is the type and a level word.
 // Design: docs/superpowers/specs/2026-11-27-subdistricts-design.md
 
-import { TYPE_LABEL, type DistrictType } from '../districts/rules.js';
+import { middle, RANGE, TYPE_LABEL, type DistrictType } from '../districts/rules.js';
 import type { Developed } from '../blocks/rules.js';
 import type { Candidates } from '../../levels/types.js';
 
-export const STEPS: Record<Developed, number[]> = {
-  rural: [1], suburban: [4, 3, 2], 'town-core': [5, 4], 'town-business': [6, 5],
-  'low-urban': [7, 6, 5], urban: [8, 7, 6], financial: [9, 8],
-};
+export const STEPS: Record<Developed, number[]> = RANGE;
 
 /** The steps a sub-district may be declared: its type's, or 0, left undeveloped. */
 export const stepCandidates = (t: Developed): Candidates => ({ values: [0, ...STEPS[t]].map(value => ({ value })) });
@@ -27,12 +24,8 @@ export const OPEN: Record<Developed, number> = {
   rural: 0.5, suburban: 0.35, 'town-core': 0.15, 'town-business': 0.1, 'low-urban': 0.1, urban: 0.08, financial: 0,
 };
 
-/** A type's density in the implied field: the middle of its range. Undeveloped land is 0. */
-export function nominal(t: DistrictType): number {
-  if (t === 'undeveloped') return 0;
-  const r = STEPS[t];
-  return (r[0] + r[r.length - 1]) / 2;
-}
+/** A type's usual density. */
+export const nominal = (t: DistrictType): number => middle(t);
 
 export const codeOf = (t: Developed, step: number) => `${LETTER[t]}${step}`;
 

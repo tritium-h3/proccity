@@ -12,7 +12,7 @@ import { alongOf } from './sides.js';
 
 /** May a zone go on a block of this district facing these roads? */
 export const zoneFits = (t: DistrictType, faces: Category[], z: Zone) =>
-  t !== 'undeveloped' && DISTRICT_ZONES[t].includes(z) && FACES[z].some(c => faces.includes(c));
+  t !== 'countryside' && DISTRICT_ZONES[t].includes(z) && FACES[z].some(c => faces.includes(c));
 
 /** the share of a block's outline such lots need: more than its short end, or they're a few with empty land behind (43% of it) */
 const LINED = 0.25;

@@ -52,9 +52,11 @@ export function numberSides(blocks: OutlineSide[][], routes: Map<string, Numbere
     for (let i = 1; i < runs.length; i++) if (runs[i].from < runs[i - 1].to) { const m = Math.min(runs[i].to, Math.max(runs[i - 1].from, (runs[i].from + runs[i - 1].to) / 2)); runs[i - 1].to = m; runs[i].from = m; }
     let last = -1;
     for (const { sides, from, to, count } of runs) {
-      const own = (n: number) => (n % 2 === odd ? n : n + 1), first = Math.max(own(count.at(from)), own(last + 1), odd ? 1 : 2), rooms = Math.ceil(Math.max(0, to - from) / NARROW);
+      // (room for all it has along the street, however little of the stretch is left it)
+      const ends = sides.flatMap(x => [x.a, x.b]), lo = Math.min(...ends), hi = Math.max(...ends), front = Math.min(hi - lo, sides.reduce((l, { s }) => l + Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]), 0));
+      const own = (n: number) => (n % 2 === odd ? n : n + 1), first = Math.max(own(count.at(from)), own(last + 1), odd ? 1 : 2), rooms = Math.ceil(Math.max(front, to - from) / NARROW);
       last = Math.max(own(count.at(to)), first + 2 * rooms);
-      const at = (d: number) => first + 2 * Math.round(((to > from ? Math.min(1, Math.max(0, (d - from) / (to - from))) : 0) * (last - first)) / 2);
+      const at = (d: number) => first + 2 * Math.round(((hi > lo ? (d - lo) / (hi - lo) : 0) * (last - first)) / 2);
       for (const { s, a, b } of sides) s.numbers = [at(a), at(b)];
     }
   }
