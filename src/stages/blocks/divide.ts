@@ -40,7 +40,7 @@ export interface DivideCtx {
   roads: RoadIndex;
   /** junctions already on each road, shared by every context like `roads` */
   junctions: Junctions;
-  /** is p on the superblock's outline against open land (water, Undeveloped land, the site edge)? */
+  /** is p on the superblock's outline against open land (water, Countryside, the site edge)? */
   openAt: (p: Point2) => boolean;
   /** the road whose leftover land is there: a street ending on it carries on over it, to the roadway */
   vergeAt?: (p: Point2) => RoadLine | null;
@@ -242,7 +242,7 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
     return !!b;
   }
 
-  /** The best of these cuts. A road may end on open land (water, Undeveloped land, the site edge),
+  /** The best of these cuts. A road may end on open land (water, Countryside, the site edge),
    *  so the city's outskirts stay rough, but at least one end must meet a road. An end on any
    *  other roadless edge turns and follows it inside the piece to the nearest road. A cut from
    *  road to road wins outright; otherwise the cheapest, an open end counting as `OPEN_COST`

@@ -1,25 +1,19 @@
 # Sub-districts
 
-**`stages/subdistricts/`:** density within districts. The owner wants gradients (density
-spreading out over an area, stepping partway at an edge) and open land appearing as the city
-thins, but **no core-to-edge gradient and no rings**: density comes from neighboring districts
-only. Each developed superblock over 1.5 × Sub-district size (150 ha) is cut (the districts'
-Voronoi, `districts/cut.ts`) into sub-districts, each with a density **step** or Undeveloped.
+**`stages/subdistricts/`:** each developed superblock is divided into **its share of the cells its district grew over** (`pieces.ts`), and
+each piece has its cell's density **step**. So the density a person sees on the district map is the density that's built. What an arterial cuts off
+too small to stand alone (under 0.3 of the usual cell) joins the piece it shares most border with; a cell over 1.5 × Sub-district size (150 ha) is cut.
 - `rules.ts`: the **ladder**, steps 1 (sparsest) to 9 (densest), one scale for every type (`RANGE`, the districts'); each
   type covers a few (its levels, level 1 densest: Financial 9–8, Rural 1 only). Codes are the
-  type's letter and the step (**F9**; **U0** is an Undeveloped piece of an Urban district), names
-  the type and a level word (**Financial High**). A step sets **spacing only** (block size,
-  collector spacing, and later lot size together with the zone); buildings follow the zone.
-- `field.ts`: the density field: that of the cells each district grew over (`data.cells`), blurred over half a district's width,
-  normalized over land (water and the site edge don't thin it: that would make a ring), plus noise (Variation).
-- `assign.ts`: a step is the type's nominal plus 1.5 × the piece's difference from its
-  **district's mean** field (on the raw field the densest type, whose neighbors are always
-  sparser, never reached its top level). Undeveloped is likelier where the raw field is low and
-  in sparser types (`OPEN`; never Financial unpinned), refused if it cuts a developed piece off
-  from the arterials or empties a district. Steps a user set (`subdistrict.step`, on the piece or
-  above it, through the kernel's `given`) apply first; the Undeveloped draw is each piece's own stream.
+  type's letter and the step (**F9**), names the type and a level word (**Financial High**). `STEP_BLOCKS` sizes blocks by step: town cores
+  (4–5) smallest, and from 6 up a little smaller the denser.
+- **What a step does**, below here: block size and collector spacing (`rules.ts`), the heavier zone of the same use (`blocks/zones.ts`, `heavier`), vacant lots in the
+  suburbs (`lots/stage.ts`), L lots' sizes (`lots/rules.ts`), and how tall and how close buildings are (`levels/density.ts`). The balance of homes,
+  shops and offices is the type's alone.
+- A step a user set (`subdistrict.step`, on the piece or above it, through the kernel's `given`) holds where the type allows it. **Only a user leaves
+  one as open land (0)**; the rules never do.
 - `borders.ts`: **the streets along the borders are this stage's** (`2026-12-28-streets-in-the-tree-design.md`), laid by the rule that makes the borders, before
-  anything divides what's between them: a collector for each pair of developed neighbors, or a whole one on a dense piece's side of Undeveloped land (`edge`). One piece (`collector:<n>`, a child of
+  anything divides what's between them: a collector for each pair of developed neighbors, or a whole one on a dense piece's side of open land (`edge`). One piece (`collector:<n>`, a child of
   the superblock, its centerline in `data.along`), or half in each superblock along a district's border. A sub-district no wider than its street is all street, and isn't made.
   **Where an arterial runs beside a border with no room between, it's the border's street**: the collector turns to meet it and stops. **A street's end at an arterial meets it** (`met`): on its
   centerline, turned to 60° where it came at under 45°, on whoever's land that is; a stub from an arterial to nowhere isn't laid (`stub`). Land left between such a turn and the arterial is the

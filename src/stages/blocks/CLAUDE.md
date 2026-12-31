@@ -3,11 +3,11 @@
 **`stages/blocks/`:** each developed **sub-district** is divided by collectors, then local
 roads, by recursive cuts, into blocks, and each block gets a zone. The zone tables, district
 zones, road facing and use weights are in `rules.ts`, copied from the owner's notes
-(`docs/notes/zoningBlocks.md` is the source of truth). Undeveloped sub-districts and
+(`docs/notes/zoningBlocks.md` is the source of truth). Sub-districts left as open land and
 superblocks are left alone.
 - `edges.ts`: an outline as runs, by what lies beyond. A sub-district meets a road (an arterial, or a street along its
-  border, laid by the sub-districts stage: every block must face a road; beside Undeveloped land a dense type has a whole
-  collector on its side, "big lots, then across the street nothing") or **open** land (water, Undeveloped land,
+  border, laid by the sub-districts stage: every block must face a road; beside open land a dense type has a whole
+  collector on its side, "big lots, then across the street nothing") or **open** land (water, Countryside,
   the site edge). Blocks meet open land
   with a rough edge; the owner wants rough outskirts and no shore or park-edge roads.
 - **The principle (the owner, 2026-11-27): a road carries on as far as it can, and the bigger

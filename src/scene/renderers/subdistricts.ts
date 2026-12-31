@@ -1,5 +1,5 @@
 // Sub-districts: the terrain tinted with each district's color, paler as the density step falls
-// within its type (level 1 full color), Undeveloped sub-districts left as natural ground, and the
+// within its type (level 1 full color), those left as open land shown as natural ground, and the
 // arterials and the streets along their borders painted as roads. Tinted, so no triangles.
 
 import type { Developed } from '../../stages/blocks/rules.js';

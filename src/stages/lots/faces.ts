@@ -2,7 +2,7 @@
 // categories (the owner: a tower facing four collectors gets four-sided architecture; a house
 // backing onto an arterial may get a tall fence), so every side is recorded, one character per
 // outline edge in ring order: A, C or L (a road), - (another lot) or o (open land: water,
-// Undeveloped land, the site edge, the block's open ground). An edge on one of its block's sides is that
+// Countryside, the site edge, the block's open ground). An edge on one of its block's sides is that
 // side; the others were made by the cuts between the lots.
 
 import type { OutlineSide, MultiPolygon, Point2 } from '../../doc/types.js';

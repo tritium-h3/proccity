@@ -83,7 +83,9 @@ describe('layout stage', () => {
       expect(without.length * 2, block.id).toBeLessThanOrEqual(all.length);
       // none of the row's answers reach it, nor its building
       for (const n of [lot, ...lot.children.filter(c => c.kind === 'building')]) { expect(rule(n, 'layout.party-wall')).toBe('none'); for (const name of ['layout.setback', 'layout.height', 'building.row']) expect(rule(n, name), name).toBeUndefined(); }
-      expect(piecesOf(lot, layLot(lot, givenOn(declared, lot), 1, lot.data!.layout)).map(c => [c.kind, c.geometry])).toEqual(lot.children.map(c => [c.kind, c.geometry]));
+      // (a fence its neighbor's stands for isn't built, and the yard has its ground)
+      const own = (cs: RegionNode[]) => cs.filter(c => c.kind !== 'barrier' && c.kind !== 'yard').map(c => [c.kind, c.geometry]);
+      expect(own(piecesOf(lot, layLot(lot, givenOn(declared, lot), 1, lot.data!.layout)))).toEqual(own(lot.children));
     }
   });
 
