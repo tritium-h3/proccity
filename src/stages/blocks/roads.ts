@@ -57,12 +57,12 @@ export class RoadIndex {
 const NEAR = 2 * TOL; // m past the road's edge
 const REJOINS = 100; // m a road may be away and still be one with where it comes back
 
-/** The stretches of roads that run beside a piece's outline. */
-export function nearStretches(roads: RoadLine[], fp: MultiPolygon): RoadLine[] {
+/** The stretches of roads that run beside a piece's outline, or up to `within` meters from it. */
+export function nearStretches(roads: RoadLine[], fp: MultiPolygon, within = 0): RoadLine[] {
   const b = bounds(fp), edges = fp.flat().flatMap(ring => ring.map((p, i): [Point2, Point2] => [p, ring[(i + 1) % ring.length]]));
   const out: RoadLine[] = [];
   for (const { points, category, half } of roads) {
-    const r = half + NEAR, near = (p: Point2, q: Point2) => {
+    const r = half + NEAR + within, near = (p: Point2, q: Point2) => {
       const x0 = Math.min(p[0], q[0]) - r, x1 = Math.max(p[0], q[0]) + r, z0 = Math.min(p[1], q[1]) - r, z1 = Math.max(p[1], q[1]) + r;
       if (x1 < b.minX || x0 > b.maxX || z1 < b.minZ || z0 > b.maxZ) return false;
       return edges.some(([u, v]) => Math.max(u[0], v[0]) >= x0 && Math.min(u[0], v[0]) <= x1 && Math.max(u[1], v[1]) >= z0 && Math.min(u[1], v[1]) <= z1 && between(p, q, u, v) <= r);

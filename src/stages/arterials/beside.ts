@@ -14,7 +14,7 @@ const ALONG = 0.9;
 const EASE = 4;
 
 export const lengthOf = (l: Point2[]) => l.slice(1).reduce((t, q, i) => t + Math.hypot(q[0] - l[i][0], q[1] - l[i][1]), 0);
-const unitAt = (l: Point2[], t: number): Point2 => { const a = pointAt(l, Math.max(0, t - 2)), b = pointAt(l, t + 2), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
+export const unitAt = (l: Point2[], t: number): Point2 => { const a = pointAt(l, Math.max(0, t - 2)), b = pointAt(l, t + 2), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
 
 /** The stretches of a road, m along it, that lie beside any of the others: within `near` of it and the same way, for `least` or more.
  *  (One that carries on from its end doesn't.) */
@@ -44,7 +44,7 @@ export interface Turn { /** the angle roads meet at, and the radius a road curve
 
 /** A road up to where it comes beside another, turned to meet it at an angle: `apart` from it when it turns. One that never
  *  gets that far off, where that will do (`short`), goes straight across from where it starts, or is nothing if it starts on the other. */
-function meeting(line: Point2[], until: number, others: Point2[][], apart: number, { angle, radius }: Turn, short: boolean): Point2[] | null {
+export function meeting(line: Point2[], until: number, others: Point2[][], apart: number, { angle, radius }: Turn, short: boolean): Point2[] | null {
   const nearest = (p: Point2) => others.map(o => ({ o, ...project(o, p) })).reduce((a, b) => (b.d < a.d ? b : a));
   const { o } = nearest(pointAt(line, until));
   // back to where it's far enough off to turn

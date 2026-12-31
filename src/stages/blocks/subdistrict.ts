@@ -13,6 +13,7 @@ import { areaAt, areaOf, beyond, type Area } from '../subdistricts/borders.js';
 import { spacing } from '../subdistricts/rules.js';
 import { placeCrossings, type Offer } from './crossings.js';
 import { divideAll, HARD_GRADE, type BlockSettings, type DivideCtx, type Divided, type Item } from './divide.js';
+import { pointAt, project } from '../arterials/loops.js';
 import { classifyBoundary, cornersOf, runsOf } from './edges.js';
 import { makeField } from './field.js';
 import { obb } from './geometry.js';
@@ -25,6 +26,8 @@ import { lotScale, type Size } from '../lots/rules.js';
 import { kernelOf } from '../kernel.js';
 import type { CityKernel } from '../types.js';
 
+const VERGE_WIDTH = 60; // m a street carries on over leftover land, at most
+
 export interface Handed {
   footprint: MultiPolygon;
   type: Developed;
@@ -36,6 +39,8 @@ export interface Handed {
   roads: RoadLine[];
   /** the stretches of its outline on open land: water, Undeveloped land, the site's edge */
   open: Point2[][];
+  /** and those on a street's leftover land: paved, but short of its roadway */
+  verge: Point2[][];
   offers: Offer[];
   slope: Slope;
 }
@@ -71,6 +76,19 @@ function forLots(n: RegionNode, type: Developed, step: number, s: Settings & Blo
   return { settings: settings as Settings & BlockSettings, lots };
 }
 
+/** A street whose end is short of a roadway, with only the road's own land between, carries on to it: straight on, or else the shortest way. */
+function toRoadway(points: Point2[], hostAt: (p: Point2) => RoadLine | null): Point2[] {
+  const reach = (line: Point2[]): Point2[] => {
+    const p = line.at(-1)!, q = line.at(-2)!, L = Math.hypot(p[0] - q[0], p[1] - q[1]), host = hostAt(p);
+    if (!L || !host) return line;
+    const u: Point2 = [(p[0] - q[0]) / L, (p[1] - q[1]) / L], off = (t: number, d = u): Point2 => [p[0] + d[0] * t, p[1] + d[1] * t];
+    for (let t = 1; t <= VERGE_WIDTH; t++) if (project(host.points, off(t)).d <= host.half + 0.5) return [...line.slice(0, -1), off(t)];
+    const { at, d } = project(host.points, p), on = pointAt(host.points, at);
+    return [...line, off(d - host.half, [(on[0] - p[0]) / d, (on[1] - p[1]) / d])];
+  };
+  return reach(reach(points).slice().reverse()).slice().reverse();
+}
+
 export const subdistrict: SubdistrictRule<Handed, Cut> = {
   hand(input: StageInput) {
     const { tree, leaves, settings, attr } = input, kernel = kernelOf(input);
@@ -86,31 +104,40 @@ export const subdistrict: SubdistrictRule<Handed, Cut> = {
     const offSite = (p: Point2) => p[0] < site.minX || p[0] > site.maxX || p[1] < site.minZ || p[1] > site.maxZ;
     const water = tree.children.filter(n => ['sea', 'river', 'pond'].includes(n.kind)).map(n => areaOf(n.geometry.footprint));
     const corners = cornersOf([...lands.subdistrict, ...lands.district, ...water].map(l => l.fp));
-    const openRound = (fp: MultiPolygon) => runsOf(classifyBoundary(fp, (mid, out) => {
+    const round = (fp: MultiPolygon) => classifyBoundary(fp, (mid, out) => {
       if (roads.at(mid)) return 'road';
       const p = beyond(mid, out);
       if (offSite(p) || areaAt(water, p)) return 'open';
-      const land = areaAt(lands.subdistrict, p) ?? areaAt(lands.district, p);
-      return land && !land.developed ? 'open' : 'none';
-    }, corners), 'open');
+      const land = areaAt(lands.subdistrict, p);
+      return land ? (land.developed ? 'none' : 'open') : areaAt(lands.district, p)?.developed === false ? 'open' : 'verge';
+    }, corners);
     const typeOf = heldBy(tree, 'district', 'district.type');
     const each = subs.map(n => {
       const type = typeOf(n.id) as Developed, step = Number(n.attrs['subdistrict.step']);
       return { id: n.id, footprint: n.geometry.footprint, type, step, ...forLots(n, type, step, settingsAt(k => attr(n, k), BLOCKS_NAMES, s) as Settings & BlockSettings, kernel) };
     });
     const offers = placeCrossings(lines, each.map(x => ({ id: x.id, fp: x.footprint, ...spacing(x.step, x.settings), axis: obb(x.footprint).axis })));
-    return new Map(each.map(({ id, ...x }) => [id, { ...x, roads: nearStretches(lines, x.footprint), open: openRound(x.footprint), offers: offers.get(id) ?? [], slope: height.slopeIn(bounds(x.footprint)) }]));
+    return new Map(each.map(({ id, ...x }) => {
+      const runs = round(x.footprint), verge = runsOf(runs, 'verge');
+      return [id, { ...x, roads: nearStretches(lines, x.footprint, verge.length ? VERGE_WIDTH : 0), open: runsOf(runs, 'open'), verge, offers: offers.get(id) ?? [], slope: height.slopeIn(bounds(x.footprint)) }];
+    }));
   },
 
-  make({ footprint, type, step, settings: s, lots, roads: lines, open: edges, offers, slope }) {
+  make({ footprint, type, step, settings: s, lots, roads: lines, open: edges, verge, offers, slope }) {
     const family = familyOf(type), ground = onSlope(slope), roads = new RoadIndex(), open = new RoadIndex(), junctions = new Junctions();
     for (const l of lines) roads.add(l);
     for (const points of edges) open.add({ points, category: 'L', half: 0 });
     for (const o of offers) { const host = roads.at(o.across); if (host) junctions.add(host, o.across); }
+    const hostBy = (p: Point2, within: number) => lines.map(l => ({ l, d: project(l.points, p).d - l.half })).reduce((a, b) => (b.d < a.d ? b : a), { l: null as RoadLine | null, d: within }).l;
+    const vergeAt = (p: Point2) => {
+      return !roads.at(p) && verge.some(v => project(v, p).d < 1) ? hostBy(p, VERGE_WIDTH) : null;
+    };
     // A block must hold one lot of its district's smallest zone (the lots stage's table).
     const lot = smallestLot(type, step, lots), grade = s.localGrade / 100;
-    const ctx: DivideCtx = { family, step, s, minBlockArea: lot.area, minDepth: lot.depth, roads, junctions, offers, field: makeField(ground, family, grade, HARD_GRADE * grade), height: ground, openAt: p => !!open.at(p) };
+    const ctx: DivideCtx = { family, step, s, minBlockArea: lot.area, minDepth: lot.depth, roads, junctions, offers, field: makeField(ground, family, grade, HARD_GRADE * grade), height: ground, openAt: p => !!open.at(p), ...(verge.length ? { vergeAt } : {}) };
     const { byOwner, stats } = divideAll(footprint.map((poly): Item => ({ owner: '', piece: [poly], ctx }))), out = byOwner.get('')!;
+    // (one that followed an edge to a road stops half its width from the roadway)
+    for (const st of out.streets) st.points = toRoadway(st.points, p => vergeAt(p) ?? (roads.at(p) || open.at(p) ? null : hostBy(p, st.width)));
     const collectors = out.streets.filter(st => st.category === 'C').length;
     return { ...out, counts: { ...stats, subdistricts: 1, blocks: out.blocks.length, collectors, locals: out.streets.length - collectors, withCollectors: Number(collectors > 0) } };
   },
