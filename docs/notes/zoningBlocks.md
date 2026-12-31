@@ -42,9 +42,9 @@ The full list of zones is:
 
 ### Special zones
 
-Land that's developed and occupied, but not by homes, shops or offices. These are zones like any other: a block has one, only certain districts allow them, and they may face only certain roads. They have a use but no density of their own; the density of where they are says how much of them there is.
+Land that's developed and occupied, but not by homes, shops or offices.
 
-* *PK* park. Ex: parks, plazas, squares, playgrounds, sports fields. Every district that has them has a mix of these: a downtown has parks as well as plazas.
+* *PK* park. Ex: parks, plazas, squares, playgrounds, sports fields.
 * *CV* civic. Ex: schools, libraries, fire stations, hospitals, places of worship, cemeteries.
 * *UT* utility. Ex: substations, water works, depots.
 * *OS* open space. Ex: woods, meadows, river banks and shores, preserved right-of-way.
