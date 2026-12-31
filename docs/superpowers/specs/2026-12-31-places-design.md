@@ -3,8 +3,8 @@
 *A proposal, for the owner to review. It builds on section 5 of [density and open land](2026-12-31-density-and-open-land-design.md).*
 
 A sub-district sets aside land for services without knowing what its neighbors do. So the land comes to the right share, but nobody makes
-sure the city has enough fire stations, or that they're apart. In seed 1 a home in town is typically 1 km from a fire station and at worst 3.2 km, and there are
-16 hospitals for 444,000 people.
+sure the city has enough fire stations, or that they're apart. In seed 1 a home in town is typically 1 km from a fire station and at worst 3.3 km, and there are
+16 hospitals for 453,000 people.
 
 **The general question: who decides what several sub-districts must agree on?** The level above them. The same answer covers services, large parks
 and names that don't repeat.
@@ -19,15 +19,15 @@ One of each for about this many residents, each a setting:
 
 | service | residents | seed 1 would have | has now |
 |---|--:|--:|--:|
-| School | 5,000 | 89 | 99 |
-| Place of worship | 6,000 | 74 | 84 |
-| Fire station | 20,000 | 22 | 11 |
-| Library | 25,000 | 18 | 35 |
-| Hospital | 100,000 | 4 | 16 |
-| Cemetery | 60,000 | 7 | 13 |
-| Substation | 20,000 | 22 | 33 |
-| Depot | 40,000 | 11 | 35 |
-| Water works | 250,000 | 2 | 3 |
+| School | 5,000 | 91 | 101 |
+| Place of worship | 6,000 | 76 | 88 |
+| Fire station | 20,000 | 23 | 16 |
+| Library | 25,000 | 18 | 34 |
+| Hospital | 100,000 | 5 | 16 |
+| Cemetery | 60,000 | 8 | 13 |
+| Substation | 20,000 | 23 | 31 |
+| Depot | 40,000 | 11 | 36 |
+| Water works | 250,000 | 2 | 6 |
 
 - These replace the shares of land for CV and UT. The land that frees goes to homes, shops and offices, or to more parks.
 - A service has a farthest reach too, so thinly settled edges aren't left without a fire station.
