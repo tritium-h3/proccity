@@ -60,7 +60,7 @@ declaring `block.zone` there, and that's a large park.
 | `OS` | open space: woods, meadow, preserved right-of-way | river banks, shores, hills, strips along some arterials |
 | `AG` | farmland | steps 0 and 1 |
 
-**A sub-district sets aside its own share** (`subdistrict.open-land`, which exists, would mean this), then its blocks fill the rest. The
+**A sub-district sets aside its own share** (`subdistrict.open-land`; it replaces `superblock.open-land`, how often a sub-district is left empty), then its blocks fill the rest. The
 rule sees the whole sub-district, so it can put its park in the middle of the homes instead of at random.
 
 A first guess at the share of land, streets aside, to be tuned by looking:
