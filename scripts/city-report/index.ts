@@ -100,7 +100,7 @@ There are ${v('Residents')} residents and ${v('Jobs')} jobs.**
 
 ![What land is used for, in the whole city and in each type of district](land-use.svg)
 
-"Spare" is ground inside blocks that no lot reaches (fields, in rural land) and lots left vacant. "Empty" is Undeveloped districts, and the
+"Spare" is ground inside blocks that no lot reaches (fields, in rural land) and lots left vacant. "Empty" is Countryside districts, and the
 undeveloped parts of the others.
 
 ## Density
