@@ -14,7 +14,7 @@ import { area, bounds, centroid } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { TYPE_LABEL, type DistrictType } from '../districts/rules.js';
 import type { BlockMade, BlockRule, SettingField, Stage } from '../types.js';
-import { STEP_BLOCKS, STEPS } from '../subdistricts/rules.js';
+import { LARGE_PARK, STEP_BLOCKS, STEPS } from '../subdistricts/rules.js';
 import type { BlockSettings } from './divide.js';
 import { heightRaster } from './height.js';
 import { laidBefore, streetIds, subdistrict, subdistrictsOf, type Cut, type Handed } from './subdistrict.js';
@@ -94,6 +94,8 @@ const zone: BlockRule = {
   },
 };
 
+/** m: how far across its border a sub-district looks for parks */
+const ACROSS = 500;
 /** where addresses go by distance */
 const FAR_OUT = new Set(['rural', 'countryside']);
 const WATER = new Set(['sea', 'river', 'pond']);
@@ -253,11 +255,15 @@ export const blocks: Stage = {
     }));
     // The city says which services each sub-district has; then each sets land aside, for those and for its parks.
     const wanted = planServices(places, (x, sub) => perOf.get(sub)![x], (id, what) => pieceStream(seed, id, what)());
-    for (const sb of superblocks) {
+    // One after another, in an order of their own: each knows the parks and shores of those settled before it, so no two put theirs side by side.
+    const greens: Point2[] = [], order = new Map(superblocks.map(sb => [sb.id, pieceStream(seed, sb.id, 'parks in turn')()]));
+    for (const sb of [...superblocks].sort((a, b) => order.get(a.id)! - order.get(b.id)!)) {
+      const box = bounds(sb.geometry.footprint), near = greens.filter(([x, z]) => x > box.minX - ACROSS && x < box.maxX + ACROSS && z > box.minZ - ACROSS && z < box.maxZ + ACROSS), largePark = Number(sb.attrs[LARGE_PARK] ?? 0) * 1e4;
       const walkTo = sb.attrs['subdistrict.park-walk'];
       const aside = setAside(attr(sb, 'district.type') as DistrictType, Number(sb.attrs['subdistrict.step']), plotsOf.get(sb.id)!, pieceStream(seed, sb.id, 'aside'),
-        { services: wanted.get(sb.id), ...(walkTo === undefined ? {} : { parkWalk: Number(walkTo) }) });
+        { services: wanted.get(sb.id), greens: near, ...(largePark ? { largePark } : {}), ...(walkTo === undefined ? {} : { parkWalk: Number(walkTo) }) });
       for (const block of children.get(sb.id)!) { const z = aside.get(block.id); if (z) { block.data!.aside = z; block.dataStage!.aside = 'blocks'; } }
+      for (const p of plotsOf.get(sb.id)!) if (aside.get(p.id)?.zone === 'PK' || (p.water >= BANK && aside.get(p.id)?.zone === 'OS')) greens.push(p.at);
     }
     // Their numbers, each street counted out from the main center: a country road's by distance.
     const counted = new Map<string, NumberedRoute>(), land = new Map<string, { all: number; rural: number }>(), typeOf = heldBy(tree, 'district', 'district.type');

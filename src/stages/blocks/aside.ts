@@ -44,9 +44,9 @@ export interface Plot {
 }
 
 /** What a block is set aside for: its zone, and which service it is. */
-export interface Aside { zone: Special; use?: Service }
+export interface Aside { zone: Special; use?: Service | 'park' }
 
-export function setAside(type: DistrictType, step: number, plots: Plot[], rng: () => number, { services = [], parkWalk }: { services?: Wanted[]; /** m, from a home to a park, on average */ parkWalk?: number } = {}): Map<string, Aside> {
+export function setAside(type: DistrictType, step: number, plots: Plot[], rng: () => number, { services = [], parkWalk, largePark, greens = [] }: { services?: Wanted[]; /** m, from a home to a park, on average */ parkWalk?: number; /** m² it left uncut for one */ largePark?: number; /** parks and shores round it, in sub-districts settled before */ greens?: Point2[] } = {}): Map<string, Aside> {
   const out = new Map<string, Aside>(), total = plots.reduce((t, p) => t + p.area, 0), left = new Set(plots), range = RANGE[type], lo = range.at(-1)!, hi = range[0];
   const t = hi > lo ? Math.min(1, Math.max(0, (step - lo) / (hi - lo))) : 0;
   // (left as open land by a user)
@@ -54,8 +54,11 @@ export function setAside(type: DistrictType, step: number, plots: Plot[], rng: (
   // drawn once for each, in order, so one's share changes nothing of another's luck
   const luck = new Map(plots.map(p => [p, [rng(), rng(), rng(), rng(), rng()]])), odds = Array.from({ length: 8 }, () => rng());
   const roads = (p: Plot) => p.along.A + p.along.C + p.along.L, apart = (a: Plot, b: Plot) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]);
-  const take = (p: Plot, zone: Special, use?: Service) => { left.delete(p); out.set(p.id, { zone, ...(use ? { use } : {}) }); };
-  const banks = plots.filter(p => p.water >= BANK);
+  const take = (p: Plot, zone: Special, use?: Service | 'park') => { left.delete(p); out.set(p.id, { zone, ...(use ? { use } : {}) }); };
+  // The piece left uncut for a large park, on the water or not.
+  const large = largePark ? plots.filter(p => p.area >= 0.5 * largePark && roads(p) > 0).sort((a, b) => Math.abs(Math.log(a.area / largePark)) - Math.abs(Math.log(b.area / largePark)))[0] : undefined;
+  if (large) take(large, 'PK', 'park');
+  const banks = plots.filter(p => p !== large && p.water >= BANK);
   for (const p of banks) take(p, 'OS');
   const wanted = (z: Special) => { const s = shares[z as keyof typeof shares] as Share | undefined; return s ? (s[0] + (s[1] - s[0]) * t) * total : 0; };
   /** Takes the best blocks until the share is met: the last by chance, so that it's met on average. */
@@ -80,8 +83,8 @@ export function setAside(type: DistrictType, step: number, plots: Plot[], rng: (
   }
   // Parks, each a block, where they shorten the walk to one the most for their size, until it's as short as it should be.
   if (parkWalk !== undefined) {
-    const from = plots.filter(p => p.water < BANK), all = from.reduce((s, p) => s + p.area, 0), near = new Map(from.map(p => [p, Math.min(1.5 * Math.sqrt(total), ...banks.map(b => apart(p, b)))]));
-    // (a bank or shore is as good as a park)
+    const from = plots.filter(p => p.water < BANK), all = from.reduce((s, p) => s + p.area, 0), near = new Map(from.map(p => [p, Math.min(1.5 * Math.sqrt(total), ...(large ? [...banks, large] : banks).map(b => apart(p, b)), ...greens.map(g => Math.hypot(p.at[0] - g[0], p.at[1] - g[1])))]));
+    // (a bank or shore is as good as a park, and so is one across the border)
     const walk = () => from.reduce((s, p) => s + p.area * near.get(p)!, 0) / (all || 1);
     for (let land = 0; walk() > parkWalk && land < MOST_PARKS * total;) {
       const gain = (p: Plot) => from.reduce((s, q) => s + q.area * Math.max(0, near.get(q)! - apart(p, q)), 0) / (p.area + 5e3) * (0.85 + 0.3 * luck.get(p)![2]) * (1 + AWKWARD_PARK * p.awkward) * (p.along.A > 0 ? 0.9 : 1);

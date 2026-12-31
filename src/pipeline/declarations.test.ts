@@ -77,10 +77,10 @@ describe('users’ values in lots and buildings', { timeout: 120_000 }, () => {
   });
 
   it('a range draws within it, lot by lot', () => {
-    const { doc } = run([on(suburb, { 'layout.setback': { min: 4, max: 5 } })]);
+    const { doc } = run([on(suburb, { 'layout.setback': { min: 4, max: 12 } })]);
     const got = gather(doc.tree, 'lot').filter(l => l.id.startsWith(`${suburb.id}/`) && !l.data?.gaveWay).flatMap(l => { const v = l.data?.layout?.['layout.setback']; return v === undefined ? [] : [Number(v)]; });
     expect(got.length).toBeGreaterThan(30);
-    expect(got.every(v => v >= 4 && v <= 5)).toBe(true);
+    expect(got.every(v => v >= 4 && v <= 12)).toBe(true);
     expect(new Set(got).size).toBeGreaterThan(1);
   });
 

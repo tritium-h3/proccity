@@ -5,7 +5,7 @@
 import { settingsAt, settingsFrom, type Names } from '../settings.js';
 import { childId, walk } from '../../doc/tree.js';
 import type { MultiPolygon, RegionNode, Settings } from '../../doc/types.js';
-import { area } from '../../grammar/polygon.js';
+import { area, bounds, centroid } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { RoadIndex } from '../blocks/roads.js';
 import { familyOf } from '../blocks/rules.js';
@@ -19,7 +19,7 @@ import { COLLECTOR_WIDTH, layBorders } from './borders.js';
 import { middle, type DistrictType } from '../districts/rules.js';
 import type { Stage } from '../types.js';
 import { piecesIn, type CellPiece } from './pieces.js';
-import { ANY_WALK, PARK_WALK, codeOf, labelOf, stepCandidates } from './rules.js';
+import { ANY_WALK, LARGE_PARK, LARGE_PARK_HA, LARGE_PARKS, largeParks, PARK_WALK, codeOf, labelOf, stepCandidates } from './rules.js';
 import { kernelOf } from '../kernel.js';
 import { pieceStream } from '../../levels/decide.js';
 
@@ -44,7 +44,9 @@ export const subdistricts: Stage = {
   // A sub-district's step, among its district type's (or open land): set by the user on a
   // sub-district, or above it for every sub-district there, it holds where the type allows it.
   decisions: [{ key: 'subdistrict.step', label: 'Density step', type: 'number', min: 0, max: 9, step: 1, help: '0 the sparsest to 9 the densest; 0 in any type but Countryside leaves open land' },
-    { key: 'subdistrict.park-walk', label: 'Walk to a park', type: 'number', min: 40, max: 1000, step: 5, unit: 'm', help: 'How far homes are from a park, on average, as the crow flies: parks are set aside until it’s met. Shorter means more parks' }],
+    { key: 'subdistrict.park-walk', label: 'Walk to a park', type: 'number', min: 40, max: 1000, step: 5, unit: 'm', help: 'How far homes are from a park, on average, as the crow flies: parks are set aside until it’s met. Shorter means more parks' },
+    { key: LARGE_PARKS, label: 'Large parks', type: 'number', min: 0, max: 20, step: 1, help: 'How many the city has, well apart: two or three unless it’s set' },
+    { key: LARGE_PARK, label: 'Large park', type: 'number', min: 0, max: 30, step: 0.5, unit: 'ha', help: 'A sub-district with one leaves a piece about this large uncut, with no streets through it; 0 for none' }],
 
   run(input) {
     const { tree, leaves, settings, attr } = input, kernel = kernelOf(input), seed = input.seed ?? 0;
@@ -107,6 +109,16 @@ export const subdistricts: Stage = {
 
     for (const [parent, strips] of children) children.set(parent, joinStreets(parent, strips));
 
+    // The city's large parks, and those a user asks for (which aren't counted among them), or refuses.
+    const parks = new Map<string, number>(), free = pieces.filter((p, i) => {
+      if (!rest[i].length || p.step === 0) return false;
+      const set = kernel.given({ id: p.id, kind: 'subdistrict', parent: p.parent, footprint: p.fp }, LARGE_PARK, { min: 0, max: 30, step: 0.5 });
+      if (set !== undefined) parks.set(p.id, Number(set));
+      return set === undefined;
+    });
+    const many = Number(kernel.decide({ id: tree.id, kind: 'site', footprint: tree.geometry.footprint }, LARGE_PARKS, { min: 0, max: 20, step: 1, usual: [2, 3] })), site = bounds(tree.geometry.footprint);
+    for (const id of largeParks(free.map(p => ({ id: p.id, type: p.type, step: p.step, ha: area(p.fp) / 1e4, at: centroid(p.fp) })), many, site.maxX - site.minX, id => pieceStream(seed, id, LARGE_PARK)())) parks.set(id, LARGE_PARK_HA);
+
     // 3. Nodes and stats.
     const stats: Record<string, number> = { subdistricts: 0, openLand: 0, borderStreets: laid.filter(st => !st.edge).length, edgeStreets: laid.filter(st => st.edge).length };
     pieces.forEach((p, i) => {
@@ -117,7 +129,7 @@ export const subdistricts: Stage = {
       stats[`ha:${code}`] = Math.round((stats[`ha:${code}`] ?? 0) + ha);
       const node: RegionNode = {
         id: p.id, name: p.name, kind: 'subdistrict', stage: 'subdistricts', geometry: makeSlab(rest[i]),
-        attrs: { 'subdistrict.step': step, ...(p.walk === undefined ? {} : { 'subdistrict.park-walk': p.walk }), code, label: labelOf(p.type, step) }, children: [],
+        attrs: { 'subdistrict.step': step, ...(p.walk === undefined ? {} : { 'subdistrict.park-walk': p.walk }), ...(parks.get(p.id) ? { [LARGE_PARK]: parks.get(p.id) } : {}), code, label: labelOf(p.type, step) }, children: [],
       };
       const kids = children.get(p.parent.id) ?? [];
       kids.push(node);

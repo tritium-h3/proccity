@@ -42,8 +42,10 @@ One of each for about this many residents, each a setting (`subdistrict.resident
 Two or three in a city, well apart. The city's rule picks the sub-districts, and each of those **leaves one piece of about 6 ha uncut** when it
 divides itself into blocks. The park is then one block and one lot with no streets through it, and one name. Blocks are never joined.
 
-Every other park is a single block, as now. Neighboring sub-districts still sometimes put parks side by side. They'd be handed where the parks
-across their border are, the way they're handed where streets cross it.
+How many the city has is `site.large-parks`; `subdistrict.large-park` (ha) asks for one in a sub-district, or with 0 refuses it.
+
+Every other park is a single block. Sub-districts set their parks aside one after another, in an order of their own luck, and each is handed the parks
+and shores within 500 m that are already settled. They count toward its walk, so it seldom puts a park beside one across its border.
 
 ## 3. Names
 
@@ -71,4 +73,4 @@ Civic buildings are laid out as small offices. They get rules of their own when 
 
 ## In what order
 
-1. **Done.** The services plan, and parks by the walk. 2. Large parks, and parks across borders. 3. Names. Each ends with a city to look at.
+1. **Done.** The services plan, and parks by the walk. 2. **Done.** Large parks, and parks across borders. 3. Names. Each ends with a city to look at.

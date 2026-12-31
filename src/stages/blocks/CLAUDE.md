@@ -64,11 +64,12 @@ zones, road facing and use weights are in `rules.ts`, copied from the owner's no
   building on a usual lot of each, so there's no table. Not what's declared above. A user's zone (`block.zone`, on the
   block or above it) holds only where the generator could have chosen it.
 - `aside.ts`: **what a sub-district sets aside** before its blocks take homes, shops and offices (`2026-12-31-density-and-open-land-design.md`, section 5): the special
-  zones PK, CV, UT, OS and AG. First **the services the city hands it**, each on the block that suits it near where it's wanted. Then **parks until the walk is short enough**
+  zones PK, CV, UT, OS and AG. First **the piece it left uncut for a large park**, if it has one. Then **the services the city hands it**, each on the block that suits it near where it's wanted. Then **parks until the walk is short enough**
   (`subdistrict.park-walk`: how far homes are from a park or shore, on average; the owner's goal is as short as can be), each one block, wherever it shortens the walk most for its size, and rather
   on awkward land (narrow, or far from a rectangle), up to 30% of the land. Open space and farmland are a share by type (`SHARES`). Banks and shores (a fifth of
   the outline on water, `side.water`) are open space in any district, and the countryside is all woods, meadow and farmland. A share's last block is taken by
-  chance, so shares are met on average. Each block is handed what it's set aside for (`data.aside`), and its own rule settles its zone: that one, unless a
+  chance, so shares are met on average. **Sub-districts take turns**, in an order of their own luck: each is handed the parks and shores settled before it within 500 m
+  (`greens`), which count toward its walk, so parks seldom sit side by side across a border. Each block is handed what it's set aside for (`data.aside`), and its own rule settles its zone: that one, unless a
   user says otherwise. A user's `block.zone: PK` on a sub-district makes all of it a park.
 - `services.ts`: **the city plans its services** (`2026-12-31-places-design.md`, section 1), since sub-districts must agree on them: a school, fire station, hospital … for about so many
   residents (`subdistrict.residents-per-…`, which may be set on any part of the city: a district asked for more has them closer together; expected from each block's district type and step, `PEOPLE`), never closer than one distance nor farther apart than another. Blocks are taken in an

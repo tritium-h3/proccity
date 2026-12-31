@@ -11,7 +11,7 @@ import { digest } from '../../pipeline/seeds.js';
 import { settingsAt, settingsFrom } from '../settings.js';
 import type { StageInput, SubdistrictRule } from '../types.js';
 import { areaAt, areaOf, beyond, type Area } from '../subdistricts/borders.js';
-import { spacing } from '../subdistricts/rules.js';
+import { LARGE_PARK, spacing } from '../subdistricts/rules.js';
 import { placeCrossings, type Offer } from './crossings.js';
 import { divideAll, HARD_GRADE, type BlockSettings, type DivideCtx, type Divided, type Item } from './divide.js';
 import { classifyBoundary, cornersOf, runsOf } from './edges.js';
@@ -44,6 +44,8 @@ export interface Handed {
   verge: Point2[][];
   offers: Offer[];
   slope: Slope;
+  /** m² to leave uncut for a large park, where it has one */
+  park?: number;
 }
 /** `counts`: how the cutting went. */
 export type Cut = Divided & { counts: Record<string, number> };
@@ -114,8 +116,8 @@ export const subdistrict: SubdistrictRule<Handed, Cut> = {
     }, corners);
     const typeOf = heldBy(tree, 'district', 'district.type');
     const each = subs.map(n => {
-      const type = typeOf(n.id) as DistrictType, step = Number(n.attrs['subdistrict.step']);
-      return { id: n.id, footprint: n.geometry.footprint, type, step, ...forLots(n, type, step, forCutting(settingsAt(k => attr(n, k), BLOCKS_NAMES, s)) as Settings & BlockSettings, kernel) };
+      const type = typeOf(n.id) as DistrictType, step = Number(n.attrs['subdistrict.step']), park = Number(n.attrs[LARGE_PARK] ?? 0) * 1e4;
+      return { id: n.id, ...(park ? { park } : {}), footprint: n.geometry.footprint, type, step, ...forLots(n, type, step, forCutting(settingsAt(k => attr(n, k), BLOCKS_NAMES, s)) as Settings & BlockSettings, kernel) };
     });
     const offers = placeCrossings(lines, each.map(x => ({ id: x.id, fp: x.footprint, ...spacing(x.step, x.settings), axis: obb(x.footprint).axis })));
     return new Map(each.map(({ id, ...x }) => {
@@ -124,7 +126,7 @@ export const subdistrict: SubdistrictRule<Handed, Cut> = {
     }));
   },
 
-  make({ footprint, type, step, settings: s, lots, roads: lines, open: edges, verge, offers, slope }) {
+  make({ footprint, type, step, settings: s, lots, roads: lines, open: edges, verge, offers, slope, park }) {
     const family = familyOf(type), ground = onSlope(slope), roads = new RoadIndex(), open = new RoadIndex(), junctions = new Junctions();
     for (const l of lines) roads.add(l);
     for (const points of edges) open.add({ points, category: 'L', half: 0 });
@@ -135,7 +137,7 @@ export const subdistrict: SubdistrictRule<Handed, Cut> = {
     };
     // A block must hold one lot of its district's smallest zone (the lots stage's table).
     const lot = smallestLot(type, step, lots), grade = s.localGrade / 100;
-    const ctx: DivideCtx = { family, step, s, minBlockArea: lot.area, minDepth: lot.depth, roads, junctions, offers, field: makeField(ground, family, grade, HARD_GRADE * grade), height: ground, openAt: p => !!open.at(p), ...(verge.length ? { vergeAt } : {}) };
+    const ctx: DivideCtx = { family, step, s, minBlockArea: lot.area, minDepth: lot.depth, roads, junctions, offers, field: makeField(ground, family, grade, HARD_GRADE * grade), height: ground, openAt: p => !!open.at(p), ...(park ? { park } : {}), ...(verge.length ? { vergeAt } : {}) };
     const { byOwner, stats } = divideAll(footprint.map((poly): Item => ({ owner: '', piece: [poly], ctx }))), out = byOwner.get('')!;
     // (one that followed an edge to a road stops half its width from the roadway)
     for (const st of out.streets) st.points = toRoadway(st.points, p => vergeAt(p) ?? (roads.at(p) || open.at(p) ? null : hostBy(p, st.width)));

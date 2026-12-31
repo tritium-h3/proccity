@@ -13,6 +13,8 @@ too small to stand alone (under 0.3 of the usual cell) joins the piece it shares
 - A step a user set (`subdistrict.step`, on the piece or above it, through the kernel's `given`) holds where the type allows it. Step 0 is the
   countryside's alone (code **R0**, one sub-district to a superblock); a user may set it anywhere, which leaves the land open space.
 - **How far a park may be** (`subdistrict.park-walk`, `PARK_WALK` by type) is settled here with the step; the blocks stage sets parks aside until it's met. None in rural land or the countryside, unless a user asks.
+- **The city's large parks** (`largeParks`; the owner: two or three to a city, well apart): in town, in sub-districts of at least 48 ha, by each one's own luck, so an edit seldom moves them. A sub-district with one holds
+  `subdistrict.large-park` (ha), and leaves a piece about that large uncut (`blocks/divide.ts`, `parkLike`): dividing less, never joining blocks. A user sets how many (`site.large-parks`), or one's size anywhere (0 for none), and those aren't counted among the city's.
 - `borders.ts`: **the streets along the borders are this stage's** (`2026-12-28-streets-in-the-tree-design.md`), laid by the rule that makes the borders, before
   anything divides what's between them: a collector for each pair of developed neighbors, or a whole one on a dense piece's side of open land (`edge`). One piece (`collector:<n>`, a child of
   the superblock, its centerline in `data.along`), or half in each superblock along a district's border. A sub-district no wider than its street is all street, and isn't made.

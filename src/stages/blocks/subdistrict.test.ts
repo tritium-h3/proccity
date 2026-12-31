@@ -4,7 +4,8 @@ import { createCityDoc } from '../../doc/create.js';
 import { walk } from '../../doc/tree.js';
 import type { Point2 } from '../../doc/types.js';
 import { footOn } from '../../grammar/line.js';
-import { rect } from '../../grammar/polygon.js';
+import { intersect } from '../../grammar/clipper.js';
+import { area, rect } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
 import { STAGES } from '../index.js';
 import { defaultsFor, settingsFrom } from '../settings.js';
@@ -34,6 +35,22 @@ describe('a sub-district’s rule', { timeout: 60_000 }, () => {
     const line = (...points: Point2[]) => ({ points, category: 'A' as const, half: 12 }), fp = rect(0, 0, 400, 400);
     const along: Point2[] = [[-3000, -12], [-200, -12], [200, -12], [600, -12], [3000, -12], [3000, 412], [600, 412], [200, 412], [-200, 412]];
     expect(nearStretches([line(...along), line([0, -100], [400, -100])], fp).map(r => r.points)).toEqual([[[-200, -12], [200, -12], [600, -12]], [[600, 412], [200, 412], [-200, 412]]]);
+  });
+
+  it('leaves one piece uncut for a large park, and divides the rest', () => {
+    const settings = settingsFrom(defaultsFor([...blocks.settings, ...blocks.uses!]), BLOCKS_NAMES) as unknown as BlockSettings, half = 9;
+    const line = (...points: Point2[]) => ({ points, category: 'C' as const, half }), W = 1000, H = 800, fp = rect(0, 0, W, H);
+    const roads = [line([-9, -9], [-9, H + 9]), line([-9, -9], [W + 9, -9]), line([W + 9, -9], [W + 9, H + 9]), line([-9, H + 9], [W + 9, H + 9])];
+    const slope = { x: -500, z: -500, cell: 100, from: [0, 0] as [number, number], size: [25, 25] as [number, number], heights: new Array(625).fill(0) };
+    const cut = (park?: number) => subdistrict.make({ footprint: fp, type: 'urban', step: 6, settings, lots: { frontage: 1, depth: 1 }, roads, open: [], verge: [], offers: [], slope, park });
+    const large = (c: ReturnType<typeof cut>) => c.blocks.filter(b => area(b) > 3.6e4);
+    expect(large(cut()).length).toBe(0);
+    const { blocks: made, strips } = cut(6e4), [park, ...more] = large({ blocks: made } as ReturnType<typeof cut>);
+    expect(more.length).toBe(0);
+    expect(area(park)).toBeLessThan(8.5e4);
+    // (nothing lost, nothing over the park)
+    expect(Math.abs([...made, ...strips].reduce((t, p) => t + area(p), 0) - W * H)).toBeLessThan(1);
+    for (const st of strips) expect(area(intersect(st, park))).toBeLessThan(0.1);
   });
 
   it('carries its streets on over a road’s leftover land, to the roadway', () => {

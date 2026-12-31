@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { TYPES, type DistrictType } from '../districts/rules.js';
-import { allowed, codeOf, labelOf, spacing, STEP_BLOCKS, STEPS } from './rules.js';
+import { allowed, codeOf, labelOf, largeParks, spacing, STEP_BLOCKS, STEPS } from './rules.js';
 
 const DEV = TYPES.filter(t => t !== 'countryside') as DistrictType[];
+
+describe('large parks', () => {
+  const subs = Array.from({ length: 100 }, (_, i) => ({ id: `s${i}`, type: (i % 10 < 2 ? 'rural' : 'urban') as DistrictType, step: i % 10 < 2 ? 1 : 7, ha: i % 7 ? 100 : 20, at: [(i % 10) * 1000, Math.floor(i / 10) * 1000] as [number, number] }));
+  const luck = (id: string) => (Number(id.slice(1)) * 0.6180339) % 1, picked = (l = subs, many = 3) => [...largeParks(l, many, 10_000, luck)].map(id => subs.find(s => s.id === id)!);
+  it('are as many as asked, in town, where there’s room, well apart', () => {
+    for (const many of [0, 1, 2, 3]) expect(picked(subs, many).length).toBe(many);
+    const p = picked();
+    for (const s of p) expect([s.type, s.ha]).toEqual(['urban', 100]);
+    for (const a of p) for (const b of p) if (a !== b) expect(Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1])).toBeGreaterThan(2500);
+  });
+  it('stay where they are when another sub-district changes', () => {
+    const was = picked().map(s => s.id), other = subs.find(s => s.type === 'urban' && s.ha === 100 && !was.includes(s.id))!;
+    expect(picked(subs.filter(s => s !== other)).map(s => s.id)).toEqual(was);
+  });
+  it('are fewer where there’s nowhere for them', () => expect(picked(subs.slice(0, 4)).length).toBeLessThan(3));
+});
 
 describe('density ladder', () => {
   it('codes a sub-district by type letter and step', () => {
