@@ -1,9 +1,9 @@
 // What a later stage stores for a structure, and the checks it must pass before it's built.
 
-import { build, isName } from './derive.js';
+import { isName } from './derive.js';
 import { checkContext, checkFootprint } from './footprint.js';
 import { LEVELS, startOf } from './library.js';
-import type { Description, Footprint, Model } from './types.js';
+import type { Description, Footprint } from './types.js';
 
 /** Why a description can't be built, or null. Its decisions are checked as it's built: one that
  *  no longer fits is replaced by the nearest candidate. */
@@ -18,9 +18,4 @@ export function checkDescription(d: unknown): string | null {
     if (typeof v !== 'string' && typeof v !== 'boolean' && (typeof v !== 'number' || !Number.isFinite(v))) return `decision ${k} must be text, a number, or yes or no`;
   }
   return (startOf(x.start)?.check ?? checkFootprint)(x.footprint as Footprint) ?? checkContext(x.context, x.footprint as Footprint);
-}
-
-/** Builds a description that passed checkDescription (it may still be refused: a Refusal). */
-export function buildDescription(d: Description, plinth = 0): Model {
-  return build(d.start, { footprint: d.footprint, context: d.context, height: d.height, decisions: d.decisions, plinth });
 }

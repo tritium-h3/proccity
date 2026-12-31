@@ -1,14 +1,15 @@
 // Which road, if any, a point on a piece's outline lies against. Pieces are cut out by road bands,
-// so an outline point beside a road sits half that road's width from its centreline. A spatial
-// hash of centreline segments keeps the lookup local (thousands of streets per city).
+// so an outline point beside a road sits half that road's width from its centerline. A spatial
+// hash of centerline segments keeps the lookup local (thousands of streets per city).
 
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
+import { toSegment } from '../../grammar/line.js';
 import { bounds } from '../../grammar/polygon.js';
 import type { Category } from './rules.js';
 
 export interface RoadLine { points: Point2[]; category: Category; /** half the road's width */ half: number; /** its route, for addresses */ id?: string }
 
-const TOL = 1.5; // m: Clipper's offsets and rounding put outlines within millimetres; slack for arcs
+const TOL = 1.5; // m: Clipper's offsets and rounding put outlines within millimeters; slack for arcs
 
 export class RoadIndex {
   private cells = new Map<string, { a: Point2; b: Point2; road: RoadLine }[]>();
@@ -29,15 +30,13 @@ export class RoadIndex {
     }
   }
 
-  /** The road whose edge passes through p (within a metre and a half), nearest edge first. */
+  /** The road whose edge passes through p (within a meter and a half), nearest edge first. */
   at(p: Point2): RoadLine | null {
     const list = this.cells.get(`${Math.floor(p[0] / this.cell)},${Math.floor(p[1] / this.cell)}`);
     if (!list) return null;
     let best: RoadLine | null = null, bestGap = TOL;
     for (const { a, b, road } of list) {
-      const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
-      const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2)) : 0;
-      const gap = Math.abs(Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]) - road.half);
+      const gap = Math.abs(toSegment(p, a, b) - road.half);
       if (gap <= bestGap) { bestGap = gap; best = road; }
     }
     return best;
@@ -46,11 +45,7 @@ export class RoadIndex {
   /** Is p inside some road's band (not just on its edge)? */
   inside(p: Point2): boolean {
     const list = this.cells.get(`${Math.floor(p[0] / this.cell)},${Math.floor(p[1] / this.cell)}`);
-    return !!list?.some(({ a, b, road }) => {
-      const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
-      const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2)) : 0;
-      return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]) < road.half - TOL;
-    });
+    return !!list?.some(({ a, b, road }) => toSegment(p, a, b) < road.half - TOL);
   }
 }
 
@@ -83,9 +78,5 @@ export function nearStretches(roads: RoadLine[], fp: MultiPolygon, within = 0): 
 function between(a: Point2, b: Point2, c: Point2, d: Point2): number {
   const side = (o: Point2, p: Point2, q: Point2) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
   if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return 0;
-  const to = (p: Point2, u: Point2, v: Point2) => {
-    const dx = v[0] - u[0], dz = v[1] - u[1], L2 = dx * dx + dz * dz, t = L2 ? Math.max(0, Math.min(1, ((p[0] - u[0]) * dx + (p[1] - u[1]) * dz) / L2)) : 0;
-    return Math.hypot(u[0] + dx * t - p[0], u[1] + dz * t - p[1]);
-  };
-  return Math.min(to(a, c, d), to(b, c, d), to(c, a, b), to(d, a, b));
+  return Math.min(toSegment(a, c, d), toSegment(b, c, d), toSegment(c, a, b), toSegment(d, a, b));
 }

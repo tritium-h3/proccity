@@ -1,6 +1,6 @@
-// Where the cascade's painted levels sit. Each level is a square texture centred on the camera's
+// Where the cascade's painted levels sit. Each level is a square texture centered on the camera's
 // ground focus, twice the extent of the one inside it at the same pixel count; the site-wide
-// texture is the outermost. Centres snap to an eighth of the level, so a level is repainted only
+// texture is the outermost. Centers snap to an eighth of the level, so a level is repainted only
 // when the focus crosses a grid line and its pixels don't shimmer as the camera moves.
 
 export interface LevelPlace { minX: number; minZ: number; size: number }

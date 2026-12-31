@@ -23,8 +23,8 @@ import { typeCandidates, TYPE_LABEL, TYPES, type DistrictType, type TerrainKind 
 const LAND = new Set<string>(['flat', 'slope', 'hills']);
 const WATER = new Set<string>(['sea', 'river', 'pond']);
 // Distances in units of a district's width (sqrt of its area, 283 m at the old 8 ha default).
-const NEAR = 300 / 283; // flat land and water counted around a candidate main centre
-const EDGE = 200 / 283; // too close to the site edge for a main centre
+const NEAR = 300 / 283; // flat land and water counted around a candidate main center
+const EDGE = 200 / 283; // too close to the site edge for a main center
 
 /** This stage's settings under the names they go by (`level.value`: the level that uses each). */
 export const DISTRICTS_NAMES = {
@@ -38,7 +38,7 @@ export const districts: SiteStage = {
   title: 'Districts',
   settings: [
     { key: DISTRICTS_NAMES.districtSize, label: 'District size', type: 'number', min: 450, max: 6750, step: 150, default: 600, unit: 'ha', help: 'Regions bigger than about 1.5 × this are cut into several districts' },
-    { key: DISTRICTS_NAMES.settlements, label: 'Settlements', type: 'number', min: 1, max: 8, step: 1, default: 4, help: 'Centres, including the main one' },
+    { key: DISTRICTS_NAMES.settlements, label: 'Settlements', type: 'number', min: 1, max: 8, step: 1, default: 4, help: 'Centers, including the main one' },
     { key: DISTRICTS_NAMES.growth, label: 'Growth', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5, help: 'From villages to a city' },
   ],
   overridable: { district: [NAME_FIELD] },
@@ -73,7 +73,7 @@ export const districts: SiteStage = {
     const river = tree.children.find(n => n.kind === 'river');
     const graph = buildGraph(infos, 1.5 * Number(river?.attrs.width ?? 40));
 
-    // 3. How good a main-centre site each district is: flat land around it, water nearby,
+    // 3. How good a main-center site each district is: flat land around it, water nearby,
     //    not at the site edge.
     const water = tree.children.filter(n => WATER.has(n.kind)).flatMap(n => n.geometry.footprint);
     const nearWater = water.length ? offsetPolygons(water, near) : [];
@@ -120,7 +120,7 @@ export const districts: SiteStage = {
       if (fill.anchor[i]) attrs.anchor = fill.anchor[i]!;
       const node: RegionNode = { id: p.id, name, kind: 'district', stage: 'districts', geometry: makeSlab(p.footprint), attrs, children: [] };
       children.set(p.parent.id, [...(children.get(p.parent.id) ?? []), node]);
-      toName.push({ node, parent: p.parent, centroid: infos[i].centroid, neighbours: graph.neighbours[i] });
+      toName.push({ node, parent: p.parent, centroid: infos[i].centroid, neighbors: graph.neighbors[i] });
     });
     nameDistricts(toName, naming);
 
@@ -128,7 +128,7 @@ export const districts: SiteStage = {
       children,
       data: new Map([[tree.id, { stats: {
         districts: parts.length, repairs: fill.repairs, overflows: fill.overflows,
-        centres: fill.anchor.filter(a => a === 'main' || a === 'minor').length,
+        centers: fill.anchor.filter(a => a === 'main' || a === 'minor').length,
       } }]]),
     };
   },

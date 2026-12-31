@@ -17,8 +17,8 @@ Densities specify both lot size and building size and type. The densities are:
 
 * Low density: large lots, building sizes in proportion to single-family-occupancy homes.
 * High density: small lots, building sizes comparable to low density. May include attached homes.
-* Midrise density: large lots, building sizes 2-5 storeys.
-* Urban core density: large lots, building sizes 6+ storeys. Often a mix of uses.
+* Midrise density: large lots, building sizes 2-5 stories.
+* Urban core density: large lots, building sizes 6+ stories. Often a mix of uses.
 
 The full list of zones is:
 

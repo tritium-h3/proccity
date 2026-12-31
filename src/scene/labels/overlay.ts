@@ -1,5 +1,5 @@
 // Draws map labels on a 2D canvas laid over the 3D view. Styled after modern map apps (a guide, not
-// a copy): a plain sans-serif in dark greys with a white halo, so names read over any tint or the
+// a copy): a plain sans-serif in dark grays with a white halo, so names read over any tint or the
 // near-black arterials; district names quieter, spaced capitals. Text is drawn at the screen's full
 // pixel ratio (the 3D view is capped at 1.5, but blurry text reads worse than blurry ground).
 

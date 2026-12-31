@@ -87,7 +87,7 @@ export function createBenchScene(container: HTMLElement): BenchScene {
 
   const materials = modelMaterials();
   // The ground layers are coplanar: they don't write depth, and draw in a fixed order before the
-  // models (renderOrder), so they never fight however far the camera is (millimetre offsets did).
+  // models (renderOrder), so they never fight however far the camera is (millimeter offsets did).
   const flat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, depthWrite: false });
   const LAYERS = ['ground', 'neighbor', 'lot', 'cover', 'road', 'walk', 'line', 'mark'] as const;
   type Layer = typeof LAYERS[number];
@@ -100,10 +100,10 @@ export function createBenchScene(container: HTMLElement): BenchScene {
   let framed = false;
 
   /** Flat quads of one layer as one mesh, drawn in the layer's turn. */
-  function flats(quads: { pts: P2[]; y: number; colour: number }[], layer: Layer): THREE.Mesh {
+  function flats(quads: { pts: P2[]; y: number; color: number }[], layer: Layer): THREE.Mesh {
     const pos: number[] = [], col: number[] = [], c = new THREE.Color();
     for (const q of quads) {
-      c.setHex(q.colour);
+      c.setHex(q.color);
       // a fan: every flat is convex
       for (let [i, j, k] of q.pts.slice(2).map((_, t) => [0, t + 1, t + 2])) {
         const [a, b, d] = [q.pts[i], q.pts[j], q.pts[k]];
@@ -171,7 +171,7 @@ export function createBenchScene(container: HTMLElement): BenchScene {
     tags = [];
     current = items;
     group = new THREE.Group();
-    const quads: { pts: P2[]; y: number; colour: number; layer: Layer }[] = [];
+    const quads: { pts: P2[]; y: number; color: number; layer: Layer }[] = [];
     bounds = new THREE.Box3();
     let lowest = 0;
     for (const it of items) {
@@ -180,18 +180,18 @@ export function createBenchScene(container: HTMLElement): BenchScene {
       lowest = Math.min(lowest, y0);
       const ctx = it.context, reach = (i: number) => Math.min(ctx.sides[i].distance, ctx.sides[i].facing === 'open' ? OPEN : 60);
       const lot = grow(fp, reach);
-      quads.push({ pts: lot, y: y0, colour: COL.lot, layer: 'lot' });
-      for (const g of it.ground ?? []) quads.push({ pts: g.poly.map(shift), y: y0, colour: COVER[g.level] ?? COL.lot, layer: 'cover' });
+      quads.push({ pts: lot, y: y0, color: COL.lot, layer: 'lot' });
+      for (const g of it.ground ?? []) quads.push({ pts: g.poly.map(shift), y: y0, color: COVER[g.level] ?? COL.lot, layer: 'cover' });
       const strip = (i: number, outer: Footprint, inner: Footprint) => [inner[i], inner[(i + 1) % 4], outer[(i + 1) % 4], outer[i]];
       const beyond = (i: number, by: number) => grow(lot, k => (k === i ? by : 0));
       ctx.sides.forEach((side, i) => {
         if (side.facing.startsWith('street-')) {
           const walk = beyond(i, SIDEWALK), road = beyond(i, SIDEWALK + ROAD[side.facing]);
-          quads.push({ pts: strip(i, walk, lot), y: y0, colour: COL.walk, layer: 'walk' });
-          quads.push({ pts: strip(i, road, walk), y: y0, colour: COL.road, layer: 'road' });
+          quads.push({ pts: strip(i, walk, lot), y: y0, color: COL.walk, layer: 'walk' });
+          quads.push({ pts: strip(i, road, walk), y: y0, color: COL.road, layer: 'road' });
         } else if (side.facing === 'neighbor') {
-          quads.push({ pts: strip(i, beyond(i, NEIGHBOR_LOT), lot), y: y0, colour: COL.neighbor, layer: 'neighbor' });
-          quads.push({ pts: strip(i, beyond(i, 0.12), lot), y: y0, colour: COL.line, layer: 'line' });
+          quads.push({ pts: strip(i, beyond(i, NEIGHBOR_LOT), lot), y: y0, color: COL.neighbor, layer: 'neighbor' });
+          quads.push({ pts: strip(i, beyond(i, 0.12), lot), y: y0, color: COL.line, layer: 'line' });
           // Against a party wall, the neighbor's building: a plain block along the side.
           if (side.distance < 0.01 && !it.lot) {
             const outer = grow(fp, k => (k === i ? 6 : 0));
@@ -206,7 +206,7 @@ export function createBenchScene(container: HTMLElement): BenchScene {
         const a = fp[e.side], b = fp[(e.side + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
         const d: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n: P2 = [-d[1], d[0]], at = (u: number, v: number): P2 => [a[0] + d[0] * u + n[0] * v, a[1] + d[1] * u + n[1] * v];
         const deep = e.main ? 0.9 : 0.6;
-        quads.push({ pts: [at(e.left, 0.02), at(e.right, 0.02), at(e.right, deep), at(e.left, deep)], y: y0, colour: MARK[e.kind], layer: 'mark' });
+        quads.push({ pts: [at(e.left, 0.02), at(e.right, 0.02), at(e.right, deep), at(e.left, deep)], y: y0, color: MARK[e.kind], layer: 'mark' });
       }
       const outline = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([...fp, fp[0]].map(p => new THREE.Vector3(p[0], y0 + 0.02, p[1]))),
@@ -231,7 +231,7 @@ export function createBenchScene(container: HTMLElement): BenchScene {
       }
     }
     const size = bounds.getSize(new THREE.Vector3()), c = bounds.getCenter(new THREE.Vector3()), r = Math.max(size.x, size.z) * 10 + 2000;
-    quads.push({ pts: [[c.x - r, c.z + r], [c.x + r, c.z + r], [c.x + r, c.z - r], [c.x - r, c.z - r]], y: lowest, colour: COL.ground, layer: 'ground' });
+    quads.push({ pts: [[c.x - r, c.z + r], [c.x + r, c.z + r], [c.x + r, c.z - r], [c.x - r, c.z - r]], y: lowest, color: COL.ground, layer: 'ground' });
     for (const layer of LAYERS) group.add(flats(quads.filter(q => q.layer === layer), layer));
     scene.add(group);
     // A low sun off to the left of the default view, its shadow box fitted to everything shown.

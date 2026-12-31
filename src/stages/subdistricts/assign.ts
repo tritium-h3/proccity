@@ -11,7 +11,7 @@ export interface SubInfo {
   type: Developed; district: string;
   /** the density field here: open land is likelier where it's low */
   field: number;
-  /** the density this piece's step is rounded from (the field centred on its district's type) */
+  /** the density this piece's step is rounded from (the field centered on its district's type) */
   local: number;
   /** touches an arterial */
   arterial: boolean;
@@ -22,14 +22,14 @@ export interface SubInfo {
   pin?: number;
 }
 
-export function assignSteps(subs: SubInfo[], neighbours: number[][], openLand: number): { steps: number[]; openRefused: number } {
+export function assignSteps(subs: SubInfo[], neighbors: number[][], openLand: number): { steps: number[]; openRefused: number } {
   const steps = subs.map(s => s.pin ?? clampStep(s.type, s.local));
   // Developed sub-districts that reach an arterial through developed ones.
   const reached = () => {
     const seen = new Set<number>();
     const stack = subs.flatMap((s, i) => (s.arterial && steps[i] > 0 ? [i] : []));
     for (const i of stack) seen.add(i);
-    while (stack.length) for (const j of neighbours[stack.pop()!]) if (steps[j] > 0 && !seen.has(j)) { seen.add(j); stack.push(j); }
+    while (stack.length) for (const j of neighbors[stack.pop()!]) if (steps[j] > 0 && !seen.has(j)) { seen.add(j); stack.push(j); }
     return seen.size;
   };
   let openRefused = 0;

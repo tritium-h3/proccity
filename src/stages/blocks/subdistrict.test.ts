@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
 import { walk } from '../../doc/tree.js';
 import type { Point2 } from '../../doc/types.js';
+import { footOn } from '../../grammar/line.js';
 import { rect } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
-import { project } from '../arterials/loops.js';
 import { STAGES } from '../index.js';
 import { defaultsFor, settingsFrom } from '../settings.js';
 import type { BlockSettings } from './divide.js';
@@ -45,6 +45,6 @@ describe('a sub-district’s rule', { timeout: 60_000 }, () => {
     const { streets } = subdistrict.make({ footprint: rect(0, 0, 600, 400), type: 'urban', step: 6, settings, lots: { frontage: 1, depth: 1 }, roads, open: [], verge: [[[600, 400], [0, 400]]], offers: [], slope });
     const up = streets.flatMap(st => [st.points[0], st.points.at(-1)!]).filter(p => p[1] > 399);
     expect(up.length).toBeGreaterThan(0);
-    for (const p of up) expect(Math.abs(project(top.points, p).d - 9)).toBeLessThan(1.5);
+    for (const p of up) expect(Math.abs(footOn(top.points, p).d - 9)).toBeLessThan(1.5);
   });
 });

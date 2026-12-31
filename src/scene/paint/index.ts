@@ -3,7 +3,7 @@
 // the slow part), and are bucketed by bounding box so a 100 m window touches only its own lots.
 
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
-import { paintOver } from '../rasterise.js';
+import { paintOver } from '../rasterize.js';
 import { placeOf, TILE, type Frame } from './tiles.js';
 import { paintMesh, type PaintMesh } from './mesh.js';
 
@@ -96,8 +96,8 @@ export class PolyIndex {
   }
 
   /** Paint a window at `px`², each pixel the average of `ss`×`ss` samples, so edges blend rather
-   *  than step (the owner saw 0.1 m stair-steps at eye level). Colours average weighted by alpha:
-   *  an empty sample has no colour to darken the edge with. */
+   *  than step (the owner saw 0.1 m stair-steps at eye level). Colors average weighted by alpha:
+   *  an empty sample has no color to darken the edge with. */
   paint(minX: number, minZ: number, size: number, px: number, ss = 1): Uint8Array {
     const fine = this.paintRaw(minX, minZ, size, px * ss, size / px);
     if (ss === 1) return fine.slice();

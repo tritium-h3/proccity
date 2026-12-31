@@ -26,7 +26,7 @@ road square is one junction where two staggered ones are two.
 - Pieces at different stages of division and in different sub-districts accept a continuation
   under **their own rules** (their step's sizes, family, field, lot size, squareness, grade).
 - **Junction spacing by category**, along every road the blocks stage can join: a new junction
-  within the minimum spacing of an existing one on the same road is penalised; landing **on** an
+  within the minimum spacing of an existing one on the same road is penalized; landing **on** an
   existing junction (a crossing) adds none and costs nothing.
 - A continued street is one **route**: its segments share a route id (the seam for street names
   and for character changing along a street later).
@@ -56,7 +56,7 @@ road square is one junction where two staggered ones are two.
 - **B. Aim for existing ends.** Score a cut better when its end meets the road opposite an
   existing street end. Cheaper, but streets only pair up: crossroads, not long streets. The
   owner leaned this way first, then chose A. (Its effect survives inside A: landing on an
-  existing junction costs nothing, and near misses are penalised.)
+  existing junction costs nothing, and near misses are penalized.)
 - **C. Street network first.** Long lines across each sub-district, blocks derived after. The
   cleanest long streets, but a rewrite of a stage the owner says looks almost as envisioned.
 
@@ -101,7 +101,7 @@ candidate end at point p on road R, with the nearest existing junction on R at d
 
 - d ≤ half R's width + 1 m: a **crossing** of that junction: no new junction, no cost.
 - otherwise, if d < minSpacing(R): cost `(minSpacing − d) × JUNCTION_COST` added to the
-  candidate's score (metres, like the edge-run cost; `JUNCTION_COST` 2 to start, so a near miss
+  candidate's score (meters, like the edge-run cost; `JUNCTION_COST` 2 to start, so a near miss
   is worse than an open end).
 
 minSpacing by R's category, at the step where p lies:
@@ -163,7 +163,7 @@ Numbers at 10 km, seeds 1–3, before → after:
 
 The blocks stage takes 1.2–1.6 s.
 
-### Crossroad favouritism (added 2026-11-27)
+### Crossroad favoritism (added 2026-11-27)
 
 The owner still saw jogs where two streets met a road close together. Every candidate is now
 preceded by a variant whose ends are moved, within half a block depth, to line up with a street

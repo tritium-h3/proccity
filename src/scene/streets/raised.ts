@@ -6,7 +6,7 @@ import earcut from 'earcut';
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
 import { difference, intersect, offsetPolygons, union } from '../../grammar/clipper.js';
 import { bounds, rect } from '../../grammar/polygon.js';
-import { between, footOn, pointAt } from '../../stages/streets/network.js';
+import { footOn, pointAt, slice, toSegment } from '../../grammar/line.js';
 import { sharesOf, type GroundIndex, type Spot } from './drape.js';
 
 export const HIGH = 0.15; // m
@@ -44,11 +44,11 @@ export function raise(plan: CurbPlan, box: { minX: number; minZ: number; maxX: n
     const at = bounds(c.ground(c.from - FLARE, c.to + FLARE));
     if (!touch(at, { minX: box.minX - 1, minZ: box.minZ - 1, maxX: box.maxX + 1, maxZ: box.maxZ + 1 })) return [];
     const from = Math.max(0, c.from - 2);
-    return [{ ...c, line: between(c.line, from, c.to + 2), from: c.from - from, to: c.to - from, whole: c, at }];
+    return [{ ...c, line: slice(c.line, from, c.to + 2), from: c.from - from, to: c.to - from, whole: c, at }];
   });
   const curb = edges(roadway), lots = edges(land);
   const memo = new Map<string, number>();
-  const off = (p: Point2, segs: Seg[]) => { let d = Infinity; for (const [a, b] of segs) d = Math.min(d, apart(p, a, b)); return d; };
+  const off = (p: Point2, segs: Seg[]) => { let d = Infinity; for (const [a, b] of segs) d = Math.min(d, toSegment(p, a, b)); return d; };
   const fromCurb = (p: Point2) => { const k = `${p[0]},${p[1]}`; let d = memo.get(k); if (d === undefined) memo.set(k, d = off(p, curb)); return d; };
   const heightOf = (p: Point2): number => {
     const c = fromCurb(p);
@@ -136,9 +136,4 @@ export function raisedAt(r: Raised, p: Point2): number {
     if (s.every(x => x >= -1e-6)) return s[0] * f[i + 2] + s[1] * f[i + 5] + s[2] * f[i + 8];
   }
   return 0;
-}
-
-function apart(p: Point2, a: Point2, b: Point2): number {
-  const x = b[0] - a[0], z = b[1] - a[1], l = x * x + z * z, t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * z) / l)) : 0;
-  return Math.hypot(a[0] + x * t - p[0], a[1] + z * t - p[1]);
 }

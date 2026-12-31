@@ -1,12 +1,12 @@
 // Fills footprints into an RGBA pixel grid (row-major, rows along z), sampling at pixel
-// centres with the even-odd rule so holes stay empty. Used to bake a stage's regions into a
-// texture the ground shader reads (district colours), so they cost no triangles.
+// centers with the even-odd rule so holes stay empty. Used to bake a stage's regions into a
+// texture the ground shader reads (district colors), so they cost no triangles.
 
 import type { MultiPolygon } from '../doc/types.js';
 
 type Painted = { footprint: MultiPolygon; rgba: [number, number, number, number] };
 
-export function rasterise(polys: Painted[], minX: number, minZ: number, size: number, px: number): Uint8Array {
+export function rasterize(polys: Painted[], minX: number, minZ: number, size: number, px: number): Uint8Array {
   const out = new Uint8Array(px * px * 4);
   paintOver(out, polys, minX, minZ, size, px);
   return out;

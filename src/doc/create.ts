@@ -3,7 +3,7 @@ import { FORMAT, SITE_ID, type CityDoc, type RegionNode } from './types.js';
 
 export const DEFAULT_SITE_SIZE = 10000;
 
-/** The root region: a square open slab centred on the origin. */
+/** The root region: a square open slab centered on the origin. */
 export function createSite(size: number): RegionNode {
   const h = size / 2;
   return {
@@ -29,7 +29,7 @@ export function createCityDoc(opts: {
   seed: number;
   now: string;
   id: string;
-  /** site size in metres (default DEFAULT_SITE_SIZE) */
+  /** site size in meters (default DEFAULT_SITE_SIZE) */
   size?: number;
 }): CityDoc {
   const size = opts.size ?? DEFAULT_SITE_SIZE;

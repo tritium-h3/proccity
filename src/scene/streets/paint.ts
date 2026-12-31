@@ -13,7 +13,8 @@ import { offsetPath } from '../../stages/blocks/geometry.js';
 import type { Corner, Shape } from '../../stages/streets/junction.js';
 import type { Around } from '../../stages/furniture/place.js';
 import { blocksOf, fits, linkOf, type Link } from '../../stages/streets/links.js';
-import { between, footOn, type Junction, type Network, type Road } from '../../stages/streets/network.js';
+import { type Junction, type Network, type Road } from '../../stages/streets/network.js';
+import { footOn, slice } from '../../grammar/line.js';
 import type { PartKind } from '../../stages/streets/section.js';
 import { same } from '../../doc/same.js';
 import type { Painted, Rgba } from '../paint/index.js';
@@ -175,18 +176,18 @@ export class StreetPaint {
     const open = (k: 0 | 1) => (curbed && !r.meets[k] ? ROUND_END : 0);
     const start = r.meets[0] ? 0 : r.before + open(0), end = r.length - (r.meets[1] ? 0 : open(1));
     if (end - start > 0.1) {
-      if (curbed) for (const k of [0, 1] as const) if (!r.meets[k]) add(EDGE, band(between(r.ext, k ? end - 0.1 : start - CURB, k ? end + CURB : start + 0.1), left - CURB, right + CURB), COLOR.curb, FINE);
+      if (curbed) for (const k of [0, 1] as const) if (!r.meets[k]) add(EDGE, band(slice(r.ext, k ? end - 0.1 : start - CURB, k ? end + CURB : start + 0.1), left - CURB, right + CURB), COLOR.curb, FINE);
       // (meeting another end to end, round, to close the corner)
-      add(ASPHALT, band(between(r.ext, start, end), left, right, r.meets[0] || r.meets[1] ? this.ends(r) : 'butt'), COLOR.asphalt);
+      add(ASPHALT, band(slice(r.ext, start, end), left, right, r.meets[0] || r.meets[1] ? this.ends(r) : 'butt'), COLOR.asphalt);
     }
     const lanes = parts.filter(p => p.kind === 'lane'), mid = lanes.length / 2, median = parts.find(p => p.kind === 'median');
     for (const l of links) {
       if (l.to - l.from > 0.1) {
-        const line = between(r.ext, l.from, l.to);
+        const line = slice(r.ext, l.from, l.to);
         for (const p of parts) if (p.kind === 'shoulder') add(ROADWAY, band(line, p.from, p.to), COLOR.shoulder);
       }
       if (l.b - l.a > 0.5) {
-        const line = between(r.ext, l.a, l.b);
+        const line = slice(r.ext, l.a, l.b);
         for (const p of parts) if (p.kind === 'planting' && outer !== 'planting') add(PLANTING, band(line, p.from, p.to), COLOR.planting);
         for (const p of parts) if (p.kind === 'parking' || p.kind === 'median') add(ROADWAY, band(line, p.from, p.to), COLOR[p.kind]);
         if (median) for (const [a, b] of [[median.from - CURB, median.from], [median.to, median.to + CURB]]) add(ROADWAY, band(line, a, b), COLOR.curb, FINE);
@@ -200,12 +201,12 @@ export class StreetPaint {
       }
       if (curbed) l.sides.forEach(([a, b], right_) => {
         if (b - a < 0.1) return;
-        const line = between(r.ext, a, b);
+        const line = slice(r.ext, a, b);
         add(EDGE, right_ ? band(line, right - 0.1, right + CURB) : band(line, left - CURB, left + 0.1), COLOR.curb, FINE);
         add(ROADWAY, right_ ? band(line, right - GUTTER, right) : band(line, left, left + GUTTER), COLOR.gutter, FINE);
       });
     }
-    if (curbed) for (const w of this.waysOn.get(r.id) ?? []) add(CUT, this.beside(r, w.side, between(r.ext, w.from, w.to), Math.max(0.9, plantingOf(r, w.side))), COLOR.apron);
+    if (curbed) for (const w of this.waysOn.get(r.id) ?? []) add(CUT, this.beside(r, w.side, slice(r.ext, w.from, w.to), Math.max(0.9, plantingOf(r, w.side))), COLOR.apron);
   }
 
   /** The ground beside a roadway, from its edge out. */
@@ -224,7 +225,7 @@ export class StreetPaint {
     // round the outside of a bend, the curb goes round with the roadway
     if (j.arms.length === 2 && curbed) for (const { arm, corner } of shape.mouths) if (corner > 0.5) {
       const { ext, x } = arm.road;
-      add(EDGE, band(between(ext, arm.way === 1 ? arm.t : arm.t - corner, arm.way === 1 ? arm.t + corner : arm.t), x.left - CURB, x.right + CURB, 'round'), COLOR.curb, FINE);
+      add(EDGE, band(slice(ext, arm.way === 1 ? arm.t : arm.t - corner, arm.way === 1 ? arm.t + corner : arm.t), x.left - CURB, x.right + CURB, 'round'), COLOR.curb, FINE);
     }
     for (const c of shape.corners) {
       if (!curbed) { add(CORNER, cornerPiece(c), COLOR.asphalt); continue; }
@@ -236,7 +237,7 @@ export class StreetPaint {
     for (const m of shape.mouths) {
       const r = m.arm.road, link = linkOf(this.links, m);
       if (!link) continue; // too short a way to the next junction
-      const on = ([a, b]: [number, number]) => (m.arm.way === 1 ? between(r.ext, m.arm.t + a, m.arm.t + b) : between(r.ext, m.arm.t - b, m.arm.t - a));
+      const on = ([a, b]: [number, number]) => (m.arm.way === 1 ? slice(r.ext, m.arm.t + a, m.arm.t + b) : slice(r.ext, m.arm.t - b, m.arm.t - a));
       if (m.walk && fits(m, link, m.walk)) {
         const line = on(m.walk), bars: MultiPolygon = [], { left, right } = r.x, n = Math.floor((right - left - 2 * GUTTER + BAR) / (2 * BAR)), first = (left + right) / 2 - (n * 2 - 1) * BAR / 2;
         for (let i = 0; i < n; i++) bars.push(...band(line, first + i * 2 * BAR, first + i * 2 * BAR + BAR));
@@ -268,7 +269,7 @@ export class StreetPaint {
       if (!r.x.curbed) { out.roadway.push(...r.land.flatMap(l => l.footprint)); continue; }
       const land = r.land.flatMap(l => l.footprint), over = this.bridges.get(r.id);
       out.land.push(...(over ? difference(land, over) : land)); // (a bridge raises its own)
-      const cut = (side: 1 | -1, from: number, to: number, deep: number) => out.cuts.push({ line: r.ext, side, from, to, deep, ground: (a, b2) => (b2 - a > 1e-3 ? this.beside(r, side, between(r.ext, a, b2), deep) : []) });
+      const cut = (side: 1 | -1, from: number, to: number, deep: number) => out.cuts.push({ line: r.ext, side, from, to, deep, ground: (a, b2) => (b2 - a > 1e-3 ? this.beside(r, side, slice(r.ext, a, b2), deep) : []) });
       for (const w of this.waysOn.get(r.id) ?? []) cut(w.side, w.from, w.to, Math.max(0.9, plantingOf(r, w.side)));
       for (const j of this.net.on.get(r.id) ?? []) for (const m of this.shapes.get(j.id)?.mouths ?? []) {
         if (m.arm.road !== r) continue;
@@ -278,7 +279,7 @@ export class StreetPaint {
         for (const side of [1, -1] as const) cut(side, a, b2, RAMP);
       }
       const median = r.x.parts.find(p => p.kind === 'median');
-      if (median) for (const l of this.links.get(r.id)!) if (l.b - l.a > 0.5) out.medians.push(...band(between(r.ext, l.a, l.b), median.from - CURB, median.to + CURB));
+      if (median) for (const l of this.links.get(r.id)!) if (l.b - l.a > 0.5) out.medians.push(...band(slice(r.ext, l.a, l.b), median.from - CURB, median.to + CURB));
     }
     for (const j of met) this.junction(j, items);
     for (const i of items) if ((i.pass === ASPHALT || i.pass === CORNER) && i.rgba === COLOR.asphalt) out.roadway.push(...i.footprint);

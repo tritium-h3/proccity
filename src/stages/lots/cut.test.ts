@@ -11,7 +11,7 @@ const sides = (w: number, h: number, which: ('S' | 'N' | 'W' | 'E')[]) => (p: Po
   (which.includes('S') && Math.abs(p[1]) < 0.5) || (which.includes('N') && Math.abs(p[1] - h) < 0.5)
   || (which.includes('W') && Math.abs(p[0]) < 0.5) || (which.includes('E') && Math.abs(p[0] - w) < 0.5);
 
-/** Does the lot's outline touch an allowed road (sampled every metre)? */
+/** Does the lot's outline touch an allowed road (sampled every meter)? */
 function fronts(lot: MultiPolygon, allowed: (p: Point2) => boolean): boolean {
   for (const poly of lot) for (const ring of poly) for (let i = 0; i < ring.length; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]));
@@ -108,7 +108,7 @@ describe('cutting a block into lots', () => {
     expect(out.lots.length).toBeLessThanOrEqual(12);
     for (const l of out.lots) expect(obb(l).short, JSON.stringify(obb(l))).toBeGreaterThanOrEqual(45 / 2.5 - 0.2);
   });
-  it('cuts lots facing the higher-ranked road first (the owner: lots favour the same road)', () => {
+  it('cuts lots facing the higher-ranked road first (the owner: lots favor the same road)', () => {
     // A 60 × 120 m block: a local road along its short south side, a collector along its long west
     // side, both allowed. Unranked, lots face the south road in rows; ranked, a row a lot deep runs
     // along the collector and its lots face it.

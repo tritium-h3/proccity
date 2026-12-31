@@ -1,10 +1,10 @@
 // Least-cost routing over the grid, with heading in the state. Sixteen move directions (the
-// eight neighbours plus knight moves); a step may turn by at most maxTurn sectors (two, about
+// eight neighbors plus knight moves); a step may turn by at most maxTurn sectors (two, about
 // 45°, unless the stage asks for fewer), and
 // turning costs. So a route can't zig-zag, and it bends gradually.
 
 import type { Point2 } from '../../doc/types.js';
-import { BLOCKED, centreOf, stepCost, type CostParams, type Grid } from './grid.js';
+import { BLOCKED, centerOf, stepCost, type CostParams, type Grid } from './grid.js';
 
 // Moves in angle order: heading k is MOVES[k].
 const MOVES: [number, number][] = [
@@ -91,12 +91,12 @@ export function route(g: Grid, start: Point2, opts: RouteOpts): Point2[] | null 
     const k = nearestHeading(opts.startHeading);
     const [dx, dz] = MOVES[k];
     let c = Math.min(g.w - 1, Math.max(0, Math.floor((start[0] - g.minX) / g.cell))) + g.w * Math.min(g.h - 1, Math.max(0, Math.floor((start[1] - g.minZ) / g.cell)));
-    const stub: Point2[] = [centreOf(g, c)];
+    const stub: Point2[] = [centerOf(g, c)];
     for (let i = 0; i < opts.straightStart; i++) {
       const ni = (c % g.w) + dx, nj = Math.floor(c / g.w) + dz;
       if (ni < 0 || nj < 0 || ni >= g.w || nj >= g.h || g.kind[nj * g.w + ni] === BLOCKED) break;
       c = nj * g.w + ni;
-      stub.push(centreOf(g, c));
+      stub.push(centerOf(g, c));
     }
     const rest = route(g, stub[stub.length - 1], { ...opts, straightStart: 0 });
     return rest ? [...stub.slice(0, -1), ...rest] : null;
@@ -113,8 +113,8 @@ export function route(g: Grid, start: Point2, opts: RouteOpts): Point2[] | null 
   const s = (() => { const i = Math.min(g.w - 1, Math.max(0, Math.floor((start[0] - g.minX) / g.cell))), j = Math.min(g.h - 1, Math.max(0, Math.floor((start[1] - g.minZ) / g.cell))); return j * g.w + i; })();
   const goalCell = 'cell' in opts.goal ? opts.goal.cell : -1;
   const touches = 'touches' in opts.goal ? opts.goal.touches : null;
-  const aim = goalCell >= 0 ? centreOf(g, goalCell) : opts.toward ?? null;
-  const h = (c: number) => { if (!aim) return 0; const [x, z] = centreOf(g, c); return 0.5 * Math.hypot(aim[0] - x, aim[1] - z); };
+  const aim = goalCell >= 0 ? centerOf(g, goalCell) : opts.toward ?? null;
+  const h = (c: number) => { if (!aim) return 0; const [x, z] = centerOf(g, c); return 0.5 * Math.hypot(aim[0] - x, aim[1] - z); };
   const heads = opts.startHeading !== undefined ? [nearestHeading(opts.startHeading)] : [...Array(H).keys()];
   for (const k of heads) { set(s * H + k, 0, -1); heap.push(h(s), s * H + k); }
 
@@ -157,8 +157,8 @@ export function route(g: Grid, start: Point2, opts: RouteOpts): Point2[] | null 
   const headings: number[] = [];
   for (let st = end; st >= 0; st = b.prev[st]) { cells.push(Math.floor(st / H)); headings.push(st % H); }
   cells.reverse(); headings.reverse();
-  const out: Point2[] = [centreOf(g, cells[0])];
-  for (let i = 1; i < cells.length - 1; i++) if (headings[i + 1] !== headings[i]) out.push(centreOf(g, cells[i]));
-  if (cells.length > 1) out.push(centreOf(g, cells[cells.length - 1]));
+  const out: Point2[] = [centerOf(g, cells[0])];
+  for (let i = 1; i < cells.length - 1; i++) if (headings[i + 1] !== headings[i]) out.push(centerOf(g, cells[i]));
+  if (cells.length > 1) out.push(centerOf(g, cells[cells.length - 1]));
   return out;
 }

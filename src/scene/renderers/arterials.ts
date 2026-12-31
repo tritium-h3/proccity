@@ -1,4 +1,4 @@
-// Arterials: the terrain tinted with each superblock's district colour and the roads painted
+// Arterials: the terrain tinted with each superblock's district color and the roads painted
 // near-black. The cascade (scene/cascade/) keeps a painted road sharp close up; from far off a
 // 25 m road is still a few pixels of the 4096 px site texture at 10 km. Bridges are decks over the
 // river, meeting the bank at each end (`streets/deck.ts`).
@@ -11,7 +11,7 @@ import { blocksOf } from '../../stages/streets/links.js';
 import type { Rgba } from '../paint/index.js';
 import { deckOf } from '../streets/deck.js';
 import type { RenderContext, StageRenderer } from './index.js';
-import { aboveBlocks, DISTRICT_COLOUR, passOf, rgbaOf, tintedTerrain, type Tinted } from './tint.js';
+import { aboveBlocks, DISTRICT_COLOR, passOf, rgbaOf, tintedTerrain, type Tinted } from './tint.js';
 
 export const ASPHALT = '#1c1c1e'; // near-black: arterials, darkest of the road shades
 export const COLLECTOR = '#4c4c52'; // dark gray (locals: blocks.ts)
@@ -19,7 +19,7 @@ const DECK: Rgba = [85, 85, 90, 255];
 
 export const renderArterials: StageRenderer = (nodes, ctx) => addBridges(tintedTerrain(ctx, (n, above) => {
   if (n.kind === 'arterial') return [{ footprint: n.geometry.footprint, rgba: rgbaOf(ASPHALT, 0.9), pass: passOf(n) }];
-  const hex = n.kind === 'superblock' && DISTRICT_COLOUR[above.at(-1)?.attrs['district.type'] as DistrictType];
+  const hex = n.kind === 'superblock' && DISTRICT_COLOR[above.at(-1)?.attrs['district.type'] as DistrictType];
   return hex ? [{ footprint: n.geometry.footprint, rgba: rgbaOf(hex, 0.85), pass: passOf(n) }] : [];
 }, nodes[0]?.stage), ctx);
 

@@ -6,31 +6,19 @@ import type { Declarations, Declared, Decisions, Shape } from '../levels/types.j
 export type SettingValue = number | string | boolean;
 export type Settings = Record<string, SettingValue>;
 
-/** A ground point, [x, z], in metres. */
+/** A ground point, [x, z], in meters. */
 export type Point2 = [number, number];
 export type Ring = Point2[];
 /** [outer ring (CCW), ...holes (CW)] */
 export type Polygon = Ring[];
 export type MultiPolygon = Polygon[];
 
-/** Metres above the ground beneath each point. `high: null` = open to the sky. */
+/** Meters above the ground beneath each point. `high: null` = open to the sky. */
 export interface HeightRange { ref: 'ground'; low: number; high: number | null }
 
 export interface Slab { type: 'slab'; footprint: MultiPolygon; height: HeightRange }
 
 export type Geometry = Slab;
-
-/** A height map: metres ABOVE SEA LEVEL on a regular grid (slab heights stay above-ground). */
-export interface Heightfield {
-  /** x, z of grid point (0, 0): the site's min corner */
-  origin: Point2;
-  /** metres between grid points */
-  cell: number;
-  cols: number;
-  rows: number;
-  /** base64 of a little-endian Float32Array, row-major (z, then x) */
-  heights: string;
-}
 
 /** A region's own triangulated ground: absolute elevations (m above sea level). The
  *  triangles exactly cover the region's footprint in plan view. */
@@ -41,10 +29,8 @@ export interface GroundSurface {
 
 /** Bulky per-region data a stage may attach (to its own regions, or to existing ones). */
 export interface RegionData {
-  /** v1 terrain only (dense height grid); kept so old saves still validate */
-  heightfield?: Heightfield;
   ground?: GroundSurface;
-  /** a centreline, e.g. a river's course from source to mouth */
+  /** a centerline, e.g. a river's course from source to mouth */
   course?: Point2[];
   /** a street's piece: the roads it's made of, each with how many of the footprint's polygons are its land, in
    *  order; `points`: its line, where the site doesn't list it (those along sub-districts' borders) */
@@ -53,7 +39,7 @@ export interface RegionData {
   profile?: number[];
   /** numbers a stage reports about a region (e.g. the terrain's pondsPlaced) */
   stats?: Record<string, number>;
-  /** road centrelines a stage laid (arterials, on the site); later stages branch off them */
+  /** road centerlines a stage laid (arterials, on the site); later stages branch off them */
   roads?: { id: string; points: Point2[]; exit: boolean; /** how it was laid (through, border, tee, join, …): for diagnosis */ how?: string;
     /** the route it belongs to (its first piece's id) and the route's name */ route?: string; name?: string }[];
   /** collector and local streets; segments of one street carried on across roads share `route` (the first segment's id) */
@@ -174,7 +160,7 @@ export interface CityDoc {
   createdAt: string;
   modifiedAt: string;
   seed: number;
-  /** stems: the city's name stems (older cities draw them from the seed); familiarity 0–1 */
+  /** stems: the city's name stems (drawn from the seed where it has none); familiarity 0–1 */
   site: { size: number; stems?: string[]; familiarity?: number };
   /** the top of the tree (docs/architecture.md): what's declared for the whole city, by decision. Only
    *  what a user declared: the rest is undeclared, and each rule supplies its default. */

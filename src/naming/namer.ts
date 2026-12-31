@@ -1,5 +1,5 @@
 // Drawing name stems and keeping names unique. A stem is borrowed from something related (a
-// neighbour, the container, a destination) with a chance that rises with Familiarity, else taken
+// neighbor, the container, a destination) with a chance that rises with Familiarity, else taken
 // from the city's stems (less often), else drawn from something unrelated: a word list, a describing
 // word that fits, or an invented word. Every full name made through `unique` is recorded, and a
 // clash draws again (the owner: never more than one Smith Street).
@@ -78,7 +78,7 @@ export class Namer {
   }
 
   private draw(relatedIn: string[], pools: Pool[], describing: string[]): StemChoice {
-    // Each stem once: a stem five neighbours share shouldn't be five times as likely.
+    // Each stem once: a stem five neighbors share shouldn't be five times as likely.
     const related = [...new Set(relatedIn)];
     const f = this.familiarity, r = this.rng();
     // Familiarity 0.35: ~32% borrowed (when there's something to borrow), ~14% city stems, the rest unrelated.

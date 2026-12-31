@@ -1,4 +1,4 @@
-// Road centrelines from routes: grid jitter removed, then every corner rounded with a true
+// Road centerlines from routes: grid jitter removed, then every corner rounded with a true
 // circular arc of the curve radius. Corner-cutting schemes (Chaikin) can't promise a radius;
 // a fillet can, except where the road's segments are too short to fit it, and then the arc
 // shrinks and the bend shows up in tightBends.
@@ -28,12 +28,12 @@ export function smoothRoad(line: Point2[], radius: number, simplify = SIMPLIFY):
     const r = t / Math.tan(turn / 2);
     const start: Point2 = [b[0] - u[0] * t, b[1] - u[1] * t];
     const side = Math.sign(u[0] * v[1] - u[1] * v[0]);
-    const centre: Point2 = [start[0] - u[1] * r * side, start[1] + u[0] * r * side];
-    const a0 = Math.atan2(start[1] - centre[1], start[0] - centre[0]);
+    const center: Point2 = [start[0] - u[1] * r * side, start[1] + u[0] * r * side];
+    const a0 = Math.atan2(start[1] - center[1], start[0] - center[0]);
     const steps = Math.max(2, Math.ceil((turn * ARC_PER_RADIUS)));
     for (let k = 0; k <= steps; k++) {
       const ang = a0 + side * turn * (k / steps);
-      out.push([centre[0] + r * Math.cos(ang), centre[1] + r * Math.sin(ang)]);
+      out.push([center[0] + r * Math.cos(ang), center[1] + r * Math.sin(ang)]);
     }
   }
   out.push(p[p.length - 1]);
@@ -41,7 +41,7 @@ export function smoothRoad(line: Point2[], radius: number, simplify = SIMPLIFY):
   return out.filter((q, i) => !i || i === out.length - 1 || Math.hypot(q[0] - out[i - 1][0], q[1] - out[i - 1][1]) > 0.01);
 }
 
-/** Interior vertices whose bend (circumradius through their neighbours) is tighter than radius. */
+/** Interior vertices whose bend (circumradius through their neighbors) is tighter than radius. */
 export function tightBends(line: Point2[], radius: number): number {
   let n = 0;
   for (let i = 1; i + 1 < line.length; i++) {

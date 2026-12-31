@@ -61,7 +61,7 @@ describe('decimate', () => {
     expect(triangleArea(d)).toBeCloseTo(160 * 160, 6);
   });
 
-  it('keeps every boundary vertex, so neighbouring regions still meet exactly', () => {
+  it('keeps every boundary vertex, so neighboring regions still meet exactly', () => {
     const g = grid(8, 80, (x, z) => (x * z) / 100);
     const d = decimate(g, 0.5);
     const before = boundaryKeys(g), after = new Set(d.points.map(p => `${p[0]},${p[1]}`));

@@ -47,7 +47,7 @@ export interface CityScene {
   dispose(): void;
 }
 
-// Walking: a sky gradient, hazy at the horizon, and fog in the horizon's colour so the ground
+// Walking: a sky gradient, hazy at the horizon, and fog in the horizon's color so the ground
 // fades into the sky (and the site's edge is hidden from most of the city).
 const HORIZON = 0xc9d6e2, ZENITH = 0x6f9fd0;
 const WALK_FOG = { near: 300, far: 3000 };
@@ -124,12 +124,12 @@ export function createCityScene(container: HTMLElement): CityScene {
   let cascade: Cascade | null = null, cascadeSize = 0;
   let modeFn: ((m: ViewMode) => void) | null = null;
 
-  /** The cascade follows the ground point at the centre of the view. */
+  /** The cascade follows the ground point at the center of the view. */
   function updateCascade() {
     if (!cascade) return;
-    // Walking: every level is worth painting (0), centred on the walker.
+    // Walking: every level is worth painting (0), centered on the walker.
     if (mode === 'walk' && !picking) { cascade.update(walker.pos, 0); return; }
-    if (mode === 'map' || picking === 'map') { cascade.update([map.centre.x, map.centre.y], map.groundPerPixel()); return; }
+    if (mode === 'map' || picking === 'map') { cascade.update([map.center.x, map.center.y], map.groundPerPixel()); return; }
     const hit = fly.focus();
     if (!hit) return;
     const o = flyCam.position;
@@ -148,7 +148,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       let size = 400;
       while (size < across * 1.4) size *= 2;
       // zoomed far out, the cascade is as fine as the screen
-      cascade.updateNear(pixel > 2 ? null : { size, focus: [map.centre.x, map.centre.y] }, pixel);
+      cascade.updateNear(pixel > 2 ? null : { size, focus: [map.center.x, map.center.y] }, pixel);
       cascade.sharp.draw(renderer, view(mapCam, 0));
       return;
     }
@@ -171,8 +171,8 @@ export function createCityScene(container: HTMLElement): CityScene {
   }
 
   /** The sun's shadow box follows the view (the owner: boxes' shadows were streaky): sized by how far
-   *  the camera is from what it looks at, from 300 m across up to the whole site, centred on that
-   *  point. Both are snapped (sizes in powers of √2, centres to an eighth of the box), and the shadow
+   *  the camera is from what it looks at, from 300 m across up to the whole site, centered on that
+   *  point. Both are snapped (sizes in powers of √2, centers to an eighth of the box), and the shadow
    *  map is redrawn only when the box steps, never every frame. Off the box there are no shadows. */
   const SUN = new THREE.Vector3(-0.9, 0.9, 1.0).normalize();
   let shadowKey = '';
@@ -213,7 +213,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     g.traverse(o => { if (o instanceof THREE.Line) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
   };
 
-  function fitToSite(size: number, centreHeight: number) {
+  function fitToSite(size: number, centerHeight: number) {
     if (size === siteSize) return;
     siteSize = size;
     // The sun (low, ~35°, off to the camera's left) and its shadow box follow the view.
@@ -221,8 +221,8 @@ export function createCityScene(container: HTMLElement): CityScene {
     fog.near = size * 1.25;
     fog.far = size * 3.5;
     // Frame the whole site: fly from the default three-quarter view, the map from above.
-    fly.lookFrom([size * 1.05, centreHeight + size * 0.85, size * 1.05], [0, centreHeight, 0]);
-    map.centre.set(0, 0);
+    fly.lookFrom([size * 1.05, centerHeight + size * 0.85, size * 1.05], [0, centerHeight, 0]);
+    map.center.set(0, 0);
     map.width = size * 1.1;
   }
 
@@ -242,15 +242,15 @@ export function createCityScene(container: HTMLElement): CityScene {
       // Over the ground point the fly camera was looking at, about as wide as it saw.
       const f = fly.focus();
       if (f) {
-        map.centre.set(f[0], f[2]);
+        map.center.set(f[0], f[2]);
         const dist = flyCam.position.distanceTo(new THREE.Vector3(...f));
         map.width = dist * 2 * Math.tan((flyCam.fov * Math.PI) / 360) * flyCam.aspect;
       }
     } else {
-      // Looking north at the map's centre, from about as far as the map was wide.
-      const g = built?.floorAt?.(map.centre.x, map.centre.y) ?? 0;
+      // Looking north at the map's center, from about as far as the map was wide.
+      const g = built?.floorAt?.(map.center.x, map.center.y) ?? 0;
       const d = map.width * 0.7;
-      fly.lookFrom([map.centre.x, g + d * 0.7, map.centre.y + d * 0.7], [map.centre.x, g, map.centre.y]);
+      fly.lookFrom([map.center.x, g + d * 0.7, map.center.y + d * 0.7], [map.center.x, g, map.center.y]);
     }
     mode = m;
     enable(m);
@@ -260,7 +260,7 @@ export function createCityScene(container: HTMLElement): CityScene {
   function enable(m: 'map' | 'fly') {
     fly.enabled = m === 'fly';
     map.enabled = m === 'map';
-    // Fog is by depth: the map camera sits two site-widths up, so fog would grey the whole map.
+    // Fog is by depth: the map camera sits two site-widths up, so fog would gray the whole map.
     scene.fog = m === 'map' ? null : fog;
   }
 
@@ -300,7 +300,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     clearPlace();
     if (wasPicking) return;
     const [x, z] = walker.pos, g = built?.floorAt?.(x, z) ?? 0;
-    if (to === 'map') { map.centre.set(x, z); map.width = 300; }
+    if (to === 'map') { map.center.set(x, z); map.width = 300; }
     else fly.lookFrom([x + Math.sin(walker.yaw) * 60, g + 40, z + Math.cos(walker.yaw) * 60], [x, g, z]);
   }
 
@@ -332,8 +332,6 @@ export function createCityScene(container: HTMLElement): CityScene {
         return;
       }
     }
-    // Ground drawn higher or lower takes a flying camera with it (leaving a walk, it rose over the camera).
-    const eye = flyCam.position, above = built?.floorAt && before && before.exaggeration !== v.exaggeration ? eye.y - built.floorAt(eye.x, eye.z) : null;
     if (built) { scene.remove(built.group); built.dispose(); }
     const b = v.tree.geometry.footprint[0]?.[0];
     const size = b ? Math.max(...b.map(p => Math.abs(p[0]))) * 2 : 0;
@@ -343,16 +341,14 @@ export function createCityScene(container: HTMLElement): CityScene {
     scene.add(built.group);
     if (built.live) built.live.onChange = refreshShadows;
     refreshShadows();
-    if (b) fitToSite(size, groundHeightAt(v.tree, 0, 0) * v.exaggeration);
-    if (above !== null && built.floorAt) eye.y = built.floorAt(eye.x, eye.z) + above;
+    if (b) fitToSite(size, groundHeightAt(v.tree, 0, 0));
     drawOutlines(v);
   }
 
   function drawOutlines(v: ViewState) {
     clearOutline(selection);
     clearOutline(hover); hover = null; hoverId = null;
-    // While walking, the walker stands on what this view drew (heights changed to 1×).
-    selection = v.selectedId && !(mode === 'walk' && !picking) ? outline(v.tree, v.selectedId, SELECT, 1, v.exaggeration, built?.groundAt) : null;
+    selection = v.selectedId && !(mode === 'walk' && !picking) ? outline(v.tree, v.selectedId, SELECT, 1, built?.groundAt) : null;
     if (selection) scene.add(selection);
     setPart(part);
   }
@@ -415,7 +411,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     if (id === hoverId) return; // same region: keep its outline
     hoverId = id;
     clearOutline(hover);
-    hover = id ? outline(view.tree, id, SELECT, 0.4, view.exaggeration, built?.groundAt) : null;
+    hover = id ? outline(view.tree, id, SELECT, 0.4, built?.groundAt) : null;
     if (hover) scene.add(hover);
   }
 
@@ -453,7 +449,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       drawSharp();
       renderer.render(scene, camera());
       if (onMap && relabel) { labels.setSources(relabel()); relabel = null; }
-      labels.draw(onMap ? { cx: map.centre.x, cz: map.centre.y, gpp: map.width / (dom.clientWidth || 1), w: dom.clientWidth, h: dom.clientHeight } : null);
+      labels.draw(onMap ? { cx: map.center.x, cz: map.center.y, gpp: map.width / (dom.clientWidth || 1), w: dom.clientWidth, h: dom.clientHeight } : null);
     });
     const backend = renderer.backend as { isWebGPUBackend?: boolean };
     return backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';

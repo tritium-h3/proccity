@@ -23,15 +23,15 @@ const ov = (anchor: [number, number], settings: Override['settings'], extra: Par
 
 describe('resolveOverrides', () => {
   it('applies an override to the cell under its anchor', () => {
-    const o = ov([0, 0], { colour: 'violet' });
+    const o = ov([0, 0], { color: 'violet' });
     const r = resolveOverrides(debugGrid, cells, [o]);
-    expect(r.applied.get('site/cell:1-1')).toEqual({ colour: 'violet' });
+    expect(r.applied.get('site/cell:1-1')).toEqual({ color: 'violet' });
     expect(r.kept).toEqual([o]);
     expect(r.dropped).toEqual([]);
   });
 
   it('drops an override whose spot has no region', () => {
-    const r = resolveOverrides(debugGrid, cells, [ov([5000, 5000], { colour: 'violet' })]);
+    const r = resolveOverrides(debugGrid, cells, [ov([5000, 5000], { color: 'violet' })]);
     expect(r.dropped.map(d => d.reason)).toEqual(['no-region']);
   });
 
@@ -41,16 +41,16 @@ describe('resolveOverrides', () => {
   });
 
   it('drops invalid values, and keeps those by a name nothing knows', () => {
-    const r = resolveOverrides(debugGrid, cells, [ov([0, 0], { colour: 'pink' }), ov([0, 0], { 'window.shutters': 3 })]);
+    const r = resolveOverrides(debugGrid, cells, [ov([0, 0], { color: 'pink' }), ov([0, 0], { 'window.shutters': 3 })]);
     expect(r.dropped.map(d => d.reason)).toEqual(['invalid-setting']);
     expect(r.kept.map(o => o.settings)).toEqual([{ 'window.shutters': 3 }]);
   });
 
   it('lets the newer of two overrides on the same region and key win', () => {
-    const older = ov([10, 10], { colour: 'red' });
-    const newer = ov([-10, -10], { colour: 'blue' });
+    const older = ov([10, 10], { color: 'red' });
+    const newer = ov([-10, -10], { color: 'blue' });
     const r = resolveOverrides(debugGrid, cells, [newer, older]);
-    expect(r.applied.get('site/cell:1-1')).toEqual({ colour: 'blue' });
+    expect(r.applied.get('site/cell:1-1')).toEqual({ color: 'blue' });
     expect(r.dropped.map(d => [d.override.id, d.reason])).toEqual([[older.id, 'superseded']]);
   });
 
@@ -82,11 +82,11 @@ describe('resolveOverrides', () => {
       const ring = n.geometry.footprint[0][0];
       return [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length];
     };
-    const older = ov(mid(a), { colour: 'violet' });
-    const newer = ov(mid(b), { colour: 'teal' });
+    const older = ov(mid(a), { color: 'violet' });
+    const newer = ov(mid(b), { color: 'teal' });
     const r = resolveOverrides(scoped, cells, [older, newer]);
     expect(r.dropped.map(d => [d.override.id, d.reason])).toEqual([[older.id, 'superseded']]);
-    expect(r.applied.get(b.id)).toEqual({ colour: 'teal' });
+    expect(r.applied.get(b.id)).toEqual({ color: 'teal' });
     expect(r.applied.has(a.id)).toBe(false);
   });
 });

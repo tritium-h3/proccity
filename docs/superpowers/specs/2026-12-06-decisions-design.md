@@ -12,7 +12,7 @@ at the top to size the body, and the body reads it again to divide itself. The o
 
 > What I want is only one channel. I want decisions to be made at the lowest level possible and
 > then passed down. In general, layout should not be done at the top level; I want to lean into the
-> shape grammar as much as possible. For example, storey height should be determined at the body
+> shape grammar as much as possible. For example, story height should be determined at the body
 > level and then used to split the body into stories. Things that are shared at a lower level, for
 > example: a house should have a common window style, so therefore window style should be made at
 > the body level and then used when building the windows in their bays.

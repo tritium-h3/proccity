@@ -14,7 +14,7 @@ spurs) exposed the next problem. The root cause is that hubs are arbitrary point
 mesh leaves with one link is a dead end, wherever it happens to be.
 
 The owner proposed planning the network over **districts** instead: build the graph of which
-districts touch, choose which neighbours to link, put a **gateway** on each chosen shared
+districts touch, choose which neighbors to link, put a **gateway** on each chosen shared
 border, and connect each district's gateways inside it. A road then always runs from gateway to
 gateway, so it ends only at a junction.
 
@@ -63,11 +63,11 @@ situation even in real life."
 - **Hubs, a Delaunay mesh and routes. Rejected:** the current design. Dead ends arise from leaf
   hubs, and the fixes kept compounding (see Why).
 
-**Which neighbours get linked:**
+**Which neighbors get linked:**
 
 - **A tree plus loops, no leaves. Chosen** (the owner). A spanning tree over the districts, then
   every developed district with only one link gets another, then Redundancy adds loops.
-- **Every neighbouring pair. Rejected:** a few gateways per district everywhere, leaving
+- **Every neighboring pair. Rejected:** a few gateways per district everywhere, leaving
   nothing for Redundancy to control.
 - **A tree plus loops with leaves allowed. Rejected:** every leaf is a dead end.
 
@@ -82,7 +82,7 @@ situation even in real life."
 
 - **Through roads and border roads, mixed. Chosen** (the owner: "B *and* C").
 - **A star to a central junction. Rejected** in general: five or six spokes break the
-  Junction angle and leave wedge-shaped slivers. It's kept for town centres only (below).
+  Junction angle and leave wedge-shaped slivers. It's kept for town centers only (below).
 - **Border roads only. Rejected:** they don't divide districts, and Voronoi borders ignore the
   terrain.
 
@@ -113,7 +113,7 @@ change.
   - **River links.** Two districts facing each other across the river, from the district
     graph's water crossings. Their gateway is a bridge.
   - **Exit links.** A district with land on the site edge, to the outside node.
-- **Edge cost:** the estimated route cost between the two districts' centres through the best
+- **Edge cost:** the estimated route cost between the two districts' centers through the best
   gateway candidate, using the existing cost grid. That already makes Undeveloped land (×3),
   hills, grade and the river (×30) dear.
 
@@ -158,20 +158,20 @@ Each district joins up its own gateways:
 
 - **Two or more gateways.** Pair them up:
   - **Through roads:** pair gateways on roughly opposite sides. The angle between them, seen
-    from the district's centre, should be near 180°. Route each pair across the district.
-  - **Border roads:** a pair of gateways that are neighbours around the perimeter, with the
+    from the district's center, should be near 180°. Route each pair across the district.
+  - **Border roads:** a pair of gateways that are neighbors around the perimeter, with the
     border between them fairly straight (no turn sharper than the Junction angle) and shorter
     than about half the perimeter, is **eligible**. The Border roads setting is the share of
     eligible pairs joined by a road along the border (seeded). That road runs on the border
-    line itself, so it straddles the neighbouring district; its band is cut from both.
+    line itself, so it straddles the neighboring district; its band is cut from both.
   - With an odd number of gateways, the one left over joins the nearest road already in the
     district, at a T-junction.
-- **Town centres** (main and minor anchors): every gateway's road meets at one central junction,
+- **Town centers** (main and minor anchors): every gateway's road meets at one central junction,
   on clear flat ground near the middle. Where that would break the Junction angle, two roads
-  merge before the centre. (My call: real roads converge on town centres. The owner hasn't
+  merge before the center. (My call: real roads converge on town centers. The owner hasn't
   ruled on it.)
 - **One gateway** (a counted leaf): its road runs to a junction near the district's middle.
-- **Undeveloped districts** with links: through roads only. No border roads, no town centre.
+- **Undeveloped districts** with links: through roads only. No border roads, no town center.
 
 **Routing:** each through road is routed on the cost grid between its two gateways:
 - it leaves and arrives square to the border for a short straight stub;
@@ -180,9 +180,9 @@ Each district joins up its own gateways:
   branch, `route` `maxTurn`), so there are no hairpins.
 
 Through roads that cross make a junction where they cross. Placed roads keep repelling parallel
-neighbours within the Usable width (the existing road field).
+neighbors within the Usable width (the existing road field).
 
-**Continuity:** where a road arrives at a gateway and the neighbouring district's road leaves
+**Continuity:** where a road arrives at a gateway and the neighboring district's road leaves
 from it, the two are chained into one polyline before smoothing, so a road runs on smoothly
 from district to district.
 
@@ -240,7 +240,7 @@ Visual check: screenshots of seeds 1–3 at Border roads 0, 0.3 and 1, and in th
 - Module layout. Suggested: `links.ts` (graph and link choice), `gateways.ts`, `inside.ts`
   (pairing and district roads), with `stage.ts` assembling them.
 - How "roughly opposite" and "fairly straight" are scored.
-- How a town centre's junction is placed, and how roads merge before it.
+- How a town center's junction is placed, and how roads merge before it.
 - Chaining details at gateways.
 
 ## Built: calls made during implementation
@@ -248,10 +248,10 @@ Visual check: screenshots of seeds 1–3 at Border roads 0, 0.3 and 1, and in th
 Recorded so the owner can check them. Each one is a deviation from, or a detail beyond, the design
 above.
 
-- **Enclaves get no arterial.** A developed district with only one possible neighbour (an
+- **Enclaves get no arterial.** A developed district with only one possible neighbor (an
   enclave, 10–500 ha on the test seeds) can't have two links, and one link would be a dead end.
   It gets none and is counted in `leaves`; collectors and local roads will reach it from its
-  neighbour. (The design said its road would end at a junction near its middle: that's a dead
+  neighbor. (The design said its road would end at a junction near its middle: that's a dead
   end.)
 - **Spare links.** A border too short for the usual margins (down to four road widths) can carry
   a gateway in its middle, but only to save a leaf.
@@ -270,8 +270,8 @@ above.
 - **Border roads need every corner to take a Curve-radius curve.** The Junction-angle limit alone
   left corners that the curve couldn't fit. That makes border roads rarer: 2–5 per city at the
   default share.
-- **The town-centre merge** (roads merging before the centre) is not built. Roads simply meet
-  at the centre.
+- **The town-center merge** (roads merging before the center) is not built. Roads simply meet
+  at the center.
 - **Sliver loop removal** is not built. Slivers are counted only.
 - **Undeveloped links cost ×3 in the tree.** Where developed land comes in islands separated by
   the wilds, roads must cross them: seed 2 has 18% of road length in Undeveloped land, seed 1

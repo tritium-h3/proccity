@@ -8,7 +8,8 @@ import { pieceStream } from '../../levels/decide.js';
 import type { Decisions } from '../../levels/types.js';
 import type { Shape } from '../streets/junction.js';
 import { fits, linkOf, type Link } from '../streets/links.js';
-import { footOn, pointAt, type Arm, type Junction, type Network, type Road } from '../streets/network.js';
+import { type Arm, type Junction, type Network, type Road } from '../streets/network.js';
+import { footOn, pointAt } from '../../grammar/line.js';
 import { BENCHES, benchesFit, CANS, cansFit, HYDRANTS, hydrantsFit, polesFit, SHELTERS, sheltersFit, stripOf, treesFit } from './rules.js';
 import { answersOn, frameAt, sideKey, sidesOf, type BlockSide, type Furniture } from './sides.js';
 

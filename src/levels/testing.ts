@@ -81,11 +81,11 @@ export function drawsWithin(tree: DerivationNode, m: Model): string | null {
 }
 
 /** What a ray from outside sees first, as a renderer culling back faces would: the distance and
- *  colour of the nearest triangle facing it, or null. */
+ *  color of the nearest triangle facing it, or null. */
 export function firstHit(m: Model, o: number[], d: number[]): [number, number] | null {
   const p = m.positions;
   let best: [number, number] | null = null;
-  for (let t = 0; t < m.colours.length; t++) {
+  for (let t = 0; t < m.colors.length; t++) {
     const k = t * 9;
     const e1 = [p[k + 3] - p[k], p[k + 4] - p[k + 1], p[k + 5] - p[k + 2]], e2 = [p[k + 6] - p[k], p[k + 7] - p[k + 1], p[k + 8] - p[k + 2]];
     const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
@@ -98,7 +98,7 @@ export function firstHit(m: Model, o: number[], d: number[]): [number, number] |
     const v = (d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / det;
     if (v < 0 || u + v > 1) continue;
     const dist = (e2[0] * r[0] + e2[1] * r[1] + e2[2] * r[2]) / det;
-    if (dist > 0 && (!best || dist < best[0])) best = [dist, m.colours[t]];
+    if (dist > 0 && (!best || dist < best[0])) best = [dist, m.colors[t]];
   }
   return best;
 }
@@ -126,7 +126,7 @@ export function tJunctions(m: Model): number {
   for (let i = 0; i < p.length; i += 3) pts.set(`${p[i].toFixed(4)},${p[i + 1].toFixed(4)},${p[i + 2].toFixed(4)}`, [p[i], p[i + 1], p[i + 2]]);
   const all = [...pts.values()];
   let n = 0;
-  for (let t = 0; t < m.colours.length; t++) for (let e = 0; e < 3; e++) {
+  for (let t = 0; t < m.colors.length; t++) for (let e = 0; e < 3; e++) {
     const a = t * 9 + e * 3, b = t * 9 + ((e + 1) % 3) * 3, d = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]], L2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
     for (const q of all) {
       const w = [q[0] - p[a], q[1] - p[a + 1], q[2] - p[a + 2]], s = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / L2;

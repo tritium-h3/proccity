@@ -1,8 +1,8 @@
 // The implied density field: each district's nominal density (the middle of its type's range on
 // the ladder; Undeveloped districts 0), blurred over about half a district's width so a district
-// is denser on the side of a denser neighbour and thins towards wild land, plus smooth noise so
+// is denser on the side of a denser neighbor and thins toward wild land, plus smooth noise so
 // same-type surroundings don't all come out level. Water and the site edge carry no weight (the
-// blur is normalised over land), so shores and the map edge aren't thinned: that would sneak in
+// blur is normalized over land), so shores and the map edge aren't thinned: that would sneak in
 // the core-to-edge ring the owner doesn't want.
 
 import { walk } from '../../doc/tree.js';

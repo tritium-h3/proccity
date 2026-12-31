@@ -30,8 +30,8 @@ describe('terrain rules', () => {
     for (const s of [1, 2, 3]) {
       const c = classify(cells, { ...opts, ponds: 0 }, createRng(s));
       cells.forEach((cell, i) => {
-        if (cell.touchesSea || cell.touchesRiver || !cell.neighbours.length) return;
-        expect(cell.neighbours.some(n => c.kind[n] === c.kind[i])).toBe(true);
+        if (cell.touchesSea || cell.touchesRiver || !cell.neighbors.length) return;
+        expect(cell.neighbors.some(n => c.kind[n] === c.kind[i])).toBe(true);
       });
     }
   });
@@ -42,7 +42,7 @@ describe('terrain rules', () => {
       cells.forEach((cell, i) => {
         if (c.kind[i] !== 'pond') return;
         expect(cell.touchesSea || cell.touchesRiver).toBe(false);
-        for (const n of cell.neighbours) expect(c.kind[n]).not.toBe('pond');
+        for (const n of cell.neighbors) expect(c.kind[n]).not.toBe('pond');
       });
     }
     expect(classify(cells, { ...opts, ponds: 0 }, createRng(1)).kind).not.toContain('pond');
@@ -66,7 +66,7 @@ describe('terrain rules', () => {
     expect(owner.size).toBe(cells.length);
     groups.forEach((g, gi) => {
       if (g.kind === 'pond') expect(g.cells).toHaveLength(1);
-      for (const ci of g.cells) for (const n of cells[ci].neighbours) {
+      for (const ci of g.cells) for (const n of cells[ci].neighbors) {
         const o = groups[owner.get(n)!];
         if (owner.get(n) !== gi && g.kind !== 'pond') expect(o.kind === g.kind && o.flatType === g.flatType).toBe(false);
       }
@@ -80,7 +80,7 @@ describe('pond clusters', () => {
     return { c, groups: mergeRegions(cells, c).filter(g => g.kind === 'pond') };
   };
 
-  it('grows ponds towards their target area and merges each into one region', () => {
+  it('grows ponds toward their target area and merges each into one region', () => {
     const pondArea = (g: { cells: number[] }) => g.cells.reduce((t, ci) => t + cells[ci].area, 0);
     const areas: number[] = [];
     for (const seed of [1, 2, 3, 4, 5, 6]) {
@@ -101,12 +101,12 @@ describe('pond clusters', () => {
       groups.forEach((g, gi) => {
         // connected: flood fill within the group reaches every cell
         const inG = new Set(g.cells), seen = new Set([g.cells[0]]), stack = [g.cells[0]];
-        while (stack.length) for (const nb of cells[stack.pop()!].neighbours) if (inG.has(nb) && !seen.has(nb)) { seen.add(nb); stack.push(nb); }
+        while (stack.length) for (const nb of cells[stack.pop()!].neighbors) if (inG.has(nb) && !seen.has(nb)) { seen.add(nb); stack.push(nb); }
         expect(seen.size).toBe(g.cells.length);
         for (const ci of g.cells) {
           expect(cells[ci].touchesSea || cells[ci].touchesRiver).toBe(false);
           expect(['flat', 'slope', 'pond']).toContain(c.kind[ci]);
-          for (const nb of cells[ci].neighbours) if (owner.has(nb)) expect(owner.get(nb)).toBe(gi);
+          for (const nb of cells[ci].neighbors) if (owner.has(nb)) expect(owner.get(nb)).toBe(gi);
         }
       });
     }

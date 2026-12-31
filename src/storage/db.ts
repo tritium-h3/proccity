@@ -6,11 +6,11 @@ import type { CityDoc } from '../doc/types.js';
 import { pack, unpackText } from './pack.js';
 
 export interface CityIndexEntry { id: string; name: string; modifiedAt: string }
-/** a stored city: its document as gzipped JSON (a city saved before that is the document itself) */
+/** a stored city: its document as gzipped JSON */
 interface Stored { id: string; gz: Uint8Array<ArrayBuffer> }
 
 interface ProccityDB extends DBSchema {
-  cities: { key: string; value: Stored | CityDoc };
+  cities: { key: string; value: Stored };
   index: { key: string; value: CityIndexEntry };
 }
 
@@ -31,8 +31,7 @@ export async function listCities(): Promise<CityIndexEntry[]> {
 
 export async function loadCity(id: string): Promise<CityDoc | undefined> {
   const v = await (await db()).get('cities', id);
-  if (!v || !('gz' in v)) return v;
-  return JSON.parse(await unpackText(v.gz)) as CityDoc;
+  return v && JSON.parse(await unpackText(v.gz)) as CityDoc;
 }
 
 export async function saveCity(doc: CityDoc): Promise<void> {
@@ -45,11 +44,6 @@ export async function saveCity(doc: CityDoc): Promise<void> {
 export async function deleteCity(id: string): Promise<void> {
   const tx = (await db()).transaction(['cities', 'index'], 'readwrite');
   await Promise.all([tx.objectStore('cities').delete(id), tx.objectStore('index').delete(id), tx.done]);
-}
-
-export async function renameCity(id: string, name: string): Promise<void> {
-  const doc = await loadCity(id);
-  if (doc) await saveCity({ ...doc, name });
 }
 
 const LAST_KEY = 'proccity:lastCity';

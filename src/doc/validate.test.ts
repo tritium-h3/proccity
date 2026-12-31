@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createCityDoc } from './create.js';
-import { CityDocError, parseCityDoc } from './validate.js';
+import { CityDocError, isCurrent, parseCityDoc } from './validate.js';
 
 const doc = () =>
   createCityDoc({
@@ -49,20 +49,6 @@ describe('createCityDoc', () => {
 });
 
 
-describe('parseCityDoc height maps', () => {
-  it('accepts a valid height map on a region', () => {
-    const d = doc();
-    d.tree.data = { heightfield: { origin: [-1000, -1000], cell: 8, cols: 2, rows: 2, heights: 'AACAPwAAAEAAAEBAAACAQA==' } };
-    expect(parseCityDoc(JSON.parse(JSON.stringify(d))).tree.data?.heightfield?.cols).toBe(2);
-  });
-
-  it('rejects heights that decode to the wrong count', () => {
-    const d = doc();
-    d.tree.data = { heightfield: { origin: [0, 0], cell: 8, cols: 3, rows: 3, heights: 'AACAPwAAAEAAAEBAAACAQA==' } }; // 4 values, not 9
-    expect(() => parseCityDoc(d)).toThrow(/heightfield/);
-  });
-});
-
 describe('parseCityDoc ground surfaces', () => {
   it('accepts a valid ground surface', () => {
     const d = doc();
@@ -77,7 +63,7 @@ describe('parseCityDoc ground surfaces', () => {
 });
 
 describe('parseCityDoc roads', () => {
-  it('accepts road centrelines', () => {
+  it('accepts road centerlines', () => {
     const d = doc();
     d.tree.data = { roads: [{ id: 'r0', points: [[0, 0], [10, 5]], exit: false }] };
     expect(parseCityDoc(JSON.parse(JSON.stringify(d))).tree.data?.roads).toHaveLength(1);
@@ -86,5 +72,16 @@ describe('parseCityDoc roads', () => {
     const d = doc();
     (d.tree as unknown as { data: unknown }).data = { roads: [{ id: 1 }] };
     expect(() => parseCityDoc(d)).toThrow(/roads/);
+  });
+});
+
+describe('isCurrent', () => {
+  it('takes only a city with these stages, generated through one of them', () => {
+    const now = [{ id: 'debug-grid' }];
+    expect(isCurrent(doc(), now)).toBe(true);
+    expect(isCurrent(doc(), [...now, { id: 'later' }])).toBe(false);
+    expect(isCurrent({ ...doc(), stages: [{ id: 'retired', seedOffset: 0 }] }, now)).toBe(false);
+    expect(isCurrent({ ...doc(), generatedThrough: 1 }, now)).toBe(false);
+    expect(isCurrent({ ...doc(), parameters: undefined } as never, now)).toBe(false);
   });
 });

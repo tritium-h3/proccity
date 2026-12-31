@@ -8,7 +8,7 @@ import { findById } from '../doc/tree.js';
 import type { CityDoc, Override, Point2, RegionNode } from '../doc/types.js';
 import { pathLabel } from '../levels/parts.js';
 import type { Declared } from '../levels/types.js';
-import { CityDocError } from '../doc/validate.js';
+import { CityDocError, isCurrent } from '../doc/validate.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { kindsOf } from '../pipeline/gaveUp.js';
 import { createGeneratorClient, type GeneratorClient } from '../pipeline/client.js';
@@ -27,7 +27,6 @@ import * as db from '../storage/db.js';
 import { downloadCity, importCityAndSave, readFileText } from '../storage/file.js';
 import { clearAfter as clearAfterState, editStateOf, heldOf, History, putBack, rework, type Held, type EditState } from './history.js';
 import { isTextEntry } from './keys.js';
-import { normalizeStages } from './normalize.js';
 import { pointIn, reselect } from './reselect.js';
 
 export interface Toast {
@@ -223,9 +222,7 @@ export function useCityEditor() {
     void commit(prev, next, coalesceKey !== undefined);
   }, [commit, syncHistory]);
 
-  const openDoc = useCallback((loaded: CityDoc, regenerate: boolean) => {
-    // Saved cities must survive stages being added, reordered or retired.
-    const d = normalizeStages(loaded, STAGES);
+  const openDoc = useCallback((d: CityDoc, regenerate: boolean) => {
     sessionRef.current += 1;
     pendingRef.current = null;
     setGenerating(null);
@@ -250,7 +247,7 @@ export function useCityEditor() {
   /** Opens a city saved in this browser, unless it was saved in a format since changed (nothing is
    *  migrated): it's left where it is, and the user told. */
   const openSaved = useCallback((d: CityDoc): boolean => {
-    if (!d.parameters) {
+    if (!isCurrent(d, STAGES)) {
       toast({ kind: 'warning', message: `“${d.name}” was saved by an older version and can’t be opened any more. You can delete it from the list of cities.`, undoable: false });
       return false;
     }
@@ -260,22 +257,22 @@ export function useCityEditor() {
 
   // Start-up: last city, else newest, else a new one. Stored trees are shown as-is.
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     (async () => {
       let list: db.CityIndexEntry[] = [];
       try { list = await db.listCities(); } catch { setSaveState('error'); }
-      if (cancelled) return;
+      if (canceled) return;
       setCities(list);
       const id = db.getLastCityId() ?? list[0]?.id;
       let d: CityDoc | undefined;
       try { if (id) d = await db.loadCity(id); } catch { d = undefined; }
-      if (cancelled) return;
+      if (canceled) return;
       if (!d || !openSaved(d)) {
         const fresh = newDoc();
         openDoc(fresh, true);
       }
     })();
-    return () => { cancelled = true; };
+    return () => { canceled = true; };
   }, [openDoc, openSaved]);
 
   /** Let an in-flight generation land and its save go out before leaving this city. */
@@ -327,7 +324,7 @@ export function useCityEditor() {
       try {
         await settle();
         const text = await readFileText(file);
-        const d = await importCityAndSave(text, { save: db.saveCity, newId: uuid(), now: now() });
+        const d = await importCityAndSave(text, { stages: STAGES, save: db.saveCity, newId: uuid(), now: now() });
         refreshCities();
         openDoc(d, false);
         toast({ kind: 'info', message: `Opened "${d.name}" from file.`, undoable: false });

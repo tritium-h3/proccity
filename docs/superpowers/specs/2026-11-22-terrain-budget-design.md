@@ -28,14 +28,14 @@ polygons go.
   every 25 m.
 - Pond beds are just a ring of points 4 m inside the shore, every 16 m. With that ring, no
   triangle can join bank points across the pond, so the 25 m grid isn't needed.
-- Pond cell centres, and centres of flat cells whose corners are all at the flat's level,
+- Pond cell centers, and centers of flat cells whose corners are all at the flat's level,
   are skipped.
 - `decimate.ts` simplifies every region's finished surface, within 0.25 m on land and
   0.5 m on beds:
   - it removes interior vertices only, refilling each hole by ear clipping that keeps
     in-line points (`earcut` drops them, which would break shared edges);
   - it checks the tolerance at every point removed so far, and between vertices (the
-    centres and internal edge midpoints of the new triangles), which caught a bank-to-bank
+    centers and internal edge midpoints of the new triangles), which caught a bank-to-bank
     bridge over the river bed;
   - boundary vertices are kept.
 
@@ -45,7 +45,7 @@ polygons go.
 - **Water surfaces** are triangulated from their outlines alone.
 - **Shadows:** `sun.shadow.autoUpdate = false`, redrawn for a second after a view change.
 - **Pixel ratio** is capped at 1.5.
-- **Noise:** per-pixel noise for colour comes from a baked 256² seamless RGBA tile, made
+- **Noise:** per-pixel noise for color comes from a baked 256² seamless RGBA tile, made
   from 4D simplex noise on a torus. **The bump stays procedural:** reading it from the tile
   made a regular cross-hatch, because bilinear slopes come out faceted. That's one noise
   evaluation per pixel, down from eleven.

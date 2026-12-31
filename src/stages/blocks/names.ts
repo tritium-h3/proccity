@@ -6,6 +6,7 @@
 // are taken first, so no street repeats one.
 
 import type { Point2 } from '../../doc/types.js';
+import { lengthOf } from '../../grammar/line.js';
 import { streetName, type StreetStyle } from '../../naming/forms.js';
 import { namerFor } from '../../naming/site.js';
 import type { StageInput } from '../types.js';
@@ -17,7 +18,7 @@ const STYLE: Partial<Record<DistrictType, StreetStyle>> = {
   suburban: 'suburban', rural: 'rural', 'town-core': 'town', 'town-business': 'town',
   'low-urban': 'dense', urban: 'dense', financial: 'dense',
 };
-const len = (pts: Point2[]) => pts.reduce((m, p, i) => (i ? m + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+
 
 /** Street id → its route's name. */
 export function nameStreets(streets: StreetToName[], taken: string[], height: (x: number, z: number) => number, naming: StageInput['naming']): Map<string, string> {
@@ -29,7 +30,7 @@ export function nameStreets(streets: StreetToName[], taken: string[], height: (x
     const byType = new Map<DistrictType, number>();
     let length = 0, turn = 0, rise = 0, collector = 0;
     for (const s of segs) {
-      const L = len(s.points);
+      const L = lengthOf(s.points);
       length += L;
       byType.set(s.type, (byType.get(s.type) ?? 0) + L);
       if (s.category === 'C') collector += L;

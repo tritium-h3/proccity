@@ -59,7 +59,7 @@ So the ordinary lot is the same sum with a count of one, and what works there (t
 A courtyard building's depth stays its wings' thickness. Its own sum is: setback + wing + courtyard depth + back yard. Its
 courtyard's width is what its two wings leave of its width.
 
-A pad stays 14 × 14 m. It counts towards coverage and floor area, and isn't held to the building width or depth, which are the mall's.
+A pad stays 14 × 14 m. It counts toward coverage and floor area, and isn't held to the building width or depth, which are the mall's.
 
 ### What's declared picks the scheme
 

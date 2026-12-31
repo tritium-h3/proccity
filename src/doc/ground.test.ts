@@ -32,10 +32,4 @@ describe('ground surfaces', () => {
     expect(groundHeightAt(site, 10, 10)).toBeCloseTo(20);
     expect(groundHeightAt(site, -30, -30)).toBe(0);
   });
-  it('returns 0 for old v1 cities without ground data', () => {
-    const site = createSite(100);
-    site.data = { heightfield: { origin: [0, 0], cell: 8, cols: 1, rows: 1, heights: 'AAAAAA==' } };
-    site.children.push({ id: 'site/flat:0', name: 'flat:0', kind: 'flat', stage: 'terrain', attrs: {}, children: [], geometry: makeSlab(rect(-50, -50, 50, 50)) });
-    expect(groundHeightAt(site, 0, 0)).toBe(0);
-  });
 });

@@ -160,7 +160,7 @@ export const blocks: Stage = {
       children.set(sb.id, kids);
     }
     // Routes for names and addresses: a cut's carried-on segments, plus streets lined up across a
-    // junction (crossroad favouritism lines them up, but they were cut separately) or meeting end to
+    // junction (crossroad favoritism lines them up, but they were cut separately) or meeting end to
     // end. A route is known by its first recorded segment. Names go as far as they can (the owner,
     // 2026-12-04): a street turning up to 60° across a road, or jogging up to a lot's width (25 m)
     // sideways, or turning a lone corner at any angle, keeps its name.

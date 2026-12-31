@@ -31,7 +31,7 @@ export interface TerrainCtx {
   height: number; sun: number; nearWater: boolean;
 }
 
-// Flats were levelled for building, but the land had a character before (the owner: wood, field,
+// Flats were leveled for building, but the land had a character before (the owner: wood, field,
 // barrens…), so the names recall it; Flats itself is only one choice among many. Land by water
 // also draws on wetland forms.
 const FLAT_FORMS: Form[] = [
@@ -51,7 +51,7 @@ export function terrainName(n: Namer, c: TerrainCtx): string {
     ...(c.kind === 'slope' && c.sun > 0.3 ? DESCRIBING.sunny : c.kind === 'slope' && c.sun < -0.3 ? DESCRIBING.shady : []),
     ...(c.nearWater ? DESCRIBING.water : []),
     ...(c.kind === 'flat' ? DESCRIBING.flat : []),
-    ...DESCRIBING.colour,
+    ...DESCRIBING.color,
   ];
   const make = () => {
     const s = n.stem(c.related, c.kind === 'river' || c.kind === 'pond' ? ['surname', 'bird', 'tree', 'landscape'] : ['surname', 'tree', 'landscape', 'bird', 'mineral', 'flower'], describing);
@@ -85,7 +85,7 @@ export function districtName(n: Namer, c: DistrictCtx): string {
   const make = () => {
     // Downtown, once: no stem at all.
     if (c.type === 'financial' && !n.has('Downtown') && n.rng() < 0.5) { n.lastStem = ''; return 'Downtown'; }
-    const s = n.stem(c.related, c.type === 'suburban' ? ['tree', 'flower', 'bird', 'surname', 'landscape'] : ['surname', 'landscape', 'tree', 'bird'], DESCRIBING.colour);
+    const s = n.stem(c.related, c.type === 'suburban' ? ['tree', 'flower', 'bird', 'surname', 'landscape'] : ['surname', 'landscape', 'tree', 'bird'], DESCRIBING.color);
     const forms = c.type === 'suburban' && c.slope ? [...DISTRICT_FORMS.suburban, [3, (x: string) => `${x} Heights`] as Form] : DISTRICT_FORMS[c.type];
     const name = form(n, forms, s);
     return c.compass ? `${c.compass} ${name.replace(/^the /, '')}` : name;

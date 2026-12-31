@@ -19,9 +19,9 @@ import { LARGE_SCALE, SMALL_SCALE } from '../testing.js';
 import { union } from '../../grammar/clipper.js';
 
 const LAND = new Set(['flat', 'slope', 'hills']);
-// Clipper rounds each place a cut crosses a region edge to the millimetre, kinking outlines by
-// up to about a millimetre over their length: 0.2–0.3 m² on a 26 ha region cut a dozen ways,
-// over the default 1e-6. So allow 1 mm per metre of the districts' outlines (and 0.01 m² for
+// Clipper rounds each place a cut crosses a region edge to the millimeter, kinking outlines by
+// up to about a millimeter over their length: 0.2–0.3 m² on a 26 ha region cut a dozen ways,
+// over the default 1e-6. So allow 1 mm per meter of the districts' outlines (and 0.01 m² for
 // folds already in terrain outlines, which terrain's site-wide check allows).
 const perimeter = (n: RegionNode) => n.geometry.footprint.flat().reduce((s, ring) => s + ring.reduce((t, p, i) => t + Math.hypot(p[0] - ring[(i + 1) % ring.length][0], p[1] - ring[(i + 1) % ring.length][1]), 0), 0);
 const partition = (r: RegionNode, kids: RegionNode[]) => {
@@ -72,7 +72,7 @@ describe('districts stage', () => {
     }
   });
 
-  it('obeys the neighbour table and the terrain', () => {
+  it('obeys the neighbor table and the terrain', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const { all } = run({}, seed);
       expect(check(all), `seed ${seed}`).toEqual([]);
@@ -80,7 +80,7 @@ describe('districts stage', () => {
     }
   });
 
-  it('has a financial main centre, countryside, and budgets kept', () => {
+  it('has a financial main center, countryside, and budgets kept', () => {
     for (const seed of [1, 2, 3]) {
       const { all, out } = run({}, seed);
       const mains = all.filter(d => d.attrs.anchor === 'main');

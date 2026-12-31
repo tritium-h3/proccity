@@ -6,7 +6,7 @@ export const HOSTNAMES = ['localhost', 'samarkand.hopto.org', 'torment-nexus.loc
  *  on `web`, a bare HTTP->HTTPS redirect on `httpRedirect`. 5282 (the old internal API port
  *  behind the Vite proxy) was retired when proccity stopped exposing `vite dev`, after the
  *  2026-11-22 cryptominer incident in pages; the block stays reserved. Sibling projects'
- *  ports are recorded in pages' src/platform/config.ts (NEIGHBOUR_PORTS). */
+ *  ports are recorded in pages' src/platform/config.ts (NEIGHBOR_PORTS). */
 export const PORTS = {
   httpRedirect: 5280,
   web: 5281,

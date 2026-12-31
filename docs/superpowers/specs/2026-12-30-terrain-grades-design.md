@@ -30,7 +30,7 @@ their shores. No two flats meet at a step, because a climb is continuous.
 kinds are looked at again and the land climbed again until none change (six times at most). There's leeway at each limit, so
 a near miss keeps its name.
 
-**Relief is the highest the land may climb**, no longer how high it is. Where a climb would pass it, grades ease towards their kind's
+**Relief is the highest the land may climb**, no longer how high it is. Where a climb would pass it, grades ease toward their kind's
 least first.
 
 **A user's values come last**, on the land as it would be without them: a region's grade, or a flat's level. Their land keeps its kind,

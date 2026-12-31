@@ -6,10 +6,10 @@
 // land is two districts', and each has the half on its side.
 
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
+import { footOn, lengthOf, slice } from '../../grammar/line.js';
 import { intersect, offsetPolygons, offsetPolyline, remaining, union } from '../../grammar/clipper.js';
 import { area, bounds, containsPoint } from '../../grammar/polygon.js';
-import { lengthOf, meeting, stretchesBeside, unitAt, without } from '../arterials/beside.js';
-import { project, slice } from '../arterials/loops.js';
+import { meeting, stretchesBeside, unitAt, without } from '../arterials/beside.js';
 import { classifyBoundary, cornersOf, runsOf } from '../blocks/edges.js';
 import { extend, offsetPath } from '../blocks/geometry.js';
 import type { SettingField } from '../types.js';
@@ -54,17 +54,17 @@ export function layBorders(subs: Bordering[], width: number, onRoad: (p: Point2)
     return subs[other.i].developed ? `border:${other.i}` : s.dense ? 'edge' : 'none';
   }, corners)));
   const long = (line: Point2[]) => lengthOf(line) >= width, near = arterials.half + half + VERGE;
-  const nearest = (p: Point2) => arterials.lines.map(o => ({ o, ...project(o, p) })).reduce((a, b) => (b.d < a.d ? b : a), { o: [] as Point2[], at: 0, d: Infinity });
+  const nearest = (p: Point2) => arterials.lines.map(o => ({ o, ...footOn(o, p) })).reduce((a, b) => (b.d < a.d ? b : a), { o: [] as Point2[], t: 0, on: [0, 0], d: Infinity, dir: [1, 0], side: 0 });
   // A street's end within `reach` of an arterial meets it: on its centerline, turned square enough where it came at a slant.
   // It keeps its slant where the turn would leave the land being divided.
   const met = (line: Point2[], end: 0 | 1, reach = arterials.half + 2): Point2[] => {
-    const l = end ? line : [...line].reverse(), L = lengthOf(l), { o, at, d } = nearest(l.at(-1)!);
+    const l = end ? line : [...line].reverse(), L = lengthOf(l), { o, t: at, d } = nearest(l.at(-1)!);
     if (d < 1 || d > reach || L < 1) return line;
     const u = unitAt(l, L - 2), v = unitAt(o, at), cos = Math.abs(u[0] * v[0] + u[1] * v[1]);
     let out: Point2[] | null = null;
     if (cos > SLANT) {
       out = meeting(l, L, [o], near, TURN, true);
-      if (out && (out.length < 2 || [0.25, 0.5, 0.75].some(f => { const [a, b] = out!.slice(-2), p: Point2 = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; return project(o, p).d > arterials.half + 1 && !areaAt(areas, p); }))) out = null;
+      if (out && (out.length < 2 || [0.25, 0.5, 0.75].some(f => { const [a, b] = out!.slice(-2), p: Point2 = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; return footOn(o, p).d > arterials.half + 1 && !areaAt(areas, p); }))) out = null;
     } else out = [...l, [l.at(-1)![0] + u[0] * (d / Math.sqrt(1 - cos * cos)), l.at(-1)![1] + u[1] * (d / Math.sqrt(1 - cos * cos))]];
     return !out ? line : end ? out : out.reverse();
   };
@@ -111,7 +111,7 @@ export function layBorders(subs: Bordering[], width: number, onRoad: (p: Point2)
   });
   // One too short to turn, from an arterial to nowhere, isn't laid: the arterial is street enough there.
   const stub = (l: typeof lines[number]) => lengthOf(l.line) < 2 * near && [l.line[0], l.line.at(-1)!].some((p, k, both) =>
-    onArterial(both[1 - k]) && nearest(p).d > near / 2 && !lines.some(o => o !== l && project(o.line, p).d < 2 * width));
+    onArterial(both[1 - k]) && nearest(p).d > near / 2 && !lines.some(o => o !== l && footOn(o.line, p).d < 2 * width));
   for (const l of lines) if (!stub(l)) lay({ ...l, width, land: new Map() }, offsetPolyline(carried(l.line), half, 'butt'));
   // What's left where a street's end meets an arterial at a slant joins the street, not a block.
   subs.forEach((s, i) => {

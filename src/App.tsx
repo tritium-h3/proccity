@@ -17,15 +17,6 @@ export default function App() {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<CityScene | null>(null);
   const [backend, setBackend] = useState<string | null>(null);
-  // Display-only height stretch, remembered in this browser (not part of the city).
-  const [exaggeration, setExaggeration] = useState(() => Number(localStorage.getItem('proccity.height')) || 1);
-  // Another height draws the whole city again, a few seconds: once the slider rests, not at every step.
-  const [drawnAt, setDrawnAt] = useState(exaggeration);
-  useEffect(() => {
-    localStorage.setItem('proccity.height', String(exaggeration));
-    const rest = setTimeout(() => setDrawnAt(exaggeration), 300);
-    return () => clearTimeout(rest);
-  }, [exaggeration]);
   const [mode, setMode] = useState<ViewMode>('fly');
   const [walking, setWalking] = useState(false);
   const [place, setPlace] = useState<WalkPlace | null>(null);
@@ -34,8 +25,6 @@ export default function App() {
   const names = useMemo(() => (doc ? displayNames(doc) : undefined), [doc?.tree, renames]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { sceneRef.current?.setMode(mode); }, [mode]);
   // Walking is for a finished city: one generated through the last stage.
-  // Walking is at true heights: doubled hills look wrong from eye level.
-  const shownHeight = mode === 'walk' ? 1 : drawnAt;
   const walkable = doc && doc.generatedThrough >= STAGES.length - 1 ? null : `Generate the city through ${STAGES[STAGES.length - 1].title} to walk it`;
   // The city under the walker changed (regenerated, another stage shown, another city): fly.
   // The tree, not the doc: renaming the city replaces the doc but not what you're walking on.
@@ -67,16 +56,15 @@ export default function App() {
     if (!doc) return;
     sceneRef.current?.setView({
       tree: doc.tree, stages: STAGES, generatedThrough: doc.generatedThrough, currentStage, selectedId,
-      exaggeration: shownHeight, names, declared: declaredIn(doc, STAGES),
+      names, declared: declaredIn(doc, STAGES),
     });
-  }, [doc?.tree, doc?.generatedThrough, currentStage, selectedId, shownHeight, names]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [doc?.tree, doc?.generatedThrough, currentStage, selectedId, names]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const showPart = useCallback((p: PartShape | null) => { sceneRef.current?.setPart(p); }, []);
 
   return (
     <div className={styles.app}>
-      <Toolbar editor={editor} backend={backend} exaggeration={exaggeration} onExaggeration={setExaggeration}
-        mode={mode} onMode={setMode} walkable={walkable} heightLocked={mode === 'walk'} />
+      <Toolbar editor={editor} backend={backend} mode={mode} onMode={setMode} walkable={walkable} />
       <StagePanel editor={editor} />
       <div className={styles.viewWrap}>
         <div ref={containerRef} className={styles.viewport} />

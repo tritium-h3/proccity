@@ -8,7 +8,7 @@ import type { Material, Shape, V3 } from './types.js';
 
 /** nearer than this to a cut, a corner is on it (over the resolution of a stored position) */
 const ON = 1e-5;
-interface Solid { faces: V3[][]; colours: number[]; material: Material; /** what a cut through it shows */ inside: number }
+interface Solid { faces: V3[][]; colors: number[]; material: Material; /** what a cut through it shows */ inside: number }
 
 const lerp = (a: V3, b: V3, fa: number, fb: number): V3 => {
   // the same point whichever way round the edge is met
@@ -26,7 +26,7 @@ function cut(s: Solid, n: V3, c: number): Solid | null {
   for (const face of s.faces) for (const p of face) { const d = f(p); if (d > 0) out = true; else if (d < 0) within = true; }
   if (!within) return null;
   if (!out) return s;
-  const faces: V3[][] = [], colours: number[] = [], edge: V3[] = [];
+  const faces: V3[][] = [], colors: number[] = [], edge: V3[] = [];
   s.faces.forEach((face, i) => {
     const kept: V3[] = [];
     face.forEach((a, k) => {
@@ -34,7 +34,7 @@ function cut(s: Solid, n: V3, c: number): Solid | null {
       if (fa <= 0) { kept.push(a); if (fa === 0) edge.push(a); }
       if ((fa < 0 && fb > 0) || (fa > 0 && fb < 0)) { const x = lerp(a, b, fa, fb); kept.push(x); edge.push(x); }
     });
-    if (kept.length >= 3) { faces.push(kept); colours.push(s.colours[i]); }
+    if (kept.length >= 3) { faces.push(kept); colors.push(s.colors[i]); }
   });
   // the cut's own face: its corners in order round their center
   const ring: V3[] = [];
@@ -44,17 +44,17 @@ function cut(s: Solid, n: V3, c: number): Solid | null {
     const v: V3 = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
     const at = (p: V3, w: V3) => (p[0] - m[0]) * w[0] + (p[1] - m[1]) * w[1] + (p[2] - m[2]) * w[2];
     faces.push(ring.map(p => ({ p, a: Math.atan2(at(p, v), at(p, u)) })).sort((x, y) => x.a - y.a).map(x => x.p));
-    colours.push(s.inside);
+    colors.push(s.inside);
   }
-  return { ...s, faces, colours };
+  return { ...s, faces, colors };
 }
 
 /** Records solids as they're drawn, to draw them again within a space. */
 export class Recorder extends ModelBuilder {
   readonly solids: Solid[] = [];
-  override shell(faces: V3[][], colour: number | number[], material: Material = 'solid') {
-    const colours = Array.isArray(colour) ? colour : faces.map(() => colour);
-    this.solids.push({ faces, colours, material, inside: colours[0] });
+  override shell(faces: V3[][], color: number | number[], material: Material = 'solid') {
+    const colors = Array.isArray(color) ? color : faces.map(() => color);
+    this.solids.push({ faces, colors, material, inside: colors[0] });
   }
 
   /** Draws what was recorded, as much of it as lies within a space. */
@@ -66,7 +66,7 @@ export class Recorder extends ModelBuilder {
       for (const solid of this.solids) {
         let s: Solid | null = solid;
         for (const [n, c] of planes) if (!(s = cut(s, n, c))) break;
-        if (s) m.shell(s.faces, s.colours, s.material);
+        if (s) m.shell(s.faces, s.colors, s.material);
       }
     }
   }

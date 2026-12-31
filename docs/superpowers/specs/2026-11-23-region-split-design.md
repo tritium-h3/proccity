@@ -5,7 +5,7 @@
 Districts come next, and each terrain region will hold one or more districts. Today a region
 is every touching cell of one kind, so sizes range from slivers to 80 ha, and big regions
 spread across the map through narrow gaps. A region should be a sensible piece of land:
-compact, bounded by what the terrain does, and of a similar size to its neighbours.
+compact, bounded by what the terrain does, and of a similar size to its neighbors.
 
 At the defaults (2 km, four seeds), the largest land region is 50–80 ha. There are also
 15–25 regions under 1 ha.
@@ -18,7 +18,7 @@ At the defaults (2 km, four seeds), the largest land region is 50–80 ha. There
 - A strip bounded by other features (land between a pond and the river) stays one region
   unless it is itself well over the target.
 - Small regions are never cut, so they keep reaching through gaps.
-- The pieces of a split flat keep one shared level, so neighbouring pieces stay flush.
+- The pieces of a split flat keep one shared level, so neighboring pieces stay flush.
 
 ## Non-goals
 
@@ -54,7 +54,7 @@ At the defaults (2 km, four seeds), the largest land region is 50–80 ha. There
   and `minLevel` are all computed on the unsplit groups. A piece inherits its parent's
   `minLevel`, and its flat level is the parent's level.
 - **What it splits:** groups of kind flat, slope or hills. It works on the cell graph:
-  neighbours, weighted by shared edge length. Cuts follow existing cell edges, so no new
+  neighbors, weighted by shared edge length. Cuts follow existing cell edges, so no new
   geometry is made and the partition stays exact.
 - **The loop:** while some group is over 1.5 × the target, find its best cut, split it in
   two, and put both pieces back in the queue.
@@ -86,7 +86,7 @@ At the defaults (2 km, four seeds), the largest land region is 50–80 ha. There
 A flat elevation override still matches its group by anchor before the split, so it sets
 the level for every piece. After the split, the override shows on the piece under its
 anchor, and editing it moves all of that flat's pieces together. That is consistent with
-"neighbouring flats stay flush".
+"neighboring flats stay flush".
 
 ## Testing
 

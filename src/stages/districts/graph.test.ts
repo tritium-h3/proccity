@@ -17,9 +17,9 @@ function grid(slope: number[] = []): DistrictInfo[] {
 describe('buildGraph', () => {
   it('links districts sharing an edge, not a corner', () => {
     const g = buildGraph(grid(), 60);
-    expect(g.neighbours[4]).toEqual([1, 3, 5, 7]);
-    expect(g.neighbours[0]).toEqual([1, 3]);
-    expect(g.neighbours[9]).toEqual([]);
+    expect(g.neighbors[4]).toEqual([1, 3, 5, 7]);
+    expect(g.neighbors[0]).toEqual([1, 3]);
+    expect(g.neighbors[9]).toEqual([]);
   });
 
   it('costs travel by distance and terrain', () => {

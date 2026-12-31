@@ -9,7 +9,8 @@ import { pieceKey } from '../declared.js';
 import { containsPoint } from '../../grammar/polygon.js';
 import { routeOf, STREET_KINDS } from '../streets/declared.js';
 import type { Link } from '../streets/links.js';
-import { pointAt, type Road } from '../streets/network.js';
+import { type Road } from '../streets/network.js';
+import { pointAt } from '../../grammar/line.js';
 import { blockPath } from '../streets/pieces.js';
 import { BY_STREET, stripOf, type Side, type Strip } from './rules.js';
 

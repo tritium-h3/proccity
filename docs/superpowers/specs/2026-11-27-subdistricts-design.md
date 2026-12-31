@@ -2,7 +2,7 @@
 
 Stage 4 of the shape grammar, between **arterials** and **blocks** (blocks becomes stage 5).
 Agreed with the owner on 2026-11-27, after the blocks stage made the city look like a
-city-centre density everywhere.
+city-center density everywhere.
 
 ## Why
 
@@ -20,9 +20,9 @@ of undeveloped land as the city thins.
   its district's type, or **Undeveloped**.
 - Levels come from an **implied density field** read off the finished district map, so a
   district next to a denser one is denser on that side, and one next to wild land thins
-  towards it.
+  toward it.
 - Level counts per type: **Financial 2** (so there's a deep downtown), **Urban 3, Low urban 3,
-  Suburban 3, Town core 2, Town business 2, Rural 1**. Levels of neighbouring types
+  Suburban 3, Town core 2, Town business 2, Rural 1**. Levels of neighboring types
   **overlap**, so a district border is a partial step.
 - Undeveloped sub-districts: more likely where the field is low, and **more in sparser types**.
 - A level sets **spacing**: block size and collector spacing now. **Lot size** (future lots
@@ -41,8 +41,8 @@ of undeveloped land as the city thins.
 ## Non-goals
 
 - **No core-to-edge gradient and no rings.** The owner specifically doesn't want a city that
-  falls off from one centre. Density comes from the neighbouring districts only.
-- Districts and their behaviour are unchanged: Undeveloped *districts* still meet blocks with
+  falls off from one center. Density comes from the neighboring districts only.
+- Districts and their behavior are unchanged: Undeveloped *districts* still meet blocks with
   a rough edge in every type.
 - Arterials are unchanged and don't look at density. The owner doesn't want high traffic run
   straight into the densest places.
@@ -67,12 +67,12 @@ of undeveloped land as the city thins.
    gain, since arterials ignore density anyway.
 3. **No regions: blocks read a smooth density field directly.** Truly gradual, but nothing to
    see or pin, and the owner asked for categories.
-4. **A centre-out gradient** (density falls with distance from the main centre, Undeveloped
+4. **A center-out gradient** (density falls with distance from the main center, Undeveloped
    pushed to a fringe). Rejected by the owner.
 
 At a seam between sub-districts inside a superblock: **a collector along the border (chosen)**,
 or the density change running through blocks with no street marking it. The owner could go
-either way and took the collector, since that's how neighbourhoods tend to change.
+either way and took the collector, since that's how neighborhoods tend to change.
 
 ## Design
 
@@ -105,7 +105,7 @@ is the dense one):
 - Letters and words were proposed by Claude; the owner set the pattern (Financial High, F9).
 
 Types next in rank overlap or touch, so crossing such a border costs one step or none. (Not
-every pair the districts' neighbour table allows: Rural may border Town core or Town business,
+every pair the districts' neighbor table allows: Rural may border Town core or Town business,
 3–4 steps apart. The owner's table, so left as is.) The table lives in the stage's `rules.ts` as the source of truth;
 the step numbers are a starting point for the owner's eyes.
 
@@ -115,7 +115,7 @@ the step numbers are a starting point for the owner's eyes.
   density**, the middle of its type's range (Rural 1, Suburban 3, Town core 4.5, …). Undeveloped
   districts count as **0**.
 - Blurred with a Gaussian of σ = 0.5 × √(district size) (about 1.2 km at the 600 ha default),
-  **normalised over land**: water and off-site cells carry no weight, so a waterfront or the site
+  **normalized over land**: water and off-site cells carry no weight, so a waterfront or the site
   edge doesn't thin the city. (A builder's call, flagged for the owner: water counting as 0
   would make shores sparse.)
 - Plus smooth noise: wavelength √(district size), amplitude the **Variation** setting
@@ -152,7 +152,7 @@ the step numbers are a starting point for the owner's eyes.
 
 `overridable.subdistrict.step`, a choice of 0–9, shown as the code and name for the region's
 type. `validateOverride` refuses a step outside the type's range (0 is always valid, Financial
-included: the owner's pin beats the generator's rule). A pin holds even when it disconnects a neighbour; the
+included: the owner's pin beats the generator's rule). A pin holds even when it disconnects a neighbor; the
 cut-off sub-district stays developed, its blocks counted as `roadless` by the blocks stage.
 Overrides re-attach by anchor point as for every stage.
 
@@ -162,7 +162,7 @@ Overrides re-attach by anchor point as for every stage.
 - **Edges** (`edges.ts`, `stage.ts` phase 1), by what lies beyond:
   - arterial: `A` (unchanged);
   - another developed sub-district (same district or not): `border`, half a collector each side,
-    recorded once (generalises today's district-border rule);
+    recorded once (generalizes today's district-border rule);
   - an Undeveloped sub-district: in the dense family, a collector **wholly on this side**
     (`edge`; there's no block stage on the other side to take half); in the sparse family, `open`;
   - an Undeveloped district, water, the site edge: `open` (unchanged).
@@ -181,7 +181,7 @@ Overrides re-attach by anchor point as for every stage.
 ### Rendering
 
 `scene/renderers/subdistricts.ts`: like arterials, superblocks tinted with their district's
-colour, lighter as the level falls, Undeveloped sub-districts in the Undeveloped colour, plus the
+color, lighter as the level falls, Undeveloped sub-districts in the Undeveloped color, plus the
 arterial ribbons. No triangles (tinted, `renderers/tint.ts`). The blocks renderer draws
 Undeveloped sub-districts as Undeveloped land.
 
@@ -212,11 +212,11 @@ stage id; a tree with blocks but no sub-districts regenerates from sub-districts
 
 ## As built (2026-11-27)
 
-- **Steps are centred on each district.** A piece's step is
+- **Steps are centered on each district.** A piece's step is
   `nominal(type) + 1.5 × (its field − its district's mean field)`, rounded into the type's range.
-  On the raw field the densest type never reached its top level (its neighbours are always
-  sparser, so its pieces all rounded down: no F9 anywhere, Town core always T4). Centring keeps
-  the side towards a denser neighbour denser and lets every level appear. The chance of open land
+  On the raw field the densest type never reached its top level (its neighbors are always
+  sparser, so its pieces all rounded down: no F9 anywhere, Town core always T4). Centering keeps
+  the side toward a denser neighbor denser and lets every level appear. The chance of open land
   still uses the raw field. Gain 1.5 measured: every level shows, middle levels stay common.
 - The blur's scale comes from the districts' mean area (another stage's settings aren't visible
   to a stage); equal to the District size setting at the defaults.

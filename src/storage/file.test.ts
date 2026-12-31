@@ -14,15 +14,21 @@ describe('JSON files', () => {
 
   it('refuses broken and foreign files without saving anything', async () => {
     const save = vi.fn(async () => {});
-    await expect(importCityAndSave('{not json', { save, newId: 'n', now: 't' })).rejects.toThrow(CityDocError);
+    await expect(importCityAndSave('{not json', { stages: [], save, newId: 'n', now: 't' })).rejects.toThrow(CityDocError);
     const old = JSON.stringify({ ...doc, format: 'proccity/0' });
-    await expect(importCityAndSave(old, { save, newId: 'n', now: 't' })).rejects.toThrow(CityDocError);
+    await expect(importCityAndSave(old, { stages: [], save, newId: 'n', now: 't' })).rejects.toThrow(CityDocError);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('refuses a city whose stages have since changed, and saves nothing', async () => {
+    const save = vi.fn(async () => {});
+    await expect(importCityAndSave(cityToJson(doc), { stages: [{ id: 'new' }], save, newId: 'n', now: 't' })).rejects.toThrow(/older version/);
     expect(save).not.toHaveBeenCalled();
   });
 
   it('saves a valid import', async () => {
     const save = vi.fn(async () => {});
-    const out = await importCityAndSave(cityToJson(doc), { save, newId: 'n', now: 't' });
+    const out = await importCityAndSave(cityToJson(doc), { stages: [], save, newId: 'n', now: 't' });
     expect(save).toHaveBeenCalledWith(out);
   });
 });

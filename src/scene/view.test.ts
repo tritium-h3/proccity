@@ -9,7 +9,7 @@ import { buildView, type ViewState } from './view.js';
 const site = createSite(1000);
 const region: RegionNode = { ...site, id: 'site/flat:0', name: 'flat:0', kind: 'flat', stage: 'terrain', children: [], data: { ground: { points: [[-500, -500, 5], [500, -500, 5], [500, 500, 5], [-500, 500, 5]], triangles: [[0, 2, 1], [0, 3, 2]] } } };
 const tree: RegionNode = { ...site, children: [region] };
-const state = (t: RegionNode): ViewState => ({ tree: t, stages: STAGES, generatedThrough: STAGES.length - 1, currentStage: 0, selectedId: null, exaggeration: 1 });
+const state = (t: RegionNode): ViewState => ({ tree: t, stages: STAGES, generatedThrough: STAGES.length - 1, currentStage: 0, selectedId: null });
 
 describe('updating a view', () => {
   const update = (was: RegionNode, next: RegionNode) => { const v = buildView(state(was)), ok = v.update(state(next), changedPieces(was, next)); v.dispose(); return ok; };

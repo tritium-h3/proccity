@@ -1,5 +1,5 @@
 // The terrain stage (v2): water carves the site, land is divided into Voronoi cells, a rule
-// table classifies them, same-kind neighbours merge into regions, and every vertex gets an
+// table classifies them, same-kind neighbors merge into regions, and every vertex gets an
 // elevation. Each region stores its own constrained triangulation (data.ground). Fine
 // detail is cosmetic and lives in the renderer's shader.
 
@@ -7,7 +7,8 @@ import { settingsFrom, type Names } from '../settings.js';
 import { NAME_FIELD } from '../../naming/fields.js';
 import { nameRegions } from './names.js';
 import { childId } from '../../doc/tree.js';
-import type { GroundSurface, MultiPolygon, Point2, Polygon, RegionNode, Settings } from '../../doc/types.js';
+import type { GroundSurface, MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
+import { footOn, toOutline } from '../../grammar/line.js';
 import { difference, offsetPolygons, union } from '../../grammar/clipper.js';
 import { area, containsPoint } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
@@ -47,7 +48,7 @@ function bedPoints(fp: MultiPolygon, spacing: number, elevation: (p: Point2) => 
   }
   return out;
 }
-/** Bed points along a ring `inset` metres inside a water footprint, every `spacing` metres:
+/** Bed points along a ring `inset` meters inside a water footprint, every `spacing` meters:
  *  the grid misses narrow fingers of a rounded pond, where triangles joining only bank points
  *  left land standing above the water. */
 function insetBedPoints(fp: MultiPolygon, inset: number, spacing: number, elevation: number): [number, number, number][] {
@@ -62,41 +63,6 @@ function insetBedPoints(fp: MultiPolygon, inset: number, spacing: number, elevat
   return out;
 }
 const r1 = (v: number) => Math.round(v * 10) / 10;
-
-function distToLine(p: Point2, line: Point2[]): number {
-  let best = Infinity;
-  for (let i = 0; i + 1 < line.length; i++) {
-    const [ax, az] = line[i], [bx, bz] = line[i + 1];
-    const dx = bx - ax, dz = bz - az;
-    const t = Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - az) * dz) / (dx * dx + dz * dz || 1)));
-    best = Math.min(best, Math.hypot(p[0] - (ax + dx * t), p[1] - (az + dz * t)));
-  }
-  return best;
-}
-
-/** Distance from a point to a polygon's outline (inside or out). */
-function ringDistance(poly: Polygon, p: Point2): number {
-  let best = Infinity;
-  for (const ring of poly) for (let i = 0; i < ring.length; i++) {
-    const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
-    const dx = bx - ax, dz = bz - az;
-    const t = Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - az) * dz) / (dx * dx + dz * dz || 1)));
-    best = Math.min(best, Math.hypot(p[0] - (ax + dx * t), p[1] - (az + dz * t)));
-  }
-  return best;
-}
-
-function distanceToPolygon(poly: Polygon, p: Point2): number {
-  if (containsPoint([poly], p)) return 0;
-  let best = Infinity;
-  for (const ring of poly) for (let i = 0; i < ring.length; i++) {
-    const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
-    const dx = bx - ax, dz = bz - az;
-    const t = Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - az) * dz) / (dx * dx + dz * dz || 1)));
-    best = Math.min(best, Math.hypot(p[0] - (ax + dx * t), p[1] - (az + dz * t)));
-  }
-  return best;
-}
 
 /** Elevation range and area-weighted mean steepness (degrees) of a surface. */
 function surfaceStats(g: GroundSurface) {
@@ -211,7 +177,7 @@ export const terrain: SiteStage = {
     const noise = cells.map(() => rng());
     const levelsFor = (groups: RegionGroup[], users: boolean) => {
       // A river flat can't sit below the river beside it: its lowest legal level is half a
-      // metre above the highest river surface at any of its cells' corners.
+      // meter above the highest river surface at any of its cells' corners.
       const minLevel = groups.map(g => (g.kind === 'flat' && course && profile && g.cells.some(ci => cells[ci].touchesRiver || cells[ci].nearest === 'river')
         ? Math.ceil(Math.max(...g.cells.flatMap(ci => cells[ci].poly[0].map(p => riverSurfaceAt(course, profile, p)))) + 0.5)
         : 1));
@@ -316,7 +282,7 @@ export const terrain: SiteStage = {
     }
     if (water.sea && area(water.sea) > 0) {
       const coast = water.coastline!;
-      const depth = (p: Point2) => -SEA_DEPTH * Math.min(1, distToLine(p, coast) / (0.15 * size));
+      const depth = (p: Point2) => -SEA_DEPTH * Math.min(1, footOn(coast, p).d / (0.15 * size));
       // The bed shelves: at least 2 m down off the coast (a line of points 10 m out), so no
       // triangle between shore points and a barely-submerged bed point pokes above the sea.
       const shelf: [number, number, number][] = [];
@@ -342,21 +308,21 @@ export const terrain: SiteStage = {
       const fp = polys.length === 1 ? [polys[0]] : union(polys, []);
       const interior: [number, number, number][] = [];
       for (const ci of g.cells) {
-        // A thin cell's centre can sit a metre from its own corners at a different height (a
+        // A thin cell's center can sit a meter from its own corners at a different height (a
         // micro-cliff); such cells just interpolate from their corners.
-        // A centre adds nothing where the corners already define the surface: a flat cell whose
+        // A center adds nothing where the corners already define the surface: a flat cell whose
         // corners all sit at its level, or a pond cell (its bed comes from the ring below).
-        const level = levels.centre[ci];
+        const level = levels.center[ci];
         const redundant = g.kind === 'pond'
           || (g.kind === 'flat' && cells[ci].poly[0].every(p => Math.abs((vertexElevation(p) ?? NaN) - level) < 1e-6));
-        if (!redundant && distanceToPolygon(cells[ci].poly, cells[ci].seed) === 0 && ringDistance(cells[ci].poly, cells[ci].seed) >= 3) {
-          interior.push([cells[ci].seed[0], cells[ci].seed[1], levels.centre[ci]]);
+        if (!redundant && containsPoint([cells[ci].poly], cells[ci].seed) && toOutline([cells[ci].poly], cells[ci].seed) >= 3) {
+          interior.push([cells[ci].seed[0], cells[ci].seed[1], levels.center[ci]]);
         }
-        for (const ring of cells[ci].poly) for (const p of ring) interior.push([p[0], p[1], vertexElevation(p) ?? levels.centre[ci]]);
+        for (const ring of cells[ci].poly) for (const p of ring) interior.push([p[0], p[1], vertexElevation(p) ?? levels.center[ci]]);
       }
       const fallback = (p: Point2) => {
         // A footprint vertex the union created (rare): nearest member corner's elevation.
-        let best = levels.centre[g.cells[0]], bd = Infinity;
+        let best = levels.center[g.cells[0]], bd = Infinity;
         for (const q of interior) { const d = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2; if (d < bd) { bd = d; best = q[2]; } }
         return best;
       };
@@ -372,7 +338,7 @@ export const terrain: SiteStage = {
       if (g.kind === 'pond') {
         out.push(node(name, 'pond', fp, { water: 'fresh', flow: 'still', surface: r1(levels.pondSurface[g.cells[0]]!) }, { ground }));
       } else if (g.kind === 'flat') {
-        const lv = g.cells.map(ci => levels.centre[ci]);
+        const lv = g.cells.map(ci => levels.center[ci]);
         out.push(node(name, 'flat', fp, {
           'region.elevation': Math.round(lv.reduce((a, b) => a + b, 0) / lv.length),
           'region.grade': grades[gi], minElevation: minLevel[gi], levelGroup: levelGroup[gi],

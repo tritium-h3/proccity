@@ -2,10 +2,11 @@
 // piece in two by a road band. Pure; polygons go through grammar/clipper.ts.
 
 import type { MultiPolygon, Point2, Polygon } from '../../doc/types.js';
+import { footOn, toSegment } from '../../grammar/line.js';
 import { difference, intersect, offsetPolyline, union } from '../../grammar/clipper.js';
 import { area } from '../../grammar/polygon.js';
 
-export interface Box { centre: Point2; /** radians, along the long side */ axis: number; long: number; short: number }
+export interface Box { center: Point2; /** radians, along the long side */ axis: number; long: number; short: number }
 
 function hull(points: Point2[]): Point2[] {
   const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -20,7 +21,7 @@ function hull(points: Point2[]): Point2[] {
 /** The minimum-area rectangle around the piece (one of its sides lies along a hull edge). */
 export function obb(mp: MultiPolygon): Box {
   const h = hull(mp.flatMap(poly => poly[0]));
-  let best: Box & { a: number } = { centre: h[0] ?? [0, 0], axis: 0, long: 0, short: 0, a: Infinity };
+  let best: Box & { a: number } = { center: h[0] ?? [0, 0], axis: 0, long: 0, short: 0, a: Infinity };
   for (let i = 0; i < h.length; i++) {
     const [ax, az] = h[i], [bx, bz] = h[(i + 1) % h.length];
     const ang = Math.atan2(bz - az, bx - ax), c = Math.cos(ang), s = Math.sin(ang);
@@ -32,13 +33,13 @@ export function obb(mp: MultiPolygon): Box {
     const a = (u1 - u0) * (v1 - v0);
     if (a < best.a - 1e-9) {
       const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2;
-      const centre: Point2 = [uc * c - vc * s, uc * s + vc * c];
+      const center: Point2 = [uc * c - vc * s, uc * s + vc * c];
       best = u1 - u0 >= v1 - v0
-        ? { centre, axis: ang, long: u1 - u0, short: v1 - v0, a }
-        : { centre, axis: ang + Math.PI / 2, long: v1 - v0, short: u1 - u0, a };
+        ? { center, axis: ang, long: u1 - u0, short: v1 - v0, a }
+        : { center, axis: ang + Math.PI / 2, long: v1 - v0, short: u1 - u0, a };
     }
   }
-  return { centre: best.centre, axis: best.axis, long: best.long, short: best.short };
+  return { center: best.center, axis: best.axis, long: best.long, short: best.short };
 }
 
 /** 2 × area / perimeter: the width of a strip with this area and outline. */
@@ -87,7 +88,7 @@ export function chordsAlong(mp: MultiPolygon, origin: Point2, dir: Point2): [Poi
   return out;
 }
 
-/** Points along the piece's outline every `step` metres where `keep` holds, with the inward
+/** Points along the piece's outline every `step` meters where `keep` holds, with the inward
  *  normal there (rings keep the interior on their left). */
 export function outlineSamples(mp: MultiPolygon, step: number, keep: (p: Point2) => boolean): { p: Point2; inward: Point2 }[] {
   const out: { p: Point2; inward: Point2 }[] = [];
@@ -108,20 +109,7 @@ export function outlineSamples(mp: MultiPolygon, step: number, keep: (p: Point2)
   return out;
 }
 
-/** Distance from p to the polyline and the side it's on (+1 left of the direction of travel). */
-export function sideOf(line: Point2[], p: Point2): { d: number; side: number } {
-  let best = { d: Infinity, side: 0 };
-  for (let i = 0; i + 1 < line.length; i++) {
-    const [ax, az] = line[i], [bx, bz] = line[i + 1];
-    const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
-    const t = L2 ? Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - az) * dz) / L2)) : 0;
-    const d = Math.hypot(ax + dx * t - p[0], az + dz * t - p[1]);
-    if (d < best.d) best = { d, side: Math.sign(dx * (p[1] - az) - dz * (p[0] - ax)) };
-  }
-  return best;
-}
-
-/** Extend a polyline's ends by `by` metres along their own directions. */
+/** Extend a polyline's ends by `by` meters along their own directions. */
 export function extend(line: Point2[], by: number): Point2[] {
   if (line.length < 2) return line;
   const out = line.slice();
@@ -150,7 +138,7 @@ export function splitBy(piece: MultiPolygon, line: Point2[], width: number): [Mu
     if (area([poly]) < FRAGMENT) { crumbs.push(poly); continue; }
     // The polygon's farthest vertex from the road is safely on its side (a centroid may not be).
     let far = { d: -1, side: 0 };
-    for (const p of poly[0]) { const s = sideOf(line, p); if (s.d > far.d) far = s; }
+    for (const p of poly[0]) { const s = footOn(line, p); if (s.d > far.d) far = s; }
     sides[far.side > 0 ? 0 : 1].push(poly);
   }
   if (sides[0].length !== 1 || sides[1].length !== 1) return null;
@@ -177,9 +165,7 @@ export function walkToRoad(piece: MultiPolygon, e: Point2, isRoad: (p: Point2) =
   let ring: Point2[] | null = null, seg = -1, bestD = Infinity;
   for (const poly of piece) for (const r of poly) for (let i = 0; i < r.length; i++) {
     const a = r[i], b = r[(i + 1) % r.length];
-    const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
-    const t = L2 ? Math.max(0, Math.min(1, ((e[0] - a[0]) * dx + (e[1] - a[1]) * dz) / L2)) : 0;
-    const d = Math.hypot(a[0] + dx * t - e[0], a[1] + dz * t - e[1]);
+    const d = toSegment(e, a, b);
     if (d < bestD) { bestD = d; ring = r; seg = i; }
   }
   if (!ring) return null;
@@ -195,7 +181,7 @@ export function walkToRoad(piece: MultiPolygon, e: Point2, isRoad: (p: Point2) =
         const p: Point2 = [cur[0] + (target[0] - cur[0]) * (j - 0.5) / k, cur[1] + (target[1] - cur[1]) * (j - 0.5) / k];
         const here = length + (L * (j - 0.5)) / k;
         if (here > maxLen) return null;
-        // Skip the first metres: the cut's own end sits on a road edge only by coincidence.
+        // Skip the first meters: the cut's own end sits on a road edge only by coincidence.
         if (here > step && isRoad(p)) { path.push(p); return { path, length: here }; }
       }
       length += L;

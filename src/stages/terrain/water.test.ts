@@ -16,7 +16,7 @@ const distToLine = (p: Point2, line: Point2[]) => Math.min(...line.map(q => Math
 describe('layoutWater', () => {
   for (const shore of ['none', 'north', 'east', 'south', 'west'] as Shore[]) {
     for (const river of [true, false]) {
-      it(`honours shore=${shore}, river=${river}`, () => {
+      it(`honors shore=${shore}, river=${river}`, () => {
         const l = layoutWater({ size: 2000, rng: createRng(11), shore, river, riverWidth: 40 });
         if (shore === 'none') expect(l.sea).toBeNull();
         else expect(onEdge[shore](bounds(l.sea!))).toBe(true);

@@ -24,7 +24,7 @@ const withSetting = (doc: CityDoc, key: string, value: number): CityDoc => ({ ..
 
 const anchorOverride: Override = {
   id: 'o1', stage: 'fake-grid', kind: 'cell', anchor: [10, 10],
-  settings: { colour: 'violet' }, createdAt: '2026-11-20T01:00:00.000Z',
+  settings: { color: 'violet' }, createdAt: '2026-11-20T01:00:00.000Z',
 };
 
 describe('generate', () => {
@@ -52,9 +52,9 @@ describe('generate', () => {
 
   it('rerolls a stage via its seedOffset', () => {
     const doc = baseDoc();
-    const colours = (d: CityDoc) => nodesOfKind(generate({ doc: d, fromStage: 0, stages: STAGES }).tree, 'cell').map(c => c.attrs.colour);
+    const colors = (d: CityDoc) => nodesOfKind(generate({ doc: d, fromStage: 0, stages: STAGES }).tree, 'cell').map(c => c.attrs.color);
     const rerolled = { ...doc, stages: doc.stages.map((s, i) => (i === 0 ? { ...s, seedOffset: 1 } : s)) };
-    expect(colours(rerolled)).not.toEqual(colours(doc));
+    expect(colors(rerolled)).not.toEqual(colors(doc));
   });
 
   it('stops at generatedThrough', () => {
@@ -64,10 +64,10 @@ describe('generate', () => {
 
   it('applies overrides, and children inherit them', () => {
     const r = generate({ doc: { ...baseDoc(), overrides: [anchorOverride] }, fromStage: 0, stages: STAGES });
-    const cell = nodesOfKind(r.tree, 'cell').find(c => c.attrs.colour === 'violet' && c.id === 'site/cell:3-3');
+    const cell = nodesOfKind(r.tree, 'cell').find(c => c.attrs.color === 'violet' && c.id === 'site/cell:3-3');
     expect(cell).toBeDefined();
     const strip = cell!.children[0];
-    expect(resolveAttr(ancestry(r.tree, strip.id), 'colour', {})).toBe('violet');
+    expect(resolveAttr(ancestry(r.tree, strip.id), 'color', {})).toBe('violet');
     expect(r.overrides).toEqual([anchorOverride]);
   });
 
@@ -100,8 +100,8 @@ describe('stage annotations (terrain plan Task 2)', () => {
 
   it('merges annotation data onto existing regions and records its stage', () => {
     const r = generate({ doc: annotDoc(), fromStage: 0, stages: [fakeAnnotate] });
-    expect(r.tree.data?.heightfield?.cols).toBe(2);
-    expect(r.tree.dataStage?.heightfield).toBe('fake-annotate');
+    expect(r.tree.data?.profile).toEqual([1, 2]);
+    expect(r.tree.dataStage?.profile).toBe('fake-annotate');
   });
 
   it('strips annotation data when its stage is pruned, keeping earlier stages', () => {
@@ -110,10 +110,10 @@ describe('stage annotations (terrain plan Task 2)', () => {
       generatedThrough: 1,
     });
     const first = generate({ doc: doc2(), fromStage: 0, stages: [fakeGrid, fakeAnnotate] });
-    expect(first.tree.data?.heightfield).toBeDefined();
+    expect(first.tree.data?.profile).toBeDefined();
     const cleared = generate({ doc: { ...doc2(), tree: first.tree, generatedThrough: 0 }, fromStage: 1, stages: [fakeGrid, fakeAnnotate] });
-    expect(cleared.tree.data?.heightfield).toBeUndefined();
-    expect(cleared.tree.dataStage?.heightfield).toBeUndefined();
+    expect(cleared.tree.data?.profile).toBeUndefined();
+    expect(cleared.tree.dataStage?.profile).toBeUndefined();
     expect(cleared.tree.children).toHaveLength(4); // fake-grid cells kept
   });
 
@@ -126,7 +126,7 @@ describe('stage annotations (terrain plan Task 2)', () => {
 
   it('generates past regions from stages it no longer knows (old debug cities)', () => {
     const first = generate({ doc: baseDoc(), fromStage: 0, stages: STAGES });
-    const relabelled = JSON.parse(JSON.stringify(first.tree).replaceAll('"fake-split"', '"debug-split"')) as RegionNode;
-    expect(() => generate({ doc: { ...baseDoc(), tree: relabelled }, fromStage: 1, stages: STAGES })).not.toThrow();
+    const relabeled = JSON.parse(JSON.stringify(first.tree).replaceAll('"fake-split"', '"debug-split"')) as RegionNode;
+    expect(() => generate({ doc: { ...baseDoc(), tree: relabeled }, fromStage: 1, stages: STAGES })).not.toThrow();
   });
 });

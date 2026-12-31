@@ -15,9 +15,9 @@ describe('buildCells', () => {
     expect(checkPartition(makeSlab(site), cells.map(c => makeSlab([c.poly]))).problems).toEqual([]);
   });
 
-  it('has a symmetric neighbour relation', () => {
+  it('has a symmetric neighbor relation', () => {
     const cells = buildCells(site, site, null, null, 120, createRng(2));
-    for (const c of cells) for (const n of c.neighbours) expect(cells[n].neighbours).toContain(c.id);
+    for (const c of cells) for (const n of c.neighbors) expect(cells[n].neighbors).toContain(c.id);
   });
 
   it('measures hop distance from the sea', () => {
@@ -29,7 +29,7 @@ describe('buildCells', () => {
     for (const c of touching) { expect(c.hop).toBe(0); expect(c.nearest).toBe('sea'); }
     const far = cells.reduce((a, b) => (b.seed[1] < a.seed[1] ? b : a));
     expect(far.hop).toBeGreaterThan(3);
-    for (const c of cells) for (const n of c.neighbours) expect(Math.abs(cells[n].hop - c.hop)).toBeLessThanOrEqual(1);
+    for (const c of cells) for (const n of c.neighbors) expect(Math.abs(cells[n].hop - c.hop)).toBeLessThanOrEqual(1);
   });
 
   it('is deterministic for a seed', () => {

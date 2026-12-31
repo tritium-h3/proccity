@@ -1,7 +1,7 @@
 // Cuts a terrain region into k districts of similar size. Seeds are spread by farthest-point
 // sampling, then relaxed (Lloyd) so the pieces even out, then their Voronoi cells are clipped
 // to the region. A cell clipped by a concave region can fall into several parts; the stray
-// parts join the neighbouring piece they share the most boundary with, so every district is
+// parts join the neighboring piece they share the most boundary with, so every district is
 // one polygon.
 
 import { Delaunay } from 'd3-delaunay';
@@ -13,7 +13,7 @@ const LLOYD = 2;
 const CANDIDATES = 200;
 
 /** The seeds' Voronoi cells within the region. Cut one at a time from what's left, and the last
- *  piece is the remainder: clipping each cell separately left gaps of a tenth of a square metre
+ *  piece is the remainder: clipping each cell separately left gaps of a tenth of a square meter
  *  where the rounded cuts didn't quite meet. */
 function voronoiPieces(fp: MultiPolygon, seeds: Point2[]): MultiPolygon[] {
   const b = bounds(fp);

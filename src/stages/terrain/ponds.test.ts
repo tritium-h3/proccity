@@ -6,7 +6,7 @@ import type { Cell } from './cells.js';
 import { vkey } from './cells.js';
 import { roundPonds } from './ponds.js';
 
-/** A grid of square cells, `n` by `n`, each `s` metres; only the fields roundPonds reads. */
+/** A grid of square cells, `n` by `n`, each `s` meters; only the fields roundPonds reads. */
 function grid(n: number, s: number): Cell[] {
   const cells: Cell[] = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {

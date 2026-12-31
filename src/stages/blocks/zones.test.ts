@@ -49,7 +49,7 @@ describe('zones', () => {
     expect('values' in c && c.values.find(v => v.value === 'HO')).toMatchObject({ unusual: true });
   });
 
-  it('weights Suburban towards houses', () => {
+  it('weights Suburban toward houses', () => {
     const zones = drawn('suburban', block('C', 'L'), 3);
     expect(zones.filter(z => z === 'LR').length / zones.length).toBeGreaterThan(0.6);
   });

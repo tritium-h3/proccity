@@ -3,21 +3,21 @@
 
 import { childId } from '../doc/tree.js';
 import type { RegionNode } from '../doc/types.js';
-import { split } from '../grammar/ops.js';
+import { split } from '../grammar/split.testing.js';
 import type { SettingField, SiteStage } from './types.js';
 
-export const FAKE_COLOURS = ['red', 'amber', 'green', 'teal', 'blue', 'violet'] as const;
+export const FAKE_COLORS = ['red', 'amber', 'green', 'teal', 'blue', 'violet'] as const;
 
-const colourField: SettingField = {
-  key: 'colour', label: 'Colour', type: 'choice', default: 'red',
-  options: FAKE_COLOURS.map(c => ({ value: c, label: c[0].toUpperCase() + c.slice(1) })),
+const colorField: SettingField = {
+  key: 'color', label: 'Color', type: 'choice', default: 'red',
+  options: FAKE_COLORS.map(c => ({ value: c, label: c[0].toUpperCase() + c.slice(1) })),
 };
 
 export const fakeGrid: SiteStage = {
   id: 'fake-grid',
   title: 'Fake grid',
   settings: [{ key: 'cells', label: 'Cells per side', type: 'number', min: 2, max: 12, step: 1, default: 6 }],
-  overridable: { cell: [colourField] },
+  overridable: { cell: [colorField] },
   run({ leaves, settings, rng }) {
     const n = settings.cells as number;
     const children = new Map<string, RegionNode[]>();
@@ -28,7 +28,7 @@ export const fakeGrid: SiteStage = {
           const name = `cell:${i}-${j}`;
           cells.push({
             id: childId(leaf.id, name), name, kind: 'cell', stage: 'fake-grid', geometry,
-            attrs: { colour: FAKE_COLOURS[Math.floor(rng() * FAKE_COLOURS.length)] }, children: [],
+            attrs: { color: FAKE_COLORS[Math.floor(rng() * FAKE_COLORS.length)] }, children: [],
           });
         });
       });
@@ -71,7 +71,7 @@ export const fakeAnnotate: SiteStage = {
   run({ tree }) {
     return {
       children: new Map(),
-      data: new Map([[tree.id, { heightfield: { origin: [0, 0], cell: 8, cols: 2, rows: 2, heights: 'AACAPwAAAEAAAEBAAACAQA==' } }]]),
+      data: new Map([[tree.id, { profile: [1, 2] }]]),
     };
   },
 };

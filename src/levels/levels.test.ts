@@ -65,12 +65,12 @@ function cases(t: Start): { name: string; input: BuildInput }[] {
   return all;
 }
 
-/** FNV-1a over positions (to 0.1 mm), colours and materials. */
+/** FNV-1a over positions (to 0.1 mm), colors and materials. */
 function fingerprint(m: Model): string {
   let h = 0x811c9dc5;
   const mix = (x: number) => { h ^= x & 0xffff; h = Math.imul(h, 0x01000193); h ^= x >>> 16; h = Math.imul(h, 0x01000193); };
   for (const v of m.positions) mix(Math.round(v * 1e4));
-  for (const c of m.colours) mix(c);
+  for (const c of m.colors) mix(c);
   for (const k of m.materials) mix(k);
   return (h >>> 0).toString(16).padStart(8, '0');
 }
@@ -103,7 +103,7 @@ describe.each(STARTS.map(t => [t.level, t] as const))('%s', (_id, t) => {
   it('builds closed shells with faces pointing outwards', () => {
     for (const c of cs) {
       const { raw } = derive(t.level, c.input);
-      expect(raw.colours.length, c.name).toBeGreaterThan(0);
+      expect(raw.colors.length, c.name).toBeGreaterThan(0);
       expect(closedAndOutward(raw), c.name).toBeNull();
     }
   });
@@ -135,7 +135,7 @@ describe.each(STARTS.map(t => [t.level, t] as const))('%s', (_id, t) => {
   it('compacts to a model that looks the same, with fewer triangles and no new cracks', () => {
     for (const { name, input } of cs.slice(0, 7)) {
       const { model, raw } = derive(t.level, input);
-      expect(model.colours.length, name).toBeLessThanOrEqual(raw.colours.length);
+      expect(model.colors.length, name).toBeLessThanOrEqual(raw.colors.length);
       expect(looksDifferent(raw, model), name).toBeLessThan(0.002);
       expect(tJunctions(model), name).toBeLessThanOrEqual(tJunctions(raw));
     }
@@ -213,8 +213,8 @@ describe('buildings that aren\'t houses', () => {
       expect(coarse.decisions, zone).toEqual(full.decisions);
       expect(full.model.facades, zone).toBeUndefined();
       const f = coarse.model.facades!;
-      expect(f.colours.length, zone).toBeGreaterThan(0);
-      expect(coarse.model.colours.length + 2 * f.colours.length, zone).toBeLessThan(full.model.colours.length);
+      expect(f.colors.length, zone).toBeGreaterThan(0);
+      expect(coarse.model.colors.length + 2 * f.colors.length, zone).toBeLessThan(full.model.colors.length);
       expect(closedAndOutward(coarse.raw), zone).toBeNull();
       // every panel lies within the footprint and the height
       for (let i = 0; i < f.positions.length; i += 3) {
@@ -232,7 +232,7 @@ describe('buildings that aren\'t houses', () => {
       const input = { ...on(['MR', 'HCO'][seed % 2]), rng: stream(seed) };
       const drawn = derive('building', input), only = derive('building', { ...on(['MR', 'HCO'][seed % 2]), rng: stream(seed), draw: false });
       expect(only.decisions, `seed ${seed}`).toEqual(drawn.decisions);
-      expect(only.raw.colours.length).toBe(0);
+      expect(only.raw.colors.length).toBe(0);
     }
   });
 });
@@ -563,7 +563,7 @@ describe('lot layout: the layout level', () => {
     const tiny = sampleFootprint(7, 12), r = lotOf({}, {}, tiny);
     expect(r.decisions['lot.empty']).toBe(true);
     expect(r.tree.attempts).toBe(2);
-    expect(r.model.colours.length).toBe(0);
+    expect(r.model.colors.length).toBe(0);
     const vacant = lotOf({}, { 'lot.empty': true });
     expect([...nodes(vacant.tree)].map(n => n.rule)).toEqual(['lot', 'yard']);
   });

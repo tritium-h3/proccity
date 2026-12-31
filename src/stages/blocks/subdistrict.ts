@@ -5,6 +5,7 @@
 import { STREET_KINDS } from '../streets/declared.js';
 import { heldBy, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
+import { footOn, pointAt } from '../../grammar/line.js';
 import { bounds } from '../../grammar/polygon.js';
 import { digest } from '../../pipeline/seeds.js';
 import { settingsAt, settingsFrom } from '../settings.js';
@@ -13,7 +14,6 @@ import { areaAt, areaOf, beyond, type Area } from '../subdistricts/borders.js';
 import { spacing } from '../subdistricts/rules.js';
 import { placeCrossings, type Offer } from './crossings.js';
 import { divideAll, HARD_GRADE, type BlockSettings, type DivideCtx, type Divided, type Item } from './divide.js';
-import { pointAt, project } from '../arterials/loops.js';
 import { classifyBoundary, cornersOf, runsOf } from './edges.js';
 import { makeField } from './field.js';
 import { obb } from './geometry.js';
@@ -82,8 +82,8 @@ function toRoadway(points: Point2[], hostAt: (p: Point2) => RoadLine | null): Po
     const p = line.at(-1)!, q = line.at(-2)!, L = Math.hypot(p[0] - q[0], p[1] - q[1]), host = hostAt(p);
     if (!L || !host) return line;
     const u: Point2 = [(p[0] - q[0]) / L, (p[1] - q[1]) / L], off = (t: number, d = u): Point2 => [p[0] + d[0] * t, p[1] + d[1] * t];
-    for (let t = 1; t <= VERGE_WIDTH; t++) if (project(host.points, off(t)).d <= host.half + 0.5) return [...line.slice(0, -1), off(t)];
-    const { at, d } = project(host.points, p), on = pointAt(host.points, at);
+    for (let t = 1; t <= VERGE_WIDTH; t++) if (footOn(host.points, off(t)).d <= host.half + 0.5) return [...line.slice(0, -1), off(t)];
+    const { t: at, d } = footOn(host.points, p), on = pointAt(host.points, at);
     return [...line, off(d - host.half, [(on[0] - p[0]) / d, (on[1] - p[1]) / d])];
   };
   return reach(reach(points).slice().reverse()).slice().reverse();
@@ -128,9 +128,9 @@ export const subdistrict: SubdistrictRule<Handed, Cut> = {
     for (const l of lines) roads.add(l);
     for (const points of edges) open.add({ points, category: 'L', half: 0 });
     for (const o of offers) { const host = roads.at(o.across); if (host) junctions.add(host, o.across); }
-    const hostBy = (p: Point2, within: number) => lines.map(l => ({ l, d: project(l.points, p).d - l.half })).reduce((a, b) => (b.d < a.d ? b : a), { l: null as RoadLine | null, d: within }).l;
+    const hostBy = (p: Point2, within: number) => lines.map(l => ({ l, d: footOn(l.points, p).d - l.half })).reduce((a, b) => (b.d < a.d ? b : a), { l: null as RoadLine | null, d: within }).l;
     const vergeAt = (p: Point2) => {
-      return !roads.at(p) && verge.some(v => project(v, p).d < 1) ? hostBy(p, VERGE_WIDTH) : null;
+      return !roads.at(p) && verge.some(v => footOn(v, p).d < 1) ? hostBy(p, VERGE_WIDTH) : null;
     };
     // A block must hold one lot of its district's smallest zone (the lots stage's table).
     const lot = smallestLot(type, step, lots), grade = s.localGrade / 100;

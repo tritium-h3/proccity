@@ -9,7 +9,7 @@ import { bounds } from '../../grammar/polygon.js';
 export interface Smoothed {
   /** the height smoothed as `slope` is: what roads are graded against */
   smoothAt(x: number, z: number): number;
-  /** the ground's gradient (rise per metre along x and z), smoothed over about `SMOOTH` metres:
+  /** the ground's gradient (rise per meter along x and z), smoothed over about `SMOOTH` meters:
    *  the terrain is big flat triangles, and the raw gradient jumps at every edge, which kinked
    *  every streamline crossing one and bunched them where facets fold */
   slope(x: number, z: number): Point2;
@@ -78,7 +78,7 @@ export function heightRaster(tree: RegionNode, cell: number): HeightRaster {
       }
     }
   });
-  // Grid points no triangle covered (slivers between regions) take a neighbour's height.
+  // Grid points no triangle covered (slivers between regions) take a neighbor's height.
   for (let pass = 0; pass < 4; pass++) for (let i = 0; i < h.length; i++) {
     if (!Number.isNaN(h[i])) continue;
     const r = Math.floor(i / cols), c = i % cols;

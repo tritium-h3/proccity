@@ -4,6 +4,7 @@
 
 import { walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
+import { toOutline } from '../../grammar/line.js';
 import { bounds, containsPoint } from '../../grammar/polygon.js';
 import type { DisplayNames } from '../../naming/display.js';
 
@@ -24,17 +25,8 @@ const NUDGES: Point2[] = [[3, 0], [-3, 0], [0, 3], [0, -3], [8, 8], [-8, -8], [8
 interface Indexed { fp: MultiPolygon; box: ReturnType<typeof bounds>; node: RegionNode }
 interface Lot { ring: Point2[]; box: ReturnType<typeof bounds>; address: string; road: string }
 
-/** How far a point is from a ring's edge (0 inside it). */
-function distanceTo(ring: Point2[], p: Point2): number {
-  if (containsPoint([[ring]], p)) return 0;
-  let best = Infinity;
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i], b = ring[(i + 1) % ring.length], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
-    const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)) : 0;
-    best = Math.min(best, Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]));
-  }
-  return best;
-}
+/** How far a point is from a ring (0 inside it). */
+const distanceTo = (ring: Point2[], p: Point2) => (containsPoint([[ring]], p) ? 0 : toOutline([[ring]], p));
 /** How far a point is from a box (0 inside it). */
 const boxDistance = (b: ReturnType<typeof bounds>, p: Point2) =>
   Math.hypot(Math.max(b.minX - p[0], 0, p[0] - b.maxX), Math.max(b.minZ - p[1], 0, p[1] - b.maxZ));
@@ -72,7 +64,7 @@ export function locator(tree: RegionNode, names: DisplayNames | undefined): (p: 
     const city = names?.city ?? '';
     const strip = strips.get(key(p[0], p[1]))?.find(it => inside(it, p))?.node;
     // A street on a district border runs along its edge, where neither side may contain the
-    // centreline exactly: then a step to either side decides.
+    // centerline exactly: then a step to either side decides.
     const district = (districts.find(it => inside(it, p))
       ?? NUDGES.map(([dx, dz]): Point2 => [p[0] + dx, p[1] + dz]).map(q => districts.find(it => inside(it, q))).find(Boolean))?.node;
     let street: string | undefined;

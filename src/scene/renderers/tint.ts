@@ -1,5 +1,5 @@
-// Shared by stages drawn as the terrain with colour baked on top (districts, arterials): their
-// regions are rasterised into a texture over the site that the ground shader mixes in, so they
+// Shared by stages drawn as the terrain with color baked on top (districts, arterials): their
+// regions are rasterized into a texture over the site that the ground shader mixes in, so they
 // add no triangles and follow the ground exactly.
 
 import * as THREE from 'three/webgpu';
@@ -12,11 +12,11 @@ import type { Painted } from '../paint/index.js';
 import { Picture, type Keyed } from '../paint/picture.js';
 import { heightSampler } from '../heightSampler.js';
 import { putTiles } from '../paint/tiles.js';
-import { rasterise } from '../rasterise.js';
+import { rasterize } from '../rasterize.js';
 import type { Changed, RenderContext, Rendered } from './index.js';
 import { buildTerrain } from './terrain.js';
 
-export const DISTRICT_COLOUR: Record<DistrictType, string | null> = {
+export const DISTRICT_COLOR: Record<DistrictType, string | null> = {
   undeveloped: null,
   rural: '#c9b458', suburban: '#8fbf6a', 'town-core': '#d9884a', 'town-business': '#e0a03c',
   'low-urban': '#c86a8a', urban: '#a04aa8', financial: '#4a5ad0',
@@ -78,7 +78,7 @@ export function tintedTerrain(ctx: RenderContext, paints: Paints, first: string 
   const b = bounds(ctx.tree.geometry.footprint);
   const size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
   const seen = (ps: Painted[]) => ps.filter(p => size / px <= (p.upTo ?? Infinity));
-  const pixels = rasterise(seen(list), b.minX, b.minZ, size, px);
+  const pixels = rasterize(seen(list), b.minX, b.minZ, size, px);
   const tex = new THREE.DataTexture(pixels, px, px, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.LinearFilter;
@@ -87,7 +87,7 @@ export function tintedTerrain(ctx: RenderContext, paints: Paints, first: string 
   tex.anisotropy = 8;
   tex.needsUpdate = true;
   ctx.cascade?.setPolys(list, { minX: b.minX, minZ: b.minZ, size, px }, (tiles, painted) => { putTiles(pixels, tiles, painted, px); tex.needsUpdate = true; });
-  const base = buildTerrain(terrainNodes, { tint: { texture: tex, minX: b.minX, minZ: b.minZ, size, cascade: ctx.cascade }, exaggeration: ctx.exaggeration });
+  const base = buildTerrain(terrainNodes, { texture: tex, minX: b.minX, minZ: b.minZ, size, cascade: ctx.cascade });
   // The regions picked first are one stage's: on the way down to the point, not one by one.
   const pickables = base.pickables.map(p => ({
     mesh: p.mesh,
@@ -100,7 +100,7 @@ export function tintedTerrain(ctx: RenderContext, paints: Paints, first: string 
   let sampler: Tinted['heightAt'] | undefined;
   const out: Tinted = {
     object: base.object, pickables, ground: base.ground,
-    heightAt: (x, z) => (sampler ??= base.ground ? heightSampler(base.ground.pos, base.ground.tris, { minX: b.minX, minZ: b.minZ, size }, size / 1500) : (x, z) => groundHeightAt(ctx.tree, x, z) * ctx.exaggeration)(x, z),
+    heightAt: (x, z) => (sampler ??= base.ground ? heightSampler(base.ground.pos, base.ground.tris, { minX: b.minX, minZ: b.minZ, size }, size / 1500) : (x, z) => groundHeightAt(ctx.tree, x, z))(x, z),
     update(changed, more) {
       const next: Keyed = new Map();
       touched(ctx.tree, changed, n => next.set(n.id, []), (n, above) => next.set(n.id, paints(n, above)));

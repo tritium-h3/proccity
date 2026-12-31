@@ -1,6 +1,5 @@
 // Footprints: checks, side frames and the sample shapes the bench uses.
 
-import { frame, type Frame } from './mesh.js';
 import { ENTRANCE_KINDS, OUTSIDE_FACINGS, type Context, type Footprint, type P2, type V3 } from './types.js';
 
 export const MIN_CORNER = 85, MAX_CORNER = 95;
@@ -77,18 +76,12 @@ export function checkContext(ctx: unknown, fp: Footprint): string | null {
   return null;
 }
 
-/** The frame along side i (origin at corner i, at the ground floor) and the side's length. */
-export function sideFrame(fp: Footprint, i: number): { F: Frame; L: number } {
-  const a = fp[i], b = fp[(i + 1) % fp.length], L = len(a, b);
-  return { F: frame([a[0], 0, a[1]], [(b[0] - a[0]) / L, 0, (b[1] - a[1]) / L]), L };
-}
-
 export const at = (p: P2, y: number): V3 => [p[0], y, p[1]];
 export const mid = (a: P2, b: P2): P2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 export const sideLength = (fp: Footprint, i: number) => len(fp[i % fp.length], fp[(i + 1) % fp.length]);
 
 /** A parallelogram, `width` along side 0 (at +z) and `depth` back from it, its rear
- *  shifted sideways so two corners are 90 + skew° and two 90 − skew°. Centred on the origin. */
+ *  shifted sideways so two corners are 90 + skew° and two 90 − skew°. Centered on the origin. */
 export function sampleFootprint(width: number, depth: number, skew = 0): Footprint {
   const s = depth * Math.tan((skew * Math.PI) / 180) / 2, w = width / 2, d = depth / 2;
   return [[-w - s, d], [w - s, d], [w + s, -d], [-w + s, -d]];

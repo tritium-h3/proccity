@@ -1,4 +1,4 @@
-// Colours the levels share (sRGB). Decisions name colours; levels map the names.
+// Colors the levels share (sRGB). Decisions name colors; levels map the names.
 
 export const FOUNDATION = 0x9a968f;
 export const GLASS = 0x5a7d96;

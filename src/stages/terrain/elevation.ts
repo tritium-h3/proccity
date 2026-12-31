@@ -35,8 +35,8 @@ const FALLS = 8;
 export interface Levels {
   /** vkey → elevation (m above sea level) for every cell vertex */
   vertex: Map<string, number>;
-  /** per cell: elevation of its centre (seed) point */
-  centre: number[];
+  /** per cell: elevation of its center (seed) point */
+  center: number[];
   pondSurface: (number | null)[];
   /** per cell: how steep its ground is on average, % */
   steep: number[];
@@ -110,8 +110,8 @@ export function computeLevels(cells: Cell[], c: Classified, groups: RegionGroup[
     for (const ci of g.cells) pondSurface[ci] = at;
     for (const k of rim) if (!land.has(k)) vertex.set(k, at - BED);
   }
-  const centre = cells.map((_, i) => (pondSurface[i] !== null ? pondSurface[i]! - BED : h[ways.middle[i]]));
-  return { vertex, centre, pondSurface, steep: cells.map((cell, i) => (c.kind[i] === 'pond' ? 0 : steepness(cell.seed, ways.bent(cell.poly[0], p => vertex.get(vkey(p))!, BEND), p => vertex.get(vkey(p))!, centre[i]))) };
+  const center = cells.map((_, i) => (pondSurface[i] !== null ? pondSurface[i]! - BED : h[ways.middle[i]]));
+  return { vertex, center, pondSurface, steep: cells.map((cell, i) => (c.kind[i] === 'pond' ? 0 : steepness(cell.seed, ways.bent(cell.poly[0], p => vertex.get(vkey(p))!, BEND), p => vertex.get(vkey(p))!, center[i]))) };
 }
 
 /** How steep a cell's ground is on average, %, as a fan about its middle. */

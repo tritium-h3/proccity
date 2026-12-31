@@ -8,7 +8,7 @@ import { checkPartition } from '../../grammar/partition.js';
 import { area } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
 import { pointIn } from '../../editor/reselect.js';
-import { sideOf } from './geometry.js';
+import { toSegment } from '../../grammar/line.js';
 import { STAGES } from '../index.js';
 
 /** these tests need the city only through the blocks (a 30 km city through every stage runs out of memory) */
@@ -41,7 +41,7 @@ describe('blocks stage', () => {
       developed++;
       expect(n.children.length, n.id).toBeGreaterThan(0);
       if (n.children.length > 1) divided++;
-      // 1 mm per metre of outline, as districts allow: Clipper rounds to the millimetre. Counted on
+      // 1 mm per meter of outline, as districts allow: Clipper rounds to the millimeter. Counted on
       // the children's outlines (each shared edge once): a hundred blocks' edges each round.
       const edges = (outline(n) + n.children.reduce((m, k) => m + outline(k), 0)) / 2;
       const tol = (edges * 1e-3) / area(n.geometry.footprint);
@@ -124,7 +124,7 @@ describe('blocks stage', () => {
     expect(changed.length).toBeLessThan(subs(after).filter(n => n.children.length).length / 2);
     // (across a road at most: an arterial and its margins)
     const ring = one.geometry.footprint[0][0];
-    for (const n of changed) if (n.id !== one.id) expect(Math.min(...n.geometry.footprint.flat(2).map(p => Math.min(...ring.map((a, i) => sideOf([a, ring[(i + 1) % ring.length]], p as [number, number]).d)))), n.id).toBeLessThan(60);
+    for (const n of changed) if (n.id !== one.id) expect(Math.min(...n.geometry.footprint.flat(2).map(p => Math.min(...ring.map((a, i) => toSegment(p as [number, number], a, ring[(i + 1) % ring.length]))))), n.id).toBeLessThan(60);
   }, 120_000);
 
   it('records each street once, even where two sub-districts share it', () => {

@@ -34,12 +34,12 @@ shader**: ragged edges, micro-relief, texture. **Simplify wherever possible.**
    shore. Slopes rise from flat edges, and hills lie farthest from water. **Ponds are their
    own level regions**, never bordering the sea, a river or another pond.
 3. Classification is a **small declarative rule table**: weighted choices conditioned on a
-   cell's neighbours and its distance from water. It's a stochastic shape grammar,
+   cell's neighbors and its distance from water. It's a stochastic shape grammar,
    expressed as data within code.
 4. **Few polygons:** the whole terrain is under 10,000 triangles at default settings, and
    the dense height grid is removed.
 5. **Cosmetic detail in the shader:** ragged coast and region edges, micro-relief of up to
-   about 2 m, colour variation and texture. None of it is in the saved geometry, and later
+   about 2 m, color variation and texture. None of it is in the saved geometry, and later
    stages see only the clean polygons.
 6. **Fast:** generation under 100 ms and a scene rebuild under 50 ms, at 2 km.
 
@@ -65,9 +65,9 @@ How land is divided:
   but it looks banded and uniform, and adjacency rules are awkward. Rejected.
 - **B. Voronoi cells classified by rules (chosen).** Organic irregular shapes. Adjacency
   rules are trivial. Flats still follow the water, because distance drives the
-  classification. Cell corners and centres become the elevation points.
+  classification. Cell corners and centers become the elevation points.
 
-Wrinkles (owner's decision): **cosmetic**, in the shader, a couple of metres at most.
+Wrinkles (owner's decision): **cosmetic**, in the shader, a couple of meters at most.
 
 ---
 
@@ -87,7 +87,7 @@ interface GroundSurface {
 ```
 
 - Footprint boundary vertices appear in `points` with their elevations, and interior
-  points (cell centres) give shape inside a region.
+  points (cell centers) give shape inside a region.
 - The saved city stays self-contained: the renderer and later stages read the surface
   directly, with no generator needed.
 - `groundHeightAt(tree, x, z)` changes to find the terrain region containing the point,
@@ -128,7 +128,7 @@ Deleted as unused (simplify):
   default 120 m). Relax them once (one Lloyd step) for evenness.
 - Build the Voronoi diagram with **`d3-delaunay`** and clip each cell to `land` (Clipper).
   A cell clipped into several pieces becomes several cells.
-- **Cell graph:** for each cell, record its neighbours (shared edge longer than 1 m), whether
+- **Cell graph:** for each cell, record its neighbors (shared edge longer than 1 m), whether
   it touches the sea or the river, its **hop distance** from water (breadth-first over the
   graph from water-touching cells; 0 for those), and its **nearest water** (`sea` or `river`,
   carried along by the same breadth-first search; a tie goes to `sea`; `none` on a dry site).
@@ -156,10 +156,10 @@ Default rules, with `f = flatWidth` (hops of flat land, default 2) and `hl = hil
 | 5 | uplands | otherwise | hills 0.6 + 0.4 × hl, slope 0.3, flat 0.1 (upland shelf) |
 
 Then, in order:
-- **Smoothing:** one majority pass. A cell whose kind matches none of its neighbours takes
-  the most common neighbour kind. Water-touching cells are exempt.
+- **Smoothing:** one majority pass. A cell whose kind matches none of its neighbors takes
+  the most common neighbor kind. Water-touching cells are exempt.
 - **Ponds:** among flat cells not touching the sea or river, pick up to `ponds` cells with
-  no pond neighbour, by rng. Each becomes `pond`.
+  no pond neighbor, by rng. Each becomes `pond`.
 - **Flat subtypes:** a flat cell is a **coastal flat** if its nearest water is the sea and
   hop ≤ f, a **river flat** if its nearest water is the river and hop ≤ f, and otherwise a
   **shelf**.
@@ -169,20 +169,20 @@ Then, in order:
 
 ### 4. Elevations
 
-All absolute metres. Processed in this order:
+All absolute meters. Processed in this order:
 - **River flats:** each cell's level is the river surface at its nearest course point, plus
   1.5 m plus 1 m per hop. A long river flat therefore descends gently downstream, the way
   floodplains do.
 - **Coastal flats:** 2 m plus 1 m per hop.
 - **Shelves:** one level per merged shelf region, the mean of its cells' base elevations
-  (below), rounded to whole metres.
+  (below), rounded to whole meters.
 - **River-aware floor:** any cell touching the river, or nearest to it, has a base of at
   least 0.5 m above the highest river surface at its corners, plus 1 m per hop. Land beside
   the upper river rises from the river, not from sea level. *(Changed after review: slopes
   beside the upper river sat about 40 m below it, a levee.)*
 - **Base elevation for every non-flat cell:** `relief × smoothstep(0, maxHop, hop)`, plus
-  per-cell noise of ± `0.15 × hl × relief`. Hills cells add a centre bump
-  (`+0.1 × hl × relief`) at their centre point only, which gives rounded summits.
+  per-cell noise of ± `0.15 × hl × relief`. Hills cells add a center bump
+  (`+0.1 × hl × relief`) at their center point only, which gives rounded summits.
 - **Ponds:** surface = the lowest bordering cell's level minus 0.5 m, so the bed lies below
   the surface and the banks above it.
 - **Vertex elevations:**
@@ -191,13 +191,13 @@ All absolute metres. Processed in this order:
   - Otherwise it takes the mean of the base elevations of its incident cells.
   - Vertices on a riverbank are at least the river surface + 0.5 m, and coastal vertices at
     least 0.5 m.
-- **Cell centres:** flats and ponds at their level, others at their base elevation (with
+- **Cell centers:** flats and ponds at their level, others at their base elevation (with
   the hills bump).
 
 ### 5. Ground surfaces
 
-Each region's `ground` is the union of its cells' **fan triangulations**: centre to each
-edge. For clipped, non-convex cells, use ear clipping of the cell polygon plus the centre,
+Each region's `ground` is the union of its cells' **fan triangulations**: center to each
+edge. For clipped, non-convex cells, use ear clipping of the cell polygon plus the center,
 with the triangulation constrained to the polygon. The triangles must exactly cover the
 footprint. Water regions get ground too (a bed): sea from 0 at the coast to −15 m at the
 far edge; the river bed at surface − 3 m along the course; ponds at surface − 2 m.
@@ -232,7 +232,7 @@ Removed: `ruggedness` (now hilliness), `coastWiggle` and `meander` (handled by t
 `flats` and `flatSize` (flats come from rules), and `hillsThreshold` (hills are a
 classification, not a steepness cut).
 
-**Overrides:** `flat` regions accept `elevation` (1–400 m, whole metres). Applied before
+**Overrides:** `flat` regions accept `elevation` (1–400 m, whole meters). Applied before
 vertex elevations via `overridesForStage`, matched by anchor, as in v1. A river flat with an
 override becomes level at that elevation. A flat beside the river has a minimum
 (`minElevation`: 0.5 m above the highest river surface at its corners). An override below
@@ -245,7 +245,7 @@ naming the minimum. This uses the stage's optional `validateOverride(node, key, 
 - **Ground:** one merged mesh from every land region's `ground` triangles. Each vertex
   carries a `kind` attribute (flat, slope or hills) and its elevation.
 - **Node material (TSL, `three/tsl`)**, working on both WebGPU and WebGL 2:
-  - **Colour:** a base colour by kind (v1's palette). Region edges blend with world-space
+  - **Color:** a base color by kind (v1's palette). Region edges blend with world-space
     noise, so boundaries look ragged rather than straight.
   - **Micro-relief:** noise-based normal perturbation (bump) for small-scale texture, plus
     vertex displacement of at most ±1.5 m, and none on vertices shared with water, so banks
@@ -261,7 +261,7 @@ naming the minimum. This uses the stage's optional `validateOverride(node, key, 
 ## Testing
 
 Pure modules:
-- **cells:** the cells partition the land; the neighbour graph is symmetric; hop distance
+- **cells:** the cells partition the land; the neighbor graph is symmetric; hop distance
   is 0 at water.
 - **rules:**
   - the rule table picks deterministically for a seed
@@ -294,7 +294,7 @@ coast and region edges.
 
 - Jitter amount, and the Lloyd relaxation details.
 - The triangulation method for non-convex clipped cells, within the "exact cover" requirement.
-- Shader noise frequencies and colours, within the 2 m and look requirements.
+- Shader noise frequencies and colors, within the 2 m and look requirements.
 - Whether `layout.ts` is trimmed in place or split.
 
 ## Documentation

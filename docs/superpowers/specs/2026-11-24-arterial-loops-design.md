@@ -59,7 +59,7 @@ the strip a road strays into (roads may run a Usable width outside their distric
   one border is just as unwanted.
 - **Prevent each loop at its source only:** fixes like the tee and join rules catch
   particular patterns, but the probes found loops from many combinations (border road +
-  through road, a neighbour's road straying in, tees). A general check after laying catches
+  through road, a neighbor's road straying in, tees). A general check after laying catches
   them all; the source fixes (1, 2) stay because they give better shapes than removal.
 - **Remove whole roads instead of pieces:** a through road often borders a loop for only a
   short stretch. Removing all of it left gateways unserved.

@@ -6,6 +6,7 @@
 // square to the street matters more than the terrain at this size.
 
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
+import { toSegment } from '../../grammar/line.js';
 import { difference, offsetPolyline, union } from '../../grammar/clipper.js';
 import { area, simplifyLine } from '../../grammar/polygon.js';
 import { fill, rectWidth } from '../blocks/divide.js';
@@ -15,7 +16,7 @@ export interface LotCtx {
   target: { frontage: number; depth: number };
   /** is this outline point against a road the block's zone may face? */
   allowed: (p: Point2) => boolean;
-  /** the order of the road at an allowed outline point, higher first (the owner: lots favour the
+  /** the order of the road at an allowed outline point, higher first (the owner: lots favor the
    *  same road, larger always beating lesser); square-to-street cuts try its runs in this order */
   rank?: (p: Point2) => number;
   /** lot depths from an allowed road before the rest is open ground (default 2) */
@@ -102,11 +103,7 @@ function outlineMap(block: MultiPolygon, allowed: (p: Point2) => boolean, rank?:
     }
   }
   // The stretch a point lies on (rank comes with it, so ranks cost no road lookups either).
-  const on = (p: Point2) => (cells.get(`${Math.floor(p[0] / GRID)},${Math.floor(p[1] / GRID)}`) ?? []).find(([a, b]) => {
-    const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
-    const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2)) : 0;
-    return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]) <= ON;
-  });
+  const on = (p: Point2) => (cells.get(`${Math.floor(p[0] / GRID)},${Math.floor(p[1] / GRID)}`) ?? []).find(([a, b]) => toSegment(p, a, b) <= ON);
   return { allowed: p => !!on(p), ...(rank ? { rank: (p: Point2) => on(p)?.[2] ?? 0 } : {}) };
 }
 
@@ -167,7 +164,7 @@ export function cutBlock(block: MultiPolygon, ctxIn: LotCtx): { lots: MultiPolyg
   function tryCut(piece: MultiPolygon): [MultiPolygon, MultiPolygon] | null {
     // A row along the highest-ranked road first, a lot deep, where the piece also faces lesser roads
     // and reaches well beyond a lot's depth from it: the row's lots then front the larger road and
-    // the side street gets only what's beyond (the owner: lots favour the same road). Cutting square
+    // the side street gets only what's beyond (the owner: lots favor the same road). Cutting square
     // to the larger road first only made deep strips running away from it.
     const runs = frontage(piece, ctx.allowed, ctx.rank);
     const row = rowCut(piece, runs);
@@ -175,7 +172,7 @@ export function cutBlock(block: MultiPolygon, ctxIn: LotCtx): { lots: MultiPolyg
     // Back to back, where there's room for two rows.
     if (rectWidth(piece) > SLACK * d) {
       const box = obb(piece), along: Point2 = [Math.cos(box.axis), Math.sin(box.axis)];
-      const c = chordThrough(piece, box.centre, along);
+      const c = chordThrough(piece, box.center, along);
       const s = c && split(piece, c);
       // Each row keeps frontage along the spine, half its length at least: repeated spine cuts
       // otherwise left strips the block's length fronting only on its ends.

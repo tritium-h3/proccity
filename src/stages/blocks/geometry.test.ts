@@ -8,7 +8,7 @@ describe('block geometry', () => {
     expect(b.long).toBeCloseTo(200, 3);
     expect(b.short).toBeCloseTo(50, 3);
     expect(Math.abs(Math.sin(b.axis))).toBeLessThan(1e-6);
-    expect(b.centre[0]).toBeCloseTo(100, 3);
+    expect(b.center[0]).toBeCloseTo(100, 3);
     const t = obb([[[[0, 0], [100, 100], [80, 120], [-20, 20]]]]);
     expect(t.long).toBeCloseTo(Math.hypot(100, 100), 3);
     expect(t.short).toBeCloseTo(Math.hypot(20, 20), 3);

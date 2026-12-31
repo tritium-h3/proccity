@@ -1,7 +1,7 @@
 // Ground height lookups for things draped on the drawn terrain (arterial ribbons). Heights come
-// from the mesh as drawn (after smoothing), rasterised at grid nodes and read bilinearly, so a
+// from the mesh as drawn (after smoothing), rasterized at grid nodes and read bilinearly, so a
 // ribbon sits on the curved surface instead of the stored one: at 30 km the curve lifts the
-// ground several metres.
+// ground several meters.
 
 export function heightSampler(pos: ArrayLike<number>, tris: ArrayLike<number>,
   bounds: { minX: number; minZ: number; size: number }, cell: number): (x: number, z: number) => number {
@@ -21,7 +21,7 @@ export function heightSampler(pos: ArrayLike<number>, tris: ArrayLike<number>,
       h[j * n + i] = u * ay + v * by + (1 - u - v) * cy;
     }
   }
-  // Nodes no triangle covered (outside the ground) take a covered neighbour's height.
+  // Nodes no triangle covered (outside the ground) take a covered neighbor's height.
   for (let pass = 0; pass < n && h.some(Number.isNaN); pass++) {
     for (let k = 0; k < h.length; k++) {
       if (!Number.isNaN(h[k])) continue;

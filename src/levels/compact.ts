@@ -4,7 +4,7 @@
 //
 // 1. A face lying wholly on opaque faces that face the other way, in the same plane, is dropped:
 //    it looks into their solid, so it can't be seen from anywhere.
-// 2. The faces left in one plane, facing one way, of one colour and material, become the
+// 2. The faces left in one plane, facing one way, of one color and material, become the
 //    outline of their union (their edges that aren't matched by an edge running back).
 // 3. A corner is dropped where every face using it runs straight through it, so no face is left
 //    with a vertex in the middle of another's edge (no T-junctions, no cracks).
@@ -97,9 +97,9 @@ function hidden(f: Placed, opposite: Placed[]): boolean {
 }
 
 /** A merged polygon: outlines in 3D (outward order), the first an outer, the rest its holes. */
-interface Poly { loops: V3[][]; keys: number[][]; s: 1 | -1; plane: Plane; colour: number; material: Face['material']; order: number; changed: boolean }
+interface Poly { loops: V3[][]; keys: number[][]; s: 1 | -1; plane: Plane; color: number; material: Face['material']; order: number; changed: boolean }
 
-/** The outlines of the union of a group of faces (one plane, one way, one colour), or null if
+/** The outlines of the union of a group of faces (one plane, one way, one color), or null if
  *  they overlap or touch only at a corner (left as they are). */
 function outline(group: Placed[]): { loops: V3[][]; keys: number[][] }[] | null {
   const pos = new Map<number, V3>(), at = new Map<number, P2>();
@@ -215,16 +215,16 @@ export function compact(faces: Face[]): Face[] {
     const way = { 1: list.filter(g => g.s === 1), [-1]: list.filter(g => g.s === -1) };
     for (const f of list) if (!hidden(f, way[f.s === 1 ? -1 : 1])) kept.add(f);
   }
-  // 2. unions by plane, way, colour and material
+  // 2. unions by plane, way, color and material
   const groups = new Map<string, Placed[]>();
   for (const f of placed) if (f && kept.has(f)) {
-    const g = `${f.plane}|${f.s}|${f.face.colour}|${f.face.material}`, l = groups.get(g) ?? [];
+    const g = `${f.plane}|${f.s}|${f.face.color}|${f.face.material}`, l = groups.get(g) ?? [];
     l.push(f); groups.set(g, l);
   }
   const order = new Map(faces.map((f, i) => [f, i]));
   const polys: Poly[] = [];
   for (const group of groups.values()) {
-    const pl = planes.get(group[0].plane)!, base = { s: group[0].s, plane: pl, colour: group[0].face.colour, material: group[0].face.material };
+    const pl = planes.get(group[0].plane)!, base = { s: group[0].s, plane: pl, color: group[0].face.color, material: group[0].face.material };
     const merged = group.length > 1 ? outline(group) : null;
     if (merged) for (const m of merged) polys.push({ ...m, ...base, order: Math.min(...group.map(f => order.get(f.face)!)), changed: true });
     else for (const f of group) polys.push({ loops: [f.pts], keys: [f.keys], ...base, order: order.get(f.face)!, changed: false });
@@ -244,7 +244,7 @@ export function compact(faces: Face[]): Face[] {
   // Out, in the order of each polygon's first face.
   const out: { order: number; faces: Face[] }[] = [];
   for (const p of polys.sort((a, b) => a.order - b.order)) {
-    const { colour, material } = p;
+    const { color, material } = p;
     if (!p.changed) { out.push({ order: p.order, faces: [faces[p.order]] }); continue; }
     const p2 = p.loops.map(l => l.map(q => [dot(q, p.plane.u), dot(q, p.plane.v)] as P2));
     let tris: number[][] | null = p.loops.length === 1 ? ears(p2[0]) : null;
@@ -263,7 +263,7 @@ export function compact(faces: Face[]): Face[] {
       faces: tris.map(([a, b, c]) => {
         // outward: the 2D winding agrees with the face's way
         const w = (q2[b][0] - q2[a][0]) * (q2[c][1] - q2[a][1]) - (q2[b][1] - q2[a][1]) * (q2[c][0] - q2[a][0]);
-        return { pts: [flat[a], flat[b], flat[c]], flip: Math.sign(w) !== p.s, colour, material };
+        return { pts: [flat[a], flat[b], flat[c]], flip: Math.sign(w) !== p.s, color, material };
       }),
     });
   }

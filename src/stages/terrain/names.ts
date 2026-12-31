@@ -1,5 +1,5 @@
 // Names for terrain regions (not the sea). The river is named first, then ponds, then land largest
-// first, each borrowing stems from already-named neighbours (Mitchell Flats beside Mitchell River),
+// first, each borrowing stems from already-named neighbors (Mitchell Flats beside Mitchell River),
 // with describing words for height, aspect and water nearby. Attrs: `regionName`, and `nameStem`
 // (the stem used, for later names to borrow; parsing it back out of names failed on multi-word stems).
 
@@ -13,7 +13,7 @@ const key = (p: [number, number]) => `${Math.round(p[0] * 100)},${Math.round(p[1
 const NAMED = new Set(['river', 'pond', 'flat', 'slope', 'hills']);
 
 /** Regions touching along an edge: they share at least two vertices (terrain regions meet exactly). */
-export function terrainNeighbours(nodes: RegionNode[]): number[][] {
+export function terrainNeighbors(nodes: RegionNode[]): number[][] {
   const at = new Map<string, number[]>();
   nodes.forEach((n, i) => {
     const seen = new Set<string>();
@@ -49,7 +49,7 @@ function surface(n: RegionNode): { mean: number; sun: number } {
 
 export function nameRegions(nodes: RegionNode[], naming: StageInput['naming']): void {
   const namer = namerFor(naming);
-  const nb = terrainNeighbours(nodes);
+  const nb = terrainNeighbors(nodes);
   const surf = nodes.map(surface);
   const land = surf.filter((_, i) => ['flat', 'slope', 'hills'].includes(nodes[i].kind)).map(s => s.mean);
   const lo = Math.min(...land, 0), hi = Math.max(...land, 1);

@@ -45,8 +45,6 @@ export function settableOn(field: Entry, kind: string): boolean {
 
 /** A stage's settings, then the decisions its levels make: a user may set either. */
 export const fieldsOf = (stage: Stage): Entry[] => [...stage.settings, ...(stage.decisions ?? [])];
-/** Whether a name is one of a stage's decisions (as opposed to a setting). */
-export const isDecision = (stage: Stage, name: string) => !!stage.decisions?.some(f => f.key === name);
 
 /** Every setting and decision a piece of this kind may take, with the stage that uses it. */
 export function settable(stages: Stage[], kind: string): { stage: Stage; field: Entry }[] {

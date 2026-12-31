@@ -2,7 +2,7 @@
 // the path to a Blender export later. Opening takes plain JSON too.
 
 import type { CityDoc } from '../doc/types.js';
-import { CityDocError, parseCityDoc } from '../doc/validate.js';
+import { CityDocError, isCurrent, parseCityDoc } from '../doc/validate.js';
 import { pack, unpackText } from './pack.js';
 
 export function cityToJson(doc: CityDoc): string {
@@ -34,9 +34,10 @@ export function importCity(text: string, newId: string, now: string): CityDoc {
 /** Import then save; nothing is written unless the file validates. */
 export async function importCityAndSave(
   text: string,
-  deps: { save: (doc: CityDoc) => Promise<void>; newId: string; now: string },
+  deps: { stages: { id: string }[]; save: (doc: CityDoc) => Promise<void>; newId: string; now: string },
 ): Promise<CityDoc> {
   const doc = importCity(text, deps.newId, deps.now);
+  if (!isCurrent(doc, deps.stages)) throw new CityDocError(`“${doc.name}” was saved by an older version and can’t be opened any more.`);
   await deps.save(doc);
   return doc;
 }

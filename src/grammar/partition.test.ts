@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { rect } from './polygon.js';
 import { makeSlab } from './slab.js';
-import { split } from './ops.js';
+import { split } from './split.testing.js';
 import { checkPartition } from './partition.js';
 
 const A = () => makeSlab(rect(0, 0, 100, 50));

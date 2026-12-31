@@ -22,7 +22,7 @@ function cleanPath(path: string): string {
   return escaped.length > MAX_PATH ? escaped.slice(0, MAX_PATH) + '…' : escaped;
 }
 
-/** One request, one line, in the fixed format telescreen's web summariser parses:
+/** One request, one line, in the fixed format telescreen's web summarizer parses:
  *  `[req] <ip> <METHOD> <status> <path> <bytes> <ms>`. */
 export function formatRequestLine(r: RequestRecord): string {
   return `[req] ${r.ip} ${r.method} ${r.status} ${cleanPath(r.path)} ${r.bytes} ${r.ms}`;

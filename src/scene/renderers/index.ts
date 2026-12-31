@@ -21,8 +21,6 @@ import { renderTerrain } from './terrain.js';
 export type { Changed };
 export interface RenderContext {
   tree: RegionNode; isCurrent: boolean;
-  /** ground heights are drawn × this; anything built on the ground keeps its own height */
-  exaggeration: number;
   /** everything declared on the way down to a piece: what a building is derived under */
   declared: DeclaredOn;
   /** painted levels around the camera; tinted stages hand it their footprints */
