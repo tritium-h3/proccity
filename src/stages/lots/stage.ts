@@ -11,6 +11,7 @@ import { addressed } from './address.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { FACES, type Developed, type Zone } from '../blocks/rules.js';
 import type { Stage } from '../types.js';
+import { middle } from '../districts/rules.js';
 import { decisionEntry } from '../../levels/library.js';
 import { edgesOf, frontOf } from './faces.js';
 import { sideAt } from '../blocks/sides.js';
@@ -27,7 +28,8 @@ export const LOTS_NAMES = {
 
 type Own = { lotSize: number; ruralVacancy: number; suburbanVacancy: number };
 /** Empty lots within a block (the owner): each lot's chance, by its district's type. */
-const vacancy = (s: Own, t: Developed | undefined) => (t === 'rural' ? s.ruralVacancy : t === 'suburban' ? s.suburbanVacancy : 0);
+/** How likely a lot is left vacant: by its type, and in the suburbs less the denser it is (as set in the middle of their range). */
+const vacancy = (s: Own, t: Developed | undefined, step: number) => (t === 'rural' ? s.ruralVacancy : t === 'suburban' ? s.suburbanVacancy * Math.max(0, 1 + 0.5 * (middle(t) - step)) : 0);
 
 export const lots: Stage = {
   id: 'lots',
@@ -81,7 +83,7 @@ export const lots: Stage = {
         runs.push(front?.run ?? 0);
         // Each lot from its own stream, so one lot's value never moves another's. Only an empty lot
         // carries it: a lot not empty leaves its layout free to fall back to empty.
-        const p = vacancy(own, type);
+        const p = vacancy(own, type, step);
         const empty = kernel.decide({ id: childId(block.id, `lot:${i}`), kind: 'lot', parent: block, footprint: fp }, 'lot.empty', { values: [{ value: true, weight: p }, { value: false, weight: 1 - p }] });
         if (empty === true) { attrs['lot.empty'] = true; stats.vacant = (stats.vacant ?? 0) + 1; }
         kids.push(node(`lot:${i}`, 'lot', fp, attrs));

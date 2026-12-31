@@ -37,7 +37,7 @@ export interface Handed {
   lots: Size;
   /** the arterials and collectors along it, as far as they run beside it */
   roads: RoadLine[];
-  /** the stretches of its outline on open land: water, Undeveloped land, the site's edge */
+  /** the stretches of its outline on open land: water, Countryside, the site's edge */
   open: Point2[][];
   /** and those on a street's leftover land: paved, but short of its roadway */
   verge: Point2[][];
@@ -95,7 +95,7 @@ export const subdistrict: SubdistrictRule<Handed, Cut> = {
     const subs = developed(leaves), { lines } = laidBefore(tree), roads = new RoadIndex(), s = settingsFrom(settings, BLOCKS_NAMES) as Settings & BlockSettings;
     for (const l of lines) roads.add(l);
     const site = bounds(tree.geometry.footprint), height = heightRaster(tree, (site.maxX - site.minX) / 500);
-    // What's open round each: water, the site's edge, Undeveloped land with no street beside it.
+    // What's open round each: water, the site's edge, Countryside with no street beside it.
     const lands: { district: (Area & { developed: boolean })[]; subdistrict: (Area & { developed: boolean })[] } = { district: [], subdistrict: [] };
     walk(tree, n => {
       if (n.kind === 'district') lands.district.push({ ...areaOf(n.geometry.footprint), developed: n.attrs['district.type'] !== 'countryside' });

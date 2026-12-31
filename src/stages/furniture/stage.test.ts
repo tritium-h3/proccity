@@ -154,9 +154,9 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
   it('gives a low-density part of a suburb no hydrants, though the rest is on mains', () => {
     const tree = structuredClone(doc.tree), parts: RegionNode[] = [];
     walk(tree, n => { if (n.kind === 'subdistrict' && typeOfDistrict(n) === 'suburban') parts.push(n); });
-    const low = parts.find(n => Number(n.attrs['subdistrict.step']) > 0)!;
+    const hydrantsOn = (d: CityDoc, id: string) => { const p = placerOf(d); return sidesOf(p).filter(b => subdistrictIdOf(b.on.id) === id).flatMap(b => p.on(b).things).filter(s => s.kind === 'hydrant').length; };
+    const low = parts.find(n => Number(n.attrs['subdistrict.step']) >= 3 && hydrantsOn(doc, n.id) > 0)!, hydrants = (d: CityDoc) => hydrantsOn(d, low.id);
     for (const n of parts) n.attrs['subdistrict.step'] = n === low ? 2 : 3;
-    const hydrants = (d: CityDoc) => { const p = placerOf(d); return sidesOf(p).filter(b => subdistrictIdOf(b.on.id) === low.id).flatMap(b => p.on(b).things).filter(s => s.kind === 'hydrant').length; };
     const next = make({ ...doc, tree }).doc;
     expect(Object.keys(furnitureOf(next.tree)!.subdistricts).length).toBeGreaterThan(0); // those that aren’t as most of the district
     expect(hydrants(doc)).toBeGreaterThan(0);

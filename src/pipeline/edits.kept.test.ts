@@ -53,7 +53,7 @@ describe('keeping what an edit leaves the same', { timeout: 60_000 }, () => {
   check('a density step', 'subdistricts', 0.2, 0.5, () => on(sub(), { 'subdistrict.step': Number(sub().attrs['subdistrict.step']) === 9 ? 8 : 9 }, 'u'));
   check('a size of blocks', 'blocks', 0.2, 0.5, () => on(sub(), { 'subdistrict.block-size': 1.2 }, 'u'));
   check('the level of flat land', 'terrain', 0.5, 0.5, () => {
-    const f = gather(base.tree, 'flat').filter(x => inIt(x) && gather(x, 'block').length > 5)[5]; // (raising some of the others turns the arterials)
+    const f = gather(base.tree, 'flat').filter(x => inIt(x) && gather(x, 'block').length > 5)[6]; // (raising some of the others turns the arterials)
     return on(f, { 'region.elevation': Number(f.attrs['region.elevation']) + 6 }, 'u');
   });
   check('a district’s type', 'districts', 0, 1, () => {

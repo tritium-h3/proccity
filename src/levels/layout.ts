@@ -15,6 +15,7 @@ import { choice, number, yesNo } from './entries.js';
 import { none } from './decide.js';
 import { houseRoof, STYLES } from './house.js';
 import { buildsToPark, heightsWithin, leastParking, parkingPer, reaching, SPACE, spacesFor, spacesPer, spanDeclared, storiesPossible, usualCounts, usualStory } from './amounts.js';
+import { between as mix, thickened, thickness } from './density.js';
 import { goesWith, heightIn, heightNeeds, leftOf, partsFor, settleStories, withStories, type SeesDeclared, type Span, type StoryLimit, type Use } from './stories.js';
 import { adds, heldTo, settle, type Part } from './sum.js';
 import type { Candidates, EntranceKind, Entry, Level, P2, Rule, RuleKit, Shape, Side, Start, Declared } from './types.js';
@@ -64,6 +65,12 @@ interface Profile {
   /** paved grounds instead of lawn, by weight */
   plaza?: { plaza: number; yard: number };
   parking: Partial<Record<typeof PARKING[number], number>>;
+}
+
+/** What a zone's lots are like at this thickness (`density.ts`): taller, and a tower wider, where it's denser. */
+function profileAt(zone: string, t: number): Profile {
+  const P = profileOf(zone);
+  return { ...P, height: thickened(P.height, t, P.house), ...(zone[0] === 'U' ? { wide: P.wide * mix(t, 0.8, 1.15) } : {}) };
 }
 
 /** What a zone's lots are like: by density, and whether it's houses. */
@@ -271,7 +278,7 @@ const layout: Rule = (s, k) => {
   // The zone is the block's (`block.zone`): given from above in the city; on the bench, where the lot
   // stands in for the levels above it, chosen here.
   const zone = String(k.decide('block.zone', { values: ZONE_CODES.map(z => ({ value: z, weight: z === 'LR' ? 1 : 0 })) }));
-  const P = profileOf(zone);
+  const t = thickness(zone, k.attr('subdistrict.step')), P = profileAt(zone, t);
   const { a, d, n } = sideAxes(s.poly, f), vf = dot(a, n);
   /** depth behind the front line */
   const depthOf = (p: P2) => vf - dot(p, n);
@@ -768,6 +775,8 @@ const M_FILLS: Record<string, Partial<Record<Fill, number>>> = {
   MC: { strip: 3, box: 2, campus: 1 },
   MO: { box: 2, campus: 2, bars: 1 },
 };
+/** the fills likelier where it's denser, and where it's not */
+const CLOSE = new Set(['perimeter', 'box']), OPEN_ROUND = new Set(['strip', 'campus']);
 /** heights, m: apartments 3–6 stories, offices 2–6, a mall 1–3; strip malls, pads and small shops 1–2 */
 const M_HEIGHT: Record<string, Range> = {
   MR: { min: 10, max: 20, fallback: 14 }, MCR: { min: 10, max: 20, fallback: 14 },
@@ -833,7 +842,8 @@ function fill(s: Shape, k: RuleKit, F: Frame): void {
   const A = lotArea(s, k), over = (d: Span | null): Span | null => d && [d[0] * A, d[1] * A];
   const cover = over(spanDeclared(says('layout.coverage'))), floors = over(spanDeclared(says('layout.floor-area-ratio'))), cars = spanDeclared(says('layout.parking-spaces'));
   const asked = cars ? Math.ceil(cars[0] - 1e-6) : 0, parkArea = asked * SPACE, homes = zone.includes('R');
-  const heightOf = (fill: Fill) => (fill === 'strip' || (fill === 'campus' && zone === 'MC') ? LOW : M_HEIGHT[zone] ?? M_HEIGHT.MO);
+  const thick = thickness(zone, k.attr('subdistrict.step'));
+  const heightOf = (fill: Fill) => (fill === 'strip' || (fill === 'campus' && zone === 'MC') ? LOW : thickened(M_HEIGHT[zone] ?? M_HEIGHT.MO, thick));
   /** m² of parking a square meter of footprint needs at the least, under N stories, or the usual ones */
   const needsOf = (fill: Fill, N: number | null) => {
     if (cars) return 0;
@@ -873,7 +883,7 @@ function fill(s: Shape, k: RuleKit, F: Frame): void {
   };
   const usualDepth = (w: Way): Span => {
     const mean = A / W0;
-    if (w.fill === 'box') { const lo = clamp(0.35 * mean, SLAB.min, 200); return [lo, Math.max(lo, 0.6 * mean)]; }
+    if (w.fill === 'box') { const lo = clamp(mix(thick, 0.28, 0.42) * mean, SLAB.min, 200); return [lo, Math.max(lo, mix(thick, 0.5, 0.7) * mean)]; }
     return w.fill === 'strip' ? [15, 30] : w.fill === 'campus' ? [CAMPUS_MIN, 40] : [SLAB.min, SLAB.max];
   };
   /** how wide each building may be */
@@ -946,7 +956,7 @@ function fill(s: Shape, k: RuleKit, F: Frame): void {
   }
   const small = () => (W0 < 20 ? SMALL.wide(W0) : SMALL.deep(Dfull));
   if (!fitting.length || (!fitting.some(x => x.usual) && !SHARED_PARTS.some(name => says(name) !== undefined))) return k.refuse(small());
-  const weights = M_FILLS[zone] ?? { box: 1 }, parkWeights = M_PARKING[zone] ?? { none: 1 };
+  const weights = Object.fromEntries(Object.entries(M_FILLS[zone] ?? { box: 1 }).map(([f, w]) => [f, w * (CLOSE.has(f) ? mix(thick, 0.5, 1.5) : OPEN_ROUND.has(f) ? mix(thick, 1.5, 0.5) : 1)])), parkWeights = M_PARKING[zone] ?? { none: 1 };
   // Apartments mostly take a scheme that parks on their lot, and in front only where they can't behind.
   const parks = (x: Fits) => x.usual && x.way.parking !== 'none', someParks = homes && fitting.some(x => parks(x) && weights[x.way.fill]);
   const from = <T extends string | number>(xs: Fits[], of: (w: Way) => T, weight: (v: T) => number, rare: (v: T) => boolean = () => false): Candidates =>

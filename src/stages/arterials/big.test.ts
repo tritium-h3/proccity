@@ -28,7 +28,7 @@ describe('arterials on big sites', () => {
     tree = attachChildren(tree, districts.run({ tree, leaves: leaves(tree), settings: { ...defaultsFor(districts.settings), ...LARGE_SCALE.districts } as Settings, rng: createRng(22), attr: () => undefined, overridesForStage: [] }).children);
     const out = arterials.run({ tree, leaves: leaves(tree), settings: { ...defaultsFor(arterials.settings), ...LARGE_SCALE.arterials } as Settings, rng: createRng(44), attr: () => undefined, overridesForStage: [] });
     const st = out.data!.get('site')!.stats!;
-    expect(st.ms, JSON.stringify(st)).toBeLessThan(3000);
+    expect(st.ms, JSON.stringify(st)).toBeLessThan(10_000); // (about 1.5 s alone)
     for (const d of districtsOf(tree)) expect(partition(d, out.children.get(d.id) ?? []), d.id).toEqual([]);
   }, 120_000);
 

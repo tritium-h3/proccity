@@ -67,3 +67,15 @@ describe('zones', () => {
     expect(facesOf(sidesOf(rect(0, 0, 200, 100), roads, () => 1))).toEqual(['C', 'L']);
   });
 });
+
+describe('zones by density', () => {
+  const share = (t: Developed, step: number, of: (z: Zone) => boolean) => { const zs = drawn(t, block('C', 'L'), step); return zs.filter(of).length / zs.length; };
+  it('makes the heavier zone of the same uses likelier the denser it is', () => {
+    expect(share('urban', 8, z => z === 'UR')).toBeGreaterThan(1.4 * share('urban', 6, z => z === 'UR'));
+    expect(share('urban', 8, z => z === 'MR')).toBeLessThan(share('urban', 6, z => z === 'MR'));
+  });
+  it('leaves the balance of uses to the type', () => {
+    for (const [t, lo, hi] of [['urban', 6, 8], ['town-business', 5, 6]] as const) for (const use of ['R', 'C'] as const)
+      expect(Math.abs(share(t, hi, z => z.slice(1) === use) - share(t, lo, z => z.slice(1) === use)), `${t} ${use}`).toBeLessThan(0.07);
+  });
+});

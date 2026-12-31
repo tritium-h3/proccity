@@ -133,7 +133,12 @@ describe('blocks stage', () => {
   }, 120_000);
 
   it('runs a collector along open land in dense districts only', () => {
-    const tree = city(1);
+    // (open land within a district is a user's to leave)
+    const plain = city(1), type = heldBy(plain, 'district', 'district.type'), left: RegionNode[] = [];
+    for (const kind of ['urban', 'low-urban', 'suburban']) walk(plain, n => { if (n.kind === 'superblock' && type(n.id) === kind && left.filter(l => type(l.id) === kind).length < 2) { const subs = n.children.filter(c => c.kind === 'subdistrict'); if (subs.length > 1) left.push(subs[0]); } });
+    const base = createCityDoc({ name: 'open', seed: 1, now: 'n', id: 'o', stages: STAGES });
+    const overrides = left.map((n, i) => ({ id: `o${i}`, stage: 'subdistricts', kind: 'subdistrict', anchor: pointIn(n), settings: { 'subdistrict.step': 0 }, createdAt: '2026-12-31T00:00:00Z' }));
+    const { tree } = generate({ doc: { ...base, overrides, generatedThrough: THROUGH }, fromStage: 0, stages: STAGES });
     expect(tree.data!.subdistrictStats!.edgeStreets).toBeGreaterThan(0);
     const typeOf = heldBy(tree, 'district', 'district.type');
     // (a street's end may lie on the land of the district it comes up to an arterial in)

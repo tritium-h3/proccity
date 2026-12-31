@@ -45,9 +45,9 @@ export function gradeDensity(land: Land, seeds: Seed[], downtown: number[], chan
       if (most[i] > most[j] + JUMP) { most[i] = most[j] + JUMP; changed = true; }
     }
   }
-  // Only a downtown is as dense as one.
+  // Only a downtown reaches the top step.
   const step = cells.map((c, i) => (c.terrain === 'hills' ? 0 : fixed.get(i)
-    ?? (least[i] > most[i] ? Math.min(capOn(c.terrain), Math.round((least[i] + most[i]) / 2)) : Math.max(least[i], Math.min(most[i], DENSEST - 2, Math.max(0, Math.round(drawn[i])))))));
+    ?? (least[i] > most[i] ? Math.min(capOn(c.terrain), Math.round((least[i] + most[i]) / 2)) : Math.max(least[i], Math.min(most[i], DENSEST - 1, Math.max(0, Math.round(drawn[i])))))));
   return ease(land, step, () => true, new Set(fixed.keys()));
 }
 

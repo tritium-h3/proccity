@@ -1,7 +1,7 @@
 // The streets along sub-districts' borders (2026-12-28-streets-in-the-tree-design.md): laid by the rule that
 // makes the borders, before anything divides what's between them. Every block must face a road, so a border
-// between two developed sub-districts gets a collector: one street for each pair of neighbors. Beside an
-// Undeveloped one, a dense sub-district takes a whole collector on its own land ("big lots, then across the
+// between two developed sub-districts gets a collector: one street for each pair of neighbors. Beside a
+// piece left as open land, a dense sub-district takes a whole collector on its own land ("big lots, then across the
 // street nothing"). Inside one superblock such a street is one piece. Along a district's border the
 // land is two districts', and each has the half on its side.
 
@@ -35,7 +35,7 @@ export interface BorderStreet {
   line: Point2[]; width: number;
   /** its land, by the superblock it's in */
   land: Map<string, MultiPolygon>;
-  /** beside Undeveloped land, all on one side */
+  /** beside Countryside, all on one side */
   edge: boolean;
   /** the sub-districts it runs along: one, for an edge */
   along: number[];
