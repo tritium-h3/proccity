@@ -99,9 +99,10 @@ export const lots: Stage = {
         if (special) {
           const { short } = obb(fp), c = home && i === 0 ? { values: [{ value: 'farmhouse' }] } : useCandidates(special, { ha: area(fp) / 1e4, short, step, water: (block.data?.sides ?? []).some(s => s.water) });
           const use = kernel.decide(lot, USE, c) as LotUse;
-          Object.assign(attrs, { [USE]: use }, givenBy(use, short, chance(lot.id, 'given')));
+          attrs[USE] = use;
+          const given = givenBy(use, short, chance(lot.id, 'given'));
           stats[`use:${use}`] = (stats[`use:${use}`] ?? 0) + 1;
-          kids.push(node(`lot:${i}`, 'lot', fp, attrs));
+          kids.push({ ...node(`lot:${i}`, 'lot', fp, attrs), ...(Object.keys(given).length ? { data: { given }, dataStage: { given: 'lots' } } : {}) });
           return;
         }
         const empty = kernel.decide(lot, 'lot.empty', { values: [{ value: true, weight: p }, { value: false, weight: 1 - p }] });

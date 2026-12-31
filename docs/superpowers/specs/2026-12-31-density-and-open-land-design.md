@@ -80,11 +80,11 @@ declare `block.zone: PK` on a whole sub-district and have a large park.
 A sub-district sets aside its share first, then its blocks fill the rest. The rule sees the whole sub-district, so a park can go in the middle of
 the homes and a school on a collector. Parks downtown and in the suburbs are both a mix of kinds and sizes, plazas likelier where it's dense.
 
-A first guess at the share of land, streets aside, to be tuned by looking. Within a range, denser sub-districts take less:
+The share of land, streets aside (`SHARES`, `stages/blocks/aside.ts`), to be tuned by looking. Within a range, denser sub-districts take less:
 
 | district | PK | CV | UT | OS | AG |
 |---|--:|--:|--:|--:|--:|
-| Countryside | – | – | 1% | 35% | 55% |
+| Countryside | – | – | 1% | 40% | the rest |
 | Rural | 1% | 2% | 1% | 15% | 40% |
 | Suburban | 8–10% | 6% | 1% | 5–8% | – |
 | Town core | 8–10% | 8% | – | – | – |
@@ -94,17 +94,18 @@ A first guess at the share of land, streets aside, to be tuned by looking. Withi
 
 River banks and shores are open space in any district.
 
-**What stands there.** Parks get grass, trees and paths, with few props. Farmland gets fields. Civic and utility lots start with plain
+**What stands there** is a decision, `lot.use`: a park, plaza, square, playground or sports field; a school, library, fire station, hospital, church or cemetery; a
+substation, water works or depot; woods, meadow or shore; a field, pasture, orchard or farmhouse. Parks get grass, trees and paths, with few props. Civic and utility lots start with plain
 buildings we can already make, in grounds of their own; real schools and churches are designed later.
 
 ## In what order
 
 Each ends with a city to look at, and the report beside the one before.
 
-1. **Done.** Cells, seeds, density, growth, and setting a cell. Countryside is bare: its few houses come with the farmland.
+1. **Done.** Cells, seeds, density, growth, and setting a cell.
 2. **Done.** Sub-districts from the cells, and what density does inside a district.
-3. Parks and open space, and farmland.
-4. Civic and utility lots.
+3. **Done.** Parks and open space, and farmland. The countryside's few houses are its farmhouses.
+4. **Done.** Civic and utility lots, with plain buildings.
 
 ## Still to find out
 
@@ -112,4 +113,3 @@ Each ends with a city to look at, and the report beside the one before.
   region's edge, which keeps the tree as it is, and give a region with no seed a district that suits its density. That may make more
   districts than 23. If the maps look worse for it, we talk again.
 - **Arterials** are planned from district to district, so more districts may mean too many. If step 1 shows that, they're redesigned next.
-- Residents, jobs and streets are known once step 1 is built.

@@ -236,7 +236,7 @@ rule, and `derive` runs them from a starting level down, retrying when one refus
 
 **One kernel.** `levels/decide.ts` settles decisions for both: `derive` calls it for structures, and
 `stages/kernel.ts` for the city's `region.elevation`, `district.type`, `subdistrict.step`, `block.zone`,
-`lot.empty` and a block's row. Each city piece draws from its own stream; a stage's geometry (cuts,
+`lot.empty`, `lot.use` and a block's row. Each city piece draws from its own stream; a stage's geometry (cuts,
 Voronoi seeds) draws from the stage's.
 
 **What a user declares** is an override: a name, a value, and the ground point where it was made, which
@@ -244,7 +244,8 @@ finds its piece again after a regenerate (inside a building, a path of steps too
 It's kept in a layer beside the tree. Where it doesn't hold, a toast says so.
 
 **From the city into a structure**: everything declared on the way down to it, by whom and how far up
-(`stages/declared.ts`), is given to its derivation.
+(`stages/declared.ts`), is given to its derivation. What a lot's use makes usual of its building (a school's size) is a default, not a
+declaration: it comes first in that walk, so whatever a user declares replaces it.
 
 ## Where the code departs
 

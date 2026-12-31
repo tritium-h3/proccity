@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { derive, nodes, Refusal } from './derive.js';
 import { sampleFootprint } from './footprint.js';
+import { builtAs } from './density.js';
 import { ZONE_CODES } from './layout.js';
 import { area, partsOf } from './shape.js';
 import type { Context, Decisions, Footprint, Given } from './types.js';
@@ -20,12 +21,12 @@ const roofs = (r: Laid) => size(r, n => n.rule === 'massing');
 const parked = (r: Laid) => size(r, n => n.rule === 'parking');
 const storiesOf = (v: Record<string, any>) => ['stack.shop-stories', 'stack.office-stories', 'stack.home-stories', 'body.stories'].reduce((t, n) => t + Number(v[n] ?? 0), 0);
 const SIZES: Record<string, [number, number]> = { L: [30, 45], H: [16, 30], M: [90, 80], U: [75, 75] };
-const plain = ZONE_CODES.filter(z => z[0] !== 'M');
+const plain = ZONE_CODES.filter(z => builtAs(z)[0] !== 'M');
 
 describe('how much is built on a lot', () => {
   it('is what its decisions say, in every zone', () => {
     for (const zone of ZONE_CODES) for (let seed = 1; seed < 40; seed++) {
-      const [w, h] = SIZES[zone[0]], r = lay(zone, sampleFootprint(w, h), {}, stream(seed * 77)), v = valuesOf(r), name = `${zone} ${seed}`;
+      const [w, h] = SIZES[builtAs(zone)[0]], r = lay(zone, sampleFootprint(w, h), {}, stream(seed * 77)), v = valuesOf(r), name = `${zone} ${seed}`;
       expect(v['lot.empty'], name).toBe(false);
       expect(v['layout.coverage'], name).toBeCloseTo(roofs(r) / (w * h), 2);
       if (v['layout.floor-area-ratio'] !== undefined && v['layout.fill'] !== 'strip') expect(v['layout.floor-area-ratio'], name).toBeCloseTo((main(r) * storiesOf(v)) / (w * h), 1);
@@ -54,7 +55,7 @@ describe('how much is built on a lot', () => {
     const tries: Record<string, unknown>[] = [{ 'layout.coverage': 0.3 }, { 'layout.coverage': { min: 0.2, max: 0.35 } }, { 'layout.floor-area-ratio': 0.6 }, { 'layout.floor-area-ratio': { min: 0, max: 0.4 } }, { 'layout.floor-area-ratio': { min: 0.5, max: 0.8 } }];
     const missed: string[] = [];
     for (const zone of plain) for (const t of tries) for (let seed = 1; seed < 20; seed++) {
-      const [a, b] = SIZES[zone[0]], [name, d] = Object.entries(t)[0] as [string, number | { min: number; max: number }];
+      const [a, b] = SIZES[builtAs(zone)[0]], [name, d] = Object.entries(t)[0] as [string, number | { min: number; max: number }];
       const v = valuesOf(lay(zone, sampleFootprint(a, b), user({ 'layout.party-wall': 'none', ...t }), stream(seed * 13))), x = Number(v[name]), [lo, hi] = typeof d === 'number' ? [d, d] : [d.min, d.max];
       if (v['lot.empty'] || !(x >= lo - 0.012 && x <= hi + 0.012)) missed.push(`${zone} ${JSON.stringify(t)} ${seed} ${x}`);
     }
@@ -63,8 +64,8 @@ describe('how much is built on a lot', () => {
 
   it('parks the cars declared, in every zone but the houses’, reaching the street or the drive', () => {
     const missed: string[] = [];
-    for (const zone of ZONE_CODES.filter(z => z !== 'LR' && z !== 'HR')) for (const n of [0, 5, 12, 25]) for (let seed = 1; seed < 20; seed++) {
-      const [a, b] = zone[0] === 'H' ? [30, 45] : zone[0] === 'L' ? [36, 60] : SIZES[zone[0]], r = lay(zone, sampleFootprint(a, b), user({ 'layout.parking-spaces': n }), stream(seed * 13)), v = valuesOf(r);
+    for (const zone of ZONE_CODES.filter(z => !['LR', 'HR'].includes(builtAs(z)))) for (const n of [0, 5, 12, 25]) for (let seed = 1; seed < 20; seed++) {
+      const [a, b] = zone[0] === 'H' ? [30, 45] : zone[0] === 'L' ? [36, 60] : SIZES[builtAs(zone)[0]], r = lay(zone, sampleFootprint(a, b), user({ 'layout.parking-spaces': n }), stream(seed * 13)), v = valuesOf(r);
       if (v['lot.empty'] || v['layout.parking-spaces'] !== n || parked(r) < n * 28 * 0.99 || (n === 0) !== (v['layout.parking'] === 'none')) missed.push(`${zone} ${n} ${seed} ${v['layout.parking']} ${parked(r).toFixed(0)}`);
     }
     expect(missed).toEqual([]);

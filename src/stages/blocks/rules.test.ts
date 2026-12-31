@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DISTRICT_ZONES, FACES, familyOf, needsOf, USES, ZONES, zoneWeight } from './rules.js';
+import { BUILT, builtIn, DISTRICT_ZONES, FACES, familyOf, isSpecial, needsOf, USES, ZONES, zoneWeight } from './rules.js';
 
 describe('block rules', () => {
   it('copies the notes: Financial is office towers with optional apartments', () => {
-    expect(DISTRICT_ZONES.financial).toEqual(['UO', 'UCO', 'UCOR']);
+    expect(builtIn('financial')).toEqual(['UO', 'UCO', 'UCOR']);
   });
 
   it('never lets a purely residential zone face an arterial', () => {
@@ -15,8 +15,15 @@ describe('block rules', () => {
   });
 
   it('needs a larger road for every zone without homes, and leaves every district one it can put on local roads alone', () => {
-    for (const z of ZONES) if (!USES[z].includes('R')) expect(needsOf(z), z).toEqual(['C', 'A']);
+    for (const z of BUILT) if (!USES[z].includes('R')) expect(needsOf(z), z).toEqual(['C', 'A']);
     for (const [t, zones] of Object.entries(DISTRICT_ZONES)) expect(zones.some(z => !needsOf(z) && FACES[z].includes('L')), t).toBe(true);
+  });
+
+  it('puts every special zone somewhere, on any road, with farmland and utilities where the notes say', () => {
+    const where = (z: string) => Object.entries(DISTRICT_ZONES).filter(([, zs]) => (zs as string[]).includes(z)).map(([t]) => t);
+    for (const z of ZONES.filter(isSpecial)) expect(where(z).length, z).toBeGreaterThan(0);
+    expect(where('AG').sort()).toEqual(['countryside', 'rural']);
+    expect(where('PK')).toContain('financial');
   });
 
   it('weights zones by their uses', () => {

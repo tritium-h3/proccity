@@ -2,8 +2,7 @@
 // farmhouse. A use has grounds, which the layout stage lays out (`layout/grounds.ts`), or a building on its own grounds, which
 // the grammar lays out like any other, given a few of its answers here.
 
-import type { SettingValue } from '../../doc/types.js';
-import type { Candidates, Entry } from '../../levels/types.js';
+import type { Candidates, Decision, Decisions, Entry } from '../../levels/types.js';
 import type { Special } from '../blocks/rules.js';
 
 export const USE = 'lot.use';
@@ -16,7 +15,7 @@ interface UseRule {
   /** how likely it is there: 0 where it doesn't fit, though a user may still have it */
   weight(s: Site): number;
   /** what its building is given: a value, or whole numbers to draw between */
-  gives?: Record<string, SettingValue | [number, number]>;
+  gives?: Record<string, Decision | [number, number]>;
 }
 const from = (v: number, least: number) => (v >= least ? 1 : 0), upTo = (v: number, most: number) => (v <= most ? 1 : 0);
 
@@ -60,8 +59,8 @@ export const hasBuilding = (u: unknown): boolean => typeof u === 'string' && !!R
 
 /** a building's width, at most this share of its lot's narrowest */
 const WIDEST = 0.45;
-/** What a use gives its lot's building, on a lot this narrow (m). */
-export const givenBy = (u: LotUse, short: number, rng: () => number): Record<string, SettingValue> => Object.fromEntries(Object.entries(RULES[u].gives ?? {}).map(([name, v]) =>
+/** What a use gives its lot's building, on a lot this narrow (m): what's usual for it, which anything a user declares replaces. */
+export const givenBy = (u: LotUse, short: number, rng: () => number): Decisions => Object.fromEntries(Object.entries(RULES[u].gives ?? {}).map(([name, v]) =>
 {
   const value = Array.isArray(v) ? v[0] + Math.floor(rng() * (v[1] - v[0] + 1)) : v;
   return [name, name === 'layout.building-width' ? Math.min(Number(value), Math.max(12, Math.floor(WIDEST * short))) : value];

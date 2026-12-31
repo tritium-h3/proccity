@@ -24,6 +24,6 @@ thick they are**. A person steers the city by its districts (the owner). There's
 - `graph.ts`: touching cells, and the cost of travel between them (slopes ×1.4, hills ×3, water ×1.8 within 1.5 river widths).
 - `data.cells` on a district: each cell's outline and step, and which is the seed. The view shades them and dots the seeds.
 - Site stats: `cells`, `seeds`, `missing`, and `steep` (neighboring cells over `JUMP` steps apart).
-- **Countryside is bare** apart from arterials passing through: nothing past this stage divides it.
+- **Countryside** is farms, woods and open space, with a few farmhouses: density 0, the least developed, never empty.
 - Partition tests allow 1 mm per meter of district outline, since Clipper's millimeter
   rounding where cuts cross long region edges exceeds the default 1e-6.

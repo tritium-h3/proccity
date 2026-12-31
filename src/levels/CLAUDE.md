@@ -19,7 +19,7 @@ required front). `plinth` (how far the ground falls) is a build input, not store
   settles a height that holds the stories declared (`heightNeeds`, `withStories`), so they're held on the lot, and never
   plans one too low for a story and its roof. A user's
   may override what's declared above on a linked decision (`LINKED`, `givingWay`; noted as `RULED`).
-- `density.ts`: **how thickly a zone is built by its density step** (`thickness`, 0–1): the part of a zone's usual heights used (`thickened`), how wide a tower
+- `density.ts`: what a special zone's buildings are built as (`builtAs`: civic as MO, utilities as LO, a farmhouse as LR), and **how thickly a zone is built by its density step** (`thickness`, 0–1): the part of a zone's usual heights used (`thickened`), how wide a tower
   is, how much of its lot a big box takes, and whether an M lot is built round a courtyard or spread out. A usual range narrows; what a user may declare doesn't.
 - `types.ts`: a **`Shape`** is a convex polygon, a height range and a `Side` per edge (facing,
   distance, its entrances in the side's own meters; `inside` where it meets a sibling). The volume

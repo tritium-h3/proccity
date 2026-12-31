@@ -13,6 +13,7 @@ import { nodes } from '../../levels/derive.js';
 import { derivationOf } from '../../editor/decisions.js';
 import { ancestry } from '../../doc/tree.js';
 import { STAGES } from '../index.js';
+import { RULED } from './stage.js';
 
 const built = STAGES.findIndex(s => s.id === 'buildings');
 const cityWith = (parameters: Declarations) => {
@@ -46,8 +47,8 @@ it('covers no more of any lot than declared, rows included', () => {
 }, 60_000);
 
 it('builds the floor area declared, a house’s stories too', () => {
-  const lots = lotsIn(cityWith({ 'layout.floor-area-ratio': { min: 0.2, max: 0.5 } })), held = lots.filter(l => !l.lot.data!.gaveWay && l.stories !== null);
+  const lots = lotsIn(cityWith({ 'layout.floor-area-ratio': { min: 0.2, max: 0.5 } })), lost = lots.filter(l => l.lot.data!.gaveWay?.some(g => g.id !== RULED)), held = lots.filter(l => !lost.includes(l) && l.stories !== null);
   expect(held.filter(l => l.zone === 'LR').length).toBeGreaterThan(5);
   expect(held.filter(l => { const r = on(l.lot, 'building', 'main') * l.stories!; return r < 0.18 || r > 0.52; }).map(l => `${l.zone} ${l.lot.id} ${on(l.lot, 'building', 'main') * l.stories!}`)).toEqual([]);
-  expect(lots.length - lots.filter(l => !l.lot.data!.gaveWay).length).toBeLessThan(0.02 * lots.length);
+  expect(lost.length).toBeLessThan(0.02 * lots.length);
 }, 60_000);

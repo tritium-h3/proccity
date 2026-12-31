@@ -1,6 +1,6 @@
 # Lots
 
-**`stages/lots/`:** every zoned block is cut into lots (and open ground), each lot facing at
+**`stages/lots/`:** every block is cut into lots (and open ground), each lot facing at
 least one road its zone allows; other sides may face anything. Lot size comes from the zone
 (`rules.ts`: H zones 14–16 m storefronts, M and U fixed); only the L zones grow with the step,
 from 15 × 30 m at the town core's edge to 90 × 130 m in rural land (the owner, 2026-12-04: tight
@@ -8,6 +8,11 @@ town cores, large suburban lots, very large rural ones). Big-lot zones: every M 
 financial districts, a couple to a block) take a
 block-sized target, so most of their blocks stay one lot.
 The blocks stage's `smallestLot` reads the same table.
+**Special zones** (PK, CV, UT, OS, AG): a block is one lot, but farmland is fields of about 7 ha (`farm.ts`), three in four blocks with a farmhouse on the
+road, which are the countryside's few homes. What such a lot is for is a decision, `lot.use` (`uses.ts`: a park, plaza or sports field; a school, church or cemetery; a substation; woods;
+a pasture …), weighed by its size, density and whether it's on the water. A use is all grounds (laid out by the layout stage), or has a building the grammar lays out like any
+other, from what the use **gives** it (`data.given`: a size, stories, a style). That's what's usual, and counts as declared above everything a
+user declares, so theirs replaces it, and overrides it where the two are linked (`stages/declared.ts`). No stage reads ahead to find out.
 **Declared** (`lots/settings.ts`, listed by the blocks stage): `block.lot-size` (×), `block.lot-frontage`, `.lot-depth`, `.lot-count`. `fit.ts` cuts again until the lots
 come out as declared, or the nearest. A sub-district's blocks follow (`lotScale`): their depth goes with the lots' depth, their length with the frontage, unless
 declared themselves. On one block, its streets stay.

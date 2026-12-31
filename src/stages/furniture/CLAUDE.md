@@ -10,3 +10,6 @@ bridges. The owner: **mostly boulevards are tree-lined**, suburbs too
 (`ALONG`), sparingly (the owner: judicious with props); hydrants on the district, its sub-districts on wells
 apart. Signals and stop signs follow `junction.control` (`Placer.at`). `scene/furniture/`: `models.ts`, and
 `detail.ts`, which makes 200 m chunks near the camera, one instanced mesh a model (a light is a post, stretched, and a head at its own size: never stretch what isn't upright).
+
+**Trees off the street** (`planting.ts`): in parks, woods, orchards, meadows, civic grounds and behind rural houses. Nothing is stored or decided: they're worked
+out when drawn, from each piece's id, a place at a time, so any chunk is had alone and comes out the same.

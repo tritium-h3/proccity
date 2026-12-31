@@ -70,6 +70,8 @@ export interface RegionData {
   handed?: string;
   /** a block's, and the site's: what each stage had to tell of making it. The city's is the sum (`pipeline/reports.ts`) */
   report?: Record<string, StageReport>;
+  /** a lot's: what its use makes usual of its building (`stages/lots/uses.ts`). It counts as declared above all users do, so theirs replace it */
+  given?: Decisions;
   /** a block's row (the layout stage's): what its lots are given, party walls, setback, depth, … */
   row?: Decisions;
   /** a building's description (2026-12-12-buildings-stage-design.md): its shape as the layout made it

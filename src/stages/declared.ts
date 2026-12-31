@@ -1,6 +1,6 @@
 // What's declared on the way down to a piece (docs/architecture.md): the parameters, then on each piece
 // from the site down, what users declared there (the layer, `pipeline/overrides.ts`) and what rules did
-// (its `level.value` attributes, and a block's row). Each is stored once, where it was declared: this
+// (its `level.value` attributes, a block's row, and what a lot's use gives it). Each is stored once, where it was declared: this
 // walk is how a lot or a building finds what holds for it, when it's generated and when it's drawn.
 
 import type { RegionNode } from '../doc/types.js';
@@ -31,6 +31,9 @@ export const LEFT_OUT = 'row';
 export const NO_ROW: Decisions = { 'layout.party-wall': 'none' };
 export const leftOut = (n?: RegionNode) => n?.data?.gaveWay?.some(g => g.id === LEFT_OUT) === true;
 
+/** The depth of what a lot's use gives it: above the parameters, so that a user's value anywhere replaces it, or overrides it where linked. */
+const USUAL = -1;
+
 export interface Declarer {
   /** everything declared on a path from the site down, most distant first. `row`: a row being tried, in
    *  place of the one stored on its block (the path's last piece but one) */
@@ -60,6 +63,7 @@ export function declarer(parameters: Declarations, layer: Layer = EMPTY_LAYER): 
       const piece = key.slice(key.indexOf('#') + 1);
       c = add(c, name, { value, by: 'user', ...layer.edits.get(key)![name], depth: depth + piece.split('/').length, piece });
     }
+    for (const [name, value] of Object.entries(n.data?.given ?? {})) c = { ...c, [name]: [{ value, by: 'rule', depth: USUAL }, ...(c[name] ?? [])] };
     for (const [name, value] of Object.entries(row ?? n.data?.row ?? {})) c = add(c, name, { value, by: 'rule', depth });
     return c;
   };

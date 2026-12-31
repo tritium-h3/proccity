@@ -31,7 +31,7 @@ describe('stretches', () => {
     expect(walks({ rural: 1000 })).toBe(false);
     expect(walks({ rural: 600, countryside: 400 })).toBe(false);
     expect(walks({ rural: 990, suburban: 10 })).toBe(true);
-    expect(walks({ countryside: 1000 })).toBe(true);
+    expect(walks({ countryside: 1000 })).toBe(false);
   });
   it('change where a user declared something on part of the way', () => {
     expect(stretchesOf([unit('a', 0, 100, { urban: 100 }), unit('b', 100, 200, { urban: 100 }, 'x')], 'L', always).length).toBe(2);
