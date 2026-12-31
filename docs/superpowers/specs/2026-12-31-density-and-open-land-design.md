@@ -1,6 +1,6 @@
 # Districts from seeds, density between them, and land that isn't buildings
 
-2026-12-31. **A draft, for the owner to approve**, revised after their first read. It would replace `2026-11-23-districts` (the puzzle fill) and
+2026-12-31. **Approved by the owner; step 1 of the build order is done.** It replaces `2026-11-23-districts` (the puzzle fill) and
 `2026-11-27-subdistricts` (the density field). Today's numbers come from [the city report](../../city-report/README.md).
 
 ## What's wrong
@@ -101,7 +101,7 @@ buildings we can already make, in grounds of their own; real schools and churche
 
 Each ends with a city to look at, and the report beside the one before.
 
-1. Cells, seeds, density, growth, and setting a cell. Countryside has only a few houses yet.
+1. **Done.** Cells, seeds, density, growth, and setting a cell. Countryside is bare: its few houses come with the farmland.
 2. Sub-districts from the cells, and what density does inside a district.
 3. Parks and open space, and farmland.
 4. Civic and utility lots.

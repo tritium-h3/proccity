@@ -9,6 +9,8 @@ Each is a record of what was agreed on its date, not a description of the code n
 | `2026-11-21-terrain-v2`: elevations | `2026-12-30-terrain-grades` | water, cells, ponds, surfaces |
 | `2026-11-22-flats-apart` | `2026-12-30-terrain-grades` | nothing: the land climbs between flats, so none meet at a step |
 | `2026-11-22-pond-clusters`: sizes in cells | `2026-11-24-city-scale` | ponds grown from seeds, touching nothing else |
+| `2026-11-23-districts`: the puzzle fill, the neighbor table | `2026-12-31-density-and-open-land` | the eight types, terrain limits |
+| `2026-11-27-subdistricts`: a district's one density | `2026-12-31-density-and-open-land` | the ladder of steps, the field, borders |
 | `2026-11-23-arterials`: hubs and the mesh | `2026-11-23-arterial-gateways` | costs, routing, exits |
 | `2026-11-24-city-scale`: the 30 km defaults | 10 km sites (2026-11-25) | distances come from settings |
 | `2026-12-04-templates-bench` | `2026-12-05-building-grammar` | the bench |
