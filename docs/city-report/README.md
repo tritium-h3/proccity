@@ -2,8 +2,8 @@
 
 *20 cities, seeds 1–20, at the default settings. Made by `npx tsx scripts/city-report/index.ts`: don't edit it by hand.*
 
-**On average 5.8% of the land is parks, 4.4% schools, churches and other services, 8.2% open space and 7.5% farmland; 0% is empty. 3.9% of the borders between densities are cliffs.
-There are 543k residents and 504k jobs.**
+**On average 5.8% of the land is parks, 4.3% schools, churches and other services, 8.4% open space and 7.7% farmland; 0% is empty. 3.9% of the borders between densities are cliffs.
+There are 551k residents and 509k jobs.**
 
 ![Every city, colored by density](maps.svg)
 
@@ -28,13 +28,13 @@ no zone, or nothing on it at all.
 
 | | average | on main | lowest – highest | want |
 |---|--:|--:|--:|---|
-| Empty land | **0%** | 7.3% | 0% – 0% | none |
-| Parks | **5.8%** | – | 5.4% – 6.2% | some, everywhere |
-| Services (civic and utilities) | **4.4%** | – | 4.0% – 4.7% | some, everywhere |
-| Open space | **8.2%** | – | 5.3% – 11% |  |
-| Farmland | **7.5%** | – | 4.0% – 11% |  |
-| Spare ground | **4.5%** | – | 3.0% – 5.7% |  |
-| Streets | **22%** | 21% | 20% – 23% |  |
+| Empty land | **0%** | 0% | 0% – 0% | none |
+| Parks | **5.8%** | 5.8% | 5.1% – 6.3% | some, everywhere |
+| Services (civic and utilities) | **4.3%** | 4.4% | 4.1% – 4.6% | some, everywhere |
+| Open space | **8.4%** | 8.2% | 6.0% – 11% |  |
+| Farmland | **7.7%** | 7.5% | 3.4% – 11% |  |
+| Spare ground | **4.2%** | 4.5% | 2.7% – 4.7% |  |
+| Streets | **22%** | 22% | 20% – 23% |  |
 | Downtown (Financial) | **2.7%** | 2.7% | 1.8% – 3.3% | under 3% |
 
 ### Density
@@ -42,25 +42,25 @@ no zone, or nothing on it at all.
 | | average | on main | lowest – highest | want |
 |---|--:|--:|--:|---|
 | Borders that are cliffs | **3.9%** | 3.9% | 0% – 14% | few |
-| Downtown’s border on Countryside | **0.7%** | – | 0% – 14% | none |
+| Downtown’s border on Countryside | **0.7%** | 0.7% | 0% – 14% | none |
 
 ### People
 
 | | average | on main | lowest – highest | want |
 |---|--:|--:|--:|---|
-| Residents | **543k** | 555k | 370k – 664k |  |
-| Jobs | **504k** | 824k | 425k – 632k |  |
-| Jobs a resident | **0.95** | 1.51 | 0.71 – 1.37 | about 0.5 |
-| Buildings | **27,802** | 34,295 | 24,798 – 34,638 |  |
-| Over 30 m high | **559** | 699 | 339 – 774 |  |
+| Residents | **551k** | 543k | 374k – 674k |  |
+| Jobs | **509k** | 504k | 426k – 638k |  |
+| Jobs a resident | **0.94** | 0.95 | 0.71 – 1.40 | about 0.5 |
+| Buildings | **28,089** | 27,802 | 25,014 – 35,008 |  |
+| Over 30 m high | **558** | 559 | 342 – 777 |  |
 
 ### What went wrong
 
 | | average | on main | lowest – highest | want |
 |---|--:|--:|--:|---|
 | Pieces that gave up at a stage’s boundary | **0.1** | 0.1 | 0 – 1 | 0 |
-| Lots nothing fits on | **0.4%** | 0.4% | 0.3% – 0.7% | few |
-| Blocks with no zone | **0** | 4 | 0 – 0 | few |
+| Lots nothing fits on | **0.4%** | 0.4% | 0.2% – 0.7% | few |
+| Blocks with no zone | **0** | 0 | 0 – 0 | few |
 | Arterial dead ends | **0** | 0 | 0 – 0 | few |
 | Loops round one or two districts | **0.4** | 0.4 | 0 – 1 | few |
 | Districts with one way in | **0.6** | 0.6 | 0 – 3 |  |
@@ -69,34 +69,34 @@ no zone, or nothing on it at all.
 
 | | average | on main | lowest – highest | want |
 |---|--:|--:|--:|---|
-| Size saved, gzipped | **12.3 MB** | 13.2 MB | 11.2 MB – 14.7 MB |  |
-| Size in memory, as JSON | **98 MB** | 110 MB | 89 MB – 119 MB |  |
+| Size saved, gzipped | **12.4 MB** | 12.3 MB | 11.3 MB – 14.9 MB |  |
+| Size in memory, as JSON | **99 MB** | 98 MB | 90 MB – 120 MB |  |
 
 <details>
 <summary>City by city</summary>
 
 | seed | parks | open | farms | cliffs | residents | jobs | buildings | over 30 m | lots refused |
 |--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 1 | 5.9% | 7.9% | 9.3% | 1.1% | 444k | 524k | 25,363 | 473 | 0.4% |
-| 2 | 5.4% | 10% | 11% | 5.5% | 484k | 454k | 28,128 | 422 | 0.5% |
-| 3 | 5.7% | 8.8% | 8.2% | 14% | 370k | 506k | 29,537 | 339 | 0.3% |
-| 4 | 5.7% | 7.9% | 7.7% | 1.1% | 426k | 463k | 26,347 | 431 | 0.3% |
-| 5 | 6.0% | 7.1% | 8.9% | 0% | 593k | 438k | 24,798 | 598 | 0.4% |
-| 6 | 6.1% | 6.4% | 4.2% | 2.4% | 651k | 588k | 30,500 | 645 | 0.5% |
-| 7 | 5.6% | 9.0% | 9.1% | 0.4% | 464k | 539k | 25,175 | 580 | 0.7% |
-| 8 | 6.2% | 9.8% | 4.4% | 1.8% | 499k | 425k | 29,571 | 428 | 0.5% |
-| 9 | 5.6% | 11% | 11% | 7.6% | 483k | 448k | 25,909 | 513 | 0.6% |
-| 10 | 6.2% | 5.3% | 4.0% | 1.2% | 619k | 577k | 29,895 | 651 | 0.3% |
-| 11 | 5.5% | 5.7% | 6.5% | 4.2% | 545k | 589k | 34,638 | 605 | 0.4% |
-| 12 | 5.9% | 9.7% | 8.9% | 9.7% | 547k | 488k | 26,985 | 547 | 0.5% |
-| 13 | 5.8% | 8.7% | 6.5% | 4.2% | 618k | 462k | 27,790 | 656 | 0.5% |
-| 14 | 6.0% | 8.1% | 8.0% | 6.2% | 664k | 473k | 27,604 | 637 | 0.4% |
-| 15 | 5.6% | 8.9% | 6.2% | 0.1% | 533k | 514k | 26,896 | 534 | 0.4% |
-| 16 | 6.1% | 9.9% | 7.2% | 3.6% | 636k | 632k | 27,367 | 774 | 0.4% |
-| 17 | 5.7% | 8.5% | 7.1% | 8.8% | 621k | 515k | 30,539 | 676 | 0.4% |
-| 18 | 5.9% | 7.4% | 6.4% | 2.8% | 531k | 518k | 27,121 | 558 | 0.5% |
-| 19 | 6.0% | 7.5% | 7.7% | 2.3% | 590k | 462k | 26,239 | 537 | 0.4% |
-| 20 | 5.7% | 6.8% | 7.8% | 0.1% | 545k | 467k | 25,633 | 566 | 0.5% |
+| 1 | 5.6% | 7.8% | 9.7% | 1.1% | 453k | 518k | 25,664 | 477 | 0.4% |
+| 2 | 5.1% | 9.8% | 11% | 5.5% | 486k | 470k | 28,385 | 421 | 0.4% |
+| 3 | 5.6% | 8.5% | 9.8% | 14% | 374k | 525k | 29,910 | 342 | 0.2% |
+| 4 | 5.8% | 8.0% | 7.5% | 1.1% | 428k | 459k | 26,535 | 424 | 0.3% |
+| 5 | 6.0% | 7.2% | 8.4% | 0% | 601k | 449k | 25,014 | 600 | 0.4% |
+| 6 | 6.0% | 6.4% | 3.4% | 2.4% | 661k | 589k | 30,564 | 632 | 0.5% |
+| 7 | 5.4% | 9.5% | 9.3% | 0.4% | 466k | 532k | 25,420 | 577 | 0.7% |
+| 8 | 5.7% | 10% | 6.1% | 1.8% | 501k | 426k | 29,960 | 420 | 0.6% |
+| 9 | 5.7% | 11% | 10% | 7.6% | 478k | 462k | 26,164 | 498 | 0.6% |
+| 10 | 6.3% | 6.0% | 4.1% | 1.2% | 630k | 581k | 30,286 | 649 | 0.3% |
+| 11 | 5.7% | 6.9% | 5.1% | 4.2% | 559k | 588k | 35,008 | 598 | 0.4% |
+| 12 | 5.7% | 9.7% | 9.2% | 9.7% | 560k | 489k | 27,369 | 548 | 0.4% |
+| 13 | 5.7% | 9.6% | 6.6% | 4.2% | 640k | 466k | 27,955 | 673 | 0.5% |
+| 14 | 6.0% | 8.3% | 7.0% | 6.2% | 674k | 478k | 27,920 | 646 | 0.3% |
+| 15 | 5.7% | 9.1% | 6.5% | 0.1% | 532k | 526k | 27,293 | 538 | 0.3% |
+| 16 | 6.0% | 9.9% | 7.2% | 3.6% | 651k | 638k | 27,692 | 777 | 0.4% |
+| 17 | 5.6% | 8.2% | 7.4% | 8.8% | 623k | 514k | 30,968 | 666 | 0.4% |
+| 18 | 5.8% | 7.5% | 7.2% | 2.8% | 545k | 520k | 27,332 | 572 | 0.4% |
+| 19 | 5.8% | 7.4% | 7.5% | 2.3% | 602k | 476k | 26,524 | 545 | 0.4% |
+| 20 | 5.8% | 6.2% | 10% | 0.1% | 551k | 470k | 25,813 | 562 | 0.4% |
 
 </details>
 

@@ -7,7 +7,7 @@ import type { Special } from './rules.js';
 /** a grid of blocks of about 1 ha, a collector along every fifth row */
 const plots = (more: (i: number, j: number) => Partial<Plot> = () => ({})): Plot[] => Array.from({ length: 100 }, (_, k) => {
   const i = k % 10, j = Math.floor(k / 10);
-  return { id: `b${k}`, area: 1e4 * (0.7 + 0.06 * ((k * 7) % 11)), at: [i * 110, j * 110], along: { A: 0, C: j % 5 ? 0 : 100, L: 300 }, water: 0, open: 0, grade: 0, ...more(i, j) };
+  return { id: `b${k}`, area: 1e4 * (0.7 + 0.06 * ((k * 7) % 11)), at: [i * 110, j * 110], along: { A: 0, C: j % 5 ? 0 : 100, L: 300 }, water: 0, open: 0, awkward: 0, grade: 0, ...more(i, j) };
 });
 const shareOf = (made: Map<string, Special>, all: Plot[], z: Special) => all.filter(p => made.get(p.id) === z).reduce((t, p) => t + p.area, 0) / all.reduce((t, p) => t + p.area, 0);
 const mean = (type: DistrictType, step: number, z: Special) => { const all = plots(); let t = 0; for (let s = 0; s < 40; s++) t += shareOf(setAside(type, step, all, createRng(s)), all, z); return t / 40; };
@@ -35,6 +35,20 @@ describe('what a sub-district sets aside', () => {
     const all = plots(), made = setAside('urban', 6, all, createRng(2)), parks = all.filter(p => made.get(p.id) === 'PK');
     const far = all.map(p => Math.min(...parks.map(q => Math.hypot(p.at[0] - q.at[0], p.at[1] - q.at[1]))));
     expect(Math.max(...far)).toBeLessThan(700);
+  });
+  it('seldom puts one park beside another', () => {
+    const all = plots(); let parks = 0, beside = 0;
+    for (let s = 0; s < 40; s++) {
+      const made = setAside('urban', 6, all, createRng(s)), mine = all.filter(p => made.get(p.id) === 'PK');
+      parks += mine.length; beside += mine.filter(p => mine.some(q => q !== p && Math.hypot(p.at[0] - q.at[0], p.at[1] - q.at[1]) < 120)).length;
+    }
+    expect(beside / parks).toBeLessThan(0.15);
+  });
+  it('rather takes awkward blocks for parks', () => {
+    const all = plots((i, j) => ({ awkward: (i * 3 + j) % 10 === 0 ? 1 : 0 })), of = (l: Plot[]) => l.filter(p => p.awkward).length / l.length;
+    let got = 0;
+    for (let s = 0; s < 40; s++) { const made = setAside('urban', 6, all, createRng(s)); got += of(all.filter(p => made.get(p.id) === 'PK')) / 40; }
+    expect(got).toBeGreaterThan(3 * of(all));
   });
   it('is all of the countryside, and all open land where a user leaves a district undeveloped', () => {
     expect([...new Set(setAside('countryside', 0, plots(), createRng(1)).values())].sort()).toEqual(expect.arrayContaining(['AG', 'OS']));

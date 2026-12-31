@@ -65,7 +65,7 @@ zones, road facing and use weights are in `rules.ts`, copied from the owner's no
   block or above it) holds only where the generator could have chosen it.
 - `aside.ts`: **what a sub-district sets aside** before its blocks take homes, shops and offices (`2026-12-31-density-and-open-land-design.md`, section 5): the special
   zones PK, CV, UT, OS and AG, each a share of the land by district type (`SHARES`), denser meaning a little less. It sees the whole sub-district, so
-  parks spread out (some over several blocks), civic buildings go on the larger roads and utilities on nothing less. Banks and shores (a fifth of
+  parks spread out (each one block), take awkward blocks first (narrow, or far from a rectangle; so does open space), civic buildings go on the larger roads and utilities on nothing less. Banks and shores (a fifth of
   the outline on water, `side.water`) are open space in any district, and the countryside is all woods, meadow and farmland. A share's last block is taken by
   chance, so shares are met on average. Each block is handed what it's set aside for (`data.aside`), and its own rule settles its zone: that one, unless a
   user says otherwise. A user's `block.zone: PK` on a sub-district makes all of it a park.
