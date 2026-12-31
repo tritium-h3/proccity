@@ -6,17 +6,17 @@ import { allowedOn, budgets, type DistrictType, type TerrainKind } from './rules
 
 /** w×h grid of unit-area districts, ids y*w+x, 280 m apart (8 ha districts). */
 function gridGraph(w: number, h: number): DistrictGraph {
-  const neighbours: number[][] = [], travel: { to: number; cost: number }[][] = [];
+  const neighbors: number[][] = [], travel: { to: number; cost: number }[][] = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const ns: number[] = [];
     if (y > 0) ns.push((y - 1) * w + x);
     if (x > 0) ns.push(y * w + x - 1);
     if (x < w - 1) ns.push(y * w + x + 1);
     if (y < h - 1) ns.push((y + 1) * w + x);
-    neighbours.push(ns);
+    neighbors.push(ns);
     travel.push(ns.map(to => ({ to, cost: 280 })));
   }
-  return { neighbours, travel };
+  return { neighbors, travel };
 }
 
 const wideIfThree = (ids: number[]) => ids.length >= 3;
@@ -78,7 +78,7 @@ describe('assignTypes', () => {
     expect(tableViolations(r.types, inp.graph, wideIfThree)).toEqual([]);
   });
 
-  it('places fewer centres where there is no room', () => {
+  it('places fewer centers where there is no room', () => {
     const r = assignTypes(input(3, 3, { settlements: 8 }));
     expect(r.anchor.filter(a => a === 'minor').length).toBeLessThan(7);
   });
@@ -94,7 +94,7 @@ describe('assignTypes', () => {
   });
 
   it('repairs a squeeze without touching pins', () => {
-    // Pinned financial at 3 and rural at 5 squeeze 4; the main centre goes to 0.
+    // Pinned financial at 3 and rural at 5 squeeze 4; the main center goes to 0.
     const pins = new Map<number, DistrictType>([[3, 'financial'], [5, 'rural']]);
     const inp = input(6, 1, { pins, settlements: 1, siteScore: [10, 0, 0, 0, 0, 0], isWidePatch: () => false });
     const r = assignTypes(inp);
@@ -129,7 +129,7 @@ describe('assignStable', () => {
   it('changes only the pinned district when the pin obeys the rules', () => {
     const base = stable(new Map());
     const g = gridGraph(12, 12);
-    // A district and a different type that suits every neighbour (and any narrow patch).
+    // A district and a different type that suits every neighbor (and any narrow patch).
     let pick: [number, DistrictType] | null = null;
     for (let i = 0; i < 144 && !pick; i++) {
       if (base.anchor[i]) continue;
@@ -149,7 +149,7 @@ describe('assignStable', () => {
   it('refills around a pin that breaks the rules', () => {
     const base = stable(new Map());
     const g = gridGraph(12, 12);
-    const i = base.types.findIndex((t, j) => t === 'rural' && g.neighbours[j].some(n => base.types[n] === 'rural'));
+    const i = base.types.findIndex((t, j) => t === 'rural' && g.neighbors[j].some(n => base.types[n] === 'rural'));
     const r = stable(new Map([[i, 'financial']]));
     expect(r.types[i]).toBe('financial');
     expect(tableViolations(r.types, g, wideIfThree)).toEqual([]);

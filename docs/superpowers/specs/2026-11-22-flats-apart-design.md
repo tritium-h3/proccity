@@ -3,7 +3,7 @@
 ## Problem
 
 Where two flats at different levels meet, a shared corner takes the lower level, so there's
-never a cliff between them. But a cell's ground is only its corners and its centre, so the
+never a cliff between them. But a cell's ground is only its corners and its center, so the
 whole drop tilts the higher flat across its full width. The worst case found was a 45 m
 shelf beside a 12.5 m river flat, ramped across all 15,600 m². The pyramid "fin" was the
 extreme case. Of the flats touching no water, 16 % of the area was steeper than 5°.
@@ -38,7 +38,7 @@ override stays anchored by its point.
 
 - Keeping flats level with a ring of points inside each flat, which turns big drops into
   cliffs.
-- Capping each level to within a step of its neighbours, which pulls high shelves down.
+- Capping each level to within a step of its neighbors, which pulls high shelves down.
   The owner preferred this classification rule.
 
 ## Result

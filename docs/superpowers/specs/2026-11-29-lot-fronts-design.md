@@ -4,7 +4,7 @@
 
 ## Intent
 
-Lots should favour fronting the same road (the owner). Roads get a **total order** in which a larger
+Lots should favor fronting the same road (the owner). Roads get a **total order** in which a larger
 road always beats a lesser one, and a lot's front is the highest-order road it's allowed to face. The
 cutting follows the same order, so lots line up facing the bigger road and the side street gets only
 the corner lots, rather than a lot being cut square to one street while it fronts another.
@@ -16,7 +16,7 @@ the corner lots, rather than a lot being cut square to one street while it front
   (`naming/routes.ts`), at the category of the segment the lot touches.
 - **Front** (`front` attr, and the road a lot's address is on): the highest-order allowed road the lot
   runs along for at least **half its zone's target frontage**. (My call: a lot touching a road for a
-  couple of metres at a rounded corner shouldn't front it.) If none qualifies, the allowed road it runs
+  couple of meters at a rounded corner shouldn't front it.) If none qualifies, the allowed road it runs
   along furthest, as before.
 - **Cutting**: square-to-street cuts try the piece's runs of allowed outline in road order, highest
   first (then longest), instead of longest first. Runs split where the road changes.

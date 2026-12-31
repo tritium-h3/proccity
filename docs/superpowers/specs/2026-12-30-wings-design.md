@@ -9,7 +9,7 @@ corners. This also replaces the unbuilt section 4 of `2026-12-06-grammar-refinem
 
 Measured on seeds 1 and 4 (3,600 houses):
 
-- Every one has exactly **two parts, meeting square**: a bar across the back and a stem towards the street. 59% are Ls and 40% Ts. 17 have a part with five corners.
+- Every one has exactly **two parts, meeting square**: a bar across the back and a stem toward the street. 59% are Ls and 40% Ts. 17 have a part with five corners.
 - The stem is 4.5–10 m wide, the bar 6–9.6 m deep. **In half of them the stem is wider than the bar is deep**, so its roof would be the higher one.
 
 ## The tree

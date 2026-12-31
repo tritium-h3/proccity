@@ -29,7 +29,7 @@ area", so only the **measurements** grow, not the generation.
   terrain triangles. Generation time stays similar for terrain and districts. Arterials get
   denser, since 2 km spacing across 30 km gives about 15×15 hubs where today has about 3×3.
 - Every distance a stage uses is either a setting with a scaled default, or derived from one
-  (cell size, district size, spacing). Nothing layout-related stays hard-coded in metres.
+  (cell size, district size, spacing). Nothing layout-related stays hard-coded in meters.
 - Physical quantities don't scale: road width, max grade, the junction angle, and vertical
   tolerances (the 2 m flat step, the decimation tolerances). The cosmetic curve was meant to
   stay too, but at 1.8 km triangles a 1.25 m curve looked faceted, so it scales with
@@ -58,11 +58,11 @@ area", so only the **measurements** grow, not the generation.
   | `riverWidth` | 150 m | 40–450 |
 
   `flatWidth` is counted in cells, so it's unchanged.
-- **Terrain internals:** constants in metres either become relative to the cell size or the
+- **Terrain internals:** constants in meters either become relative to the cell size or the
   river width, or are confirmed vertical, case by case. For example, the river cap's
   `riverWidth/2 + 55` and "course points about every 25 m".
 - **District settings:** `districtSize` defaults to 1,800 ha, range 450–6,750. The internal
-  distances (main-centre neighbourhood and edge margin, minor-centre spacing, Rural reach,
+  distances (main-center neighborhood and edge margin, minor-center spacing, Rural reach,
   the fill's density step) become multiples of the district size or spacing. The "wide patch"
   test (over about 100 m across) stays physical: it's a park width.
 - **Arterial settings:**
@@ -84,7 +84,7 @@ area", so only the **measurements** grow, not the generation.
   - At 30 km a 25 m road is under 2 pixels in a baked texture, so **arterials become
     geometry**: draped ribbons following the ground, with bridge decks as now. It's a few
     thousand triangles; check them against the budget.
-  - District colours stay baked; districts are kilometres across.
+  - District colors stay baked; districts are kilometers across.
   - The camera's near and far planes, fog, controls' distance limits and shadow camera all
     follow the site size. Shader noise frequencies are reviewed so close-up detail still
     reads.
@@ -96,7 +96,7 @@ area", so only the **measurements** grow, not the generation.
 These were already partly done before the scale change:
 - the site-edge corridor fix, done through `skipSegment`;
 - banks repel parallel roads, and only real crossings become bridges;
-- rasterised kinds and surfaces, and reused routing buffers;
+- rasterized kinds and surfaces, and reused routing buffers;
 - exits leave square-on;
 - Undeveloped districts need no spur;
 - hubs keep away from the site edge.

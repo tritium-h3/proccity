@@ -115,7 +115,7 @@ describe('terrain v2 stage', () => {
       expect(f, `seed ${seed}`).toBeDefined();
       const river = r.children.find(c => c.kind === 'river')!;
       const nearRiver = offsetPolygons(river.geometry.footprint, 2);
-      // Interior points sit at the override. Edge points meet their neighbours: the bank band
+      // Interior points sit at the override. Edge points meet their neighbors: the bank band
       // just above the river, and a corner shared with a lower flat takes the lower level.
       const edge = new Set(f!.geometry.footprint.flat(2).map(q => `${Math.round(q[0] * 100)},${Math.round(q[1] * 100)}`));
       let interiorCount = 0;
@@ -301,8 +301,8 @@ describe('terrain v2 review fixes', () => {
       // proxy away from the bank: near a bend it can be the upstream, higher reach.
       const bank = offsetPolygons(river.geometry.footprint, 5);
       const near = offsetPolygons(river.geometry.footprint, 50);
-      // Pond rims are exempt from the 50 m tier: a pond sits half a metre below the lowest land
-      // it touches, which near a falling river can be a few metres under the water upstream.
+      // Pond rims are exempt from the 50 m tier: a pond sits half a meter below the lowest land
+      // it touches, which near a falling river can be a few meters under the water upstream.
       // That's a pond in a hollow, not a levee; holding it up brought back perched ponds.
       const k = (p: number[]) => `${Math.round(p[0] * 100)},${Math.round(p[1] * 100)}`;
       const rims = new Set(r.children.filter(c => c.kind === 'pond').flatMap(c => c.data!.ground!.points.map(k)));
@@ -528,7 +528,7 @@ describe('a kind is a grade (2026-12-30-terrain-grades-design.md)', () => {
 
 describe('flats are flat', () => {
   it('keeps flats away from water nearly level', () => {
-    // (Flats touching water may tilt towards river banks and the shore: accepted, water wins.)
+    // (Flats touching water may tilt toward river banks and the shore: accepted, water wins.)
     // Regions unsplit (regionSize 100): a split river flat's inland pieces step with the river
     // like the rest of it, but touch no water, so they'd count here though nothing changed.
     let total = 0, steep = 0;

@@ -6,7 +6,7 @@ import { footOn, toSegment } from '../../grammar/line.js';
 import { difference, intersect, offsetPolyline, union } from '../../grammar/clipper.js';
 import { area } from '../../grammar/polygon.js';
 
-export interface Box { centre: Point2; /** radians, along the long side */ axis: number; long: number; short: number }
+export interface Box { center: Point2; /** radians, along the long side */ axis: number; long: number; short: number }
 
 function hull(points: Point2[]): Point2[] {
   const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -21,7 +21,7 @@ function hull(points: Point2[]): Point2[] {
 /** The minimum-area rectangle around the piece (one of its sides lies along a hull edge). */
 export function obb(mp: MultiPolygon): Box {
   const h = hull(mp.flatMap(poly => poly[0]));
-  let best: Box & { a: number } = { centre: h[0] ?? [0, 0], axis: 0, long: 0, short: 0, a: Infinity };
+  let best: Box & { a: number } = { center: h[0] ?? [0, 0], axis: 0, long: 0, short: 0, a: Infinity };
   for (let i = 0; i < h.length; i++) {
     const [ax, az] = h[i], [bx, bz] = h[(i + 1) % h.length];
     const ang = Math.atan2(bz - az, bx - ax), c = Math.cos(ang), s = Math.sin(ang);
@@ -33,13 +33,13 @@ export function obb(mp: MultiPolygon): Box {
     const a = (u1 - u0) * (v1 - v0);
     if (a < best.a - 1e-9) {
       const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2;
-      const centre: Point2 = [uc * c - vc * s, uc * s + vc * c];
+      const center: Point2 = [uc * c - vc * s, uc * s + vc * c];
       best = u1 - u0 >= v1 - v0
-        ? { centre, axis: ang, long: u1 - u0, short: v1 - v0, a }
-        : { centre, axis: ang + Math.PI / 2, long: v1 - v0, short: u1 - u0, a };
+        ? { center, axis: ang, long: u1 - u0, short: v1 - v0, a }
+        : { center, axis: ang + Math.PI / 2, long: v1 - v0, short: u1 - u0, a };
     }
   }
-  return { centre: best.centre, axis: best.axis, long: best.long, short: best.short };
+  return { center: best.center, axis: best.axis, long: best.long, short: best.short };
 }
 
 /** 2 × area / perimeter: the width of a strip with this area and outline. */
@@ -88,7 +88,7 @@ export function chordsAlong(mp: MultiPolygon, origin: Point2, dir: Point2): [Poi
   return out;
 }
 
-/** Points along the piece's outline every `step` metres where `keep` holds, with the inward
+/** Points along the piece's outline every `step` meters where `keep` holds, with the inward
  *  normal there (rings keep the interior on their left). */
 export function outlineSamples(mp: MultiPolygon, step: number, keep: (p: Point2) => boolean): { p: Point2; inward: Point2 }[] {
   const out: { p: Point2; inward: Point2 }[] = [];
@@ -109,7 +109,7 @@ export function outlineSamples(mp: MultiPolygon, step: number, keep: (p: Point2)
   return out;
 }
 
-/** Extend a polyline's ends by `by` metres along their own directions. */
+/** Extend a polyline's ends by `by` meters along their own directions. */
 export function extend(line: Point2[], by: number): Point2[] {
   if (line.length < 2) return line;
   const out = line.slice();
@@ -181,7 +181,7 @@ export function walkToRoad(piece: MultiPolygon, e: Point2, isRoad: (p: Point2) =
         const p: Point2 = [cur[0] + (target[0] - cur[0]) * (j - 0.5) / k, cur[1] + (target[1] - cur[1]) * (j - 0.5) / k];
         const here = length + (L * (j - 0.5)) / k;
         if (here > maxLen) return null;
-        // Skip the first metres: the cut's own end sits on a road edge only by coincidence.
+        // Skip the first meters: the cut's own end sits on a road edge only by coincidence.
         if (here > step && isRoad(p)) { path.push(p); return { path, length: here }; }
       }
       length += L;

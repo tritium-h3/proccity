@@ -1,6 +1,6 @@
 // The routing grid: a raster over the site holding what a road cares about at each cell
 // (elevation, what kind of ground, how far to a district border or a placed road, and which
-// way those run), and the cost of one step between neighbouring cells. Arterials follow the
+// way those run), and the cost of one step between neighboring cells. Arterials follow the
 // terrain because grade along the heading costs (steeply past Max grade, but never
 // infinitely), prefer district borders because they're cheap corridors, and keep clear of
 // each other because running alongside a placed road costs.
@@ -57,7 +57,7 @@ export interface GridInput {
 export interface CostParams { maxGrade: number; roadWidth: number; usableWidth: number }
 
 const BORDER_BAND = 40;   // m beside a border where running parallel costs (2 cells)
-const EDGE_SCALE = 125;   // m: about half a district; cost rises gently towards its edges
+const EDGE_SCALE = 125;   // m: about half a district; cost rises gently toward its edges
 // Cost on a district border. At 0.5 roads traced every jag of the (Voronoi) borders.
 const CORRIDOR = 0.75;
 const ROAD_REACH = 160;   // m: how far a placed road's influence is recorded (≥ max usable width)
@@ -71,7 +71,7 @@ export const cellOf = (g: Grid, x: number, z: number) => {
   const j = Math.min(g.h - 1, Math.max(0, Math.floor((z - g.minZ) / g.cell)));
   return j * g.w + i;
 };
-export const centreOf = (g: Grid, c: number): Point2 => [g.minX + ((c % g.w) + 0.5) * g.cell, g.minZ + (Math.floor(c / g.w) + 0.5) * g.cell];
+export const centerOf = (g: Grid, c: number): Point2 => [g.minX + ((c % g.w) + 0.5) * g.cell, g.minZ + (Math.floor(c / g.w) + 0.5) * g.cell];
 
 type Seg = [number, number, number, number];
 const segsOf = (mp: MultiPolygon, skip?: (a: Point2, b: Point2) => boolean): Seg[] => mp.flatMap(poly => poly.flatMap(ring => ring.flatMap((p, i) => {
@@ -79,7 +79,7 @@ const segsOf = (mp: MultiPolygon, skip?: (a: Point2, b: Point2) => boolean): Seg
   return skip?.(p, q) ? [] : [[p[0], p[1], q[0], q[1]] as Seg];
 })));
 
-/** Call fn for every cell whose centre is inside the footprint (even-odd, so holes stay out). */
+/** Call fn for every cell whose center is inside the footprint (even-odd, so holes stay out). */
 function eachCellIn(g: Grid, mp: MultiPolygon, fn: (c: number) => void) {
   const rings = mp.flat();
   let zMin = Infinity, zMax = -Infinity;
@@ -100,7 +100,7 @@ function eachCellIn(g: Grid, mp: MultiPolygon, fn: (c: number) => void) {
   }
 }
 
-/** Write each surface's elevation at the cell centres its triangles cover. */
+/** Write each surface's elevation at the cell centers its triangles cover. */
 function paintSurface(g: Grid, s: GroundSurface) {
   for (const [ia, ib, ic] of s.triangles) {
     const [ax, az, ay] = s.points[ia], [bx, bz, by] = s.points[ib], [cx, cz, cy] = s.points[ic];
@@ -157,12 +157,12 @@ export function buildGrid(inp: GridInput, cell: number, sc: GridScale = {}): Gri
   if (inp.kinds) {
     g.kind.fill(BLOCKED);
     for (const { footprint, kind } of inp.kinds) eachCellIn(g, footprint, c => { g.kind[c] = kind; });
-  } else for (let c = 0; c < n; c++) { const [x, z] = centreOf(g, c); g.kind[c] = inp.kindAt(x, z); }
+  } else for (let c = 0; c < n; c++) { const [x, z] = centerOf(g, c); g.kind[c] = inp.kindAt(x, z); }
   if (inp.surfaces) {
     g.elev.fill(NaN);
     for (const sf of inp.surfaces) paintSurface(g, sf);
-    for (let c = 0; c < n; c++) if (Number.isNaN(g.elev[c])) { const [x, z] = centreOf(g, c); g.elev[c] = inp.elevAt(x, z); }
-  } else for (let c = 0; c < n; c++) { const [x, z] = centreOf(g, c); g.elev[c] = inp.elevAt(x, z); }
+    for (let c = 0; c < n; c++) if (Number.isNaN(g.elev[c])) { const [x, z] = centerOf(g, c); g.elev[c] = inp.elevAt(x, z); }
+  } else for (let c = 0; c < n; c++) { const [x, z] = centerOf(g, c); g.elev[c] = inp.elevAt(x, z); }
   nearest(g, inp.districts.flatMap(d => segsOf(d, inp.skipSegment)), g.band + g.edgeScale, g.border, g.borderNormal, undefined, [g.borderFootX, g.borderFootZ]);
   if (inp.river) {
     const scratch = new Float32Array(n).fill(Infinity);
@@ -194,7 +194,7 @@ const across = (heading: number, normal: number) => Math.abs(Math.cos(heading - 
 
 export function stepCost(g: Grid, a: number, b: number, heading: number, p: CostParams): number {
   if (g.kind[a] === BLOCKED || g.kind[b] === BLOCKED) return Infinity;
-  const [ax, az] = centreOf(g, a), [bx, bz] = centreOf(g, b);
+  const [ax, az] = centerOf(g, a), [bx, bz] = centerOf(g, b);
   const len = Math.hypot(bx - ax, bz - az);
   const grade = Math.abs(g.elev[b] - g.elev[a]) / len, m = p.maxGrade;
   const gradeF = grade <= m ? 1 + 2 * (grade / m) ** 2 : 3 + 40 * ((grade - m) / m) ** 2;
@@ -208,7 +208,7 @@ export function stepCost(g: Grid, a: number, b: number, heading: number, p: Cost
   const edgeF = 1 + 0.3 * Math.max(0, Math.min(1, 1 - d / g.edgeScale));
   const r = g.road[b];
   // Running alongside a placed road costs, and running along on top of it costs more (it was
-  // free, and two roads stacked on one corridor for kilometres). Crossing it doesn't.
+  // free, and two roads stacked on one corridor for kilometers). Crossing it doesn't.
   const roadF = r < p.usableWidth ? 1 + (r <= on ? 8 : 3) * (1 - across(heading, g.roadNormal[b])) : 1;
   // Beside water, running along the bank costs (a band there spills over the water).
   const bankF = g.bank[b] < p.roadWidth / 2 + g.bankExtra ? 1 + 3 * (1 - across(heading, g.bankNormal[b])) : 1;

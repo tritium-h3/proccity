@@ -14,7 +14,7 @@ Stage 1 builds the ground the city sits on. It produces two things:
    "the hills proper stay empty or become parkland".
 
 Computing heights with noise isn't itself subtractive. It's the compute phase. The
-subtractive part is the division: every square metre of the site becomes exactly one
+subtractive part is the division: every square meter of the site becomes exactly one
 terrain region.
 
 Terrain says what the ground *is*. What districts make of it is the district stage's job.
@@ -26,7 +26,7 @@ Terrain says what the ground *is*. What districts make of it is the district sta
    - **river:** flowing fresh water
    - **pond:** still fresh water
    - **sea:** salt water along a shore
-3. The settings are always honoured: "river: on" always produces a river, and
+3. The settings are always honored: "river: on" always produces a river, and
    "shore: east" always puts the sea on the east.
 4. Ground that flows naturally from the fixed features (sea, river, ponds, flats) into
    noisy, organic land between them.
@@ -54,7 +54,7 @@ How the height map is made:
 
 - **A. Sculpted noise (chosen).** Pin the fixed features' heights, solve the smoothest
   surface through them, and add noise faded by distance from the features. Fast,
-  controllable, honours every toggle.
+  controllable, honors every toggle.
 - **B. A plus hydraulic erosion.** More natural gullies, but seconds per generation,
   harder to keep flats exact, and it can fight the placed river. Parked as a later upgrade.
 - **C. Hand-built shapes** (ridges, cones, basins). Looks artificial without noise. Dropped.
@@ -82,13 +82,13 @@ interface RegionNode {
 
 interface Heightfield {
   origin: [number, number];   // x, z of grid point (0, 0): the site's min corner
-  cell: number;               // metres between grid points (8)
+  cell: number;               // meters between grid points (8)
   cols: number; rows: number; // grid points along x and z
   heights: string;            // base64 of a little-endian Float32Array, row-major (z then x)
 }
 ```
 
-- **Heights are metres above sea level** (absolute). Sea level is 0. Slab heights stay
+- **Heights are meters above sea level** (absolute). Sea level is 0. Slab heights stay
   measured *above ground*. The height map is what defines "ground".
 - The terrain stage attaches the height map to the **site** node.
 - The format stays `'proccity/1'`, since the field is optional. `validate.ts` checks the
@@ -160,7 +160,7 @@ All randomness comes from the stage's seeded `rng`.
    - **Surface:** walking downstream, the surface is the lowest pass-1 ground met so far
      minus 1.5 m, capped 1 m below any flat it passes, and 0 at a coastal mouth. It's stored
      per course point as `data.profile`. *(Changed after review: a linear descent left
-     rivers perched tens of metres above the flats beside them.)*
+     rivers perched tens of meters above the flats beside them.)*
 3. **Flats:** `flats` blobs, irregular closed shapes about `flatSize` across.
    - The first flat is placed touching the coast. With no shore, it touches the river
      bank in the river's lower third. With neither, it goes anywhere.
@@ -171,7 +171,7 @@ All randomness comes from the stage's seeded `rng`.
    - Flats after the first also keep 30 m back from the river, so a raised flat never
      forms a sheer gorge wall. *(My call.)*
    - **Elevations:** the first flat sits at 3 m (just above the waterline). The rest step
-     up evenly towards `0.7 × relief` in placement order, ±10 % jitter. An `elevation`
+     up evenly toward `0.7 × relief` in placement order, ±10 % jitter. An `elevation`
      override replaces this (see Overrides).
 4. **Ponds:** `ponds` blobs, irregular circles of radius 20–80 m (rng). Each is placed
    at least 60 m from the sea, the river and other ponds, and 30 m from flats, by rejection sampling with
@@ -209,8 +209,8 @@ All randomness comes from the stage's seeded `rng`.
      marching squares into polygons and simplified (Douglas–Peucker, 2 m).
    - `hills = rest ∩ steepPolys` and `slope = rest − hills`. Each piece under 2,000 m² is
      merged into the touching slope or hills piece it shares the most boundary with (a
-     merged region may hold several polygons). Pieces under 1 m² with no neighbour are
-     Clipper noise and are dropped. An isolated speck with no slope or hills neighbour
+     merged region may hold several polygons). Pieces under 1 m² with no neighbor are
+     Clipper noise and are dropped. An isolated speck with no slope or hills neighbor
      remains.
    - Slope and hills are split into **connected components**, each its own region, so
      a suburb can sit on *one* foothill slope.
@@ -235,9 +235,9 @@ carries `data.course` and `data.profile`, plus attrs `sourceSurface` and `mouthS
 
 ### Overrides
 
-`flat` regions accept `elevation` (1–400 m, whole metres). It isn't clamped to
+`flat` regions accept `elevation` (1–400 m, whole meters). It isn't clamped to
 `relief`, so the ground always matches the reported elevation. Flat elevations are whole
-metres, matching the slider's step. Because an override is resolved *after* the stage
+meters, matching the slider's step. Because an override is resolved *after* the stage
 runs (foundation pipeline), the terrain stage reads its own overrides **before** pinning
 heights. The pipeline passes `overridesForStage: Override[]` to `run()`, extending
 `StageInput`, and the stage matches each override to the flat whose shape contains its
@@ -247,13 +247,13 @@ whose overrides affect its own output, not just its children's.
 
 ## Rendering (`src/scene/renderers/terrain.ts`)
 
-- **Ground:** one mesh built from the height map grid, with vertex colours by region kind:
+- **Ground:** one mesh built from the height map grid, with vertex colors by region kind:
   - flat: pale sandy green `#a7b48a`
   - slope: olive `#7f8f5a`
   - hills: dark green-brown `#5f6b45`
   - sea and river beds: dark sand `#6b6250`
 
-  Each vertex's region is found by rasterising the region polygons onto the grid once
+  Each vertex's region is found by rasterizing the region polygons onto the grid once
   per render (scanline fill). Lighting comes from computed normals. It casts and
   receives shadows.
 - **Water surfaces:** translucent meshes (`#3f6f8f` salt, `#4f86a0` fresh, about
@@ -304,7 +304,7 @@ The renderer is verified visually (headless Chrome), as before.
   heuristic), within the time budget.
 - Exact blob shape generation (noisy radial profile is fine).
 - Marching-squares and simplification implementation details.
-- Colour tweaks, within the palette above.
+- Color tweaks, within the palette above.
 
 ## Documentation
 

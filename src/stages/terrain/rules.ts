@@ -55,28 +55,28 @@ export function classify(cells: Cell[], o: { flatWidth: number; hilliness: numbe
     return pick(rule.choose(ctx), rng);
   });
 
-  // 2. Smoothing: a cell unlike all its neighbours takes their most common kind. Repeated
-  //    (up to 5 passes) because a flip can strand a neighbour that only matched that cell.
+  // 2. Smoothing: a cell unlike all its neighbors takes their most common kind. Repeated
+  //    (up to 5 passes) because a flip can strand a neighbor that only matched that cell.
   //    Water-touching cells keep their pick (riverbank variety is intended).
   for (let pass = 0; pass < 5; pass++) {
     const before = kind;
     let changed = false;
     kind = cells.map((cell, i) => {
-      if (cell.touchesSea || cell.touchesRiver || cell.neighbours.length === 0) return before[i];
-      if (cell.neighbours.some(n => before[n] === before[i])) return before[i];
-      // Neighbours vote by shared edge length, so a sliver's corner counts less than a big
-      // neighbour along a long side.
+      if (cell.touchesSea || cell.touchesRiver || cell.neighbors.length === 0) return before[i];
+      if (cell.neighbors.some(n => before[n] === before[i])) return before[i];
+      // Neighbors vote by shared edge length, so a sliver's corner counts less than a big
+      // neighbor along a long side.
       const counts = new Map<CellKind, number>();
-      cell.neighbours.forEach((n, k) => counts.set(before[n], (counts.get(before[n]) ?? 0) + (cell.edge[k] ?? 1)));
+      cell.neighbors.forEach((n, k) => counts.set(before[n], (counts.get(before[n]) ?? 0) + (cell.edge[k] ?? 1)));
       changed = true;
-      return LAND_KINDS.reduce((best, k) => ((counts.get(k) ?? 0) > (counts.get(best) ?? 0) ? k : best), before[cell.neighbours[0]] as LandKind);
+      return LAND_KINDS.reduce((best, k) => ((counts.get(k) ?? 0) > (counts.get(best) ?? 0) ? k : best), before[cell.neighbors[0]] as LandKind);
     });
     if (!changed) break;
   }
 
   // 3. Flat subtypes, from the nearest water.
 
-  // 4. Ponds: seed at an eligible cell, then grow into eligible neighbours until the pond's
+  // 4. Ponds: seed at an eligible cell, then grow into eligible neighbors until the pond's
   //    area reaches a target around pondSize (hectares). Eligible = flat or slope with no
   //    contact at all with the sea or river, not even a corner. A pond never touches a
   //    different pond, even at a corner (touching ponds would logically be one).
@@ -101,7 +101,7 @@ export function classify(cells: Cell[], o: { flatWidth: number; hilliness: numbe
     owner[seed] = pond;
     let total = cells[seed].area;
     while (total < target) {
-      const frontier = [...new Set(members.flatMap(m => cells[m].neighbours))]
+      const frontier = [...new Set(members.flatMap(m => cells[m].neighbors))]
         .filter(n => owner[n] < 0 && eligible(n) && !besideOther(n, pond) && total + cells[n].area <= 1.5 * target)
         .sort((x, y) => x - y);
       if (!frontier.length) break;
@@ -133,7 +133,7 @@ export function mergeRegions(cells: Cell[], c: Classified): RegionGroup[] {
     while (stack.length) {
       const id = stack.pop()!;
       members.push(id);
-      for (const n of cells[id].neighbours) {
+      for (const n of cells[id].neighbors) {
         if (!seen[n] && c.kind[n] === k && c.flatType[n] === ft) { seen[n] = 1; stack.push(n); }
       }
     }

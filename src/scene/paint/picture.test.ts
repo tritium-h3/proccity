@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MultiPolygon } from '../../doc/types.js';
-import { rasterise } from '../rasterise.js';
+import { rasterize } from '../rasterize.js';
 import { pack, PolyIndex, type Painted, type Rgba } from './index.js';
 import { Picture, type Keyed } from './picture.js';
 import { putTiles, tilesUnder } from './tiles.js';
@@ -20,12 +20,12 @@ describe('a picture that was changed', () => {
     expect(p.change(edit())).toEqual({ gone: [], made: [] });
   });
   it('is painted so, by the squares it touches', () => {
-    const p = new Picture(first()), was = p.list, index = new PolyIndex(pack(was)), picture = rasterise(was, 0, 0, 256, 256), { gone, made } = p.change(edit());
+    const p = new Picture(first()), was = p.list, index = new PolyIndex(pack(was)), picture = rasterize(was, 0, 0, 256, 256), { gone, made } = p.change(edit());
     index.change(Uint32Array.from(gone, g => was.indexOf(g)), pack(made));
     const tiles = Uint32Array.from(tilesUnder([...gone, ...made], frame));
     expect(tiles.length).toBeLessThan(16);
     putTiles(picture, tiles, index.tiles(tiles, frame), 256);
-    expect(picture).toEqual(rasterise(p.list, 0, 0, 256, 256));
+    expect(picture).toEqual(rasterize(p.list, 0, 0, 256, 256));
     expect(index.paint(0, 0, 256, 256)).toEqual(picture);
   });
 });

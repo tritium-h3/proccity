@@ -39,7 +39,7 @@ beforeEach(async () => {
   await fs.writeFile(path.join(dist, 'index.html'), '<html>APP</html>');
 });
 
-// Raw request so encoded traversal sequences reach the server unnormalised.
+// Raw request so encoded traversal sequences reach the server unnormalized.
 function rawGet(urlPath: string): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const { port } = server.address() as AddressInfo;

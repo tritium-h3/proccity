@@ -1,4 +1,4 @@
-// Every road a lot may front, and which of two it would rather (the owner: lots favour fronting the same road,
+// Every road a lot may front, and which of two it would rather (the owner: lots favor fronting the same road,
 // larger always beating lesser): by category, then the longer route, then the route id.
 
 import type { RegionData } from '../../doc/types.js';

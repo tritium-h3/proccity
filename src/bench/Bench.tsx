@@ -19,7 +19,7 @@ import { benchRng, decisionsBelow, decode, encode, fit, footprintFields, footpri
 import styles from './bench.module.css';
 
 const summary = (d: Decisions) => Object.entries(d).map(([k, v]) => `${k.slice(k.indexOf('.') + 1)} ${v}`).join(' · ');
-const empty: Model = { positions: new Float32Array(0), colours: new Uint32Array(0), materials: new Uint8Array(0) };
+const empty: Model = { positions: new Float32Array(0), colors: new Uint32Array(0), materials: new Uint8Array(0) };
 const freshSeed = () => Math.floor(Math.random() * 1e9);
 
 export function Bench() {
@@ -58,13 +58,13 @@ export function Bench() {
         decisions: dec, footprint: fp, context: ctx, plinth: s.plinth, lot: t.category === 'lot',
         at: [((i % cols) - (cols - 1) / 2) * span, (Math.floor(i / cols) - 1) * span] as [number, number],
       }));
-      return { problem: items.length ? null : 'no variant can be built here', items, skipped, ms: 0, triangles: items.reduce((n, it) => n + it.model.colours.length, 0), raw: 0, d };
+      return { problem: items.length ? null : 'no variant can be built here', items, skipped, ms: 0, triangles: items.reduce((n, it) => n + it.model.colors.length, 0), raw: 0, d };
     }
     const reps = Math.max(1, Math.min(200, Math.floor(20 / Math.max(0.01, performance.now() - t0))));
     const t1 = performance.now();
     for (let i = 0; i < reps; i++) d = derive(t.level, { ...lot, decisions: s.decisions });
     const ms = (performance.now() - t1) / reps;
-    return { problem: null, items: [{ ...one(d.model), decisions: d.decisions, ground: groundOf(d.tree) }], skipped: 0, ms, triangles: d.model.colours.length, raw: d.raw.colours.length, d };
+    return { problem: null, items: [{ ...one(d.model), decisions: d.decisions, ground: groundOf(d.tree) }], skipped: 0, ms, triangles: d.model.colors.length, raw: d.raw.colors.length, d };
     // fp and lot derive from s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.start, s.width, s.depth, s.skew, s.height, s.context, s.plinth, s.decisions, s.given, s.grid, s.draw, s.vary]);

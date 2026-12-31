@@ -9,7 +9,7 @@
 // swept too, as a cheap backstop. A group with no legal cut is final and never revisited.
 // Pieces only ever shrink, so the loop ends.
 
-export type GraphCell = { area: number; neighbours: number[]; edge: number[] };
+export type GraphCell = { area: number; neighbors: number[]; edge: number[] };
 
 /** Groups over this multiple of the target are split. */
 export const SPLIT_OVER = 1.5;
@@ -25,7 +25,7 @@ function components(members: number[], cells: GraphCell[]): number[][] {
     if (seen.has(s)) continue;
     const comp = [s], stack = [s];
     seen.add(s);
-    while (stack.length) for (const n of cells[stack.pop()!].neighbours) {
+    while (stack.length) for (const n of cells[stack.pop()!].neighbors) {
       if (inside.has(n) && !seen.has(n)) { seen.add(n); comp.push(n); stack.push(n); }
     }
     out.push(comp.sort(byId));
@@ -38,7 +38,7 @@ const isConnected = (set: number[], cells: GraphCell[]) => components(set, cells
 /** Graph distance (hops) from `start` within the piece. */
 function hops(piece: number[], cells: GraphCell[], start: number): Map<number, number> {
   const inside = new Set(piece), d = new Map([[start, 0]]), queue = [start];
-  for (let q = 0; q < queue.length; q++) for (const n of cells[queue[q]].neighbours) {
+  for (let q = 0; q < queue.length; q++) for (const n of cells[queue[q]].neighbors) {
     if (inside.has(n) && !d.has(n)) { d.set(n, d.get(queue[q])! + 1); queue.push(n); }
   }
   return d;
@@ -50,11 +50,11 @@ function hops(piece: number[], cells: GraphCell[], start: number): Map<number, n
  *  since the shift makes the ratio between eigenvalues close to 1. */
 function fiedler(piece: number[], cells: GraphCell[], start: number[]): number[] {
   const n = piece.length, idx = new Map(piece.map((c, i) => [c, i]));
-  // Compressed adjacency: neighbours of i are nbr[off[i]..off[i+1]), with weights w.
+  // Compressed adjacency: neighbors of i are nbr[off[i]..off[i+1]), with weights w.
   const off = new Int32Array(n + 1), nbr: number[] = [], w: number[] = [];
   const deg = new Float64Array(n);
   piece.forEach((c, i) => {
-    cells[c].neighbours.forEach((nb, k) => {
+    cells[c].neighbors.forEach((nb, k) => {
       const j = idx.get(nb);
       if (j !== undefined) { nbr.push(j); w.push(cells[c].edge[k]); deg[i] += cells[c].edge[k]; }
     });
@@ -62,7 +62,7 @@ function fiedler(piece: number[], cells: GraphCell[], start: number[]): number[]
   });
   const shift = 2 * Math.max(...deg) + 1;
   let v = Float64Array.from(start), next = new Float64Array(n);
-  const normalise = (x: Float64Array) => {
+  const normalize = (x: Float64Array) => {
     let mean = 0;
     for (let i = 0; i < n; i++) mean += x[i];
     mean /= n;
@@ -72,7 +72,7 @@ function fiedler(piece: number[], cells: GraphCell[], start: number[]): number[]
     for (let i = 0; i < n; i++) x[i] /= len;
   };
   const order = (x: Float64Array) => Array.from(x.keys()).sort((p, q) => x[p] - x[q] || p - q).join();
-  normalise(v);
+  normalize(v);
   let last = order(v);
   for (let it = 1; it <= 1000; it++) {
     for (let i = 0; i < n; i++) {
@@ -80,7 +80,7 @@ function fiedler(piece: number[], cells: GraphCell[], start: number[]): number[]
       for (let k = off[i]; k < off[i + 1]; k++) acc += w[k] * v[nbr[k]];
       next[i] = acc;
     }
-    normalise(next);
+    normalize(next);
     [v, next] = [next, v];
     if (it % 25 === 0) {
       const now = order(v);
@@ -116,7 +116,7 @@ function bestCut(piece: number[], cells: GraphCell[], target: number): [number[]
       const u = order[k];
       inPrefix.add(u);
       area += cells[u].area;
-      cells[u].neighbours.forEach((nb, j) => {
+      cells[u].neighbors.forEach((nb, j) => {
         if (!inside.has(nb)) return;
         cut += inPrefix.has(nb) ? -cells[u].edge[j] : cells[u].edge[j];
       });

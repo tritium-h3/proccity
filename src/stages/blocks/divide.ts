@@ -92,7 +92,7 @@ export function gradeCost(line: Point2[], ctx: DivideCtx): number {
 const KINK_TOL = 6;
 const GRADE_STEP = 20;
 export const HARD_GRADE = 3;
-// Metres of cost per metre of road one Max grade over it: a little steepness beats an open end.
+// Meters of cost per meter of road one Max grade over it: a little steepness beats an open end.
 const GRADE_COST = 2;
 
 function sharpTurn(l: Point2[]): boolean {
@@ -121,7 +121,7 @@ const SLACK = 1.4;
 const OFFSETS = [0, 0.1, -0.1, 0.2, -0.2];
 // The longest run along a roadless edge, in block lengths.
 const EDGE_RUN = 2;
-// An end on open land, in metres of edge run: a road-to-road cut nearby is preferred.
+// An end on open land, in meters of edge run: a road-to-road cut nearby is preferred.
 const OPEN_COST = 100;
 // A continuation across a road: its near end within half the road's width (plus this) of where the
 // street it carries on would come out, and turning less than MAX_TURN_ACROSS.
@@ -130,7 +130,7 @@ const ALIGN = 1; // m
 // keeps 40–70 such ends a 10 km city, down from 130–200, without bigger blocks).
 const ARTERIAL_FALLBACK = 2;
 // …or one over this many target lengths: a strip between arterials, under the area, stayed a
-// kilometre-long block of lots (seen in seed 1); twice the length gets it a cross street.
+// kilometer-long block of lots (seen in seed 1); twice the length gets it a cross street.
 const ARTERIAL_LONG = 2;
 const MAX_TURN_ACROSS = Math.PI / 6;
 
@@ -147,7 +147,7 @@ export function plans(box: Box, t: { depth: number; length: number }): Plan[] {
     const f = Math.floor(n / 2) / n;
     for (const o of OFFSETS) {
       const g = Math.min(0.85, Math.max(0.15, f + o)) - 0.5;
-      out.push({ origin: [box.centre[0] + dir[0] * g * dim, box.centre[1] + dir[1] * g * dim], across });
+      out.push({ origin: [box.center[0] + dir[0] * g * dim, box.center[1] + dir[1] * g * dim], across });
     }
   };
   const longCut = box.long > SLACK * t.length, deepCut = box.short > SLACK * t.depth;
@@ -233,7 +233,7 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
       stats.collectorsSkipped++;
     }
     // Local roads keep off arterials (their junctions stay rare) unless the piece can be cut no
-    // other way and is big (over ARTERIAL_FALLBACK target blocks): the owner's notes disfavour a
+    // other way and is big (over ARTERIAL_FALLBACK target blocks): the owner's notes disfavor a
     // local road meeting an arterial, but allow it. Allowed whenever no other cut fitted, it put
     // 130–200 local ends a city back on the arterials; never, it left Rural blocks too big.
     const b = best(it.piece, 'L', candidates(it.piece, box, it.ctx, t, 'L'), it.ctx, false)
@@ -246,7 +246,7 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
    *  so the city's outskirts stay rough, but at least one end must meet a road. An end on any
    *  other roadless edge turns and follows it inside the piece to the nearest road. A cut from
    *  road to road wins outright; otherwise the cheapest, an open end counting as `OPEN_COST`
-   *  metres of edge run, a junction too close to another on the same road its `junctionCost`. */
+   *  meters of edge run, a junction too close to another on the same road its `junctionCost`. */
   function best(piece: MultiPolygon, category: 'C' | 'L', cands: Iterable<Point2[]>, ctx: DivideCtx, onArterial = true): Best | null {
     const t = targets(ctx);
     const w = category === 'C' ? ctx.s.collectorWidth : ctx.s.localWidth, maxRun = EDGE_RUN * t.length;
@@ -259,7 +259,7 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
       const walks = ends.map((e, i) => (onRoad[i] || open[i] ? null : walkToRoad(piece, e, q => !!ctx.roads.at(q), maxRun)));
       if (walks.some((wk, i) => !wk && !onRoad[i] && !open[i]) || open.every(o => o)) { stats.rejectedEnds++; continue; }
       // Collectors take traffic from arterials and other collectors: both ends on a road, one of
-      // them an A or C. Locals may meet arterials, but the arterial's junction spacing disfavours it.
+      // them an A or C. Locals may meet arterials, but the arterial's junction spacing disfavors it.
       const cats = hosts.map(h => h?.category);
       if (category === 'C' && (!onRoad.every(o => o) || !cats.some(c => c === 'A' || c === 'C'))) { stats.rejectedEnds++; continue; }
       if (!onArterial && cats.some(c => c === 'A') && category === 'L') { stats.rejectedEnds++; continue; }
@@ -276,7 +276,7 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
       const cost = run + gradeCost(line, ctx);
       if (top && cost >= top.run) continue;
       if (!squareEnds(piece, line, onRoad)) { stats.rejectedAngle++; continue; }
-      // Along an edge the road lies wholly inside: a band of twice its width centred on the
+      // Along an edge the road lies wholly inside: a band of twice its width centered on the
       // outline, whose outer half falls outside the piece. Its far end overshoots into the road
       // it meets, so no corner is left between them.
       let band = offsetPolyline(extend(line, w), w / 2, 'butt');
@@ -289,7 +289,7 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
       // exempt: an odd superblock's leftover has tails until it's cut down. Width from area and
       // outline: a curved strip's box is far wider than the strip, and it slipped through.
       // A side is judged against the piece it came from: a wedge left by a border street can't be
-      // cut into anything better than itself, and refusing that left kilometre-long strips.
+      // cut into anything better than itself, and refusing that left kilometer-long strips.
       const parent = solidity(piece, ctx.minDepth);
       if (![split[1], split[2]].every(side => rectWidth(side) > SLACK * t.depth || asSolid(solidity(side, ctx.minDepth), parent))) { stats.rejectedThin++; continue; }
       if (minSide && ![split[1], split[2]].every(side => obb(side).short >= minSide)) { stats.rejectedSize++; continue; }
@@ -402,7 +402,7 @@ function* fromOffers(piece: MultiPolygon, box: Box, ctx: DivideCtx, t: { depth: 
   for (const [dir, cut, dim, target] of [[along, perp, box.long, t.length], [perp, along, box.short, t.depth]] as const) {
     if (dim <= SLACK * target) continue;
     const best = offers.flatMap(x => {
-      const c = x.n[0] * cut[0] + x.n[1] * cut[1], pos = (x.o.p[0] - box.centre[0]) * dir[0] + (x.o.p[1] - box.centre[1]) * dir[1];
+      const c = x.n[0] * cut[0] + x.n[1] * cut[1], pos = (x.o.p[0] - box.center[0]) * dir[0] + (x.o.p[1] - box.center[1]) * dir[1];
       return Math.abs(c) >= Math.SQRT1_2 && dim / 2 - Math.abs(pos) >= OFFER_ROOM * target ? [{ ...x, way: (c > 0 ? cut : [-cut[0], -cut[1]]) as Point2, pos: Math.abs(pos) + (x.o.major ? 0 : target) }] : [];
     }).sort((a, b) => a.pos - b.pos);
     for (const { o, way } of best) for (const line of fromPoint(piece, ctx, o, way, 3 * box.long)) {
@@ -452,7 +452,7 @@ function* planned(piece: MultiPolygon, box: Box, ctx: DivideCtx, t: { depth: num
     }
   }
   const samples = outlineSamples(piece, t.depth / 2, q => !!ctx.roads.at(q))
-    .sort((a, b) => dist2(a.p, box.centre) - dist2(b.p, box.centre))
+    .sort((a, b) => dist2(a.p, box.center) - dist2(b.p, box.center))
     .slice(0, ROAD_SQUARE);
   for (const { p, inward } of samples) {
     const start: Point2 = [p[0] + inward[0] * 0.01, p[1] + inward[1] * 0.01];

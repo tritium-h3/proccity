@@ -257,22 +257,22 @@ export function useCityEditor() {
 
   // Start-up: last city, else newest, else a new one. Stored trees are shown as-is.
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     (async () => {
       let list: db.CityIndexEntry[] = [];
       try { list = await db.listCities(); } catch { setSaveState('error'); }
-      if (cancelled) return;
+      if (canceled) return;
       setCities(list);
       const id = db.getLastCityId() ?? list[0]?.id;
       let d: CityDoc | undefined;
       try { if (id) d = await db.loadCity(id); } catch { d = undefined; }
-      if (cancelled) return;
+      if (canceled) return;
       if (!d || !openSaved(d)) {
         const fresh = newDoc();
         openDoc(fresh, true);
       }
     })();
-    return () => { cancelled = true; };
+    return () => { canceled = true; };
   }, [openDoc, openSaved]);
 
   /** Let an in-flight generation land and its save go out before leaving this city. */

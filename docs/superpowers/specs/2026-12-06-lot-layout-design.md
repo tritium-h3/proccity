@@ -1,6 +1,6 @@
 # Lot layout and compound footprints — design
 
-Approved by the owner 2026-12-06 ("This design makes sense to me"). Step 2 towards buildings: lot layout
+Approved by the owner 2026-12-06 ("This design makes sense to me"). Step 2 toward buildings: lot layout
 as more levels of the same grammar.
 
 ## Build order (the owner: "build the massing boxes first, and then integrate the buildings quickly")
@@ -16,7 +16,7 @@ as more levels of the same grammar.
 
 ## Why
 
-The plan (CLAUDE.md, "Towards buildings"): lot layout is the grammar one level up. A lot is divided into
+The plan (CLAUDE.md, "Toward buildings"): lot layout is the grammar one level up. A lot is divided into
 the main structure's footprint, outbuildings, a driveway, a path, yards and fences, Manor Lords' order,
 and each footprint is handed its context. The owner's model for the result is **City-State Metropolis**:
 a lot, then footprints within it, then the structures.

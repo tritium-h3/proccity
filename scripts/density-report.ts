@@ -1,4 +1,4 @@
-// Density report: generate cities and summarise blocks and lots by district type and step.
+// Density report: generate cities and summarize blocks and lots by district type and step.
 // Usage: npx tsx scripts/density-report.ts [seed ...]
 import { countsOf } from '../src/pipeline/reports.js';
 import { createCityDoc } from '../src/doc/create.js';

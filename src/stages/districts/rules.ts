@@ -1,4 +1,4 @@
-// What a district may be: its types, the neighbour table agreed with the owner, which terrain
+// What a district may be: its types, the neighbor table agreed with the owner, which terrain
 // each type may sit on, and the share of land each type may take at a given Growth. Density
 // must change gradually through the city, so the table only allows steps of a notch or two.
 
@@ -50,8 +50,8 @@ export function budgets(g: number): Record<DistrictType, number> {
   };
 }
 
-/** The main centre's type: one district can exceed the Financial cap at moderate growth, so
- *  it's set by growth directly (the centre is placed outside the budgets). */
-export function mainCentreType(g: number): DistrictType {
+/** The main center's type: one district can exceed the Financial cap at moderate growth, so
+ *  it's set by growth directly (the center is placed outside the budgets). */
+export function mainCenterType(g: number): DistrictType {
   return g >= 0.3 ? 'financial' : g >= 0.2 ? 'urban' : g >= 0.1 ? 'low-urban' : 'town-core';
 }

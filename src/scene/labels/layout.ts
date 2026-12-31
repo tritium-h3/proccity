@@ -1,18 +1,18 @@
-// Where map labels go for one view of the map. Pure: given what can be labelled, the view and a
+// Where map labels go for one view of the map. Pure: given what can be labeled, the view and a
 // text measure, returns the labels to draw in screen pixels, none overlapping.
 //
 // Like a modern map app, road names appear by class as you zoom in (arterials first, local streets
 // last), run along their road and read upright, and repeat along a long road. District names lead
 // when zoomed out and give way to streets when zoomed in. Candidate positions are spaced in ground
-// metres from each piece's ends, so labels stay put while the map pans (only zooming moves them).
+// meters from each piece's ends, so labels stay put while the map pans (only zooming moves them).
 
 import type { Point2 } from '../../doc/types.js';
 import type { LabelSources, LinePiece, RoadClass } from './sources.js';
 
 export interface MapView {
-  /** ground point at the centre of the view */
+  /** ground point at the center of the view */
   cx: number; cz: number;
-  /** ground metres per CSS pixel */
+  /** ground meters per CSS pixel */
   gpp: number;
   /** view size in CSS pixels */
   w: number; h: number;
@@ -22,9 +22,9 @@ export type LabelStyle = 'district' | RoadClass;
 export interface Placed { text: string; style: LabelStyle; x: number; y: number; angle: number }
 export type Measure = (text: string, style: LabelStyle) => { w: number; h: number };
 
-/** A road class is labelled once the map is zoomed in past this many metres per pixel. */
+/** A road class is labeled once the map is zoomed in past this many meters per pixel. */
 export const SHOW_BELOW: Record<RoadClass, number> = { A: 8, C: 2.2, L: 1 };
-/** Below this many metres per pixel, streets are placed before district names. */
+/** Below this many meters per pixel, streets are placed before district names. */
 const STREETS_FIRST = 1.5;
 const PAD = 4; // px kept clear around a label
 const REPEAT = 3; // a road's name repeats about every this many label widths
@@ -93,7 +93,7 @@ export function layoutLabels(src: LabelSources, view: MapView, measure: Measure)
     const lines = src.lines.filter(l => l.cls === cls).sort((a, b) => b.length - a.length || (a.route < b.route ? -1 : 1));
     for (const line of lines) {
       const m = measure(line.text, cls);
-      const need = (m.w + 2 * PAD) * gpp; // ground metres the label covers
+      const need = (m.w + 2 * PAD) * gpp; // ground meters the label covers
       const every = Math.max(m.w * REPEAT, MIN_REPEAT) * gpp;
       const bow = Math.max(1.5, m.h * 0.3) * gpp; // how far the road may curve away from the text
       const mine: Box[] = [];

@@ -107,7 +107,7 @@ export const DESCRIBING = {
   water: ['Marsh', 'Bay', 'Reed', 'Rush', 'Cattail', 'Fog', 'Tide', 'Salt', 'Willow', 'Mill', 'Ferry'],
   flat: ['Long', 'Broad', 'Wide', 'Level', 'Green', 'Grassy', 'Open', 'Fair', 'Plain'],
   old: ['Old', 'Olde', 'Founders', 'Pioneer', 'Heritage', 'Colonial', 'Charter'],
-  colour: ['Red', 'White', 'Black', 'Blue', 'Green', 'Gray', 'Silver', 'Golden', 'Rusty', 'Amber'],
+  color: ['Red', 'White', 'Black', 'Blue', 'Green', 'Gray', 'Silver', 'Golden', 'Rusty', 'Amber'],
 };
 
 export const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th',

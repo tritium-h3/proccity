@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { allowedOn, budgets, mainCentreType, mayBorder, RANK, TYPES } from './rules.js';
+import { allowedOn, budgets, mainCenterType, mayBorder, RANK, TYPES } from './rules.js';
 
 describe('district rules', () => {
-  it('has a symmetric neighbour table', () => {
+  it('has a symmetric neighbor table', () => {
     for (const a of TYPES) for (const b of TYPES) expect(mayBorder(a, b), `${a}/${b}`).toBe(mayBorder(b, a));
   });
 
@@ -35,11 +35,11 @@ describe('district rules', () => {
     expect(budgets(0.5)['town-business']).toBeCloseTo(0.13);
   });
 
-  it('picks the main centre type from growth', () => {
-    expect(mainCentreType(0.5)).toBe('financial');
-    expect(mainCentreType(0.3)).toBe('financial');
-    expect(mainCentreType(0.25)).toBe('urban');
-    expect(mainCentreType(0.15)).toBe('low-urban');
-    expect(mainCentreType(0.05)).toBe('town-core');
+  it('picks the main center type from growth', () => {
+    expect(mainCenterType(0.5)).toBe('financial');
+    expect(mainCenterType(0.3)).toBe('financial');
+    expect(mainCenterType(0.25)).toBe('urban');
+    expect(mainCenterType(0.15)).toBe('low-urban');
+    expect(mainCenterType(0.05)).toBe('town-core');
   });
 });

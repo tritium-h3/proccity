@@ -59,7 +59,7 @@ describe('stepCost', () => {
     const before = step(g, 135, 105, N);
     markRoad(g, [[100, 0], [100, 400]]);
     expect(step(g, 135, 105, N)).toBeGreaterThan(before);
-    expect(step(g, 135, 105, E)).toBeCloseTo(before, 5); // crossing towards it is fine
+    expect(step(g, 135, 105, E)).toBeCloseTo(before, 5); // crossing toward it is fine
   });
 
   it('keeps new roads from running along on top of placed ones, but lets them cross', () => {
@@ -94,7 +94,7 @@ describe('grid fixes', () => {
     expect(across).toBeLessThan(along);
   });
 
-  it('rasterises kinds and surfaces to the same answers as point lookups', () => {
+  it('rasterizes kinds and surfaces to the same answers as point lookups', () => {
     const kinds = [{ footprint: rect(0, 0, 400, 400), kind: LAND }, { footprint: rect(100, 100, 200, 300), kind: BLOCKED }];
     const ground = { points: [[0, 0, 0], [400, 0, 40], [400, 400, 40], [0, 400, 0]] as [number, number, number][], triangles: [[0, 1, 2], [0, 2, 3]] as [number, number, number][] };
     const fast = grid({ kinds, surfaces: [ground] });

@@ -33,13 +33,13 @@ zone. Zones decide what the next stages build: lots, then buildings. The owner w
   without a road".)*
 - Two spacing families. **Sparse**: Suburban, Rural. **Dense**: Town core, Town business, Low
   urban, Urban, Financial. Sparse fields follow the contours closely; dense fields follow the
-  superblock's longest edge (a grid) and turn towards the contours only where a road would
+  superblock's longest edge (a grid) and turn toward the contours only where a road would
   break the local Max grade.
 - Every block holds at least one lot of its zone's smallest lot size. Blocks otherwise take
   whatever size and shape the cuts leave.
 - Each block gets **one zone**: from those its district allows, among those whose lots may face a
   road the block borders, chosen at random weighted by the district's use frequencies.
-  Independent per block (no pull towards neighbours).
+  Independent per block (no pull toward neighbors).
 - Residential lots never face an arterial (deliberate, the owner's rule).
 - It works at the 10 km default, and still at 30 km (slower): generation and drawing stay within a
   budget we measure and record.
@@ -86,7 +86,7 @@ type-at-cut looks wrong in practice.
   `width`) and `block:n` regions (attrs: `zone`, or `zone: null` when none is possible; see
   below). The recursion tree isn't stored; the children partition the superblock (the
   subtractive invariant holds).
-- Road centrelines with their category go into the site's data (as arterials' `data.roads`), for
+- Road centerlines with their category go into the site's data (as arterials' `data.roads`), for
   the renderer and diagnosis. Stats: block counts per zone, collectors skipped, zone fallbacks,
   unzoned blocks, cul-de-sacs, dead ends (expected 0), time.
 
@@ -106,7 +106,7 @@ At each step the largest piece not yet a block is cut:
    piece is a block.
 4. **Type.** Collector if the piece is larger than the collector spacing and both halves are at
    least two block depths across; else local. Local roads prefer ends on collectors or locals over
-   arterials (disfavoured, not banned).
+   arterials (disfavored, not banned).
 5. **Stop** when a piece is within its family's block size, or no cut fits.
 
 Pieces whose only road edge is one side (against water, the site edge, hills) can only be divided
@@ -152,7 +152,7 @@ weights, so a mixed zone neither dominates nor vanishes. Proposed defaults (owne
 | Low urban, Urban | 3 | 3 | 1 |
 | Financial | 0.5 | 1 | 4 |
 
-If the district's favoured zones can't face any road the block borders (no collector fitted), the
+If the district's favored zones can't face any road the block borders (no collector fitted), the
 pick falls back to the remaining valid zones (counted). If no zone is valid at all (a Suburban
 block bordered only by arterials), the block is unzoned (`zone: null`, counted) and left as open
 land.
@@ -161,7 +161,7 @@ land.
 
 The user can pin a block's zone, as with district types (`overridable: { block: [zone] }`).
 Overrides re-attach by anchor point when blocks regenerate (the existing `pipeline/overrides.ts`),
-with a toast when one is dropped. A pin is honoured only where the generator could have chosen
+with a toast when one is dropped. A pin is honored only where the generator could have chosen
 it: the district allows the zone, and the block borders a road category its lots may face
 (`validateOverride` gives the reason otherwise). Zones are picked independently per block, so a
 pin changes nothing around it, and the blocks' geometry doesn't depend on zones, so pinning never
@@ -175,7 +175,7 @@ are not editable for now.
   about 700 m), from which minimum block size follows.
 - Local Max grade (default 10%, steeper than arterials).
 - Cul-de-sac share (Suburban only, default small).
-- Use frequency weights and zone tables live in code (`rules.ts`), as the district neighbour
+- Use frequency weights and zone tables live in code (`rules.ts`), as the district neighbor
   table does, not in the UI.
 
 ### Scale and budget
@@ -218,8 +218,8 @@ sparse blocks, compact storage, a smaller default site). The plan doesn't degrad
 - Block sizes stay at the proposed defaults (dense 70 × 160 m, sparse 120 × 400 m): the owner
   prefers more lots per block.
 - **Steep ground (revised with the owner):** Town cores may sit on slopes of 30%+, which the 10%
-  local grade made uncuttable (100 ha single blocks). The Max grade is now a preference: metres
+  local grade made uncuttable (100 ha single blocks). The Max grade is now a preference: meters
   over it cost, and only past 3× it is a road refused; the field snaps to the contour grid rather
   than make oblique slivers, and on ground past the ceiling runs up it on the diagonal at the
   ceiling. Developed land in blocks over 20 ha: 0–4% (seeds 1–3).
-- Road shades: arterials near-black, collectors dark grey, locals light grey (the owner's ask).
+- Road shades: arterials near-black, collectors dark gray, locals light gray (the owner's ask).

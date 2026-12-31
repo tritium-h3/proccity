@@ -70,7 +70,7 @@ export function junctions(road: Point2[], others: Point2[][], tol: number): numb
   return sorted.filter((x, i) => i === 0 || x - sorted[i - 1] > tol);
 }
 
-/** The road without its stretch from `from` to `to` metres: the parts left (zero, one or two). */
+/** The road without its stretch from `from` to `to` meters: the parts left (zero, one or two). */
 export function cutPiece(road: Point2[], from: number, to: number): Point2[][] {
   const L = lengthOf(road);
   const parts: Point2[][] = [];

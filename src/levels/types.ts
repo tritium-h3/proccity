@@ -16,7 +16,7 @@ export type P2 = [number, number];
 export type V3 = [number, number, number];
 
 /** Corners in order round the outside, such that the side from corner i to i + 1, with
- *  direction (dx, dz), faces outwards along (-dz, dx): a side at +z runs towards +x. The
+ *  direction (dx, dz), faces outwards along (-dz, dx): a side at +z runs toward +x. The
  *  footprint is the structure's envelope: nothing is built outside it. Nothing in the grammar
  *  assumes four sides; for now `checkFootprint` asks for four corners of 85–95° (wings, L and T
  *  shapes are parked: 2026-12-06-grammar-refinements-design.md). */
@@ -106,7 +106,7 @@ export interface Model {
   /** 9 numbers a triangle */
   positions: Float32Array;
   /** sRGB 0xRRGGBB, one a triangle */
-  colours: Uint32Array;
+  colors: Uint32Array;
   /** an index into MATERIALS, one a triangle */
   materials: Uint8Array;
   /** coarse detail only: wall panels whose windows a shader draws */
@@ -119,7 +119,7 @@ export interface Facades {
   /** 18 numbers a quad (two triangles, facing out) */
   positions: Float32Array;
   /** sRGB, one a quad: the wall's color between the windows */
-  colours: Uint32Array;
+  colors: Uint32Array;
   /** 8 numbers a vertex: u (m along the wall) and v (m above the story's floor) where it is, then the
    *  wall's length, the story's height, how many windows, the glass's width, the sill's height and the
    *  head's distance below the story's top */

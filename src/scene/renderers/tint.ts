@@ -1,5 +1,5 @@
-// Shared by stages drawn as the terrain with colour baked on top (districts, arterials): their
-// regions are rasterised into a texture over the site that the ground shader mixes in, so they
+// Shared by stages drawn as the terrain with color baked on top (districts, arterials): their
+// regions are rasterized into a texture over the site that the ground shader mixes in, so they
 // add no triangles and follow the ground exactly.
 
 import * as THREE from 'three/webgpu';
@@ -12,11 +12,11 @@ import type { Painted } from '../paint/index.js';
 import { Picture, type Keyed } from '../paint/picture.js';
 import { heightSampler } from '../heightSampler.js';
 import { putTiles } from '../paint/tiles.js';
-import { rasterise } from '../rasterise.js';
+import { rasterize } from '../rasterize.js';
 import type { Changed, RenderContext, Rendered } from './index.js';
 import { buildTerrain } from './terrain.js';
 
-export const DISTRICT_COLOUR: Record<DistrictType, string | null> = {
+export const DISTRICT_COLOR: Record<DistrictType, string | null> = {
   undeveloped: null,
   rural: '#c9b458', suburban: '#8fbf6a', 'town-core': '#d9884a', 'town-business': '#e0a03c',
   'low-urban': '#c86a8a', urban: '#a04aa8', financial: '#4a5ad0',
@@ -78,7 +78,7 @@ export function tintedTerrain(ctx: RenderContext, paints: Paints, first: string 
   const b = bounds(ctx.tree.geometry.footprint);
   const size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
   const seen = (ps: Painted[]) => ps.filter(p => size / px <= (p.upTo ?? Infinity));
-  const pixels = rasterise(seen(list), b.minX, b.minZ, size, px);
+  const pixels = rasterize(seen(list), b.minX, b.minZ, size, px);
   const tex = new THREE.DataTexture(pixels, px, px, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.LinearFilter;

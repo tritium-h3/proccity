@@ -1,4 +1,4 @@
-// The district graph: which districts touch (a shared boundary of at least TOUCH metres, so a
+// The district graph: which districts touch (a shared boundary of at least TOUCH meters, so a
 // corner doesn't count), and travel costs for the fill's expected density. Travel is the
 // distance between centroids, dearer on slopes and hills; across water it's possible only
 // where the two banks come close, and costs five times as much.
@@ -15,8 +15,8 @@ const WATER_FACTOR = 5;
 export interface DistrictInfo { footprint: MultiPolygon; terrain: TerrainKind; area: number; centroid: Point2 }
 export interface DistrictGraph {
   /** touching districts, sorted */
-  neighbours: number[][];
-  /** neighbours plus water crossings */
+  neighbors: number[][];
+  /** neighbors plus water crossings */
   travel: { to: number; cost: number }[][];
 }
 
@@ -29,7 +29,7 @@ export function buildGraph(ds: DistrictInfo[], crossing: number): DistrictGraph 
   const n = ds.length;
   const box = ds.map(d => bounds(d.footprint));
   const grown = ds.map(d => offsetPolygons(d.footprint, crossing / 2));
-  const neighbours: number[][] = ds.map(() => []);
+  const neighbors: number[][] = ds.map(() => []);
   const travel: { to: number; cost: number }[][] = ds.map(() => []);
   const dist = (i: number, j: number) => Math.hypot(ds[i].centroid[0] - ds[j].centroid[0], ds[i].centroid[1] - ds[j].centroid[1]);
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
@@ -37,7 +37,7 @@ export function buildGraph(ds: DistrictInfo[], crossing: number): DistrictGraph 
     if (gap > crossing) continue;
     const factor = Math.max(FACTOR[ds[i].terrain], FACTOR[ds[j].terrain]);
     if (gap <= 1 && sharedLength(ds[i].footprint, ds[j].footprint) >= TOUCH) {
-      neighbours[i].push(j); neighbours[j].push(i);
+      neighbors[i].push(j); neighbors[j].push(i);
       const cost = dist(i, j) * factor;
       travel[i].push({ to: j, cost }); travel[j].push({ to: i, cost });
     } else if (area(intersect(grown[i], grown[j])) > 0) {
@@ -45,7 +45,7 @@ export function buildGraph(ds: DistrictInfo[], crossing: number): DistrictGraph 
       travel[i].push({ to: j, cost }); travel[j].push({ to: i, cost });
     }
   }
-  return { neighbours, travel };
+  return { neighbors, travel };
 }
 
 /** Shortest travel distance from the nearest source (Infinity where unreachable). */

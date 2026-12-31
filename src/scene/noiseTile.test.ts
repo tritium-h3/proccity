@@ -13,7 +13,7 @@ describe('noiseTile', () => {
     }
   });
 
-  it('tiles seamlessly: across the wrap it changes no more than between neighbours inside', () => {
+  it('tiles seamlessly: across the wrap it changes no more than between neighbors inside', () => {
     for (let c = 0; c < 4; c++) {
       let inside = 0, wrap = 0;
       for (let y = 0; y < size; y++) {

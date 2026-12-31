@@ -5,7 +5,7 @@ import { checkConvexFootprint } from './footprint.js';
 import { volume } from './shape.js';
 import type { P2, Shape } from './types.js';
 
-/** A box from x0..x1, z0..z1, in footprint order (side 0 at +z, running towards +x). */
+/** A box from x0..x1, z0..z1, in footprint order (side 0 at +z, running toward +x). */
 const box = (x0: number, x1: number, z0: number, z1: number): Shape => ({
   poly: [[x0, z1], [x1, z1], [x1, z0], [x0, z0]], low: 0, high: 3,
   sides: [0, 1, 2, 3].map(() => ({ facing: 'open' as const, distance: 0, entrances: [] })),

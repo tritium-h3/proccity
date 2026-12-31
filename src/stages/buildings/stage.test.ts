@@ -73,7 +73,7 @@ describe('buildings stage', () => {
       const input = { footprint: [], context: { sides: [], entrances: [] }, shape: d.shape, height: Number(b.attrs.height), plinth: 0, given: d.given, decisions: d.decisions };
       // on flat ground a stored value made for a plinth may be adjusted, never refused
       const r = derive('building', input);
-      expect(r.model.colours.length, b.id).toBeGreaterThan(0);
+      expect(r.model.colors.length, b.id).toBeGreaterThan(0);
     }
     expect(checked).toBeGreaterThan(1000);
   });

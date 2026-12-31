@@ -12,7 +12,7 @@ import type { Stage } from '../stages/types.js';
 import type { DisplayNames } from '../naming/display.js';
 import { declaredAnew, declaredIn, type DeclaredOn } from '../pipeline/declaredIn.js';
 import type { Cascade } from './cascade/cascade.js';
-import { rasterise } from './rasterise.js';
+import { rasterize } from './rasterize.js';
 import { heightSampler } from './heightSampler.js';
 import { RENDERERS, type Live, type PickableMesh, type RenderContext, type Rendered } from './renderers/index.js';
 import { waterSurfaceAt } from './renderers/terrain.js';
@@ -91,14 +91,14 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
   if (of) add(v.stages[v.currentStage].id, nodesOfStage(v.tree, of), true);
   else add('site', [v.tree], true);
 
-  // Outlines drape on the ground as drawn: the curve lifts it up to several metres at 30 km
+  // Outlines drape on the ground as drawn: the curve lifts it up to several meters at 30 km
   // above the stored surface, which buried outlines on hilltops.
   const b = v.tree.geometry.footprint[0]?.[0] ?? [];
   const half = Math.max(0, ...b.map(p => Math.abs(p[0])));
   let sampler: ((x: number, z: number) => number) | undefined;
   const groundAt = drawn ? (x: number, z: number) => (sampler ??= heightSampler(drawn!.pos, drawn!.tris, { minX: -half, minZ: -half, size: 2 * half }, (2 * half) / 1500))(x, z) : undefined;
   const surfaceAt = groundAt && ((x: number, z: number) => shown?.r.decks?.find(d => containsPoint(d.footprint, [x, z]))?.topAt(x, z) ?? groundAt(x, z) + (raisedAt?.(x, z) ?? 0));
-  // Water regions by point, rasterised once (an index per pixel; 20 m pixels at 10 km are plenty
+  // Water regions by point, rasterized once (an index per pixel; 20 m pixels at 10 km are plenty
   // for keeping a camera out of the water): the camera's floor was the riverbed.
   let waterAt: ((x: number, z: number) => number) | undefined;
   const floorAt = surfaceAt && ((x: number, z: number) => {
@@ -108,7 +108,7 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
         const fn = n.stage === 'terrain' ? waterSurfaceAt(n) : null;
         if (fn && water.length < 255) { water.push(fn); polys.push({ footprint: n.geometry.footprint, rgba: [water.length, 0, 0, 255] }); }
       });
-      const px = 512, grid = rasterise(polys, -half, -half, 2 * half, px);
+      const px = 512, grid = rasterize(polys, -half, -half, 2 * half, px);
       waterAt = (x, z) => {
         const i = Math.floor(((x + half) / (2 * half)) * px), j = Math.floor(((z + half) / (2 * half)) * px);
         const w = i >= 0 && j >= 0 && i < px && j < px ? grid[(j * px + i) * 4] : 0;
@@ -171,7 +171,7 @@ function densify(ring: Point2[], step: number): Point2[] {
 }
 
 /** Outline of a region's footprint: at its top when capped, draped 1 m over the ground when open. */
-export function outline(tree: RegionNode, id: string, colour: number, opacity: number,
+export function outline(tree: RegionNode, id: string, color: number, opacity: number,
   groundAt?: (x: number, z: number) => number): THREE.Group | null {
   const node = findById(tree, id);
   if (!node) return null;
@@ -191,7 +191,7 @@ export function outline(tree: RegionNode, id: string, colour: number, opacity: n
       : Math.max(ground(x, z), water ? water([x, z]) : -Infinity) + 1;
     const pts = [...ring, ring[0]].map(([x, z]) => new THREE.Vector3(x, y(x, z), z));
     const g = new THREE.BufferGeometry().setFromPoints(pts);
-    group.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: colour, transparent: opacity < 1, opacity })));
+    group.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: color, transparent: opacity < 1, opacity })));
   }
   return group;
 }
@@ -201,9 +201,9 @@ export type PartShape = { building: string; origin: Point2; shape: Shape } | { g
 
 /** Its edges, on the building as drawn (its ground floor at the highest ground under it), over whatever
  *  is in front of it. */
-export function partOutline(tree: RegionNode, p: PartShape, colour: number, groundAt: (x: number, z: number) => number): THREE.Group | null {
+export function partOutline(tree: RegionNode, p: PartShape, color: number, groundAt: (x: number, z: number) => number): THREE.Group | null {
   if ('ground' in p) {
-    const pts = densify([...p.ground], 5).map(([x, z]) => new THREE.Vector3(x, groundAt(x, z) + 0.3, z)), l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([...pts, pts[0]]), new THREE.LineBasicMaterial({ color: colour, depthTest: false, transparent: true }));
+    const pts = densify([...p.ground], 5).map(([x, z]) => new THREE.Vector3(x, groundAt(x, z) + 0.3, z)), l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([...pts, pts[0]]), new THREE.LineBasicMaterial({ color: color, depthTest: false, transparent: true }));
     l.renderOrder = 10;
     return new THREE.Group().add(l);
   }
@@ -211,7 +211,7 @@ export function partOutline(tree: RegionNode, p: PartShape, colour: number, grou
   if (!b) return null;
   const floor = Math.max(...b.geometry.footprint.flat(2).map(([x, z]) => groundAt(x, z))), group = new THREE.Group();
   const line = (pts: THREE.Vector3[]) => {
-    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: colour, depthTest: false, transparent: true }));
+    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: color, depthTest: false, transparent: true }));
     l.renderOrder = 10;
     group.add(l);
   };

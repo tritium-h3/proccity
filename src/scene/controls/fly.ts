@@ -66,7 +66,7 @@ export class FlyControls {
     this.cam.updateProjectionMatrix();
   }
 
-  /** The ground point at the centre of the view, if any. */
+  /** The ground point at the center of the view, if any. */
   focus(): Vec3 | null {
     const g = this.ground();
     if (!g) return null;

@@ -104,13 +104,13 @@ export const subdistricts: Stage = {
       });
     }
 
-    // 2. Neighbours (a shared border of TOUCH m or more) and arterial contact.
+    // 2. Neighbors (a shared border of TOUCH m or more) and arterial contact.
     const box = pieces.map(p => bounds(p.fp));
-    const neighbours: number[][] = pieces.map(() => []);
+    const neighbors: number[][] = pieces.map(() => []);
     for (let i = 0; i < pieces.length; i++) for (let j = i + 1; j < pieces.length; j++) {
       const a = box[i], b = box[j];
       if (a.maxX + 2 < b.minX || b.maxX + 2 < a.minX || a.maxZ + 2 < b.minZ || b.maxZ + 2 < a.minZ) continue;
-      if (sharedLength(pieces[i].fp, pieces[j].fp) >= TOUCH) { neighbours[i].push(j); neighbours[j].push(i); }
+      if (sharedLength(pieces[i].fp, pieces[j].fp) >= TOUCH) { neighbors[i].push(j); neighbors[j].push(i); }
     }
 
     // 3. Steps set by the user (on the piece or above it), where the type allows them; then the rest.
@@ -120,8 +120,8 @@ export const subdistricts: Stage = {
       if (set !== undefined) pins.set(i, Number(set));
     });
     // A step is the type's nominal density moved by how far this piece's field is from its
-    // district's mean: the side towards a denser neighbour is denser, but no type is pulled off
-    // its own range (the densest type's neighbours are always sparser, so the raw field never
+    // district's mean: the side toward a denser neighbor is denser, but no type is pulled off
+    // its own range (the densest type's neighbors are always sparser, so the raw field never
     // reached F9).
     const raw = pieces.map(p => field.meanOver(p.fp));
     const byDistrict = new Map<string, { sum: number; area: number }>();
@@ -135,7 +135,7 @@ export const subdistricts: Stage = {
       local: nominal(p.type) + GAIN * (raw[i] - byDistrict.get(p.district)!.sum / byDistrict.get(p.district)!.area),
       arterial: outlineSamples(p.fp).some(q => roads.at(q)), draw: pieceStream(seed, p.id, 'subdistrict.step')(), pin: pins.get(i), openLand: own.get(p.parent.id)!.openLand,
     }));
-    const { steps, openRefused } = assignSteps(infos, neighbours, s.openLand);
+    const { steps, openRefused } = assignSteps(infos, neighbors, s.openLand);
 
     // 4. The streets along their borders, and what they leave of each. A name goes as far as the street does; the
     // streets the blocks stage lays take theirs from these where they line up.

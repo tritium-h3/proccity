@@ -103,7 +103,7 @@ where both ends of a skybridge meet their buildings.
 ## Triangles (done, 2026-12-06)
 
 A pass after derivation keeps only what can be seen, and the default house went from 1,168
-triangles to 520. Back-to-back faces are dropped, and faces in one plane and colour merge into
+triangles to 520. Back-to-back faces are dropped, and faces in one plane and color merge into
 their outline, with no new T-junctions. A test casts rays at both models and they must look the
 same. Windows are now 400 of the 520 triangles. That's for a level-of-detail step once buildings
 are in the city: far off, a window is paint on the wall, not a box.
@@ -134,7 +134,7 @@ layout, or go first on the bench.
 - **`house` 1** is `gable-house` 4 with its roof a choice: weights gable 3, hip 2, mansard 1. The
   gable is unchanged: same fingerprint at defaults. Hip and mansard are closed solids from the eaves
   (soffit, fascia, slopes). On a party side they don't overhang. The mansard's break is lowered where
-  the house is too narrow to leave an upper roof. `storeys` became `stories`, and the roof's color is
+  the house is too narrow to leave an upper roof. `stories` became `stories`, and the roof's color is
   `roofColor`, since `roof` is now the choice.
 - **The bench:** the derivation tree on the right, the selected node on the left. The root is the
   description; any other node shows its piece, sides, entrances, attributes (set here or inherited)

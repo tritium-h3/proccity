@@ -5,7 +5,7 @@ import { lineDiff, makeField } from './field.js';
 import type { Smoothed } from './height.js';
 import { traceCut } from './trace.js';
 
-/** Ground rising along z at `s` (rise per metre). */
+/** Ground rising along z at `s` (rise per meter). */
 const plane = (s: number): Smoothed => ({ smoothAt: (_x, z) => z * s, slope: () => [0, s] });
 const deg = (r: number) => (r * 180) / Math.PI;
 

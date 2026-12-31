@@ -33,7 +33,7 @@ the blocks stage's leaves, edge classification and spacing. A tinted renderer, a
   `densestLength` 160, `densestCollectors` 400, `sparsestDepth` 150, `sparsestLength` 500,
   `sparsestCollectors` 900. Interpolated geometrically in step (9 = densest, 1 = sparsest).
 - Interim lot factor: `2 ** ((9 - step) / 8)` on each side of the type's smallest lot.
-- No layout distance hard-coded in metres: blur σ = 0.5·√(districtSize), noise wavelength
+- No layout distance hard-coded in meters: blur σ = 0.5·√(districtSize), noise wavelength
   √(districtSize), raster cell = site/200.
 - Stages stay pure (no DOM/Three). Renderer in `scene/renderers/`. No new triangles.
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
@@ -92,12 +92,12 @@ Raster over the site bounds, cell = site/200. Land cells (inside a district) car
 (σ = 0.5·√(districtSize·1e4) m) of value·weight and of weight; field = ratio (where weight
 blur > 0, else 0). Add smooth value noise: lattice at wavelength √(districtSize·1e4), seeded,
 bicubic or smoothstep interpolated, scaled to ±`variation`. `meanOver` averages `at` over
-raster cell centres inside the footprint (centroid if none).
+raster cell centers inside the footprint (centroid if none).
 
 - [ ] Tests on hand-built trees (a site with two districts side by side, Financial | Suburban,
   plus water): with `variation: 0`, field deep inside the Financial half ≈ 8.5 (±0.3), deep in
   Suburban ≈ 3, monotonic decreasing across the border; a district next to water has the same
-  value as without the water (normalised); an Undeveloped district pulls its neighbour down;
+  value as without the water (normalized); an Undeveloped district pulls its neighbor down;
   same seed → same values, `variation: 1` stays within ±1 of `variation: 0`. Fail first.
 - [ ] Implement; tests PASS. Commit `feat(sub-districts): implied density field`.
 
@@ -108,19 +108,19 @@ raster cell centres inside the footprint (centroid if none).
 **Interfaces — Produces:**
 ```ts
 interface SubInfo { type: Developed; district: string; field: number; arterial: boolean; draw: number; pin?: number }
-assignSteps(subs: SubInfo[], neighbours: number[][], openLand: number): { steps: number[]; openRefused: number }
+assignSteps(subs: SubInfo[], neighbors: number[][], openLand: number): { steps: number[]; openRefused: number }
 ```
 Steps: every sub-district gets `clampStep(type, field)`, or its pin. Then, in index order
 (the caller sorts by id), an unpinned one goes Undeveloped (0) when
 `draw < OPEN[type] * (1 - field/9) * openLand`, unless refused: refused when afterwards any
-developed sub-district can't reach one with `arterial` through developed neighbours, or its
+developed sub-district can't reach one with `arterial` through developed neighbors, or its
 district would have no developed sub-district left. Pinned 0s are applied before the draws and
 never refused.
 
 - [ ] Tests: no open picks with `openLand: 0`; all-zero draws in Rural with `arterial` on every
   one → all open except the last of the district; a chain A(arterial)–B–C where B's draw says
-  open → B refused (C would be cut off), `openRefused === 1`; pin 0 honoured even if it cuts a
-  neighbour off; pin step kept as given; Financial never open unpinned. Fail first.
+  open → B refused (C would be cut off), `openRefused === 1`; pin 0 honored even if it cuts a
+  neighbor off; pin step kept as given; Financial never open unpinned. Fail first.
 - [ ] Implement; PASS. Commit `feat(sub-districts): step assignment with connectivity`.
 
 ### Task 4: The stage
@@ -167,13 +167,13 @@ a separate stream (`createRng(floor(rng()*2**32))`), one per sub-district in id 
   sub-district: developed → `border` (half each side, recorded once by key as now), Undeveloped
   → `edge` if this one's family is dense, else `open`; an Undeveloped district → `open`; same
   sub-district → `none`. An `edge` run takes a full collector width on this side
-  (`intersect(fp, offsetPolyline(line, width, 'butt'))`); its street centreline is the run
+  (`intersect(fp, offsetPolyline(line, width, 'butt'))`); its street centerline is the run
   offset inward by half the width (`offsetPath`), recorded once (not shared).
 - Stats: `edgeStreets`.
 
 - [ ] Update tests first: the partition test walks developed sub-districts instead of
   superblocks; new test: two developed sub-districts that share a border produce one street on it
-  (count streets whose centreline lies on the shared border: exactly 1); dense sub-district beside
+  (count streets whose centerline lies on the shared border: exactly 1); dense sub-district beside
   an Undeveloped sub-district has a collector along it, sparse doesn't; blocks in a step-2
   sub-district are larger on average than in a step-7 one (seed 1). `divide.test.ts` passes
   `step` in its ctx. Fail first.
@@ -190,7 +190,7 @@ it and prunes later stages' nodes from the tree (`pruneStages`). So an old block
 showing arterials, and the next-stage button builds sub-districts, then blocks.
 
 - [ ] Test: a doc with stages [terrain, districts, arterials, blocks], generatedThrough 3 and a
-  tree holding blocks nodes → normalised generatedThrough 2 (arterials), no `blocks`-stage nodes
+  tree holding blocks nodes → normalized generatedThrough 2 (arterials), no `blocks`-stage nodes
   left, stages list in registry order; a current doc is unchanged. Fail first.
 - [ ] Implement; PASS. Commit `fix(editor): saved cities survive a stage inserted mid-pipeline`.
 
@@ -200,8 +200,8 @@ showing arterials, and the next-stage button builds sub-districts, then blocks.
 `renderers/blocks.ts` (Undeveloped sub-districts: no tint, as Undeveloped land), Inspector only
 if `code`/`label` attrs don't already show (they will: it lists attrs).
 
-Sub-district tint: `DISTRICT_COLOUR[type]` mixed towards white by `(levelIndex)/(levels)` ×
-0.45 (level 1 full colour), alpha 0.85; Undeveloped untinted; arterial strips tinted as in the
+Sub-district tint: `DISTRICT_COLOR[type]` mixed toward white by `(levelIndex)/(levels)` ×
+0.45 (level 1 full color), alpha 0.85; Undeveloped untinted; arterial strips tinted as in the
 arterials renderer; then `addArterials`. Sub-district outlines come from the view's outline
 drawing as for any current-stage region.
 

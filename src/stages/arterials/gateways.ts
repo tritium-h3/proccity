@@ -9,7 +9,7 @@ import { lengthOf } from '../../grammar/line.js';
 type Seg = [Point2, Point2];
 const segsOf = (mp: MultiPolygon): Seg[] => mp.flatMap(poly => poly.flatMap(ring => ring.map((p, i) => [p, ring[(i + 1) % ring.length]] as Seg)));
 
-/** The polylines of boundary two footprints share (within `tol` metres), longest first. */
+/** The polylines of boundary two footprints share (within `tol` meters), longest first. */
 export function sharedBorder(a: MultiPolygon, b: MultiPolygon, tol: number): Point2[][] {
   const bs = segsOf(b);
   const pieces: Seg[] = [];
@@ -17,7 +17,7 @@ export function sharedBorder(a: MultiPolygon, b: MultiPolygon, tol: number): Poi
     const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz);
     if (L < 1e-9) continue;
     const ux = dx / L, uz = dz / L;
-    // Intervals of this segment (in metres along it) that some segment of b lies along.
+    // Intervals of this segment (in meters along it) that some segment of b lies along.
     const spans: [number, number][] = [];
     for (const [r, s] of bs) {
       const off = (pt: Point2) => Math.abs((pt[0] - p[0]) * uz - (pt[1] - p[1]) * ux);
@@ -57,7 +57,7 @@ export function sharedBorder(a: MultiPolygon, b: MultiPolygon, tol: number): Poi
 }
 
 export interface PlaceOpts {
-  /** metres to keep from both ends of the line */
+  /** meters to keep from both ends of the line */
   margin: number;
   /** lower is better (e.g. grade, distance from the line's middle) */
   score(p: Point2, normal: Point2): number;
@@ -65,7 +65,7 @@ export interface PlaceOpts {
   avoid: Point2[];
   /** the spacing: how far from every `avoid` point a gateway should be */
   minGap: number;
-  /** metres to keep from a bend of more than 15° in the line (default 0) */
+  /** meters to keep from a bend of more than 15° in the line (default 0) */
   straight?: number;
 }
 export interface Placed { at: Point2; normal: Point2; crowded: boolean }

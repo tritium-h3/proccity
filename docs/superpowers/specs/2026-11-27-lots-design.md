@@ -115,7 +115,7 @@ per-zone counts, open ground ha, refused cuts.
 
 ### Rendering
 
-`scene/renderers/lots.ts`: the blocks view's tint, with each lot's zone colour jittered in
+`scene/renderers/lots.ts`: the blocks view's tint, with each lot's zone color jittered in
 lightness (±6%, stable per lot id) so lots read individually, open ground a muted green, plus
 streets and arterial ribbons as blocks. Texture 4096 px (2.4 m a pixel at 10 km: a 9 m lot is 4
 pixels). No triangles.

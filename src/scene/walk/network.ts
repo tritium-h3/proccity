@@ -102,7 +102,7 @@ export class RoadNetwork {
     return this.contains(r) ? r : this.inside(r, s, NUDGE) ?? p;
   }
 
-  /** `p` moved `by` metres off the segment's line, to whichever side is on the network. */
+  /** `p` moved `by` meters off the segment's line, to whichever side is on the network. */
   private inside(p: Point2, [a, b]: Seg, by: number): Point2 | null {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (L < 1e-9) return null;

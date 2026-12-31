@@ -6,12 +6,12 @@
 //
 // Options, each for a way names stopped short (the owner, 2026-11-29: "roads tend to stop"):
 // - `maxGap`: ends this far apart, in line across the gap, also join. A street lined up across a
-//   crossroad (the blocks stage's crossroad favouritism) ends on one side of the crossed road and
+//   crossroad (the blocks stage's crossroad favoritism) ends on one side of the crossed road and
 //   the next starts on the other, and they were named apart.
 // - `corners`: two ends meeting with no other road there are one road turning, at any angle (each
 //   district pairs its own gateways, so an arterial often bends 60–90° just past one).
 // - `group`: pieces already known to be one street (a cut carried on across roads) join first.
-// Direction is judged over the last `AIM` metres, not the last segment: arterial stubs and arcs end
+// Direction is judged over the last `AIM` meters, not the last segment: arterial stubs and arcs end
 // in short kinks that refused straight joins.
 
 import type { Point2 } from '../doc/types.js';

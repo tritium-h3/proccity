@@ -33,7 +33,7 @@ function setup(seed: number, overrides: { group: number; elevation: number }[] =
 const verts = (poly: MultiPolygon) => poly.flat(2);
 
 describe('computeLevels', () => {
-  it('gives shared vertices of neighbouring cells one elevation', () => {
+  it('gives shared vertices of neighboring cells one elevation', () => {
     const { levels } = setup(1);
     for (const cell of cells) for (const p of verts([cell.poly])) expect(levels.vertex.has(vkey(p))).toBe(true);
     // vertex map is keyed, so agreement is by construction; check no NaN
@@ -64,7 +64,7 @@ describe('computeLevels', () => {
         if (c.kind[i] !== 'pond') return;
         const s = levels.pondSurface[i]!;
         for (const p of verts([cell.poly])) expect(levels.vertex.get(vkey(p))!).toBeGreaterThanOrEqual(s + 0.5 - 1e-9);
-        expect(levels.centre[i]).toBeCloseTo(s - 2, 9);
+        expect(levels.center[i]).toBeCloseTo(s - 2, 9);
       });
     }
   });
@@ -84,7 +84,7 @@ describe('computeLevels', () => {
       : base.groups.findIndex(g => g.kind === 'flat');
     const { groups, levels } = setup(4, [{ group: gi, elevation: 90 }]);
     for (const ci of groups[gi].cells) {
-      expect(levels.centre[ci]).toBe(90);
+      expect(levels.center[ci]).toBe(90);
       // (a bank stays with its water)
       for (const p of verts([cells[ci].poly])) if (!banks.has(ways.corner.get(vkey(p))!)) expect(levels.vertex.get(vkey(p))!).toBe(90);
     }

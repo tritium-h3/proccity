@@ -11,7 +11,7 @@ import { footOn } from '../../grammar/line.js';
 import type { RoadIndex, RoadLine } from './roads.js';
 import type { Category } from './rules.js';
 
-// Metres of score per metre short of the spacing: a near miss is worse than an open end.
+// Meters of score per meter short of the spacing: a near miss is worse than an open end.
 const JUNCTION_COST = 2;
 const CROSSING = 1; // m beyond the host's half width: still the same junction
 
@@ -45,7 +45,7 @@ export function junctionCost(roads: RoadIndex, js: Junctions, p: Point2, t: { de
   return d < min ? (min - d) * JUNCTION_COST : 0;
 }
 
-/** Crossroad favouritism (the owner, 2026-11-27, after jogs where two streets met a road close
+/** Crossroad favoritism (the owner, 2026-11-27, after jogs where two streets met a road close
  *  together): a cut whose end meets a road just short of a street ending on the far side, within
  *  `maxD`, is moved to line up with it. Returns the moved line, or null if no end moves. Only the
  *  far side: moving onto an end on its own side would lay one road on top of another. */

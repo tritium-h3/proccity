@@ -9,7 +9,7 @@ import { passOf, rgbaOf, tintedTerrain } from './tint.js';
 
 // Residential yellows, commercial reds, office blues; mixes in between; darker as density rises
 // (Low, High, Midrise, Urban core).
-export const ZONE_COLOUR: Record<Zone, string> = {
+export const ZONE_COLOR: Record<Zone, string> = {
   LR: '#f2e08a', HR: '#e6c84e', MR: '#d1a62a', UR: '#a8801a',
   LC: '#f0a090', HC: '#e06a58', MC: '#c03c34',
   LO: '#a6c4ee', HO: '#6c96e0', MO: '#3a64c0', UO: '#24388e',
@@ -18,7 +18,7 @@ export const ZONE_COLOUR: Record<Zone, string> = {
 };
 const UNZONED = '#d8d4c8';
 // Road shades, so the hierarchy reads at a glance (the owner's ask): arterials black
-// (arterials.ts), collectors dark grey, locals light grey.
+// (arterials.ts), collectors dark gray, locals light gray.
 const ARTERIAL = '#1c1c1e', LOCAL = '#a8a8ac';
 const ALPHA = 0.9;
 
@@ -28,7 +28,7 @@ export const renderBlocks: StageRenderer = (nodes, ctx) => addBridges(tintedTerr
     case 'arterial': return paint(ARTERIAL, ALPHA);
     case 'collector': return paint(COLLECTOR, 1);
     case 'local': return paint(LOCAL, 1);
-    case 'block': return paint(ZONE_COLOUR[n.attrs['block.zone'] as Zone] ?? UNZONED, ALPHA);
+    case 'block': return paint(ZONE_COLOR[n.attrs['block.zone'] as Zone] ?? UNZONED, ALPHA);
     default: return [];
   }
 }, nodes[0]?.stage), ctx);

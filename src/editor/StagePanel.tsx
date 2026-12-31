@@ -68,7 +68,7 @@ export function StagePanel({ editor }: { editor: CityEditor }) {
             </div>
           </div>
           <SettingField
-            field={{ key: 'familiarity', label: 'Familiarity', type: 'number', min: 0, max: 1, step: 0.05, default: DEFAULT_FAMILIARITY, help: 'How often names borrow a neighbour\'s or the city\'s stems rather than something unrelated' }}
+            field={{ key: 'familiarity', label: 'Familiarity', type: 'number', min: 0, max: 1, step: 0.05, default: DEFAULT_FAMILIARITY, help: 'How often names borrow a neighbor\'s or the city\'s stems rather than something unrelated' }}
             value={naming.familiarity}
             onChange={(v, k) => actions.setSite({ familiarity: v as number }, k)}
           />

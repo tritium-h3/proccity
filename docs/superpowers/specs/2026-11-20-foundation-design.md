@@ -87,7 +87,7 @@ reach them.
   `~/.claude/CLAUDE.md`: latest versions, TypeScript 7 strict, React 19, Vite 8, Three.js
   (`three/webgpu`), CSS Modules plus tokens, Vitest, oxlint. Ports 5280–5282, systemd
   user service `proccity`. The owner has opened the ports in the firewall.
-- Units are metres. Ground is the XZ plane, Y is up, and the site is centred on the origin.
+- Units are meters. Ground is the XZ plane, Y is up, and the site is centered on the origin.
 - **Kept from the proof of concept:** repo setup, service, Vite/HTTPS/proxy config, the
   placeholder backend, and the scene basics in `src/scene/cityScene.ts` (renderer, camera,
   orbit controls, sun and shadows, fog). Instanced drawing as a technique.
@@ -106,7 +106,7 @@ interface CityDoc {
   name: string;
   createdAt: string; modifiedAt: string;   // ISO
   seed: number;                    // per-stage seeds derive from this (see Pipeline)
-  site: { size: number };          // metres; the root slab's square footprint
+  site: { size: number };          // meters; the root slab's square footprint
   stages: StageState[];            // one per registered stage, in order
   generatedThrough: number;        // index of the last generated stage, -1 = none
   overrides: Override[];
@@ -142,7 +142,7 @@ interface RegionNode {
     footprint: [x, z][][][];        // multipolygon: polygons → rings → points.
                                     // Outer rings CCW, holes CW.
     height: { ref: 'ground'; low: number; high: number | null };
-                                    // metres above the ground beneath each point;
+                                    // meters above the ground beneath each point;
                                     // high: null = open to the sky ("edge of space")
   }
   ```
@@ -153,7 +153,7 @@ interface RegionNode {
   as stage 1's output, so the document stays self-contained. JSON can't hold infinity,
   hence `null` for open.
 - **Later stages add geometry kinds as they need them** by extending the `Geometry` union.
-  Each new kind needs a serialiser and a containment test. Expected so far:
+  Each new kind needs a serializer and a containment test. Expected so far:
   - stage 1: terrain data
   - stage 6 or 7: buildings may need absolute heights (`ref: 'absolute'`) for a flat
     base, sitting on a plinth or cut into the slope
@@ -247,7 +247,7 @@ guess at that.
   plus one line there.
 - **The foundation ships one throwaway stage**, `debug-grid`, because the pipeline,
   overrides and undo need something real to exercise. It splits the site into an N×N grid
-  of cells with an overridable `colour`, and is deleted when stages 1–2 land.
+  of cells with an overridable `color`, and is deleted when stages 1–2 land.
 
 ## Grammar operations (`src/grammar/`)
 
@@ -256,18 +256,18 @@ use 2D polygon maths underneath). The foundation implements only what the pipeli
 `debug-grid` need, plus the operations stages 2–4 obviously need:
 
 - `split(slab, axis, sizes)`: slice into pieces along `x`, `z` (footprint strips) or `y`
-  (height bands). Sizes are absolute metres or relative weights (`'1r'`). CGA-style flexible
+  (height bands). Sizes are absolute meters or relative weights (`'1r'`). CGA-style flexible
   sizes (`'~3.2'`) are deferred to stage 7. (Changed during planning.)
 - `cut(slab, cutterFootprint)` → `{ inside, outside }`: footprint
   difference/intersection over the full height range, e.g. a road out of a district.
-- `inset(slab, d)` / `offset(polyline, d)`: shrink a footprint, or widen a centreline
+- `inset(slab, d)` / `offset(polyline, d)`: shrink a footprint, or widen a centerline
   into a band (road widths, pavements, setbacks).
 - `area`, `contains(slab, point)` (a ground point, plus an optional height above ground),
   `bounds`, `checkPartition`.
 
 **Library:** `clipper2-ts`. It does both booleans and offsetting, and uses integer
-coordinates internally, which makes it robust. Scale metres to integers at the boundary
-(a scale of 1000 gives millimetre precision). (Changed during implementation:
+coordinates internally, which makes it robust. Scale meters to integers at the boundary
+(a scale of 1000 gives millimeter precision). (Changed during implementation:
 `clipper2-js` was tested first and rejected, since its PolyTree output always came back
 empty and insetting a rectangle produced garbage.) 3D operations (component split, extrude, roof) come with stages 6–7.
 
@@ -376,7 +376,7 @@ interface Override {
   (`generatedThrough` = that stage) and, since 2026-11-27, their overrides (the owner: pins
   survive rerolling or changing a stage, not clearing what came after it). That's what "step
   back" means in History. (My call.)
-- **Centre:** the 3D view. Click picks the region under the cursor at the current stage
+- **Center:** the 3D view. Click picks the region under the cursor at the current stage
   (raycast → node id) and highlights it. Hover shows a light highlight.
 - **Right:** the inspector for the picked region: breadcrumb path (each segment
   clickable to select that ancestor), kind, a few computed facts (area), resolved

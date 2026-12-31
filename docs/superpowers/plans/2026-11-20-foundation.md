@@ -21,12 +21,12 @@ oxlint, `clipper2-js` (polygon booleans and offsets), `idb` (IndexedDB), `fake-i
 ## Global Constraints
 
 - Latest versions of every dependency; TypeScript strict; `.js` specifiers in TS imports.
-- Units are metres; ground is XZ, Y is up; points are `[x, z]`.
+- Units are meters; ground is XZ, Y is up; points are `[x, z]`.
 - Document format string is exactly `'proccity/1'`.
-- Heights are `{ ref: 'ground', low, high }`, metres above ground; `high: null` = open to the sky.
+- Heights are `{ ref: 'ground', low, high }`, meters above ground; `high: null` = open to the sky.
 - **Subtractive invariant:** children partition their parent volume. `checkPartition`
   tolerance is relative, `1e-6` of parent area.
-- Clipper scale: `1000` (millimetre precision).
+- Clipper scale: `1000` (millimeter precision).
 - Site default size `2000` m. Autosave debounce `1000` ms.
 - IndexedDB database `proccity`, stores `cities` (key `id`) and `index`; last-opened city
   id in `localStorage['proccity:lastCity']`.
@@ -42,7 +42,7 @@ oxlint, `clipper2-js` (polygon booleans and offsets), `idb` (IndexedDB), `fake-i
 1. **Stage renderers live in `src/scene/renderers/`**, keyed by stage id, not as a
    `render` method on the stage. Otherwise the worker would bundle Three.js.
 2. **Flexible `'~n'` split sizes are deferred** to stage 7, where repeat/floor splits need
-   them. `split` takes absolute metres and `'<w>r'` relative weights.
+   them. `split` takes absolute meters and `'<w>r'` relative weights.
 3. **Editing an override regenerates from the override's own stage**, not the next one.
    Per-stage seeds make the stage's output identical, and re-resolution then re-merges
    attrs cleanly. Otherwise a deleted override's values would linger in kept nodes.
@@ -137,7 +137,7 @@ export const SITE_ID = 'site';
   appends to the named parents; throws `Error('unknown parent <id>')`).
 - Produces (`validate.ts`): `class CityDocError extends Error`, `parseCityDoc(json: unknown): CityDoc`.
 - Produces (`create.ts`): `createSite(size: number): RegionNode` (id/name/kind `'site'`,
-  stage `'site'`, square footprint centred on origin, CCW, height `{ref:'ground',low:0,high:null}`);
+  stage `'site'`, square footprint centered on origin, CCW, height `{ref:'ground',low:0,high:null}`);
   `createCityDoc(opts: { name: string; stages: { id: string; defaults: Settings }[]; seed: number; now: string; id: string }): CityDoc`
   (`generatedThrough: -1`, `site.size: 2000`, `seedOffset: 0`, `tree: createSite(2000)`).
 
@@ -187,7 +187,7 @@ export const SITE_ID = 'site';
 - Produces (`ops.ts`):
 
 ```ts
-export type Size = number | `${number}r`;           // metres, or relative weight
+export type Size = number | `${number}r`;           // meters, or relative weight
 export function split(s: Slab, axis: 'x' | 'z' | 'y', sizes: Size[]): Slab[];
 export function cut(s: Slab, cutter: MultiPolygon): { inside: Slab; outside: Slab };
 export function inset(s: Slab, d: number): { inner: Slab; border: Slab };
@@ -195,7 +195,7 @@ export function band(line: Point2[], width: number): MultiPolygon;
 ```
 
   `split` semantics: extent along the axis (footprint bounds for `x`/`z`; `high - low` for
-  `y`). Absolute sizes take their metres; the remainder is shared among `r` sizes by
+  `y`). Absolute sizes take their meters; the remainder is shared among `r` sizes by
   weight; with no `r` sizes, any remainder is dropped from the last piece only if the
   absolute sizes overshoot. Throw if the absolute sizes exceed the extent. `x`/`z` pieces are
   `intersect(footprint, strip rect)` with the full height range, and the result **always has
@@ -207,7 +207,7 @@ export function band(line: Point2[], width: number): MultiPolygon;
 - [ ] **Step 1: Write failing tests**
 
 `polygon.test.ts`: `area(rect(0,0,10,20)) === 200`; a 10×10 square with a 2×2 hole has
-area 96; `containsPoint` is true at the centre and false inside the hole; `bounds` of
+area 96; `containsPoint` is true at the center and false inside the hole; `bounds` of
 `rect(-1,-2,3,4)` round-trips.
 
 `ops.test.ts` (A = `makeSlab(rect(0,0,100,50))`):
@@ -302,13 +302,13 @@ export interface Stage {
 - Produces (`index.ts`): `export const STAGES: Stage[] = [debugGrid, debugSplit];`
 - `debug-grid` (id `'debug-grid'`, title `'Debug grid'`): settings `cells` (number 2–12, step 1,
   default 6). It splits each leaf of kind `site` into `cells × cells` nodes of kind `cell`,
-  named `cell:<i>-<j>`, with `attrs.colour` drawn by `rng` from
-  `['red','amber','green','teal','blue','violet']`. `overridable: { cell: [colour choice field] }`.
+  named `cell:<i>-<j>`, with `attrs.color` drawn by `rng` from
+  `['red','amber','green','teal','blue','violet']`. `overridable: { cell: [color choice field] }`.
 - `debug-split` (id `'debug-split'`, title `'Debug split'`): settings `heightLimit` (number
   0–200, step 5, default 60, unit `'m'`). It splits each `cell` leaf in half along an axis
   chosen by `rng` into two `strip` nodes (`strip:0`, `strip:1`). When `heightLimit > 0`, each
   strip gets children `buildable` (0–`heightLimit`) and `airspace` (`heightLimit`–open). It
-  sets no colour, since strips inherit `colour` via `attr`.
+  sets no color, since strips inherit `color` via `attr`.
 
 - [ ] **Step 1: Write failing tests**
 
@@ -318,7 +318,7 @@ grandparent > stage setting > `undefined`).
 
 `debug.test.ts` (run against `createSite(2000)` with `createRng(1)`, from Task 6 —
 **until then use a local `() => 0.5`**):
-- `debug-grid` with `cells: 3` produces 9 children under `site`, each with a valid colour, and `checkPartition(site, children)` is `ok`.
+- `debug-grid` with `cells: 3` produces 9 children under `site`, each with a valid color, and `checkPartition(site, children)` is `ok`.
 - running it twice with the same seeded rng yields `toEqual` outputs.
 - `debug-split` on those cells: every cell gets 2 strips; with `heightLimit: 60` each strip partitions into `buildable` `{0,60}` and `airspace` `{60,null}` (`checkPartition` ok); with `heightLimit: 0`, strips have no children.
 
@@ -367,7 +367,7 @@ Rules (spec, Overrides section): consider only overrides with `o.stage === stage
 
 - [ ] **Step 1: Write failing tests** on `debug-grid`'s 3×3 cells (use the Task 4 output):
   an anchor in cell `1-1` → applied to `site/cell:1-1`; an anchor outside the site →
-  `no-region` with the no-detail copy; `colour: 'pink'` → `invalid-setting`; key `height`
+  `no-region` with the no-detail copy; `color: 'pink'` → `invalid-setting`; key `height`
   → `invalid-setting`; two overrides on one cell with the same key → older `superseded`,
   newer applied; an override for another stage id is untouched and stays in `kept`; a
   `buildable`/`airspace` pair at one anchor (kind `strip` vs children) picks the lowest.
@@ -426,10 +426,10 @@ Algorithm:
     generate `fromStage: 1` from the previous tree; every `cell` node equals the earlier
     run (geometry and attrs)
   - same doc, generated twice from 0 → `toEqual`
-  - `seedOffset` change on `debug-grid` changes cell colours
-  - `generatedThrough: 0` → no strips (prune behaviour)
-  - an override `colour:'violet'` anchored in a cell → that cell's attrs have it, and its
-    strips resolve `colour` to `'violet'` via `resolveAttr`
+  - `seedOffset` change on `debug-grid` changes cell colors
+  - `generatedThrough: 0` → no strips (prune behavior)
+  - an override `color:'violet'` anchored in a cell → that cell's attrs have it, and its
+    strips resolve `color` to `'violet'` via `resolveAttr`
   - **Review Focus 5 (part):** `site.size` shrunk so the anchor falls outside → the
     override appears in `dropped` as `no-region`, is absent from `overrides`, and
     re-running with the original size plus that override restored lands it again
@@ -590,8 +590,8 @@ export type StageRenderer = (nodes: RegionNode[], ctx: RenderContext) => Rendere
 export const RENDERERS: Record<string, StageRenderer>;   // 'site', 'debug-grid', 'debug-split'
 ```
 
-- Produces (`slabMesh.ts`): `slabMesh(nodes: RegionNode[], colourOf: (n: RegionNode) => THREE.Color, opts: { lift: number }): PickableMesh`.
-  It merges every node into one `BufferGeometry` with vertex colours and records face
+- Produces (`slabMesh.ts`): `slabMesh(nodes: RegionNode[], colorOf: (n: RegionNode) => THREE.Color, opts: { lift: number }): PickableMesh`.
+  It merges every node into one `BufferGeometry` with vertex colors and records face
   ranges per node. Open-topped slabs become flat footprint triangles (`THREE.ShapeUtils`)
   at `y = lift`; capped slabs are extruded from `low` to `high` (side walls plus a top).
   Ground is flat (y = 0) until the terrain stage.
@@ -615,11 +615,11 @@ What `setView` renders:
 
 It refits the shadow camera to the site size. A pointer click without drag (under 4 px of
 movement) raycasts the pickables; hits report the node id plus the ground point `[x, z]`
-of the hit. The selected node draws as a `LineLoop` outline of its footprint, colour
+of the hit. The selected node draws as a `LineLoop` outline of its footprint, color
 `#e8925f`, lifted 0.3 m. Hover (pointermove, throttled to one raycast per frame) draws the
-same outline at 40 % opacity. Debug renderers: `debug-grid` cells use their resolved `colour`
+same outline at 40 % opacity. Debug renderers: `debug-grid` cells use their resolved `color`
 mapped to six fixed hex values; `debug-split` draws `buildable` capped slabs tinted by
-inherited `colour` and skips `airspace`.
+inherited `color` and skips `airspace`.
 
 - [ ] **Step 1: Implement** (verified visually in Task 11, since the scene is untested by convention).
 - [ ] **Step 2: Checkpoint:** `npm run typecheck && npm run lint` clean. `src/App.tsx` will
@@ -662,7 +662,7 @@ inherited `colour` and skips `airspace`.
 interface Toast { id: string; kind: 'warning' | 'error' | 'info'; message: string; undoable: boolean }
 ```
 
-Behaviour:
+Behavior:
 - **Every edit:** compute the next `EditState`, `history.push`, then call
   `regenerateFrom(prev, next)`. If not null, call `client.run` and, on `done`, set the doc
   (`tree`, `overrides` from the result), then autosave.
@@ -690,7 +690,7 @@ Layout per the spec's Editor sketch:
   then stages with ✓ / ● / ○. The selected stage shows its fields via `SettingField`
   (range + value for number, select, checkbox), with Reroll, "Clear after this" and
   "Next ▸".
-- **Centre:** the scene container.
+- **Center:** the scene container.
 - **Right Inspector:** breadcrumb from `ancestry` (each segment clickable to select it),
   kind, area (`m²`, via `area`), resolved attrs, and editable fields from the creating
   stage's `overridable[kind]` with an "(override)" badge and a remove button when one
@@ -706,14 +706,14 @@ every `input`.
 - [ ] **Step 2: Run `npm test && npm run typecheck && npm run lint`.** Expected: all clean
   (the POC tests are gone with `src/city/`).
 - [ ] **Step 3: Visual check.** Restart with `npm run dev:restart`, then take a headless
-  screenshot per `CLAUDE.md`. Expected: three panels, a 6×6 coloured grid, stage list with
+  screenshot per `CLAUDE.md`. Expected: three panels, a 6×6 colored grid, stage list with
   Debug grid ✓.
 - [ ] **Step 4: Drive it over CDP** (real time, per `CLAUDE.md`):
   - Next ▸ → strips with buildable boxes appear
   - change `cells` to 4 → the grid regenerates, and the strips regenerate too
   - Ctrl+Z restores 6
   - click a cell → the breadcrumb shows `site › cell:…`
-  - set colour → the cell recolours
+  - set color → the cell recolors
   - change `cells` so the anchor maps elsewhere → still applied
   - shrink the site so the anchor is outside → a warning toast with the exact
     `describeDrop` copy and an Undo that restores it

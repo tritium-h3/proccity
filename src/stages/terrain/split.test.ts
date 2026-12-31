@@ -3,21 +3,21 @@ import { splitGroup, type GraphCell } from './split.js';
 
 const CELL = 1e4;
 
-/** A 4-neighbour grid graph, ids y*w+x; `edgeLen(a, b)` sets a shared edge's length. */
+/** A 4-neighbor grid graph, ids y*w+x; `edgeLen(a, b)` sets a shared edge's length. */
 function gridGraph(w: number, h: number, keep: (x: number, y: number) => boolean = () => true,
   edgeLen: (a: number, b: number) => number = () => 100): { cells: GraphCell[]; members: number[] } {
   const cells: GraphCell[] = [];
   const members: number[] = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const id = y * w + x;
-    const c: GraphCell = { area: CELL, neighbours: [], edge: [] };
+    const c: GraphCell = { area: CELL, neighbors: [], edge: [] };
     if (keep(x, y)) {
       members.push(id);
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= w || ny >= h || !keep(nx, ny)) continue;
         const n = ny * w + nx;
-        c.neighbours.push(n);
+        c.neighbors.push(n);
         c.edge.push(edgeLen(Math.min(id, n), Math.max(id, n)));
       }
     }
@@ -28,7 +28,7 @@ function gridGraph(w: number, h: number, keep: (x: number, y: number) => boolean
 
 function connected(piece: number[], cells: GraphCell[]): boolean {
   const inside = new Set(piece), seen = new Set([piece[0]]), stack = [piece[0]];
-  while (stack.length) for (const n of cells[stack.pop()!].neighbours) if (inside.has(n) && !seen.has(n)) { seen.add(n); stack.push(n); }
+  while (stack.length) for (const n of cells[stack.pop()!].neighbors) if (inside.has(n) && !seen.has(n)) { seen.add(n); stack.push(n); }
   return seen.size === piece.length;
 }
 

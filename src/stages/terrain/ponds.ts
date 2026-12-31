@@ -4,9 +4,9 @@
 // moved to a Gaussian-smoothed position along the shoreline. A vertex moves in every ring
 // that holds it, so cells keep partitioning the land with no gaps or T-junctions, and a move
 // is refused if it would fold or cross any cell.
-// Rejected: filleting each corner (Voronoi corners come with metre-long edges after
-// snapping, which capped the fillets to a metre, leaving corners sharp from any distance),
-// and Clipper offsets (they shift straight edges ~1 mm, leaving slivers against neighbours).
+// Rejected: filleting each corner (Voronoi corners come with meter-long edges after
+// snapping, which capped the fillets to a meter, leaving corners sharp from any distance),
+// and Clipper offsets (they shift straight edges ~1 mm, leaving slivers against neighbors).
 // Design: docs/superpowers/specs/2026-11-22-round-ponds-design.md
 
 import type { Point2 } from '../../doc/types.js';
@@ -21,8 +21,8 @@ function segmentsCross(a: Point2, b: Point2, c: Point2, d: Point2): boolean {
   return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
 }
 
-/** Smooth every pond outline: Gaussian along the shoreline with `sigma` metres. Mutates cell
- *  rings, areas and (if a seed ends up outside its cell) seeds. Neighbour graphs are left
+/** Smooth every pond outline: Gaussian along the shoreline with `sigma` meters. Mutates cell
+ *  rings, areas and (if a seed ends up outside its cell) seeds. Neighbor graphs are left
  *  alone: moves are local and never create contact between cells that didn't touch. */
 export function roundPonds(cells: Cell[], isPond: (i: number) => boolean, sigma: number): void {
   const ringOf = (ci: number) => cells[ci].poly[0];

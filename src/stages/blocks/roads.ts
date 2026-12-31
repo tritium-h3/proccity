@@ -1,6 +1,6 @@
 // Which road, if any, a point on a piece's outline lies against. Pieces are cut out by road bands,
-// so an outline point beside a road sits half that road's width from its centreline. A spatial
-// hash of centreline segments keeps the lookup local (thousands of streets per city).
+// so an outline point beside a road sits half that road's width from its centerline. A spatial
+// hash of centerline segments keeps the lookup local (thousands of streets per city).
 
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
 import { toSegment } from '../../grammar/line.js';
@@ -9,7 +9,7 @@ import type { Category } from './rules.js';
 
 export interface RoadLine { points: Point2[]; category: Category; /** half the road's width */ half: number; /** its route, for addresses */ id?: string }
 
-const TOL = 1.5; // m: Clipper's offsets and rounding put outlines within millimetres; slack for arcs
+const TOL = 1.5; // m: Clipper's offsets and rounding put outlines within millimeters; slack for arcs
 
 export class RoadIndex {
   private cells = new Map<string, { a: Point2; b: Point2; road: RoadLine }[]>();
@@ -30,7 +30,7 @@ export class RoadIndex {
     }
   }
 
-  /** The road whose edge passes through p (within a metre and a half), nearest edge first. */
+  /** The road whose edge passes through p (within a meter and a half), nearest edge first. */
   at(p: Point2): RoadLine | null {
     const list = this.cells.get(`${Math.floor(p[0] / this.cell)},${Math.floor(p[1] / this.cell)}`);
     if (!list) return null;

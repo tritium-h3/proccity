@@ -64,7 +64,7 @@ export function locator(tree: RegionNode, names: DisplayNames | undefined): (p: 
     const city = names?.city ?? '';
     const strip = strips.get(key(p[0], p[1]))?.find(it => inside(it, p))?.node;
     // A street on a district border runs along its edge, where neither side may contain the
-    // centreline exactly: then a step to either side decides.
+    // centerline exactly: then a step to either side decides.
     const district = (districts.find(it => inside(it, p))
       ?? NUDGES.map(([dx, dz]): Point2 => [p[0] + dx, p[1] + dz]).map(q => districts.find(it => inside(it, q))).find(Boolean))?.node;
     let street: string | undefined;

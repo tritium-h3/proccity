@@ -1,5 +1,5 @@
 // Land cells: a Voronoi division of the land left after water carves the site. Cells are
-// the units the rule table classifies; same-kind neighbours later merge into regions.
+// the units the rule table classifies; same-kind neighbors later merge into regions.
 
 import { Delaunay } from 'd3-delaunay';
 import { createNoise2D } from 'simplex-noise';
@@ -14,8 +14,8 @@ export interface Cell {
   poly: Polygon;
   area: number;
   /** cells sharing an edge longer than about 1 m */
-  neighbours: number[];
-  /** shared edge length (m) with each neighbour, aligned with `neighbours` */
+  neighbors: number[];
+  /** shared edge length (m) with each neighbor, aligned with `neighbors` */
   edge: number[];
   /** every cell it touches at all, even at a single corner */
   adjacent: number[];
@@ -65,13 +65,13 @@ const touches = (poly: Polygon, water: MultiPolygon | null) =>
 const nearAtAll = (poly: Polygon, water: MultiPolygon | null) =>
   !!water && water.length > 0 && area(intersect(offsetPolygons([poly], 1), water)) > 1e-6;
 
-/** Split a (convex-ish) ring by a straight line through `centre` at `angle`. Returns both
+/** Split a (convex-ish) ring by a straight line through `center` at `angle`. Returns both
  *  pieces and the two new points with the edge each lies on, or null if the line doesn't
  *  cross exactly twice, lands within SNAP of a corner, or leaves a piece under 1 m². */
-function cutRing(ring: Point2[], centre: Point2, angle: number, snap: number):
+function cutRing(ring: Point2[], center: Point2, angle: number, snap: number):
   { a: Point2[]; b: Point2[]; tees: { t: Point2; from: Point2; to: Point2 }[] } | null {
   const dx = Math.cos(angle), dz = Math.sin(angle);
-  const side = ring.map(p => dx * (p[1] - centre[1]) - dz * (p[0] - centre[0]));
+  const side = ring.map(p => dx * (p[1] - center[1]) - dz * (p[0] - center[0]));
   if (side.some(v => v === 0)) return null;
   const cross: number[] = [];
   for (let i = 0; i < ring.length; i++) if ((side[i] > 0) !== (side[(i + 1) % ring.length] > 0)) cross.push(i);
@@ -123,7 +123,7 @@ export function buildCells(
   // Which box edges a point lies on (bit flags); corners are on two.
   const edgesOf = (p: Point2) => (Math.abs(p[0] - b.minX) < 1e-6 ? 1 : 0) | (Math.abs(p[0] - b.maxX) < 1e-6 ? 2 : 0)
     | (Math.abs(p[1] - b.minZ) < 1e-6 ? 4 : 0) | (Math.abs(p[1] - b.maxZ) < 1e-6 ? 8 : 0);
-  // Memoised per original corner, so every cell sharing it gets the same result (searching
+  // Memoized per original corner, so every cell sharing it gets the same result (searching
   // reps per visit could land two cells on different nearby reps).
   const snapped = new Map<string, Point2>();
   const addRep = (p: Point2) => {
@@ -183,7 +183,7 @@ export function buildCells(
   };
 
   // Cuts: split a share of cells by random straight lines (sometimes twice), giving wedges,
-  // triangles and slivers. Each cut point is inserted into the neighbouring outline too, so
+  // triangles and slivers. Each cut point is inserted into the neighboring outline too, so
   // shared edges keep matching vertices (no T-junctions).
   type RawCell = { ring: Point2[]; origin: number; seed: Point2 };
   const raw: RawCell[] = [];
@@ -199,8 +199,8 @@ export function buildCells(
   const tryCut = (rc: RawCell): RawCell[] | null => {
     const c = centroid(rc.ring);
     const r = Math.sqrt(area([[rc.ring]])) * 0.25;
-    const centre: Point2 = [c[0] + (rng() - 0.5) * r, c[1] + (rng() - 0.5) * r];
-    const res = cutRing(rc.ring, centre, rng() * Math.PI, SNAP);
+    const center: Point2 = [c[0] + (rng() - 0.5) * r, c[1] + (rng() - 0.5) * r];
+    const res = cutRing(rc.ring, center, rng() * Math.PI, SNAP);
     // A cut point within SNAP of any existing corner would make a micro-edge (and a
     // micro-cliff once heights differ): skip the cut. Accepted cut points become reps.
     if (!res || res.tees.some(t => nearRep(t.t))) return null;
@@ -230,7 +230,7 @@ export function buildCells(
     }
   }
 
-  // Slivers under 1 m² join the neighbour they share the most edge with (dropped if isolated).
+  // Slivers under 1 m² join the neighbor they share the most edge with (dropped if isolated).
   const bboxes = () => pieces.map(p => bounds([p.poly]));
   const near = (bb: ReturnType<typeof bounds>[], i: number, j: number) =>
     bb[i].minX <= bb[j].maxX + 2 && bb[j].minX <= bb[i].maxX + 2 && bb[i].minZ <= bb[j].maxZ + 2 && bb[j].minZ <= bb[i].maxZ + 2;
@@ -253,10 +253,10 @@ export function buildCells(
     pieces = pieces.filter((_, j) => j !== idx);
   }
 
-  // Neighbour graph by shared edge length. Only pieces of the same seed or of Delaunay-adjacent
+  // Neighbor graph by shared edge length. Only pieces of the same seed or of Delaunay-adjacent
   // seeds can touch, so only those pairs are measured (the all-pairs check dominated the stage).
   const bb = bboxes();
-  const neighbours: number[][] = pieces.map(() => []);
+  const neighbors: number[][] = pieces.map(() => []);
   const edges: number[][] = pieces.map(() => []);
   const adjacent: number[][] = pieces.map(() => []);
   const bySeed = new Map<number, number[]>();
@@ -273,11 +273,11 @@ export function buildCells(
       if (!near(bb, i, j)) continue;
       const len = shared([pieces[i].poly], [pieces[j].poly]);
       if (len > 0.02) { adjacent[i].push(j); adjacent[j].push(i); }
-      if (len > 1) { neighbours[i].push(j); neighbours[j].push(i); edges[i].push(len); edges[j].push(len); }
+      if (len > 1) { neighbors[i].push(j); neighbors[j].push(i); edges[i].push(len); edges[j].push(len); }
     }
   });
   // Corner contact also comes from shared vertices: snapping can join the corners of cells
-  // whose seeds aren't Delaunay neighbours, and that contact was missed (two ponds touched
+  // whose seeds aren't Delaunay neighbors, and that contact was missed (two ponds touched
   // at a corner).
   const atVertex = new Map<string, number[]>();
   pieces.forEach((p, i) => { for (const q of p.poly[0]) { const k = vkey(q); (atVertex.get(k) ?? atVertex.set(k, []).get(k)!).push(i); } });
@@ -291,7 +291,7 @@ export function buildCells(
 
   const inner = offsetPolygons(site, -1);
   const cells: Cell[] = pieces.map((p, id) => ({
-    id, seed: p.seed, poly: p.poly, area: p.area, neighbours: neighbours[id], edge: edges[id], adjacent: adjacent[id],
+    id, seed: p.seed, poly: p.poly, area: p.area, neighbors: neighbors[id], edge: edges[id], adjacent: adjacent[id],
     touchesSea: boxNear(bb[id], seaBox) && touches(p.poly, sea),
     touchesRiver: boxNear(bb[id], riverBox) && touches(p.poly, river),
     nearSea: boxNear(bb[id], seaBox) && nearAtAll(p.poly, sea),
@@ -312,7 +312,7 @@ export function buildCells(
   while (frontier.length) {
     const next: Cell[] = [];
     for (const c of frontier) {
-      for (const n of c.neighbours) {
+      for (const n of c.neighbors) {
         const o = cells[n];
         if (o.hop > c.hop + 1) { o.hop = c.hop + 1; o.nearest = c.nearest; next.push(o); }
         else if (o.hop === c.hop + 1 && c.nearest === 'sea' && o.nearest === 'river') o.nearest = 'sea';

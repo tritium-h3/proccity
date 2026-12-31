@@ -18,7 +18,7 @@ continuation can evaluate fixed candidates in the next piece. A junction registr
 
 - Spacing: arterial 0.75 × collector spacing, collector 0.75 × block length, local 0.5 × block
   depth, all from `targets(ctx)` of the piece being cut. Crossing tolerance: host half-width + 1 m.
-  `JUNCTION_COST` = 2 (metres of score per metre short). `ARTERIAL_COST` removed.
+  `JUNCTION_COST` = 2 (meters of score per meter short). `ARTERIAL_COST` removed.
 - Continuation: across C and L roads; across A only for collectors. Near end within half the
   road width + 1 m of the expected crossing point; turn < 30°. Collector continues as C where the
   piece allows, else L; L stays L.

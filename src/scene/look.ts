@@ -15,7 +15,7 @@ export function addLights(scene: THREE.Scene): { sun: THREE.DirectionalLight } {
   return { sun };
 }
 
-/** One material per model material: vertex coloured, flat shaded by the geometry. */
+/** One material per model material: vertex colored, flat shaded by the geometry. */
 export function modelMaterials(): Record<typeof MATERIALS[number], THREE.Material> {
   return {
     solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }),
@@ -26,7 +26,7 @@ export function modelMaterials(): Record<typeof MATERIALS[number], THREE.Materia
 
 /** A structure's model as one mesh per material it uses. */
 export function modelMeshes(m: Model, materials: Record<typeof MATERIALS[number], THREE.Material>): THREE.Mesh[] {
-  const colour = new THREE.Color();
+  const color = new THREE.Color();
   return MATERIALS.flatMap((name, k) => {
     const tris: number[] = [];
     for (let t = 0; t < m.materials.length; t++) if (m.materials[t] === k) tris.push(t);
@@ -34,8 +34,8 @@ export function modelMeshes(m: Model, materials: Record<typeof MATERIALS[number]
     const pos = new Float32Array(tris.length * 9), col = new Float32Array(tris.length * 9);
     tris.forEach((t, i) => {
       pos.set(m.positions.subarray(t * 9, t * 9 + 9), i * 9);
-      colour.setHex(m.colours[t]); // sRGB in, linear out
-      for (let v = 0; v < 3; v++) col.set([colour.r, colour.g, colour.b], i * 9 + v * 3);
+      color.setHex(m.colors[t]); // sRGB in, linear out
+      for (let v = 0; v < 3; v++) col.set([color.r, color.g, color.b], i * 9 + v * 3);
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));

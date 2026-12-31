@@ -41,7 +41,7 @@ describe('blocks stage', () => {
       developed++;
       expect(n.children.length, n.id).toBeGreaterThan(0);
       if (n.children.length > 1) divided++;
-      // 1 mm per metre of outline, as districts allow: Clipper rounds to the millimetre. Counted on
+      // 1 mm per meter of outline, as districts allow: Clipper rounds to the millimeter. Counted on
       // the children's outlines (each shared edge once): a hundred blocks' edges each round.
       const edges = (outline(n) + n.children.reduce((m, k) => m + outline(k), 0)) / 2;
       const tol = (edges * 1e-3) / area(n.geometry.footprint);

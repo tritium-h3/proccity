@@ -24,7 +24,7 @@ The owner's principles:
 - **Stems at the site stage.** The city draws a set of name stems from its seed. The Site panel
   shows them as editable chips: reroll all, remove one, type your own. They are saved with the city.
   Changing them renames everything below (regenerates from terrain, as size and seed do).
-- **Familiarity**, a site setting: how often a name borrows a stem from a neighbour or the city's
+- **Familiarity**, a site setting: how often a name borrows a stem from a neighbor or the city's
   stems, rather than drawing something unrelated. The default is fairly low, so unrelated names are
   the norm and shared stems stand out.
 - **Names spread:** a thing often borrows the stem of something it touches or depends on (flats
@@ -89,7 +89,7 @@ The owner: "Definitely 1. That's the obvious choice."
   Anglo list (the owner): drawn across the range of common US and Canadian surnames: Hispanic,
   African American, East, South and Southeast Asian, Irish, Italian, German, Polish, Jewish,
   Scandinavian, French, Arabic, Armenian and more, roughly in proportion to how common they are.
-- **Drawing a stem** for a thing, in order of chance: borrow from a related thing (neighbour,
+- **Drawing a stem** for a thing, in order of chance: borrow from a related thing (neighbor,
   container, destination), with probability rising with Familiarity; else one of the city's stems,
   less often; else **something unrelated**: a fresh word from a list or a describing word fitting the
   thing (High for hills, Sunny or Shady for a slope's aspect, Marsh beside water).
@@ -105,7 +105,7 @@ The owner: "Definitely 1. That's the obvious choice."
   form (-ton, -ville, -field, -burg, Stonebridge). A new city takes a generated name instead of
   "Untitled city"; renaming works as now. An existing city keeps its name.
 - **Terrain regions** (terrain stage): the form from the kind (Flats, Slope, Hill / Heights / Ridge
-  / Peak by height, Pond / Lake by size, River / Creek by width); the stem from a neighbour (shared
+  / Peak by height, Pond / Lake by size, River / Creek by width); the stem from a neighbor (shared
   border), the city's stems, a describing word (aspect, height, nearby water) or something unrelated.
   The river is named first, so the land beside it can borrow. Split pieces of one region (the
   necking in `split.ts`) may share a stem with compass or Upper/Lower prefixes.
@@ -119,14 +119,14 @@ The owner: "Definitely 1. That's the obvious choice."
   | Town business | X Crossing, X Junction, X Market |
   | Low urban | X Hill, X End, North X |
   | Urban | X Square, The X, X Side |
-  | Financial | Downtown, the X District, X Centre |
+  | Financial | Downtown, the X District, X Center |
   | Undeveloped | X Woods, X Common, X Reserve, X Fields |
 
-  The stem from the terrain region the district lies in, a neighbouring district, the city's stems,
+  The stem from the terrain region the district lies in, a neighboring district, the city's stems,
   or something unrelated. Districts sharing a stem get compass prefixes.
 - **Arterials** (arterials stage): the stage's road pieces are first **chained into routes**
   (pieces meeting end to end, or running straight on through a junction, turning under ~30°). A
-  route is named after where it leads: the district or region at its far end from the main centre
+  route is named after where it leads: the district or region at its far end from the main center
   (Mitchell Road), with forms Road, Avenue, Boulevard, Highway, Pike, Turnpike, Old X Road. Routes
   leaving the site may be numbered (Route 9, Highway 31). **A route keeps its name all the way
   along** (the owner: the Mitchell Highway goes to Mitchell Flats and is still the Mitchell Highway
@@ -149,7 +149,7 @@ The owner: "Definitely 1. That's the obvious choice."
 
 ### Addresses
 
-- Numbers count up along a route **from its end nearer the main centre** (the district with
+- Numbers count up along a route **from its end nearer the main center** (the district with
   `anchor: 'main'`). Odd numbers on the left, even on the right, going up.
 - **In town** (every type but Rural): 100 numbers per stretch between cross streets, so the first
   stretch holds 1–99, the next 100–199, and a lot's number within its hundred follows its position
@@ -192,7 +192,7 @@ The owner: "Definitely 1. That's the obvious choice."
 Vitest on the pure naming module: deterministic for a seed; variety (hundreds of distinct names
 from one kind's forms); the share of borrowed stems follows Familiarity; forms match kind and type;
 compass prefixes on shared stems; uniqueness; addresses (parity by side, increasing away from the
-main centre, hundreds by stretch in town, distance in Rural). Stage tests: every named kind gets a
+main center, hundreds by stretch in town, distance in Rural). Stage tests: every named kind gets a
 name in a 10 km city; geometry identical to before naming (node ids and footprints unchanged); every
 lot's address names a recorded route. Editor: a text override doesn't trigger regeneration.
 

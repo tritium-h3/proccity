@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { counting, numbersIn, stitch, type RouteGeom } from './addresses.js';
 
-// A street along x from 0 to 1000 m, cross streets at 200 and 450; the city centre west of it.
+// A street along x from 0 to 1000 m, cross streets at 200 and 450; the city center west of it.
 const town: RouteGeom = { id: 'r', points: [[0, 0], [1000, 0]], crossings: [200, 450], rural: false };
 const origin: [number, number] = [-500, 0];
 
@@ -40,7 +40,7 @@ describe('numbersIn', () => {
 describe('stitch', () => {
   it('orders a route\'s segments end to end, flipping as needed, across gaps', () => {
     const raw = stitch([[[300, 0], [500, 0]], [[0, 0], [100, 0]], [[280, 0], [120, 0]]]);
-    // Either direction is a route; addressOn orients it by the centre.
+    // Either direction is a route; addressOn orients it by the center.
     const line = raw[0][0] > raw[raw.length - 1][0] ? [...raw].reverse() : raw;
     expect(line[0]).toEqual([0, 0]);
     expect(line.at(-1)).toEqual([500, 0]);

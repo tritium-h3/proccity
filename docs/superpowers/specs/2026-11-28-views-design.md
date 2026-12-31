@@ -11,7 +11,7 @@ and let me imagine what it would be like to live in this city."
 
 The current view is an orbit camera, and it fails at both:
 
-- **Zoom is inconsistent.** OrbitControls circles one invisible point (set at the site's centre on
+- **Zoom is inconsistent.** OrbitControls circles one invisible point (set at the site's center on
   load) and stops 20 m from it. Each scroll step moves a fixed share of the distance to that point,
   so steps shrink to nothing near it. Panning moves the point in the screen's plane, leaving it
   floating over valleys or buried under hills, so how close you can get seems random.
@@ -22,7 +22,7 @@ The current view is an orbit camera, and it fails at both:
 ## Goals
 
 - **Three views**, each with its own controls:
-  - **Map:** straight down; drag to pan, scroll to zoom towards the cursor, smoothly at every height.
+  - **Map:** straight down; drag to pan, scroll to zoom toward the cursor, smoothly at every height.
   - **Fly:** a free camera over the city, from overhead to the horizon; never underground.
   - **Walk:** first person (FPS model: keyboard moves, mouse looks) at eye height, **held to the road
     network**.
@@ -35,14 +35,14 @@ The current view is an orbit camera, and it fails at both:
 - **Seams for later**, built now because they cost nothing extra:
   - the walking constraint is a separate rule on top of free movement, so it can be loosened
     (paths, open ground) without rewriting the walker;
-  - painting stays a pure function of footprints and colours, outside Three.js, the same rule the
+  - painting stays a pure function of footprints and colors, outside Three.js, the same rule the
     stages follow (an export to glTF is a theoretical future the owner wants kept possible).
 
 ## Non-goals
 
 - Buildings, or anything else standing on lots. **Nothing fakes a later stage** (the owner): lots
-  look as they do on the map, flat zone colours.
-- Road cross-sections (kerbs, sidewalks, lane markings): not designed yet, so roads stay flat
+  look as they do on the map, flat zone colors.
+- Road cross-sections (curbs, sidewalks, lane markings): not designed yet, so roads stay flat
   painted strips at their width.
 - Walking off roads; footpaths (parked); collisions other than the road edge.
 - Street names and signs (the naming topic, next).
@@ -61,28 +61,28 @@ The current view is an orbit camera, and it fails at both:
 
 ## Approaches considered (sharpness close up)
 
-1. **Cascade of painted tiles around the camera (chosen).** Nested square textures centred on the
+1. **Cascade of painted tiles around the camera (chosen).** Nested square textures centered on the
    camera, each twice the extent of the one inside it at the same pixel count, the outermost being
    today's whole-site texture. Repainted from the footprints in a worker as the camera moves.
-   Reuses `rasterise.ts`, adds no triangles, nothing laid on the ground to z-fight, and sharpens
+   Reuses `rasterize.ts`, adds no triangles, nothing laid on the ground to z-fight, and sharpens
    map and fly as well as walk. Costs repainting that has to keep pace with flying.
 2. **Real geometry near the camera.** Lots and streets as meshes draped on the ground, tiled.
-   Tens of thousands of polygons spent on flat colour, and z-fighting against the curved ground. The
+   Tens of thousands of polygons spent on flat color, and z-fighting against the curved ground. The
    right tool for buildings, which will get their own geometry layer.
 3. **Exact edges in the shader.** Each pixel looks up its lot in a GPU-side polygon index. Perfect
-   edges, no repainting, but the hardest to build and debug for flat colour.
+   edges, no repainting, but the hardest to build and debug for flat color.
 
-The owner had no strong intuition and took Claude's recommendation, 1, reasoning that flat colour is
+The owner had no strong intuition and took Claude's recommendation, 1, reasoning that flat color is
 a painting problem.
 
 For walking, the owner chose the FPS model over following streets and over both. For lots, flat zone
-colour over plausible ground (lawns, paving) and over placeholder boxes.
+color over plausible ground (lawns, paving) and over placeholder boxes.
 
 ## Design
 
 ### Views and switching
 
-A toolbar control picks **Map**, **Fly** or **Walk** (Walk greyed out until the city is generated
+A toolbar control picks **Map**, **Fly** or **Walk** (Walk grayed out until the city is generated
 through the last stage, with a tooltip saying why). Map and fly work at every stage, with picking,
 hover and selection as today. Fly is the default and opens framed as today's three-quarter view.
 
@@ -96,7 +96,7 @@ hover and selection as today. Fly is the default and opens framed as today's thr
 ### Map
 
 An orthographic camera looking straight down. Left drag pans (the ground point under the cursor stays
-under it); scroll zooms towards the cursor by a fixed factor per step, from the whole site down to
+under it); scroll zooms toward the cursor by a fixed factor per step, from the whole site down to
 about 20 m across. North stays up. The exaggeration slider still applies (it shows as shading).
 
 ### Fly
@@ -106,7 +106,7 @@ A perspective camera with its own controls, replacing OrbitControls:
 - **Look:** right drag turns and tilts the view in place.
 - **Pan:** left drag moves the camera over the ground, keeping the grabbed ground point under the
   cursor.
-- **Zoom:** scroll moves towards the ground point under the cursor, a share of the distance to
+- **Zoom:** scroll moves toward the ground point under the cursor, a share of the distance to
   *that point* (not to a hidden pivot), so it never stalls and always goes where you point. Over the
   sky it moves along the view direction by a share of the height.
 - **Keys:** WASD moves horizontally, Q/E down and up, at a speed proportional to height above the
@@ -133,19 +133,19 @@ A perspective camera with its own controls, replacing OrbitControls:
 
 ### The tile cascade
 
-- **Levels:** square textures centred on the camera's ground focus (the point under the camera in
-  map, the ground point at screen centre in fly, the walker in walk). The innermost is about
+- **Levels:** square textures centered on the camera's ground focus (the point under the camera in
+  map, the ground point at screen center in fly, the walker in walk). The innermost is about
   **0.1 m a pixel**; each level doubles in extent at the same pixel count (2048² as a starting point:
   205 m, 410 m, … until a level covers the site, which is today's whole-site texture). At 10 km
   that's about seven levels.
-- **Snapping:** each level's centre snaps to a grid of its own size / 8, so a level is repainted
+- **Snapping:** each level's center snaps to a grid of its own size / 8, so a level is repainted
   only when the focus crosses a grid line, and its pixels stay put (no shimmer).
 - **Which levels are live:** in map and fly, levels much finer than a screen pixel at the focus are
   skipped (nothing to gain). In walk, all are live.
 - **Painting:** in a **paint worker**. When a view is built, the worker receives the painted
-  footprints and colours once (the `polys` lists the tinted renderers build today), flattened into
+  footprints and colors once (the `polys` lists the tinted renderers build today), flattened into
   typed arrays, and indexes them by bounding box. Then each repaint is a window of
-  `rasterise(polys, minX, minZ, size, px)` (it already takes a window). Results come back as
+  `rasterize(polys, minX, minZ, size, px)` (it already takes a window). Results come back as
   transferred buffers. Newest request wins, as with generation.
 - **Shading:** the ground shader samples the finest level that contains the pixel's ground point
   and is ready, cross-fading to the next level over the outer eighth of each level so boundaries
@@ -179,7 +179,7 @@ the owner's eyes.
 - Whether to repaint whole levels or only newly exposed strips (toroidal update), if whole levels
   miss the 50 ms target.
 - How the walk constraint indexes the road network (road footprints are polygons in the tree;
-  `data.roads` and `data.streets` hold centrelines and widths).
+  `data.roads` and `data.streets` hold centerlines and widths).
 - Key bindings beyond those named, and the toolbar's look.
 
 ## Claude's calls, for the owner to check
@@ -187,7 +187,7 @@ the owner's eyes.
 - Walk speeds 2 and 8 m/s.
 - Haze ending around 3 km, hiding the site's edge from most places rather than adding anything
   beyond it.
-- Arterial ribbons dropped in favour of painted strips (bridge decks stay).
+- Arterial ribbons dropped in favor of painted strips (bridge decks stay).
 - Fly is the default view; map is north-up and orthographic.
 - Leaving walk drops you above and behind where you stood, in fly.
 
@@ -207,7 +207,7 @@ the owner's eyes.
 - **Frame rate** couldn't be measured meaningfully: headless Chrome renders in software (25 fps
   in both fly and walk). For the owner's eyes on real hardware.
 - **Smooth edges (the owner asked, after seeing it):** at eye level the 0.1 m pixels showed as
-  stair-steps along edges a few metres away. Levels are now painted 3×3 supersampled, colours
-  averaged by alpha (no dark fringe, no seam where footprints meet). `rasterise` fills spans as
+  stair-steps along edges a few meters away. Levels are now painted 3×3 supersampled, colors
+  averaged by alpha (no dark fringe, no seam where footprints meet). `rasterize` fills spans as
   32-bit words, which cut the innermost plain paint from ~32 ms to ~5 ms, so the supersampled level
   takes about 90 ms (4×4 cost about the same but allocates 67 MB a paint).

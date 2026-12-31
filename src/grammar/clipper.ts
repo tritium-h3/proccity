@@ -1,6 +1,6 @@
 // The one file that talks to the polygon library. Everything else works in
-// metres on MultiPolygons; Clipper works on integers, so coordinates are scaled
-// by SCALE (millimetre precision) at this boundary, which is what makes it robust.
+// meters on MultiPolygons; Clipper works on integers, so coordinates are scaled
+// by SCALE (millimeter precision) at this boundary, which is what makes it robust.
 //
 // Library: clipper2-ts. clipper2-js (the spec's first pick) was rejected after
 // testing: its PolyTree output always came back empty and insetting a plain
@@ -77,7 +77,7 @@ function holeProbes(hole: Ring): Point2[] {
 }
 
 function boolean(type: ClipType, a: Paths64, b: Paths64 | null): MultiPolygon {
-  // Keep in-line (collinear) vertices: terrain cells insert cut points into neighbouring
+  // Keep in-line (collinear) vertices: terrain cells insert cut points into neighboring
   // outlines so shared edges have matching vertices; dropping them would bring back
   // T-junctions (and cracks) in the merged ground mesh.
   const c = new Clipper64();
@@ -107,7 +107,7 @@ export function remaining(a: MultiPolygon, part: MultiPolygon): MultiPolygon {
   return best;
 }
 
-/** Grow (positive) or shrink (negative) polygons by `delta` metres, mitred corners. */
+/** Grow (positive) or shrink (negative) polygons by `delta` meters, mitred corners. */
 export function offsetPolygons(a: MultiPolygon, delta: number): MultiPolygon {
   const paths = Clipper.inflatePaths(toPaths(a), delta * SCALE, JoinType.Miter, EndType.Polygon);
   return boolean(ClipType.Union, paths, null);

@@ -65,7 +65,7 @@ export function rect(minX: number, minZ: number, maxX: number, maxZ: number): Mu
 }
 
 /** Douglas–Peucker: the fewest points of `line` (ends kept) such that every dropped point
- *  lies within `tolerance` metres of the simplified line. */
+ *  lies within `tolerance` meters of the simplified line. */
 export function simplifyLine(line: Point2[], tolerance: number): Point2[] {
   if (line.length <= 2) return line.slice();
   const keep = new Uint8Array(line.length);

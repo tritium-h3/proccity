@@ -24,7 +24,7 @@ const withSetting = (doc: CityDoc, key: string, value: number): CityDoc => ({ ..
 
 const anchorOverride: Override = {
   id: 'o1', stage: 'fake-grid', kind: 'cell', anchor: [10, 10],
-  settings: { colour: 'violet' }, createdAt: '2026-11-20T01:00:00.000Z',
+  settings: { color: 'violet' }, createdAt: '2026-11-20T01:00:00.000Z',
 };
 
 describe('generate', () => {
@@ -52,9 +52,9 @@ describe('generate', () => {
 
   it('rerolls a stage via its seedOffset', () => {
     const doc = baseDoc();
-    const colours = (d: CityDoc) => nodesOfKind(generate({ doc: d, fromStage: 0, stages: STAGES }).tree, 'cell').map(c => c.attrs.colour);
+    const colors = (d: CityDoc) => nodesOfKind(generate({ doc: d, fromStage: 0, stages: STAGES }).tree, 'cell').map(c => c.attrs.color);
     const rerolled = { ...doc, stages: doc.stages.map((s, i) => (i === 0 ? { ...s, seedOffset: 1 } : s)) };
-    expect(colours(rerolled)).not.toEqual(colours(doc));
+    expect(colors(rerolled)).not.toEqual(colors(doc));
   });
 
   it('stops at generatedThrough', () => {
@@ -64,10 +64,10 @@ describe('generate', () => {
 
   it('applies overrides, and children inherit them', () => {
     const r = generate({ doc: { ...baseDoc(), overrides: [anchorOverride] }, fromStage: 0, stages: STAGES });
-    const cell = nodesOfKind(r.tree, 'cell').find(c => c.attrs.colour === 'violet' && c.id === 'site/cell:3-3');
+    const cell = nodesOfKind(r.tree, 'cell').find(c => c.attrs.color === 'violet' && c.id === 'site/cell:3-3');
     expect(cell).toBeDefined();
     const strip = cell!.children[0];
-    expect(resolveAttr(ancestry(r.tree, strip.id), 'colour', {})).toBe('violet');
+    expect(resolveAttr(ancestry(r.tree, strip.id), 'color', {})).toBe('violet');
     expect(r.overrides).toEqual([anchorOverride]);
   });
 
@@ -126,7 +126,7 @@ describe('stage annotations (terrain plan Task 2)', () => {
 
   it('generates past regions from stages it no longer knows (old debug cities)', () => {
     const first = generate({ doc: baseDoc(), fromStage: 0, stages: STAGES });
-    const relabelled = JSON.parse(JSON.stringify(first.tree).replaceAll('"fake-split"', '"debug-split"')) as RegionNode;
-    expect(() => generate({ doc: { ...baseDoc(), tree: relabelled }, fromStage: 1, stages: STAGES })).not.toThrow();
+    const relabeled = JSON.parse(JSON.stringify(first.tree).replaceAll('"fake-split"', '"debug-split"')) as RegionNode;
+    expect(() => generate({ doc: { ...baseDoc(), tree: relabeled }, fromStage: 1, stages: STAGES })).not.toThrow();
   });
 });

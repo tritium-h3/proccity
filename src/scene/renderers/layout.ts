@@ -11,7 +11,7 @@ import type { Zone } from '../../stages/blocks/rules.js';
 import { BuildingDetail, type Look, type Stood } from '../buildings/detail.js';
 import type { Keyed } from '../paint/picture.js';
 import { addBridges } from './arterials.js';
-import { ZONE_COLOUR } from './blocks.js';
+import { ZONE_COLOR } from './blocks.js';
 import type { PickableMesh, RenderContext, StageRenderer } from './index.js';
 import { passOf, rgbaOf, tintedTerrain, touched, visit, type Paints, type Tinted } from './tint.js';
 import { groundUnder } from '../../stages/blocks/relief.js';
@@ -37,7 +37,7 @@ const paints = (n: RegionNode, above: readonly RegionNode[], barrier = 'barrier'
     case 'open': return n.stage === 'lots' ? paint(OPEN, ALPHA) : [];
     case 'block': return n.children.length ? [] : paint(UNZONED, ALPHA);
     // a lot the layout couldn't use keeps its zone's color
-    case 'lot': return n.children.length ? [] : paint(ZONE_COLOUR[zoneOf(above) as Zone] ?? UNZONED, ALPHA);
+    case 'lot': return n.children.length ? [] : paint(ZONE_COLOR[zoneOf(above) as Zone] ?? UNZONED, ALPHA);
     default: return n.stage === 'layout' && PIECE[n.kind] ? paint(PIECE[n.kind === 'barrier' ? barrier : n.kind], ALPHA) : [];
   }
 };
@@ -90,11 +90,11 @@ export function bandsByUse(b: RegionNode, zone: string): Bands {
 export function boxMesh(buildings: Stood[], heightAt: (x: number, z: number) => number): PickableMesh | null {
   if (!buildings.some(b => b.look.bands)) return null;
   const pos: number[] = [], col: number[] = [], starts: number[] = [], ids: string[] = [];
-  const colour = new THREE.Color();
+  const color = new THREE.Color();
   const tri = (a: V3, b: V3, c: V3, want: V3) => {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     const n: V3 = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    for (const p of n[0] * want[0] + n[1] * want[1] + n[2] * want[2] >= 0 ? [a, b, c] : [a, c, b]) { pos.push(...p); col.push(colour.r, colour.g, colour.b); }
+    for (const p of n[0] * want[0] + n[1] * want[1] + n[2] * want[2] >= 0 ? [a, b, c] : [a, c, b]) { pos.push(...p); col.push(color.r, color.g, color.b); }
   };
   const walls = (ring: Ring, lo: number, hi: number, outer: boolean) => {
     // Which way is out: by the ring's own orientation (x, z), whatever the source wrote.
@@ -117,7 +117,7 @@ export function boxMesh(buildings: Stood[], heightAt: (x: number, z: number) => 
       for (const band of look.bands) {
         const hi = band.to === null ? top : Math.min(top, floor + band.to);
         if (hi <= lo) continue;
-        colour.set(band.color);
+        color.set(band.color);
         for (const [outer, ...holes] of footprint) {
           if (!outer || outer.length < 3) continue;
           walls(outer, lo, hi, true);
@@ -125,7 +125,7 @@ export function boxMesh(buildings: Stood[], heightAt: (x: number, z: number) => 
         }
         lo = hi;
       }
-      colour.set(look.top).multiplyScalar(0.9);
+      color.set(look.top).multiplyScalar(0.9);
       for (const [outer, ...holes] of footprint) {
         if (!outer || outer.length < 3) continue;
         const all = [...outer, ...holes.flat()];

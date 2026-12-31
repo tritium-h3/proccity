@@ -1,12 +1,12 @@
 // Assigns district types like a puzzle. Anchors are placed first:
-//  - the main centre (densest type, by Growth);
-//  - minor centres (Town core);
-//  - Rural anchors far from every centre;
+//  - the main center (densest type, by Growth);
+//  - minor centers (Town core);
+//  - Rural anchors far from every center;
 //  - the user's pins;
 //  - hills (always Undeveloped).
 // Then the rest fills outward, nearest first. Each pick is random but must suit every placed
-// neighbour (the neighbour table), the terrain and the per-type budgets. It's weighted
-// towards the density expected from travel distance to the anchors.
+// neighbor (the neighbor table), the terrain and the per-type budgets. It's weighted
+// toward the density expected from travel distance to the anchors.
 //
 // A narrow Undeveloped patch (touching Undeveloped districts, merged) doesn't hide a jump:
 // the districts around it must obey the table with each other. If nothing fits, the district
@@ -15,14 +15,14 @@
 
 import type { DistrictGraph } from './graph.js';
 import { travelFrom } from './graph.js';
-import { allowedOn, budgets, mainCentreType, mayBorder, RANK, TYPES, type DistrictType, type TerrainKind } from './rules.js';
+import { allowedOn, budgets, mainCenterType, mayBorder, RANK, TYPES, type DistrictType, type TerrainKind } from './rules.js';
 
 export type AnchorRole = 'main' | 'minor' | 'rural';
 export interface FillInput {
   graph: DistrictGraph;
   terrain: TerrainKind[];
   area: number[];
-  /** higher = better main-centre site */
+  /** higher = better main-center site */
   siteScore: number[];
   growth: number;
   settlements: number;
@@ -38,11 +38,11 @@ export interface FillResult { types: DistrictType[]; anchor: (AnchorRole | null)
 // m of travel per rank of falling density: growth spreads the city (budgets still cap it).
 // A fixed 250 m gave a one-district core with a thin ring around it at any growth.
 const stepFor = (growth: number) => 200 + 500 * growth;
-// Denser than expected is penalised more steeply than sparser, so chains of legal steps
-// (Town core → Low urban → Urban) don't drift density upward far from any centre.
+// Denser than expected is penalized more steeply than sparser, so chains of legal steps
+// (Town core → Low urban → Urban) don't drift density upward far from any center.
 const SIGMA_UP = 0.6, SIGMA_DOWN = 1.2;
 const UNDEVELOPED_WEIGHT = 0.05;
-const MINOR_SPACING = 600; // m of travel between centres
+const MINOR_SPACING = 600; // m of travel between centers
 const RURAL_REACH = 500;   // near a Rural anchor, expect at most Suburban
 const TOP_SITES = 3;
 
@@ -50,7 +50,7 @@ const TOP_SITES = 3;
  *  would join), found over touching Undeveloped districts. */
 function patchOf(start: number, types: (DistrictType | null)[], g: DistrictGraph): number[] {
   const seen = new Set([start]), stack = [start];
-  while (stack.length) for (const n of g.neighbours[stack.pop()!]) {
+  while (stack.length) for (const n of g.neighbors[stack.pop()!]) {
     if (!seen.has(n) && types[n] === 'undeveloped') { seen.add(n); stack.push(n); }
   }
   return [...seen].sort((a, b) => a - b);
@@ -59,14 +59,14 @@ function patchOf(start: number, types: (DistrictType | null)[], g: DistrictGraph
 /** Placed, developed districts touching a patch. */
 function around(patch: number[], types: (DistrictType | null)[], g: DistrictGraph): number[] {
   const inside = new Set(patch), out = new Set<number>();
-  for (const p of patch) for (const n of g.neighbours[p]) if (!inside.has(n) && types[n] !== null && types[n] !== 'undeveloped') out.add(n);
+  for (const p of patch) for (const n of g.neighbors[p]) if (!inside.has(n) && types[n] !== null && types[n] !== 'undeveloped') out.add(n);
   return [...out].sort((a, b) => a - b);
 }
 
 export function tableViolations(types: DistrictType[], g: DistrictGraph, isWidePatch: (ids: number[]) => boolean): [number, number][] {
   const out = new Set<string>();
   const add = (a: number, b: number) => { if (!mayBorder(types[a], types[b])) out.add(a < b ? `${a},${b}` : `${b},${a}`); };
-  types.forEach((t, i) => { for (const j of g.neighbours[i]) if (j > i) add(i, j); });
+  types.forEach((t, i) => { for (const j of g.neighbors[i]) if (j > i) add(i, j); });
   const done = new Set<number>();
   types.forEach((t, i) => {
     if (t !== 'undeveloped' || done.has(i)) return;
@@ -112,7 +112,7 @@ export function assignTypes(inp: FillInput): FillResult {
       types[i] = was;
       return ok;
     }
-    for (const j of g.neighbours[i]) {
+    for (const j of g.neighbors[i]) {
       const tj = types[j];
       if (tj === null) continue;
       if (tj !== 'undeveloped') { if (!mayBorder(t, tj)) return false; continue; }
@@ -123,32 +123,32 @@ export function assignTypes(inp: FillInput): FillResult {
     return true;
   };
 
-  // Centres: anchors must suit what's already placed (pins), but sit outside the budgets.
+  // Centers: anchors must suit what's already placed (pins), but sit outside the budgets.
   const free = (i: number) => types[i] === null;
-  const centres: number[] = [];
-  const mainType = mainCentreType(inp.growth);
+  const centers: number[] = [];
+  const mainType = mainCenterType(inp.growth);
   const flats = [...Array(n).keys()].filter(i => free(i) && terrain[i] === 'flat' && fits(i, mainType, false)).sort((a, b) => inp.siteScore[b] - inp.siteScore[a] || a - b);
   const slopes = [...Array(n).keys()].filter(i => free(i) && terrain[i] === 'slope' && fits(i, 'town-core', false)).sort((a, b) => inp.siteScore[b] - inp.siteScore[a] || a - b);
   if (flats.length) {
     const main = flats[Math.floor(rng() * Math.min(TOP_SITES, flats.length))];
     fix(main, mainType, 'main');
-    centres.push(main);
+    centers.push(main);
   } else if (slopes.length) {
     fix(slopes[0], 'town-core', 'main');
-    centres.push(slopes[0]);
+    centers.push(slopes[0]);
   }
-  for (let m = 1; m < inp.settlements && centres.length; m++) {
-    const d = travelFrom(g, centres);
+  for (let m = 1; m < inp.settlements && centers.length; m++) {
+    const d = travelFrom(g, centers);
     const options = [...Array(n).keys()].filter(i => free(i) && terrain[i] !== 'hills' && d[i] >= MINOR_SPACING * unit && d[i] < Infinity && fits(i, 'town-core', false));
     if (!options.length) break;
     // Better sites are likelier, but any spaced-out one may grow a town.
     options.sort((a, b) => inp.siteScore[b] - inp.siteScore[a] || a - b);
     const pick = options[Math.floor(rng() ** 2 * options.length)];
     fix(pick, 'town-core', 'minor');
-    centres.push(pick);
+    centers.push(pick);
   }
 
-  // Rural anchors: as far from every centre as possible.
+  // Rural anchors: as far from every center as possible.
   const ruralOk = (i: number) => free(i) && fits(i, 'rural', false);
   const farthest = (from: number[]) => {
     const d = from.length ? travelFrom(g, from) : Array<number>(n).fill(0);
@@ -156,22 +156,22 @@ export function assignTypes(inp: FillInput): FillResult {
     for (let i = 0; i < n; i++) if (ruralOk(i) && (best < 0 || (d[i] === Infinity ? 1e12 : d[i]) > (d[best] === Infinity ? 1e12 : d[best]))) best = i;
     return { best, d };
   };
-  const r1 = farthest(centres);
+  const r1 = farthest(centers);
   const rural: number[] = [];
   if (r1.best >= 0) {
     fix(r1.best, 'rural', 'rural');
     rural.push(r1.best);
-    const r2 = farthest([...centres, r1.best]);
+    const r2 = farthest([...centers, r1.best]);
     if (r2.best >= 0 && r2.d[r2.best] >= 0.75 * Math.min(r1.d[r1.best], 1e12)) { fix(r2.best, 'rural', 'rural'); rural.push(r2.best); }
   }
 
-  // Expected rank from travel to each centre (falling with distance), held down near Rural anchors.
+  // Expected rank from travel to each center (falling with distance), held down near Rural anchors.
   const step = stepFor(inp.growth) * unit;
-  const fromCentre = centres.map(c => ({ rank: RANK[types[c]!], d: travelFrom(g, [c]) }));
+  const fromCenter = centers.map(c => ({ rank: RANK[types[c]!], d: travelFrom(g, [c]) }));
   const nearRural = rural.length ? travelFrom(g, rural) : Array<number>(n).fill(Infinity);
   const expected = (i: number) => {
     let e = 1;
-    for (const c of fromCentre) e = Math.max(e, c.rank - c.d[i] / step);
+    for (const c of fromCenter) e = Math.max(e, c.rank - c.d[i] / step);
     return nearRural[i] <= RURAL_REACH * unit ? Math.min(e, 2) : e;
   };
 

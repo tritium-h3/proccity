@@ -103,11 +103,11 @@
 **Files:** `src/scene/cityScene.ts`, `renderers/terrain.ts`, `renderers/arterials.ts`, a new `scene/heightSampler.ts` (pure) with a test.
 
 - [ ] **Camera:** `controls.maxDistance = 4.5·size`, `minDistance = size/1000`. Check the shadow camera bounds and resolution against the site size.
-- [ ] **Terrain shader:** the colour-jitter, misc and bump noise frequencies are divided by `size/2000`. So is the water bump.
-- [ ] **`heightSampler(surfaces, bounds, cell)`:** a bilinear sampler over the terrain surfaces, rasterised. Test: on a plane it matches to within 1e-6.
+- [ ] **Terrain shader:** the color-jitter, misc and bump noise frequencies are divided by `size/2000`. So is the water bump.
+- [ ] **`heightSampler(surfaces, bounds, cell)`:** a bilinear sampler over the terrain surfaces, rasterized. Test: on a plane it matches to within 1e-6.
 - [ ] **Arterial ribbons from `data.roads`:**
   - resample every 20 m, offset ±roadWidth/2 along the normal;
-  - y = sampled height + 1.5, a polygon offset, asphalt colour;
+  - y = sampled height + 1.5, a polygon offset, asphalt color;
   - remove roads from the tint texture (superblocks only, px 1024).
   - Count the triangles: about 2 per 20 m of road. Log them in dev builds.
 - [ ] Build, then take screenshots: districts and arterials at 30 km in the app.

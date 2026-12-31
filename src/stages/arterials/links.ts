@@ -125,8 +125,8 @@ export function chooseLinks(n: number, developed: boolean[], cands: LinkCand[], 
   }
 
   // 5. No district with exactly one link: an Undeveloped one (the road would only enter the
-  //    wilds to stop), or a developed one no link could save (an enclave with one neighbour; it
-  //    goes unlinked, reached later from its neighbour's roads). Dropping a link may make a new
+  //    wilds to stop), or a developed one no link could save (an enclave with one neighbor; it
+  //    goes unlinked, reached later from its neighbor's roads). Dropping a link may make a new
   //    leaf, which gets its chance at a second link first.
   for (let guard = 0; guard <= 2 * n; guard++) {
     const lone = [...chosen].find(i => [cands[i].a, cands[i].b].some(v => v < n && deg[v] === 1));

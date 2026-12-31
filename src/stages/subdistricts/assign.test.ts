@@ -24,7 +24,7 @@ describe('step assignment', () => {
     expect(r.steps).toEqual([1, 1, 1]);
     expect(r.openRefused).toBe(1);
   });
-  it('honours a pin to Undeveloped even when it cuts a neighbour off', () => {
+  it('honors a pin to Undeveloped even when it cuts a neighbor off', () => {
     const subs = [sub({}), sub({ arterial: false, pin: 0 }), sub({ arterial: false })];
     expect(assignSteps(subs, [[1], [0, 2], [1]], 1).steps).toEqual([1, 0, 1]);
   });

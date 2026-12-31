@@ -113,7 +113,7 @@ A raster over the site at about 10 m per cell, built from the terrain. Each cell
     The suggested penalty is `k × (1 − |cos θ|)`, where θ is the angle between the heading and
     the border normal. A road crossing the border at close to a right angle pays almost
     nothing.
-  - Inside a district, cost rises towards its edges (a gentle valley along its middle), so a
+  - Inside a district, cost rises toward its edges (a gentle valley along its middle), so a
     route that must cross a district goes through its middle.
 - **Existing arterials:** after each route is placed, cost rises within the minimum usable
   width of it, except where the new route joins, crosses or shares it (along the same border).
@@ -130,7 +130,7 @@ A raster over the site at about 10 m per cell, built from the terrain. Each cell
 ### 3. Hubs and the mesh
 
 - **Hubs:**
-  - the main centre and the minor town centres (district anchors from the districts stage);
+  - the main center and the minor town centers (district anchors from the districts stage);
   - the exits;
   - then Poisson-disk points over land at the arterial spacing. A hub must land on land, and
     not on ground steeper than Max grade where flatter land is near.
@@ -167,7 +167,7 @@ report it.
 
 ### 5. Smoothing
 
-- Each routed polyline is simplified (Douglas–Peucker, a few metres), then smoothed (Chaikin,
+- Each routed polyline is simplified (Douglas–Peucker, a few meters), then smoothed (Chaikin,
   `grammar/contour.ts`).
 - Then it's checked against the minimum curve radius. A tighter bend is eased by widening it
   locally, as far as the cost field allows. Where it can't be, it's counted in the stats.
@@ -202,7 +202,7 @@ The stage divides leaves, like every stage:
 - Ids follow the usual pattern: `<district id>/arterial:N`, `<district id>/superblock:N`,
   `site/river/bridge:N`.
 - **Stage data** on the site:
-  - the centreline of every road, as `data.roads`: a new `RegionData` field, a list of
+  - the centerline of every road, as `data.roads`: a new `RegionData` field, a list of
     `{ id, points: Point2[], exit: boolean }`. Later stages branch off it, and the renderer can
     draw from it.
   - stats: links, loops, exits, bridges, unreachable districts, sharp junctions, tight curves,
@@ -212,7 +212,7 @@ The stage divides leaves, like every stage:
 
 - `scene/renderers/arterials.ts` reuses the districts renderer's approach:
   - the terrain drawn with a baked tint;
-  - superblocks coloured by their district's type (inherited through `resolveAttr`);
+  - superblocks colored by their district's type (inherited through `resolveAttr`);
   - arterials baked into the same texture as dark asphalt. Roads add **no triangles** on
     land.
 - **Bridges** are real geometry: a deck strip from the road band over the river, at the
@@ -257,9 +257,9 @@ The owner: "maybe we want to expand everything. Let's keep that in our back pock
 
 ## Left to the builder
 
-- Exact cost weights, the grid resolution and the heading discretisation.
+- Exact cost weights, the grid resolution and the heading discretization.
 - The Poisson-disk method and the hub-nudging details.
 - How tight curves are eased.
 - Module layout under `stages/arterials/`. Suggested: `cost.ts`, `route.ts`, `hubs.ts`,
   `mesh.ts`, `smooth.ts`, `space.ts`, `stage.ts`.
-- The asphalt colour and the bridge's look.
+- The asphalt color and the bridge's look.

@@ -1,6 +1,6 @@
 // What the map can label, gathered once per city view: district names at a point well inside each
-// district, and road names along their centrelines (arterial routes, then streets). Pure: no DOM,
-// no Three.js. Only stages up to the one shown are labelled (no street names over the terrain).
+// district, and road names along their centerlines (arterial routes, then streets). Pure: no DOM,
+// no Three.js. Only stages up to the one shown are labeled (no street names over the terrain).
 
 import { walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
@@ -34,7 +34,7 @@ export function piece(points: Point2[]): LinePiece {
   return { points, along, box };
 }
 
-/** A point well inside a region (roughly the centre of its largest inscribed circle): a centroid
+/** A point well inside a region (roughly the center of its largest inscribed circle): a centroid
  *  can fall outside a curved district, or on its edge. A coarse grid search, then a finer one. */
 export function labelPoint(fp: MultiPolygon): Point2 {
   const b = bounds(fp);

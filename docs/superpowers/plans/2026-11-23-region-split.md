@@ -25,7 +25,7 @@
 - **A huge regionSize (100 ha) on a small site.** Nothing is split and output is unchanged. Covered in Task 2 (extremes test).
 - **A small regionSize (5 ha) at cellSize 250 (about 6 ha per cell).** No piece can reach 0.4 × target while splitting, but single cells still need handling. The loop must end; a one-cell group is never split. Covered in Task 1 (single-cell and tiny-target tests) and Task 2 (extremes).
 - **Touching flat pieces with different elevation attrs**, from averaging rounding. Pieces must report the parent's level exactly. Covered in Task 2.
-- **Wedge cells with zero-length or missing shared edges** (neighbours under 1 m are excluded). The graph may be disconnected inside a group. Splitting must treat the connected components it's given, never crash. Covered in Task 1 (disconnected test).
+- **Wedge cells with zero-length or missing shared edges** (neighbors under 1 m are excluded). The graph may be disconnected inside a group. Splitting must treat the connected components it's given, never crash. Covered in Task 1 (disconnected test).
 
 ---
 
@@ -36,10 +36,10 @@
 - Test: `src/stages/terrain/split.test.ts`
 
 **Interfaces:**
-- Produces: `export type GraphCell = { area: number; neighbours: number[]; edge: number[] }` (a structural subset of `Cell`).
+- Produces: `export type GraphCell = { area: number; neighbors: number[]; edge: number[] }` (a structural subset of `Cell`).
 - Produces: `export function splitGroup(members: number[], cells: GraphCell[], target: number): number[][]`. `target` is in m². It returns pieces as sorted cell-id arrays, in a deterministic order (by smallest id). A group not over 1.5 × target comes back as `[members sorted]`.
 
-- [ ] **Step 1: Write the failing tests** in `split.test.ts`, building graphs with a helper `gridGraph(w, h, cellArea=1e4, edgeLen=100, removed?: Set<number>)` (4-neighbour grid, ids `y*w+x`):
+- [ ] **Step 1: Write the failing tests** in `split.test.ts`, building graphs with a helper `gridGraph(w, h, cellArea=1e4, edgeLen=100, removed?: Set<number>)` (4-neighbor grid, ids `y*w+x`):
   - `cuts two blobs at the neck`: two 5×5 blocks joined by a 1-cell-wide, 2-long corridor, with the corridor's shared edges at 20 m. With target equal to 25 cells' area, expect 2 pieces, each containing one whole block. A corridor cell may go either side.
   - `leaves a group under 1.5 × target alone`: a 3×10 strip of 30 cells, target 25 cells → 1 piece.
   - `splits a big uniform block into pieces near the target`: a 10×10 block, target 25 cells → every piece is between 10 and 37.5 cells, the pieces partition the members, and each is connected (BFS within the piece).

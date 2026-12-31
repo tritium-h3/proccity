@@ -17,7 +17,7 @@ pieces), `loops.test.ts`, `stage.ts`, `stage.test.ts`, `CLAUDE.md`.
 - `cutPiece(road: Point2[], from: number, to: number): Point2[][]`: the road without that
   stretch (0–2 parts).
 - Tests: a square of four roads around one district is a local loop, and one around a 2×2 grid's
-  centre corner spans 4 districts; a strip strayed into isn't counted; junctions of a crossing
+  center corner spans 4 districts; a strip strayed into isn't counted; junctions of a crossing
   and a tee; cutting a middle piece gives two parts.
 
 ### Task 2: the stage

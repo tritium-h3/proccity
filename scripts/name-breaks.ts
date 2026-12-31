@@ -27,7 +27,7 @@ for (const seed of seeds) {
     const k = `${r.cat}|${r.name}`, e = byName.get(k) ?? { cat: r.cat, length: 0, pieces: 0 };
     e.length += len(r.points); e.pieces++; byName.set(k, e);
   }
-  for (const e of byName.values()) { add(`names:${e.cat}`); add(`metres:${e.cat}`, e.length); add(`pieces:${e.cat}`, e.pieces); }
+  for (const e of byName.values()) { add(`names:${e.cat}`); add(`meters:${e.cat}`, e.length); add(`pieces:${e.cat}`, e.pieces); }
 
   // Each piece end with its outward direction (over 40 m).
   type End = { r: Road; p: Point2; out: Point2 };
@@ -79,7 +79,7 @@ for (const seed of seeds) {
   }
 }
 const n = seeds.length;
-for (const c of ['A', 'C', 'L']) console.log(`${c}: ${Math.round(tally[`names:${c}`] / n)} names, ${Math.round(tally[`pieces:${c}`] / n)} pieces, mean ${Math.round(tally[`metres:${c}`] / tally[`names:${c}`])} m per name`);
+for (const c of ['A', 'C', 'L']) console.log(`${c}: ${Math.round(tally[`names:${c}`] / n)} names, ${Math.round(tally[`pieces:${c}`] / n)} pieces, mean ${Math.round(tally[`meters:${c}`] / tally[`names:${c}`])} m per name`);
 console.log('\nunpaired ends facing another name (per city):');
 for (const [k, v] of Object.entries(tally).filter(([k]) => k.startsWith('target') || k.startsWith('other')).sort()) console.log(`  ${k.padEnd(36)} ${(v / n).toFixed(1)}`);
 if (process.env.DETAIL) for (const [k, v] of Object.entries(tally).filter(([k]) => k.startsWith('break')).sort()) console.log(`  ${k.padEnd(36)} ${(v / n).toFixed(1)}`);

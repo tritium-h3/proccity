@@ -4,7 +4,7 @@
 
 ## Problem
 
-The owner: there's not enough difference in density between town centres and suburban or rural
+The owner: there's not enough difference in density between town centers and suburban or rural
 land, and every type has too many lots per block. A measurement of seeds 1–3 at 10 km
 (`scripts/density-report.ts`) confirmed it:
 

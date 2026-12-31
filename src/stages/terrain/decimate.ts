@@ -1,6 +1,6 @@
 // Post-compute simplification of a region's ground surface. Interior vertices are removed
-// one at a time while the surface stays within `tolerance` metres of the original: each
-// removal refills the hole with triangles over the vertex's neighbours, and is accepted
+// one at a time while the surface stays within `tolerance` meters of the original: each
+// removal refills the hole with triangles over the vertex's neighbors, and is accepted
 // only if the removed vertex AND every vertex removed earlier under those triangles still
 // lie within tolerance (so errors can't pile up). Boundary vertices are never removed, so
 // regions still share every vertex along their edges (no T-junctions, no cracks).
@@ -12,7 +12,7 @@ type Tri = [number, number, number];
 const cross = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
 
 /** Ear clipping that keeps every vertex (earcut drops in-line ones, which here would be
- *  vertices shared with a neighbouring region). Ring is CCW; returns null if stuck. */
+ *  vertices shared with a neighboring region). Ring is CCW; returns null if stuck. */
 function clipEars(ring: number[], P: number[][]): Tri[] | null {
   const r = ring.slice(), out: Tri[] = [];
   let guard = r.length * r.length + 10;
@@ -50,7 +50,7 @@ function heightIn(t: Tri, P: number[][], x: number, z: number): number | null {
   return u * a[2] + v * b[2] + (1 - u - v) * c[2];
 }
 
-/** Simplify `g` within `tolerance` metres. `keep` names extra points (as "x,z") never to remove. */
+/** Simplify `g` within `tolerance` meters. `keep` names extra points (as "x,z") never to remove. */
 export function decimate(g: GroundSurface, tolerance: number, keep: Set<string> = new Set()): GroundSurface {
   const P = g.points;
   const tris: (Tri | null)[] = g.triangles.map(t => [...t] as Tri);
@@ -71,7 +71,7 @@ export function decimate(g: GroundSurface, tolerance: number, keep: Set<string> 
   const tryRemove = (v: number): boolean => {
     const fan = [...at[v]];
     if (fan.length < 3) return false;
-    // Ordered ring of neighbours, anticlockwise around v.
+    // Ordered ring of neighbors, anticlockwise around v.
     const next = new Map<number, number>();
     for (const ti of fan) {
       const t = tris[ti]!, k = t.indexOf(v);
@@ -91,7 +91,7 @@ export function decimate(g: GroundSurface, tolerance: number, keep: Set<string> 
     if (!fill) return false;
     // Between vertices too: the old and new surfaces can differ most inside a triangle (a
     // fill bridging a valley, e.g. bank to bank over a river bed), so compare them at each new
-    // triangle's centre and at the midpoints of its internal edges.
+    // triangle's center and at the midpoints of its internal edges.
     const ringSet = new Set(ring);
     const oldAt = (x: number, z: number) => {
       for (const ti of fan) { const h = heightIn(tris[ti]!, P, x, z); if (h !== null) return h; }

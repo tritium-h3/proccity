@@ -63,7 +63,7 @@ export function buildChunk(items: (BuildItem | FenceItem)[], detail: Detail): Bu
         // (as each bay draws it: merged, a long fence couldn't bend)
         const { raw } = derive('barrier', { footprint: [], context: { sides: [], entrances: [] }, shape, height: BARRIER_HEIGHT, plinth: SUNK, given: it.given, decisions: it.decisions, detail });
         out.solid[0].push(...bentTo(raw.positions, shape, ground));
-        for (const hex of raw.colours) { const c = rgb(hex); out.solid[1].push(...c, ...c, ...c); }
+        for (const hex of raw.colors) { const c = rgb(hex); out.solid[1].push(...c, ...c, ...c); }
       } catch (e) { if (!(e instanceof Refusal)) throw e; failed++; }
       continue;
     }
@@ -75,14 +75,14 @@ export function buildChunk(items: (BuildItem | FenceItem)[], detail: Detail): Bu
       try { model = derive('massing', { ...input, decisions: {} }).model; } catch { continue; }
     }
     const [ox, oz] = it.origin, y0 = it.floor;
-    const { positions: p, colours, materials } = model;
-    for (let t = 0; t < colours.length; t++) {
-      const [pos, col] = materials[t] === 1 ? out.glass : out.solid, c = rgb(colours[t]);
+    const { positions: p, colors, materials } = model;
+    for (let t = 0; t < colors.length; t++) {
+      const [pos, col] = materials[t] === 1 ? out.glass : out.solid, c = rgb(colors[t]);
       for (let v = 0; v < 3; v++) { const k = t * 9 + v * 3; pos.push(p[k] + ox, p[k + 1] + y0, p[k + 2] + oz); col.push(...c); }
     }
     const f = model.facades;
-    if (f) for (let q = 0; q < f.colours.length; q++) {
-      const c = rgb(f.colours[q]);
+    if (f) for (let q = 0; q < f.colors.length; q++) {
+      const c = rgb(f.colors[q]);
       for (let v = 0; v < 6; v++) {
         const k = q * 18 + v * 3, j = q * 48 + v * 8;
         out.facade[0].push(f.positions[k] + ox, f.positions[k + 1] + y0, f.positions[k + 2] + oz);

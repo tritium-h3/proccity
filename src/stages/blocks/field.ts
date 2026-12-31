@@ -2,7 +2,7 @@
 // Dense districts keep the planned direction (a grid off the superblock's long side); sparse ones
 // swing to whichever contour family (along the contour, or straight up it) is nearer the plan,
 // more so the steeper the ground. Then, where the line is steeper than the Max grade: a small turn
-// towards the contour (up to `MAX_BEND`) keeps it under; past that it snaps to the nearer contour
+// toward the contour (up to `MAX_BEND`) keeps it under; past that it snaps to the nearer contour
 // family instead. Turning further only made oblique slivers on hillsides; snapping keeps blocks
 // square, with short steep cross streets, which the grade cost then weighs (divide.ts).
 

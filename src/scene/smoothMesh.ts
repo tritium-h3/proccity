@@ -2,13 +2,13 @@
 // Plain arrays, no Three.js, so it's testable:
 //  - faceNormals / smoothNormals: area-weighted vertex normals, then Laplacian-smoothed over
 //    the mesh so light rolls over creases instead of breaking at them
-//  - phongSubdivide: split edges at their midpoints, lifted towards the curved surface implied
+//  - phongSubdivide: split edges at their midpoints, lifted toward the curved surface implied
 //    by their endpoints' normals (Phong tessellation), in y only and by at most maxDy, and
 //    left straight on edges touching water so banks can't sink. With minDy, only edges whose
 //    midpoint would move at least that much are split (and never at water); each triangle is
-//    cut to match its split edges, so neighbours agree and there are no cracks
+//    cut to match its split edges, so neighbors agree and there are no cracks
 
-/** Area-weighted vertex normals (unnormalised face normals summed per vertex), normalised. */
+/** Area-weighted vertex normals (unnormalized face normals summed per vertex), normalized. */
 export function faceNormals(pos: number[], tris: number[]): Float32Array {
   const n = new Float32Array(pos.length);
   for (let t = 0; t < tris.length; t += 3) {
@@ -19,10 +19,10 @@ export function faceNormals(pos: number[], tris: number[]): Float32Array {
     if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; } // terrain faces up
     for (const v of [a, b, c]) { n[v * 3] += nx; n[v * 3 + 1] += ny; n[v * 3 + 2] += nz; }
   }
-  return normalise(n);
+  return normalize(n);
 }
 
-function normalise(n: Float32Array): Float32Array {
+function normalize(n: Float32Array): Float32Array {
   for (let i = 0; i < n.length; i += 3) {
     const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1;
     n[i] /= l; n[i + 1] /= l; n[i + 2] /= l;
@@ -30,7 +30,7 @@ function normalise(n: Float32Array): Float32Array {
   return n;
 }
 
-/** Average each vertex normal with its mesh neighbours', `iterations` times. */
+/** Average each vertex normal with its mesh neighbors', `iterations` times. */
 export function smoothNormals(pos: number[], tris: number[], normals: Float32Array, iterations: number): Float32Array {
   const count = pos.length / 3;
   const nbrs: Set<number>[] = Array.from({ length: count }, () => new Set());
@@ -46,7 +46,7 @@ export function smoothNormals(pos: number[], tris: number[], normals: Float32Arr
       for (const u of nbrs[v]) { x += n[u * 3]; y += n[u * 3 + 1]; z += n[u * 3 + 2]; }
       next[v * 3] = x; next[v * 3 + 1] = y; next[v * 3 + 2] = z;
     }
-    n = normalise(next);
+    n = normalize(next);
   }
   return n;
 }

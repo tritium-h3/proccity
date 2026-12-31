@@ -244,12 +244,12 @@ export function shapeFrame(s: Shape, i: number): { F: Frame; L: number } {
 }
 
 /** A shape's polygon as a closed prism from `low` to `high` (its own, by default). */
-export function prism(m: ModelBuilder, s: Shape, colour: number, material: Material = 'solid', low = s.low, high = s.high) {
+export function prism(m: ModelBuilder, s: Shape, color: number, material: Material = 'solid', low = s.low, high = s.high) {
   if (isEmpty(s)) return;
   const b = s.poly.map(p => [p[0], low, p[1]] as [number, number, number]), t = s.poly.map(p => [p[0], high, p[1]] as [number, number, number]);
   const faces = [b, t];
   for (let i = 0; i < b.length; i++) { const j = (i + 1) % b.length; faces.push([b[i], b[j], t[j], t[i]]); }
-  m.shell(faces, colour, material);
+  m.shell(faces, color, material);
 }
 
 /** The area two convex polygons share. */

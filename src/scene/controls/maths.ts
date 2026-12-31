@@ -1,5 +1,5 @@
 // Camera maths kept apart from Three.js so it can be tested: where a view ray meets the ground,
-// zooming towards a point, keeping above the ground.
+// zooming toward a point, keeping above the ground.
 
 export type Vec3 = [number, number, number];
 export type GroundAt = (x: number, z: number) => number;
@@ -26,7 +26,7 @@ export function rayGround(origin: Vec3, dir: Vec3, groundAt: GroundAt, maxDist: 
   return null;
 }
 
-/** Move `factor` of the way towards `target` (negative backs away), never closer than `minDist`. */
+/** Move `factor` of the way toward `target` (negative backs away), never closer than `minDist`. */
 export function zoomToward(cam: Vec3, target: Vec3, factor: number, minDist: number): Vec3 {
   const d: Vec3 = [target[0] - cam[0], target[1] - cam[1], target[2] - cam[2]];
   const len = Math.hypot(...d);

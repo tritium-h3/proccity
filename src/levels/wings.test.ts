@@ -10,7 +10,7 @@ import { ModelBuilder } from './mesh.js';
 import { closedAndOutward, drawsWithin, firstHit, looksDifferent, tiling, tJunctions } from './testing.js';
 import type { Decision, Entrance, Level, Model, P2, Shape, Side, WingPlan } from './types.js';
 
-/** A box in footprint order: side 0 at +z (the front), running towards +x. */
+/** A box in footprint order: side 0 at +z (the front), running toward +x. */
 const box = (x0: number, x1: number, z0: number, z1: number): Shape => ({
   poly: [[x0, z1], [x1, z1], [x1, z0], [x0, z0]], low: 0, high: 3,
   sides: [0, 1, 2, 3].map((i): Side => ({ facing: i ? 'neighbor' : 'street-L', distance: 5, entrances: [] })),

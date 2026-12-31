@@ -81,7 +81,7 @@ export const mid = (a: P2, b: P2): P2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 export const sideLength = (fp: Footprint, i: number) => len(fp[i % fp.length], fp[(i + 1) % fp.length]);
 
 /** A parallelogram, `width` along side 0 (at +z) and `depth` back from it, its rear
- *  shifted sideways so two corners are 90 + skew° and two 90 − skew°. Centred on the origin. */
+ *  shifted sideways so two corners are 90 + skew° and two 90 − skew°. Centered on the origin. */
 export function sampleFootprint(width: number, depth: number, skew = 0): Footprint {
   const s = depth * Math.tan((skew * Math.PI) / 180) / 2, w = width / 2, d = depth / 2;
   return [[-w - s, d], [w - s, d], [w + s, -d], [-w + s, -d]];

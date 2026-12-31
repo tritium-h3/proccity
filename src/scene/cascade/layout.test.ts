@@ -19,7 +19,7 @@ describe('place', () => {
     expect(place(102.4, [5, 5])).toEqual(place(102.4, [6, 5]));
     expect(place(102.4, [20, 5])).not.toEqual(place(102.4, [5, 5]));
   });
-  it('keeps the focus near the centre', () => {
+  it('keeps the focus near the center', () => {
     for (const f of [[0, 0], [123.4, -987.6], [-5000, 31]] as [number, number][]) {
       const p = place(204.8, f);
       expect(Math.abs(p.minX + p.size / 2 - f[0])).toBeLessThanOrEqual(204.8 / 8);

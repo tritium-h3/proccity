@@ -1,5 +1,5 @@
 // Addresses: a lot's number on the route it fronts. Numbers count up from the route's end nearer the
-// main centre, odd on one side and even on the other. In town each stretch between cross streets
+// main center, odd on one side and even on the other. In town each stretch between cross streets
 // gets its own hundred (1–99, 100–199, …); in the countryside numbers go by distance, about one per
 // 5 m (4410 Mitchell Road is some 11 km out).
 

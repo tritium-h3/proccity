@@ -31,7 +31,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
 
 app.use(createWebHandler(path.resolve('dist')));
 
-// Express recognises error handlers by their arity of four. Never echo a 5xx message: it
+// Express recognizes error handlers by their arity of four. Never echo a 5xx message: it
 // can name server paths.
 app.use((err: Error & { status?: number }, _req: Request, res: Response, next: NextFunction) => {
   console.error(err);

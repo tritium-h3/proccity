@@ -40,7 +40,7 @@ The renderer bakes superblocks (by district type) and roads into the tint textur
 - **District borders are corridors:**
   - cost × 0.5 within roadWidth/2 of a border;
   - a parallel penalty `k(1 − |cos θ|)` from roadWidth/2 to 40 m;
-  - a gentle rise towards district edges inside districts.
+  - a gentle rise toward district edges inside districts.
 - **Existing roads** raise cost within usableWidth, except at joins, crossings and shared corridors. Updates are incremental.
 - **Exits** are degree-1, outside the Delaunay mesh. Each leaves the site perpendicular to the boundary over land, and joins the nearest hub or arterial.
 - **Sliver:** a piece that doesn't survive an inward offset of usableWidth/2, or is under 0.25 × its district's area.
@@ -61,7 +61,7 @@ The renderer bakes superblocks (by district type) and roads into the tint textur
 - **Very steep site** (relief 400, hilliness 1): routes still complete, and `overGrade` is reported, not infinite cost. → Task 2 test (cost finite at any grade), Task 5 extremes.
 - **A district enclosed by water or unreachable:** counted in `unreachable`, no throw. → Task 5 test with a pond-island synthetic check, or rely on stats.
 - **Exits when most of the boundary is sea:** exits are placed only on land boundary. If there's less land edge than exits need, place fewer and count them. → Task 3 test.
-- **Spacing 1500 on a 2 km site:** few hubs (possibly just the centres plus exits), still connected, and every district touched via spurs. → Task 5 extremes.
+- **Spacing 1500 on a 2 km site:** few hubs (possibly just the centers plus exits), still connected, and every district touched via spurs. → Task 5 extremes.
 
 ---
 
@@ -91,11 +91,11 @@ export interface GridInput {
 }
 export function buildGrid(inp: GridInput, cell: number): Grid;
 export interface CostParams { maxGrade: number; roadWidth: number; usableWidth: number }
-/** Cost of stepping from cell a to neighbour b with heading h (rad); Infinity only for BLOCKED. */
+/** Cost of stepping from cell a to neighbor b with heading h (rad); Infinity only for BLOCKED. */
 export function stepCost(g: Grid, a: number, b: number, heading: number, p: CostParams): number;
 export function markRoad(g: Grid, line: Point2[]): void;   // incremental update of g.road
 export const cellOf: (g: Grid, x: number, z: number) => number;
-export const centreOf: (g: Grid, i: number) => Point2;
+export const centerOf: (g: Grid, i: number) => Point2;
 ```
 
 - [ ] **Step 1: Failing tests** on synthetic `GridInput`s (flat or tilted planes, rectangles):
@@ -136,7 +136,7 @@ export const centreOf: (g: Grid, i: number) => Point2;
 
 ```ts
 export interface RouteOpts { params: CostParams; turnPenalty?: number; startHeading?: number; goal: { cell: number } | { touches: (cell: number) => boolean } }
-export function route(g: Grid, start: Point2, opts: RouteOpts): Point2[] | null;  // cell centres, start → goal
+export function route(g: Grid, start: Point2, opts: RouteOpts): Point2[] | null;  // cell centers, start → goal
 ```
 
 - [ ] **Step 1: Failing tests:**
@@ -149,7 +149,7 @@ export function route(g: Grid, start: Point2, opts: RouteOpts): Point2[] | null;
   - Deterministic.
 - [ ] **Step 2:** Run; FAIL.
 - [ ] **Step 3: Implement.**
-  - The state is (cell, heading 0–15). Moves are the 16 directions (8 neighbours plus 8 knight moves).
+  - The state is (cell, heading 0–15). Moves are the 16 directions (8 neighbors plus 8 knight moves).
   - A heading change is allowed only up to ±2 sectors, with a turn penalty of `turnPenalty × |Δ|` (default 0.15 × step length).
   - Use a binary heap, with Euclidean distance × min cost (0.5) as the heuristic.
   - Return the path with collinear cells removed.
@@ -284,13 +284,13 @@ export function slivers(district: MultiPolygon, roads: MultiPolygon, usableWidth
 
 - [ ] **Step 1: Implement.**
   - The arterials renderer:
-    - superblocks get their district's colour (look up the parent district's `type`);
+    - superblocks get their district's color (look up the parent district's `type`);
     - arterial pieces get asphalt `#3a3a3e` at alpha 0.95;
     - `buildTerrain` with the tint;
-    - bridge decks are meshes: each bridge footprint triangulated with `flatSurface`, at max(ground along its edge) + 1 m, colour `#55555a`;
+    - bridge decks are meshes: each bridge footprint triangulated with `flatSurface`, at max(ground along its edge) + 1 m, color `#55555a`;
     - picking over superblocks, arterials and bridges;
     - texture disposal via `userData.dispose`.
-  - Refactor the districts renderer onto the shared helper. Rasterise only the polygon's row range (deferred minor from districts).
+  - Refactor the districts renderer onto the shared helper. Rasterize only the polygon's row range (deferred minor from districts).
 - [ ] **Step 2:** `npm run typecheck && npx oxlint src && npm test && npm run build`.
 - [ ] **Step 3: Visual check.**
   - Plan-view SVGs: seeds 1–3; spacing 400/700/1200; redundancy 0/0.6.

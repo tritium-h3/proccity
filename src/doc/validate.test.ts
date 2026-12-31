@@ -63,7 +63,7 @@ describe('parseCityDoc ground surfaces', () => {
 });
 
 describe('parseCityDoc roads', () => {
-  it('accepts road centrelines', () => {
+  it('accepts road centerlines', () => {
     const d = doc();
     d.tree.data = { roads: [{ id: 'r0', points: [[0, 0], [10, 5]], exit: false }] };
     expect(parseCityDoc(JSON.parse(JSON.stringify(d))).tree.data?.roads).toHaveLength(1);

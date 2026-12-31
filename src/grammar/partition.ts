@@ -1,5 +1,5 @@
 // Checks the subtractive invariant: children partition their parent volume.
-// Works in height bands (metres above ground): between consecutive height
+// Works in height bands (meters above ground): between consecutive height
 // breakpoints, the children present must tile the parent's footprint exactly
 // (no gap, no overlap, no spill). Covers footprint splits, vertical splits and mixes.
 

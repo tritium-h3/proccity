@@ -1,6 +1,6 @@
 # Templates and the bench — design
 
-Step 1 of 5 towards buildings, agreed with the owner on 2026-12-04. The steps:
+Step 1 of 5 toward buildings, agreed with the owner on 2026-12-04. The steps:
 
 1. **Templates and the bench** (this spec): the template contract, a registry, and a page to see
    templates on their own. No city changes.
@@ -15,7 +15,7 @@ includes the footprint and the side roles now, even though nothing in the city u
 
 ## Why
 
-A one-off demo (a standalone four-over-one, 2026-12-04) showed that buildings can be modelled
+A one-off demo (a standalone four-over-one, 2026-12-04) showed that buildings can be modeled
 procedurally, and that what made it work was a fast loop: change, look, fix. The city takes
 seconds to generate and buildings are a small part of a big view, so that loop needs a page that
 shows **one template on its own**. Every later step leans on it.
@@ -51,7 +51,7 @@ laid out on the lot in one stage and built in the next.
     UI is built from it as the stage panel is.
   - `validate(params, footprint)`: a reason the combination can't be built (a roof too steep for the
     footprint's width), or null.
-  - `build(input)` → a **model**: flat arrays of triangles with a colour and a material each (`solid`,
+  - `build(input)` → a **model**: flat arrays of triangles with a color and a material each (`solid`,
     `glass`, `clear`). The input is the footprint, the side roles, the parameters, and a `plinth`
     depth (see below). No random stream: there is none to give it.
 - **A description type** that later stages store: `{ template, version, params, footprint, sides }`.
@@ -60,17 +60,17 @@ laid out on the lot in one stage and built in the next.
 - **A registry** of templates by id.
 - **Three first templates:**
   - `massing`: the footprint extruded to a height, with a flat roof. Every structure type in steps 2–3
-    can be drawn with it before it has a model of its own. Parameters: height, colour.
+    can be drawn with it before it has a model of its own. Parameters: height, color.
   - `gable-house`: walls and a gable roof. It's the first template that isn't a box, and it proves
-    roofs on a skewed footprint. Parameters: storeys (1–3), storey height, roof pitch, ridge along or
-    across the front, eave overhang, wall and roof colours.
+    roofs on a skewed footprint. Parameters: stories (1–3), story height, roof pitch, ridge along or
+    across the front, eave overhang, wall and roof colors.
   - `barrier`: a fence or a hedge on a thin footprint. Parameters: kind, height.
 - **The bench**: a page of the app, `bench.html`, built and served like the rest (never `vite dev`).
   - Choose a template. Its parameters appear in a panel built from the schema; edits show at once.
   - The footprint has its own controls: width, depth, skew (up to 5°), and the role of each side. It
     stands on a sample lot, with a road drawn along each front or approach side, so roles are visible.
   - A plinth slider, to see how a template meets sloping ground.
-  - **Variants**: a grid of twelve draws from the parameter ranges, each labelled with its values.
+  - **Variants**: a grid of twelve draws from the parameter ranges, each labeled with its values.
     Draws that fail `validate` are skipped and counted. Clicking one takes it to the editor. The bench
     makes the draws; templates never see randomness.
   - Triangle count and build time for the shown model.
@@ -102,7 +102,7 @@ laid out on the lot in one stage and built in the next.
 
 ### Footprint and frame
 
-A footprint is four corners in metres, in the lot's local plane, in order round the outside, with
+A footprint is four corners in meters, in the lot's local plane, in order round the outside, with
 `sides[i]` the role of the side from corner `i` to `i+1`. Templates work in **side frames**, as the
 demo did: along a side (`u`, left to right seen from outside), up (`v`), and outwards (`d`), with the
 outward normal derived from the side's direction. Every face is emitted with an outward hint and
@@ -131,7 +131,7 @@ nothing is saved yet.
 
 ### Model format
 
-`{ positions: Float32Array, colours: Uint32Array (sRGB per triangle), materials: Uint8Array (per
+`{ positions: Float32Array, colors: Uint32Array (sRGB per triangle), materials: Uint8Array (per
 triangle) }`, built by a small mesh builder shared by templates. The renderer turns it into one
 `BufferGeometry` per material. Flat arrays keep step 4's job (thousands of models) cheap and
 transferable from a worker.

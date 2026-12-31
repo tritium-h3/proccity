@@ -1,7 +1,7 @@
 // Water layout (terrain v2): the sea and river carve the site first. Land cells are cut from
 // what's left (cells.ts). The coast is gentle: raggedness is the shader's job.
 //
-// Geometry is built in a local frame where the sea lies towards +v (local "south") and
+// Geometry is built in a local frame where the sea lies toward +v (local "south") and
 // rotated into world space, so one code path serves all four shores.
 
 import { createNoise2D } from 'simplex-noise';
@@ -27,7 +27,7 @@ const MEANDER = 0.5;
 
 const COAST_INSET = 0.2;
 
-/** Rotations (no reflections) from the local frame, sea towards +v, into world (x, z). */
+/** Rotations (no reflections) from the local frame, sea toward +v, into world (x, z). */
 const TO_WORLD: Record<Exclude<Shore, 'none'>, (p: Point2) => Point2> = {
   south: ([u, v]) => [u, v],
   north: ([u, v]) => [-u, -v],

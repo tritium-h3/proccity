@@ -1,7 +1,7 @@
 // Draws terrain v2: one ground mesh from every region's stored triangulation, plus water
 // surfaces. All fine detail is cosmetic and lives in a TSL node material (works on both
 // the WebGPU and WebGL 2 backends):
-//  - colour by region kind, blended with noise so region edges look ragged, not straight
+//  - color by region kind, blended with noise so region edges look ragged, not straight
 //  - micro-relief: noise bump, plus up to ±NOISE_MAX vertex displacement
 //  - a ragged wet-sand band near sea level, so the simple coastline reads as rough
 // Per-pixel noise is read from a baked seamless tile (noiseTile.ts), a few texture reads
@@ -35,7 +35,7 @@ const WATER_KINDS = new Set(['sea', 'river', 'pond']);
 const CHANNEL: Record<string, number> = { flat: 0, slope: 1, hills: 2, sea: 3, river: 3, pond: 3 };
 const PALETTE = [0xa7b48a, 0x7f8f5a, 0x5f6b45, 0x6b6250].map(c => new THREE.Color(c));
 const SAND = new THREE.Color(0xc8b98c);
-const WATER_COLOUR: Record<string, number> = { sea: 0x3f6f8f, river: 0x4f86a0, pond: 0x4f86a0 };
+const WATER_COLOR: Record<string, number> = { sea: 0x3f6f8f, river: 0x4f86a0, pond: 0x4f86a0 };
 const vkey = (x: number, z: number) => `${Math.round(x * 100)},${Math.round(z * 100)}`;
 
 /** The water surface over a water region at a point, or null for land. */
@@ -67,7 +67,7 @@ function noiseTexture(): THREE.DataTexture {
   return tile;
 }
 
-/** A colour baked over the site (e.g. district types): rgb replaces the ground colour by alpha. */
+/** A color baked over the site (e.g. district types): rgb replaces the ground color by alpha. */
 export interface GroundTint {
   texture: THREE.DataTexture; minX: number; minZ: number; size: number;
   /** finer levels around the camera, painted from the same footprints (cascade.ts) */
@@ -78,7 +78,7 @@ export interface GroundTint {
 function groundMaterial(tint: GroundTint | undefined, scale: number): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
   const xz = positionWorld.xz;
-  // Four independent noises (about -1..1) at `freq` features per metre; `offset` shifts the
+  // Four independent noises (about -1..1) at `freq` features per meter; `offset` shifts the
   // tile so different uses don't line up.
   const N = (freq: number, offset: number) => texture(noiseTexture(), xz.mul(freq / scale / TILE_CYCLES).add(offset)).mul(2).sub(1);
 
@@ -90,10 +90,10 @@ function groundMaterial(tint: GroundTint | undefined, scale: number): THREE.Mesh
   const total = s.x.add(s.y).add(s.z).add(s.w).add(1e-4);
   const c = (i: number) => vec3(PALETTE[i].r, PALETTE[i].g, PALETTE[i].b);
   const misc = N(0.1, 0.71);
-  let colour = c(0).mul(s.x).add(c(1).mul(s.y)).add(c(2).mul(s.z)).add(c(3).mul(s.w)).div(total);
-  colour = colour.mul(float(1).add(misc.x.mul(0.08)));                         // colour variation
+  let color = c(0).mul(s.x).add(c(1).mul(s.y)).add(c(2).mul(s.z)).add(c(3).mul(s.w)).div(total);
+  color = color.mul(float(1).add(misc.x.mul(0.08)));                         // color variation
   const wet = float(1).sub(positionWorld.y.add(misc.y.mul(0.8)).sub(0.6).div(0.9).clamp(0, 1)); // wet sand below ~1.5 m
-  colour = mix(colour, vec3(SAND.r, SAND.g, SAND.b), wet.mul(float(1).sub(s.w.div(total))));
+  color = mix(color, vec3(SAND.r, SAND.g, SAND.b), wet.mul(float(1).sub(s.w.div(total))));
   if (tint) {
     let t: TslNode<'vec4'> = texture(tint.texture, xz.sub(vec2(tint.minX, tint.minZ)).div(tint.size));
     // Cascade levels, coarse to fine, each over the one outside it where painted, fading out over
@@ -104,7 +104,7 @@ function groundMaterial(tint: GroundTint | undefined, scale: number): THREE.Mesh
       const w = edge.mul(8).clamp(0, 1).mul(lv.place.w);
       t = mix(t, texture(lv.texture, uv), w);
     }
-    colour = mix(colour, t.rgb, t.a);
+    color = mix(color, t.rgb, t.a);
     const near = tint.cascade?.sharp;
     if (near) {
       const uv = xz.sub(near.place.xy).div(near.place.z);
@@ -112,10 +112,10 @@ function groundMaterial(tint: GroundTint | undefined, scale: number): THREE.Mesh
       const inside = (q: TslNode<'vec2'>, sharp: number) => min(min(q.x, q.y), min(float(1).sub(q.x), float(1).sub(q.y))).mul(sharp).clamp(0, 1);
       const w = inside(uv, 8).mul(inside(at, 100)).mul(p.z.greaterThan(1e-5).select(1, 0)).mul(near.place.w);
       const s = texture(near.texture, at); // sRGB, and already times its alpha
-      colour = mix(colour, sRGBTransferEOTF(s.rgb.div(max(s.a, 1e-3))) as unknown as TslNode<'vec3'>, s.a.mul(w));
+      color = mix(color, sRGBTransferEOTF(s.rgb.div(max(s.a, 1e-3))) as unknown as TslNode<'vec3'>, s.a.mul(w));
     }
   }
-  m.colorNode = colour;
+  m.colorNode = color;
 
   // Micro-relief: bump from fine noise.
   // The bump stays procedural (one octave, so one noise per pixel): a bump read from the tile
@@ -146,7 +146,7 @@ export function buildTerrain(nodes: RegionNode[], tint?: GroundTint): Rendered {
   // site grew 15×, so with the square root of the scale.
 
   // Ground: every region's triangles in one mesh, vertices shared by key so normals and the
-  // colour blend run smoothly across region boundaries.
+  // color blend run smoothly across region boundaries.
   const index = new Map<string, number>();
   const pos: number[] = [], weights: number[] = [], counts: number[] = [];
   const tris: number[] = [];
@@ -214,7 +214,7 @@ export function buildTerrain(nodes: RegionNode[], tint?: GroundTint): Rendered {
     const wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
     wg.computeVertexNormals();
-    const mesh = new THREE.Mesh(wg, waterMaterial(WATER_COLOUR[n.kind], scale));
+    const mesh = new THREE.Mesh(wg, waterMaterial(WATER_COLOR[n.kind], scale));
     mesh.receiveShadow = true;
     mesh.renderOrder = 1;
     waterMeshes.push(mesh);

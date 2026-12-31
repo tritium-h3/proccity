@@ -40,7 +40,7 @@ before elevations, with `sigma` set to 0.25 × `cellSize`. It takes four steps:
    quarter of the distance, or skipped, if it would fold a cell or cross an edge. A fold is
    when the cells around the vertex no longer fan exactly once around it.
 
-Moves are local, so the neighbour graph is left as it was. Ponds never touch water, the site
+Moves are local, so the neighbor graph is left as it was. Ponds never touch water, the site
 edge or another pond. Their shorelines only move into cells that already touch them, so a
 pond can't come to touch any of those either.
 
@@ -55,7 +55,7 @@ Otherwise a triangle joining only bank points could leave land standing above th
   the land in the shader away from the saved geometry, so picking near the shore goes wrong.
 - **Clipper offsets in and out with round joins.** This rounds corners robustly, but
   straight edges come back about 1 mm off the originals, which leaves long slivers against
-  the neighbouring cells.
+  the neighboring cells.
 - **Filleting each corner by ring surgery.** This was implemented and tested first. Corner
-  snapping leaves Voronoi corners with edges about a metre long, which capped the fillets
-  at a metre, so those corners still looked sharp from any distance.
+  snapping leaves Voronoi corners with edges about a meter long, which capped the fillets
+  at a meter, so those corners still looked sharp from any distance.

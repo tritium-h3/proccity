@@ -87,7 +87,7 @@ function draw(m: ModelBuilder, s: Shape, kind: string, h: number, color: number,
   }
 }
 
-/** A stretch of hedge, narrowing towards a softened top: each top corner moves along the end it's on, towards its middle. */
+/** A stretch of hedge, narrowing toward a softened top: each top corner moves along the end it's on, toward its middle. */
 function hedge(m: ModelBuilder, bay: Shape, h: number, plinth: number, n: P2, out: number, width: number) {
   const deep = bay.poly.map(p => out - dot(p, n)), ends = bay.poly.length === 4 && deep.every(x => x < 1e-3 || x > width - 1e-3);
   if (!ends) { prism(m, bay, HEDGE, 'solid', -plinth, h); return; }

@@ -38,7 +38,7 @@ describe('the pieces inside a building', () => {
     const r = derive('building', input(given)), got = new Map(all(partsIn(r.tree)).map(p => [p.path, attr(p, 'wall.color')]));
     expect(r.missing).toEqual([]);
     for (const [path, color] of got) if (path.startsWith('story')) expect(color, path).toBe(path === 'story:2/wall:front' || path.startsWith('story:2/wall:front/') ? 'red' : 'white');
-    expect(r.model.colours).not.toEqual(derive('building', input({ 'wall.color': 'white' })).model.colours);
+    expect(r.model.colors).not.toEqual(derive('building', input({ 'wall.color': 'white' })).model.colors);
   });
   it('one that isn’t there, or that can’t be built, gives way alone', () => {
     const given: Given = { 'wall.color': [on('story:9/wall:front', 'red', 'gone'), on('story:1/wall:front', 'red', 'kept')], 'roof.form': [on('roof', 'mansard', 'bad')] };

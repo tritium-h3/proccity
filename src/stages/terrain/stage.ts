@@ -1,5 +1,5 @@
 // The terrain stage (v2): water carves the site, land is divided into Voronoi cells, a rule
-// table classifies them, same-kind neighbours merge into regions, and every vertex gets an
+// table classifies them, same-kind neighbors merge into regions, and every vertex gets an
 // elevation. Each region stores its own constrained triangulation (data.ground). Fine
 // detail is cosmetic and lives in the renderer's shader.
 
@@ -48,7 +48,7 @@ function bedPoints(fp: MultiPolygon, spacing: number, elevation: (p: Point2) => 
   }
   return out;
 }
-/** Bed points along a ring `inset` metres inside a water footprint, every `spacing` metres:
+/** Bed points along a ring `inset` meters inside a water footprint, every `spacing` meters:
  *  the grid misses narrow fingers of a rounded pond, where triangles joining only bank points
  *  left land standing above the water. */
 function insetBedPoints(fp: MultiPolygon, inset: number, spacing: number, elevation: number): [number, number, number][] {
@@ -177,7 +177,7 @@ export const terrain: SiteStage = {
     const noise = cells.map(() => rng());
     const levelsFor = (groups: RegionGroup[], users: boolean) => {
       // A river flat can't sit below the river beside it: its lowest legal level is half a
-      // metre above the highest river surface at any of its cells' corners.
+      // meter above the highest river surface at any of its cells' corners.
       const minLevel = groups.map(g => (g.kind === 'flat' && course && profile && g.cells.some(ci => cells[ci].touchesRiver || cells[ci].nearest === 'river')
         ? Math.ceil(Math.max(...g.cells.flatMap(ci => cells[ci].poly[0].map(p => riverSurfaceAt(course, profile, p)))) + 0.5)
         : 1));
@@ -308,21 +308,21 @@ export const terrain: SiteStage = {
       const fp = polys.length === 1 ? [polys[0]] : union(polys, []);
       const interior: [number, number, number][] = [];
       for (const ci of g.cells) {
-        // A thin cell's centre can sit a metre from its own corners at a different height (a
+        // A thin cell's center can sit a meter from its own corners at a different height (a
         // micro-cliff); such cells just interpolate from their corners.
-        // A centre adds nothing where the corners already define the surface: a flat cell whose
+        // A center adds nothing where the corners already define the surface: a flat cell whose
         // corners all sit at its level, or a pond cell (its bed comes from the ring below).
-        const level = levels.centre[ci];
+        const level = levels.center[ci];
         const redundant = g.kind === 'pond'
           || (g.kind === 'flat' && cells[ci].poly[0].every(p => Math.abs((vertexElevation(p) ?? NaN) - level) < 1e-6));
         if (!redundant && containsPoint([cells[ci].poly], cells[ci].seed) && toOutline([cells[ci].poly], cells[ci].seed) >= 3) {
-          interior.push([cells[ci].seed[0], cells[ci].seed[1], levels.centre[ci]]);
+          interior.push([cells[ci].seed[0], cells[ci].seed[1], levels.center[ci]]);
         }
-        for (const ring of cells[ci].poly) for (const p of ring) interior.push([p[0], p[1], vertexElevation(p) ?? levels.centre[ci]]);
+        for (const ring of cells[ci].poly) for (const p of ring) interior.push([p[0], p[1], vertexElevation(p) ?? levels.center[ci]]);
       }
       const fallback = (p: Point2) => {
         // A footprint vertex the union created (rare): nearest member corner's elevation.
-        let best = levels.centre[g.cells[0]], bd = Infinity;
+        let best = levels.center[g.cells[0]], bd = Infinity;
         for (const q of interior) { const d = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2; if (d < bd) { bd = d; best = q[2]; } }
         return best;
       };
@@ -338,7 +338,7 @@ export const terrain: SiteStage = {
       if (g.kind === 'pond') {
         out.push(node(name, 'pond', fp, { water: 'fresh', flow: 'still', surface: r1(levels.pondSurface[g.cells[0]]!) }, { ground }));
       } else if (g.kind === 'flat') {
-        const lv = g.cells.map(ci => levels.centre[ci]);
+        const lv = g.cells.map(ci => levels.center[ci]);
         out.push(node(name, 'flat', fp, {
           'region.elevation': Math.round(lv.reduce((a, b) => a + b, 0) / lv.length),
           'region.grade': grades[gi], minElevation: minLevel[gi], levelGroup: levelGroup[gi],

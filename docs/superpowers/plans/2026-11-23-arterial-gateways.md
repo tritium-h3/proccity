@@ -31,7 +31,7 @@ as today.
 
 ## Review Focus
 
-- **A district with a concave footprint:** its centroid is outside it. Every "centre" must be a
+- **A district with a concave footprint:** its centroid is outside it. Every "center" must be a
   usable cell inside the district.
 - **A shared border made of several pieces** (two districts touching in two places): the
   gateway goes on the longest piece.
@@ -106,22 +106,22 @@ as today.
 **Interfaces:**
 - Produces:
   ```ts
-  pairGateways(gs: { at: Point2; perim: number }[], centre: Point2, perimeter: number, opts: { borderShare: number; eligible(i: number, j: number): boolean; rng(): number; star: boolean }): { through: [number, number][]; border: [number, number][]; tees: number[]; star: number[] }
+  pairGateways(gs: { at: Point2; perim: number }[], center: Point2, perimeter: number, opts: { borderShare: number; eligible(i: number, j: number): boolean; rng(): number; star: boolean }): { through: [number, number][]; border: [number, number][]; tees: number[]; star: number[] }
   ```
   - `perim` is the gateway's position along the perimeter.
   - `tees` are gateways joining the nearest road.
-  - `star` lists the gateways that meet at the centre (town centres, or a lone gateway).
+  - `star` lists the gateways that meet at the center (town centers, or a lone gateway).
 
 - [ ] **Tests:**
   - 2 gateways give one pair;
   - 4 gateways at the compass points give two crossing pairs (N–S, E–W);
   - 3 gateways give one pair and one tee;
-  - with `borderShare` 1 and all pairs eligible, neighbouring pairs become border roads;
+  - with `borderShare` 1 and all pairs eligible, neighboring pairs become border roads;
   - with `star`, all gateways go to `star`;
   - 1 gateway goes to `star`.
 - [ ] Implement:
-  - first take border roads among eligible neighbouring pairs, by seeded share;
-  - greedily pair the rest by how close the angle between them (seen from the centre) is to
+  - first take border roads among eligible neighboring pairs, by seeded share;
+  - greedily pair the rest by how close the angle between them (seen from the center) is to
     180°;
   - any leftover is a tee.
 - [ ] Commit.

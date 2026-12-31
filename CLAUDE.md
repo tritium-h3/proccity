@@ -36,13 +36,13 @@ slivers. A 10 km city generates in under a second. Tests of the 30 km scale pin 
 (1.8 km terrain cells, ~4,500 ha regions, ~1,800 ha districts, 900 ha ponds), and the
 structure stayed the same: about the same numbers of cells, regions, districts and
 triangles. Relief (the highest land may climb) is 600 m, rivers 150 m wide, roads 25 m wide, and arterials about 2 km
-apart. **No layout distance is hard-coded in metres:** each derives from a setting (cell
+apart. **No layout distance is hard-coded in meters:** each derives from a setting (cell
 size, river width, district size, spacing, site size), giving the old values at the old
 settings. Physical things don't scale: road width, max grade, vertical tolerances, park
 width. Tests written at 2 km pass `SMALL_SCALE` (`stages/testing.ts`), and 30 km tests check
 that the structure holds. A saved city keeps its own settings and site size.
 
-**Towards buildings (2026-12-04; a guide, not a contract: "a voyage of exploration"):** 1. structures
+**Toward buildings (2026-12-04; a guide, not a contract: "a voyage of exploration"):** 1. structures
 and the bench (`docs/superpowers/specs/2026-12-04-templates-bench-design.md`, done); 1b. the
 **building grammar** (`docs/superpowers/specs/2026-12-05-building-grammar-design.md`, done; refined
 by `2026-12-06-grammar-refinements-design.md`: attributes, choices, the derivation bench; by
@@ -80,20 +80,20 @@ decide how much to build. Recalculation is the example: asking "which stages can
 **`docs/architecture.md` is how it works, overall**: the definitions (piece, level, rule, decision,
 declare, undeclared, default, restriction, option, settle, give way), how a decision is settled, the
 principles, and **where the code still departs**. Use its words. The owner (2026-12-06): get there by
-rearchitecting as we go, not by a rewrite. When you rework a stage, move it towards the principles and
+rearchitecting as we go, not by a rewrite. When you rework a stage, move it toward the principles and
 update the document's list of departures.
 
 - **`doc/`: the city document.** `CityDoc` (format `'proccity/1'`) holds a tree of
   `RegionNode`s with **resolved geometry**, so a saved city never needs the generator to
   be reproduced. Every region is a **slab**: a footprint multipolygon plus a height range in
-  metres *above ground* (`high: null` = open to the sky). Node ids are paths
+  meters *above ground* (`high: null` = open to the sky). Node ids are paths
   (`site/flat:1`). `validate.ts` refuses anything not `proccity/1`.
   Regions can carry bulky `data` (`ground`, `course`, `profile`, `stats`), tagged in
   `dataStage` by the stage that wrote it, so pruning that stage removes it.
   **`data.ground` is a region's own triangulated surface: absolute elevations (m above sea
   level). Slab heights stay above-ground.** `doc/ground.ts` queries it, including
   `groundHeightAt`. (`heightfield` is v1-only, decoded just so old saves validate.)
-- **`grammar/`: pure geometry.** `split` (along x, z or y; sizes in metres or `'1r'`
+- **`grammar/`: pure geometry.** `split` (along x, z or y; sizes in meters or `'1r'`
   weights), `cut`, `inset`, `band`, plus polygon helpers. `clipper.ts` is the **only** file
   importing the polygon library (`clipper2-ts`; `clipper2-js` was tried and is broken,
   see its header). `checkPartition` enforces the **subtractive invariant**: children
@@ -137,10 +137,10 @@ update the document's list of departures.
   - `water.ts`: the sea and river carve the site, with a gentle coast. The river falls
     0.2% (`RIVER_FALL`), and lies lower where the sea is nearer than its own mouth.
   - `cells.ts`: irregular cells. Random variable-density seeds become Voronoi cells
-    (`d3-delaunay`). Close corners snap together (boundary-aware, memoised). A share of cells,
+    (`d3-delaunay`). Close corners snap together (boundary-aware, memoized). A share of cells,
     set by `irregularity`, is cut by straight lines into wedges and triangles, with each cut
-    point mirrored into the neighbour so there are no T-junctions (Clipper preserves in-line
-    points). Each cell gets a neighbour graph with shared edge lengths, corner adjacency,
+    point mirrored into the neighbor so there are no T-junctions (Clipper preserves in-line
+    points). Each cell gets a neighbor graph with shared edge lengths, corner adjacency,
     hop distance and nearest water.
   - `rules.ts`: `TERRAIN_RULES`, a declarative weighted rule table (a stochastic grammar),
     then smoothing (votes weighted by shared edge length), flat subtypes (coastal, river,
@@ -183,13 +183,13 @@ update the document's list of departures.
 - **`stages/districts/`:** each terrain land region is cut into districts (hills stay whole,
   water gets none), and each district gets a type, which later limits its blocks' zones.
   There's no height cap; height is per block.
-  - `rules.ts`: the eight types, the owner's **neighbour table** (the source of truth),
+  - `rules.ts`: the eight types, the owner's **neighbor table** (the source of truth),
     terrain rules (hills Undeveloped; slopes at most Town core) and Growth budgets.
   - `cut.ts`: seeded, Lloyd-relaxed Voronoi, cut sequentially so the pieces tile the region.
   - `graph.ts`: touching districts (≥ 3 m shared) and travel costs (slopes ×2, hills ×4,
     water ×5 within 1.5 river widths).
-  - `fill.ts`: the puzzle fill. Anchors go first: the main centre (type set by Growth), minor
-    Town cores, Rural anchors far from every centre, the user's pins, and hills. Then the rest
+  - `fill.ts`: the puzzle fill. Anchors go first: the main center (type set by Growth), minor
+    Town cores, Rural anchors far from every center, the user's pins, and hills. Then the rest
     fills nearest first: the table, terrain and budgets limit the choice, and it's weighted by
     expected density (falling 200 + 500·Growth m per rank). **A narrow Undeveloped patch
     doesn't hide a jump**; only hills or wide patches (over ~100 m) separate districts. If
@@ -197,7 +197,7 @@ update the document's list of departures.
     `assignStable` wraps it: the unpinned fill first, then each pin applied as is when it obeys
     the rules, with a refill only when it doesn't. So changing one district's type doesn't
     reroll the map.
-  - Partition tests allow 1 mm per metre of district outline, since Clipper's millimetre
+  - Partition tests allow 1 mm per meter of district outline, since Clipper's millimeter
     rounding where cuts cross long region edges exceeds the default 1e-6.
 - **`stages/arterials/`:** planned over **districts, by gateways**
   (`docs/superpowers/specs/2026-11-23-arterial-gateways-design.md`): links districts (every
@@ -212,32 +212,32 @@ update the document's list of departures.
     4. the Redundancy share of loops.
 
     An Undeveloped district ends with zero links or two or more, never one. A developed
-    district with only one possible neighbour (an enclave) gets **no** link (`leaves`). A
+    district with only one possible neighbor (an enclave) gets **no** link (`leaves`). A
     dropped link is banned from coming back (the clean-up oscillated).
   - `gateways.ts`: `sharedBorder` (the boundary two footprints share) and `placeOnBorder`. A
     gateway sits a Usable width from the border's ends, off bends, preferring flat ground and
     at least the spacing from its districts' other gateways (else `crowded`).
   - `inside.ts`: pairs a district's gateways.
-    - Perimeter neighbours may become **border roads** (the Border roads share, only where
+    - Perimeter neighbors may become **border roads** (the Border roads share, only where
       every corner takes a Curve-radius curve and the border never runs along water or the edge).
     - The rest pair across, most opposite first: **through roads**.
     - An odd one is a **tee** to the nearest road of any district (one limited to its own
-      district's roads crossed a neighbour's road to reach it, closing a small ring). A road
+      district's roads crossed a neighbor's road to reach it, closing a small ring). A road
       that ends at the tee's own gateway doesn't count: joining it closes a ring back through
       the gateway.
     - A gateway that already has a road in the district (two gateways can coincide) isn't used
       again: the pair's other gateway becomes a tee, so the road forks rather than running
       beside the first.
-    - Town centres and lone gateways go to a central junction (**star**). Later spokes join
-      the centre or any road already in the district, and the first spoke is cut back to its
-      last joint (routed separately, spokes lay on top of each other for kilometres).
+    - Town centers and lone gateways go to a central junction (**star**). Later spokes join
+      the center or any road already in the district, and the first spoke is cut back to its
+      last joint (routed separately, spokes lay on top of each other for kilometers).
   - `grid.ts`: a cost raster with cells of spacing/35, but at most ~300 cells across (100 m at
     30 km). Grade along the heading costs steeply past **Max grade**, but it's soft, never
     infinite. District borders are cheap corridors (×0.75), with a penalty for running parallel
     beside them out to the Usable width. Running along a placed road costs up to ×4 beside it
     and ×9 on top of it; crossing is free. Shorelines are **not** borders. Undeveloped land costs
     ×3 to cross (and links touching it ×3 in the tree). Sea and ponds are blocked. The river
-    costs ×30, more when not crossing square. Placed roads repel parallel neighbours.
+    costs ×30, more when not crossing square. Placed roads repel parallel neighbors.
   - `route.ts`: A\* with heading in the state: 16 directions and a turn cost. `maxTurn`
     sectors per step comes from the Curve radius (one at the defaults; two made 90° Vs).
     Options: `allow`, `goalHeading` (arrive square into a stub) and `maxCost`.
@@ -258,9 +258,9 @@ update the document's list of departures.
       whose square route is over twice the straight distance (a district too tight to turn
       in: it swung round in a C), when arriving at an angle from either end is at least a
       quarter shorter. Never at a bridge end or an exit.
-    - A through road that meets a neighbour's road head-on at a gateway but runs beside it on
+    - A through road that meets a neighbor's road head-on at a gateway but runs beside it on
       the way (within two Usable widths for more than one) joins it where they come close,
-      and the neighbour's stretch beyond the junction is cut (`merged`; the grid is re-marked,
+      and the neighbor's stretch beyond the junction is cut (`merged`; the grid is re-marked,
       `remarkRoads`). The end with the longer run is merged. The owner: no parallel arterials. They stay within the district plus a Usable width
       (confined to the district, they couldn't follow the contours).
     - Every route is rejected if it loops (more than 270°), crosses itself, or makes a single
@@ -269,7 +269,7 @@ update the document's list of departures.
     - Gateways too close for two stubs are joined **directly** (straight over land, else
       along the border).
     - Then each district's roads are joined up inside it (`joins`, tagged `join`): the tree
-      only links districts. Pieces already linked through a neighbour's road count as joined,
+      only links districts. Pieces already linked through a neighbor's road count as joined,
       and a join may end on that road. Touching is tested on the lines, not on grid cells (a
       slanted crossing slips between cells), so a join never closes a needless triangle.
     - Then loops taking in fewer than 3 districts are **opened**: one piece of road between
@@ -281,7 +281,7 @@ update the document's list of departures.
     - A gateway's inward direction is the shared border's normal, its side tested 5 m out (a
       longer probe near a corner pointed both districts' stubs the same way). Coincident
       gateways merge. A border road mostly on an existing road lays only the stretches that
-      aren't (skipping it whole left a dead end where the neighbour's stopped short), but not a
+      aren't (skipping it whole left a dead end where the neighbor's stopped short), but not a
       stretch staying within a Curve radius of a road (the road rounds the border's sharp corner;
       laying the corner made a tiny duplicate), and one partly on it is routed across instead.
     - Last, any dead end left over is cut back to its last junction (`trimmed`), whole roads
@@ -298,11 +298,11 @@ update the document's list of departures.
     - Path points along a border snap onto it, unless a road already runs there. Simplifying pulled them 10–30 m off again, so a road running beside a
       border is laid onto it last, before its corners are rounded (`ontoBorders`): both sides face it, with no strip between. Road ids come from a counter. Bands have round
       ends. Roads are cut out of districts (`arterial` + `superblock`) and the river (`bridge`
-      + `water`). `data.roads` keeps the centrelines (with `how`, for diagnosis); the stats count compromises (`deadEnds`
+      + `water`). `data.roads` keeps the centerlines (with `how`, for diagnosis); the stats count compromises (`deadEnds`
       should be 0).
 - **`stages/subdistricts/`:** density within districts. The owner wants gradients (density
   spreading out over an area, stepping partway at an edge) and open land appearing as the city
-  thins, but **no core-to-edge gradient and no rings**: density comes from neighbouring districts
+  thins, but **no core-to-edge gradient and no rings**: density comes from neighboring districts
   only. Each developed superblock over 1.5 × Sub-district size (150 ha) is cut (the districts'
   Voronoi, `districts/cut.ts`) into sub-districts, each with a density **step** or Undeveloped.
   - `rules.ts`: the **ladder**, steps 1 (sparsest) to 9 (densest), one scale for every type; each
@@ -311,10 +311,10 @@ update the document's list of departures.
     the type and a level word (**Financial High**). A step sets **spacing only** (block size,
     collector spacing, and later lot size together with the zone); buildings follow the zone.
   - `field.ts`: the implied density field. Each district's nominal density (mid-range; Undeveloped
-    0), blurred over half a district's width, normalised over land (water and the site edge don't
+    0), blurred over half a district's width, normalized over land (water and the site edge don't
     thin it: that would bring back a ring), plus noise (Variation).
   - `assign.ts`: a step is the type's nominal plus 1.5 × the piece's difference from its
-    **district's mean** field (on the raw field the densest type, whose neighbours are always
+    **district's mean** field (on the raw field the densest type, whose neighbors are always
     sparser, never reached its top level). Undeveloped is likelier where the raw field is low and
     in sparser types (`OPEN`; never Financial unpinned), refused if it cuts a developed piece off
     from the arterials or empties a district. Steps a user set (`subdistrict.step`, on the piece or
@@ -353,12 +353,12 @@ update the document's list of departures.
     by that piece's own rules, in line (within half the road's width, turning under 30°), and so
     on until a piece refuses; across arterials only as a collector, and never into a piece already
     block-sized. Segments of one street share a `route` (in `data.streets`, the first segment's
-    id): the seam for street names. **Crossroad favouritism** (`withCrossroads`, `snapEnds`): a
+    id): the seam for street names. **Crossroad favoritism** (`withCrossroads`, `snapEnds`): a
     candidate whose end meets a road within half a block depth of a street ending across it is
     tried first moved to line up, whatever either road's category; a whole depth was measured
     worse. **Local roads keep off arterials** unless the piece can be cut
     no other way and is over two target blocks or two target lengths (`ARTERIAL_FALLBACK`,
-    `ARTERIAL_LONG`: long strips between arterials stayed kilometre-long blocks; the owner's notes disfavour
+    `ARTERIAL_LONG`: long strips between arterials stayed kilometer-long blocks; the owner's notes disfavor
     but allow it). Block depth, length and
     collector spacing come from a table per step (`STEP_BLOCKS`, `subdistricts/rules.ts`;
     `2026-12-04-density-contrast-design.md`), each step's numbers also settings (`depth5`…, folded
@@ -370,16 +370,16 @@ update the document's list of departures.
     road at one end at least; the other may end on open land. Candidates: each planned line (every
     stretch across an odd shape), traced along the field, then straight, then square off the
     piece's road edges. **The local Max grade is a preference** (`gradeCost`, the owner, after
-    slope Town cores stayed as 100 ha blocks): metres over it cost, and only past 3× it is a road
+    slope Town cores stayed as 100 ha blocks): meters over it cost, and only past 3× it is a road
     refused. Rejected: a line leaving its land anywhere but at its ends (`onLand`: it's drawn along its line, and stubs bent out over the water), kinks over 120°, self-crossing, a side under a lot (`smallestLot`), a side
     narrow enough not to be cut lengthwise again (`rectWidth`, from area and outline: curved
     strips fooled the box) that isn't a lot deep throughout (`solidity`: erode, dilate; no worse
     than its parent will do), and, the owner's ask, wedges: a final block fills 70% of its box,
     and a road end meets at 50°+ (a slanted traced end gets a square stub, if not too steep).
   - `field.ts` / `trace.ts`: dense cuts keep the plan's direction; sparse ones follow the
-    contours. Over the Max grade a line bends towards the contour up to 30°, else snaps to the
+    contours. Over the Max grade a line bends toward the contour up to 30°, else snaps to the
     contour grid (along, or straight up: square blocks, short steep streets); past the 3× ceiling
-    it runs on the diagonal at the ceiling. `height.ts` rasterises the terrain's
+    it runs on the diagonal at the ceiling. `height.ts` rasterizes the terrain's
     triangles once (`groundHeightAt` per query was far too slow); slope **and the grade check**
     use it smoothed over 200 m (the terrain's facets kinked every streamline).
   - `sides.ts`: **a block's sides** (`data.sides`; `2026-12-28-handed-down-design.md`): what each stretch of its outline faces, by category,
@@ -395,7 +395,7 @@ update the document's list of departures.
     block or above it) holds only where the generator could have chosen it.
   - **A scrap has no zone** (`isScrap`; the owner, 2026-12-30: empty space is always our fallback): a block too small for any lot of its district, left where an
     arterial weaves along a border (0–3 a city), unless a user zones it. The lots stage makes any block with no zone open ground.
-  - Site data: `streets` (centrelines) and `blockStats` (its own key: the arterials own `stats`). Zones are counted in the blocks' reports.
+  - Site data: `streets` (centerlines) and `blockStats` (its own key: the arterials own `stats`). Zones are counted in the blocks' reports.
 - **`stages/lots/`:** every zoned block is cut into lots (and open ground), each lot facing at
   least one road its zone allows; other sides may face anything. Lot size comes from the zone
   (`rules.ts`: H zones 14–16 m storefronts, M and U fixed); only the L zones grow with the step,
@@ -407,7 +407,7 @@ update the document's list of departures.
   **Declared** (`lots/settings.ts`, listed by the blocks stage): `block.lot-size` (×), `block.lot-frontage`, `.lot-depth`, `.lot-count`. `fit.ts` cuts again until the lots
   come out as declared, or the nearest. A sub-district's blocks follow (`lotScale`): their depth goes with the lots' depth, their length with the frontage, unless
   declared themselves. On one block, its streets stay.
-  - **Roads have a total order** (`2026-11-29-lot-fronts-design.md`; the owner: lots favour fronting
+  - **Roads have a total order** (`2026-11-29-lot-fronts-design.md`; the owner: lots favor fronting
     the same road, larger always beating lesser): category, then the longer route, then the route
     id. It drives both the cutting and the front.
   - `cut.ts` (the owner's approach C): a spine cut along the block where it's deeper than 1.4 lot
@@ -538,17 +538,17 @@ update the document's list of departures.
     used; stages store it (`nameStem`) for later names to borrow.
   - `forms.ts`: forms by kind (terrain kind, district type, road category and district style).
   - Who names what: terrain (`terrain/names.ts`: river, ponds, then land largest first, borrowing
-    from neighbours; not the sea) → `regionName`; districts (`districts/names.ts`, compass prefixes
-    for neighbours sharing a stem) → `districtName`; arterials (`naming/routes.ts` chains pieces
+    from neighbors; not the sea) → `regionName`; districts (`districts/names.ts`, compass prefixes
+    for neighbors sharing a stem) → `districtName`; arterials (`naming/routes.ts` chains pieces
     into **routes**: straight on under 40°, and through any lone corner, the owner: names carry on
     through turns; `arterials/names.ts` names each after where it leads, one name end to end) →
     `data.roads[].route/name`, strips' `roadName`; streets (the blocks stage chains a cut's carried-on
     segments plus streets lined up across a junction, up to an arterial plus a local road's width
     apart, turning up to 60° and jogging up to 25 m, a lot's width, or turning a lone corner at any angle (the owner, 2026-12-04: names go as long as possible;
-    `scripts/name-breaks.ts` counts where they still stop): crossroad favouritism lines them up but cuts them
+    `scripts/name-breaks.ts` counts where they still stop): crossroad favoritism lines them up but cuts them
     separately, and names stopped there; `blocks/names.ts`, one name per `route`, numbered or lettered series in dense districts) → `data.streets[].name`,
     strips' `roadName`; lots (`lots/address.ts` with `naming/addresses.ts`) → `address` on the route
-    the lot fronts (`frontOf` returns it): up from the end nearer the main centre, odd left, even
+    the lot fronts (`frontOf` returns it): up from the end nearer the main center, odd left, even
     right, 100 a stretch between cross streets in town (another every 400 m where none crosses), about one per 5 m on
     country roads, never repeated: each side of a block is handed its street's name and a range of numbers that overlaps
     no other's (`blocks/numbers.ts`), and its lots number themselves in it.
@@ -642,7 +642,7 @@ update the document's list of departures.
     its maker. **General decisions high, refined lower** (the owner): `building.style` narrows the candidates
     of everything below it through a **style table** (`STYLES` in `house.ts`).
   - `compact.ts`: what's drawn. Terminals draw closed pieces, so most faces are hidden: a face lying
-    on opposite opaque faces in its plane is dropped, the rest merge by plane, way, colour and
+    on opposite opaque faces in its plane is dropped, the rest merge by plane, way, color and
     material into their outline, and a corner goes only where every face using it runs straight
     (no new T-junctions; earcut drops collinear corners, so simple outlines use our own ear
     clipping). A default house: 1,168 triangles derived, 520 drawn (windows are 400 of them),
@@ -824,7 +824,7 @@ update the document's list of departures.
     to walk through). Choosing Walk waits for a click on the ground; the walker drops onto the
     nearest road, facing along it the way with more room (dropped near a road's end, facing off it,
     forward went nowhere). Always at **1× height** (App renders at 1× and locks the slider), with a
-    sky gradient (`scene.backgroundNode`) and fog to 3 km in the horizon's colour. Changing the city
+    sky gradient (`scene.backgroundNode`) and fog to 3 km in the horizon's color. Changing the city
     or stage while walking returns to fly. **Where you may walk is `walk/network.ts`** (road strips
     and bridges), kept apart from movement so it can be loosened later (paths, open ground): `move`
     slides along a road's edge, `nearest`, `room`. No picking or hover while walking. A place card shows
@@ -832,11 +832,11 @@ update the document's list of departures.
     number counts as you walk; else the road's name), then district and city.
   - **Map labels** (`labels/`), styled after a modern map app (the owner: a guide, not a clone): a 2D
     canvas over the map view. `sources.ts` gathers, per city view, district names (at a point well inside
-    each) and road names along their centrelines by route, only for stages up to the one shown.
+    each) and road names along their centerlines by route, only for stages up to the one shown.
     `layout.ts` places them each frame the map moves: road classes appear as you zoom in (`SHOW_BELOW`:
     arterials under 8 m/px, collectors 2.2, locals 1), along the road and upright, repeated along long
     roads, only where the road is straight enough, never overlapping (rotated boxes). Districts lead
-    zoomed out, streets zoomed in. Candidates are spaced in ground metres, so labels hold still while
+    zoomed out, streets zoomed in. Candidates are spaced in ground meters, so labels hold still while
     panning. Under 3 ms a frame at 10 km.
   - **Near the camera, the paint is drawn for each view** (`cascade/sharp.ts`): a texture's pixel there covers 5–11 of
     the screen's, however large the textures. The worker turns the footprints in a window (400 m walking, more with
@@ -846,14 +846,14 @@ update the document's list of departures.
     beyond the window and until it's ready. (Its material needs `forceSinglePass`: two-pass double-sided drawing
     breaks the paint order.)
   - **The cascade** (`cascade/`): painted stages are sharp from far off down to eye level. Up to 8
-    textures of 1024² centred on the camera's ground focus, the innermost 0.1 m a pixel (mipmapped, anisotropic), each twice
+    textures of 1024² centered on the camera's ground focus, the innermost 0.1 m a pixel (mipmapped, anisotropic), each twice
     the one inside it, snapped to an eighth of their size; the site-wide texture stays outermost.
     `tintedTerrain` hands its footprints to it; the **paint worker** (`paint/worker.ts`, polygons
     indexed by box in `paint/index.ts`) repaints levels as the focus moves, newest view and placement
     win, and the ground shader layers levels coarse to fine, fading over each one's outer eighth.
-    Levels are painted **3×3 supersampled** (colours averaged by alpha, so edges blend without a dark
+    Levels are painted **3×3 supersampled** (colors averaged by alpha, so edges blend without a dark
     fringe and shared edges leave no seam): 0.1 m pixels showed as stair-steps at eye level. The
-    innermost repaints in about 90 ms at 10 km; `rasterise` fills spans as 32-bit words, which made
+    innermost repaints in about 90 ms at 10 km; `rasterize` fills spans as 32-bit words, which made
     painting 3–6× faster. Levels much finer than a screen pixel are skipped in map and fly; walking
     paints them all.
 
@@ -880,26 +880,26 @@ update the document's list of departures.
   there are no cracks. Water surfaces are drawn from their outlines alone. It renders with a
   **TSL node material** (`three/tsl`). Per-pixel noise is read from a baked seamless tile
   (`scene/noiseTile.ts`, four channels):
-  - kind colours blended by two-octave jittered weights, for ragged edges;
-  - colour variation, and a ragged wet-sand band at sea level.
+  - kind colors blended by two-octave jittered weights, for ragged edges;
+  - color variation, and a ragged wet-sand band at sea level.
 
   The bump stays procedural (one noise per pixel): a bump read from the tile showed a regular
   cross-hatch. Noise displacement is ≤ 0.75 m, added to the drawn positions (not in the shader), so what stands on the ground stands on it as drawn. (At 2 km, with the curve, that's the 2 m cosmetic budget;
   the curve's share grows with the site, above.) There's also animated water. It picks by ground point (`nodeIdAt`)
   rather than by face. The sun's shadow box follows the view (`updateShadowBox`): 300 m across up to the whole site by the
-  camera's distance to what it looks at, snapped (powers of √2, centres to an eighth), redrawn only when it
+  camera's distance to what it looks at, snapped (powers of √2, centers to an eighth), redrawn only when it
   steps or for a second after the city changes (`shadow.autoUpdate = false`), with biases in meters: depth
   bias as a share of the box's depth range (a fixed share of ~2 km detached shadows from their objects), normal
   bias about the filter's reach (`scene/softShadow.ts`, a smooth 5×5); a site-wide box left massing boxes' walls streaked. No shadows in the map view. The pixel ratio is capped at 1.5. Stage renderers live in
   `scene/renderers/`, **not on the stage**,
   so the worker never bundles Three.js. The current stage's regions cover the site
   completely, so the site ground isn't drawn under them; drawing both z-fights. The districts
-  renderer reuses the terrain renderer (`buildTerrain` with a tint) and colours it from a
-  texture baked from the district footprints (`scene/rasterise.ts`, shared via
+  renderer reuses the terrain renderer (`buildTerrain` with a tint) and colors it from a
+  texture baked from the district footprints (`scene/rasterize.ts`, shared via
   `renderers/tint.ts`), so **districts add no triangles**. Arterials tint superblocks with their
-  district's colour and paint road strips near-black. Sub-districts tint the same way, paler as the
-  step falls. Blocks tint zones and streets; lots tint like blocks, each lot's colour nudged ±6% so
-  neighbours read apart, open ground muted green. Every tinted stage uses a 4096 px site texture
+  district's color and paint road strips near-black. Sub-districts tint the same way, paler as the
+  step falls. Blocks tint zones and streets; lots tint like blocks, each lot's color nudged ±6% so
+  neighbors read apart, open ground muted green. Every tinted stage uses a 4096 px site texture
   (2.4 m a pixel at 10 km) plus the cascade. **Roads are painted, not geometry:** arterial ribbons
   (draped every site/300) were dropped once the cascade made painted strips sharp, since at eye
   level they floated over or sank into the curved ground. **Bridge decks** stay geometry
@@ -979,7 +979,7 @@ started with (a new page entry was dropped until the restart).
 **Screenshot check:** the bench renders blank under `--virtual-time-budget` (async GPU init); drive
 Chrome in real time over CDP instead (`Emulation.setDeviceMetricsOverride`, `Page.navigate`, wait,
 `Page.captureScreenshot`). Headless Chrome's capture is 87px taller than the page viewport, so
-a dark strip along the bottom is an artefact, not a layout bug. Pass a window height
+a dark strip along the bottom is an artifact, not a layout bug. Pass a window height
 87px larger than the viewport you want:
 `google-chrome --headless=new --no-sandbox --ignore-certificate-errors --hide-scrollbars
 --enable-unsafe-swiftshader --window-size=1200,907 --virtual-time-budget=12000

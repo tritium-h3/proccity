@@ -13,7 +13,7 @@ const withCells = (n: number): EditState => {
   s.parameters.cells = n;
   return s;
 };
-const O: Override = { id: 'o1', stage: 'fake-grid', kind: 'cell', anchor: [5, 5], settings: { colour: 'violet' }, createdAt: '2026-11-20T00:00:00.000Z' };
+const O: Override = { id: 'o1', stage: 'fake-grid', kind: 'cell', anchor: [5, 5], settings: { color: 'violet' }, createdAt: '2026-11-20T00:00:00.000Z' };
 
 describe('History', () => {
   it('undoes and redoes', () => {
@@ -63,7 +63,7 @@ describe('History', () => {
 const regenerateFrom = (...x: Parameters<typeof runBetween>) => first(runBetween(...x));
 describe('runBetween', () => {
   it('regenerates nothing for a rename (a display-only setting)', () => {
-    const stages = STAGES.map(st => st.id === 'fake-grid' ? { ...st, overridable: { cell: [{ key: 'name', label: 'Name', type: 'text' as const, default: '', display: true }, { key: 'colour', label: 'Colour', type: 'choice' as const, default: 'red', options: [{ value: 'violet', label: 'v' }] }] } } : st);
+    const stages = STAGES.map(st => st.id === 'fake-grid' ? { ...st, overridable: { cell: [{ key: 'name', label: 'Name', type: 'text' as const, default: '', display: true }, { key: 'color', label: 'Color', type: 'choice' as const, default: 'red', options: [{ value: 'violet', label: 'v' }] }] } } : st);
     const rename: Override = { ...O, id: 'o2', settings: { name: 'Berkowitz Building' } };
     expect(regenerateFrom(base(), { ...base(), overrides: [rename] }, stages)).toBeNull();
     expect(regenerateFrom(base(), { ...base(), overrides: [O] }, stages)).toBe(0);
@@ -88,7 +88,7 @@ describe('runBetween', () => {
   });
   it('starts at an override’s stage when overrides change', () => {
     expect(regenerateFrom(base(), { ...base(), overrides: [O] }, STAGES)).toBe(0);
-    expect(regenerateFrom({ ...base(), overrides: [O] }, { ...base(), overrides: [{ ...O, settings: { colour: 'red' } }] }, STAGES)).toBe(0);
+    expect(regenerateFrom({ ...base(), overrides: [O] }, { ...base(), overrides: [{ ...O, settings: { color: 'red' } }] }, STAGES)).toBe(0);
   });
   it('generates or prunes when generatedThrough moves', () => {
     expect(regenerateFrom({ ...base(), generatedThrough: 0 }, base(), STAGES)).toBe(1);

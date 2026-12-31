@@ -19,59 +19,59 @@ export const neg = (a: V3): V3 => [-a[0], -a[1], -a[2]];
 export interface Face {
   pts: V3[];
   flip: boolean;
-  colour: number;
+  color: number;
   material: Material;
 }
 
 export class ModelBuilder {
   readonly faces: Face[] = [];
   private count = 0;
-  private quads: { pts: V3[]; colour: number; row: WindowRow; u0: number }[] = [];
+  private quads: { pts: V3[]; color: number; row: WindowRow; u0: number }[] = [];
 
   /** A convex polygon facing along `hint`. */
-  face(pts: V3[], colour: number, material: Material, hint: V3) {
+  face(pts: V3[], color: number, material: Material, hint: V3) {
     // Newell's normal, robust to collinear corners
     const n: V3 = [0, 0, 0];
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i], b = pts[(i + 1) % pts.length];
       n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]);
     }
-    this.faces.push({ pts, flip: dot(n, hint) < 0, colour, material });
+    this.faces.push({ pts, flip: dot(n, hint) < 0, color, material });
     this.count += pts.length - 2;
   }
 
   /** A triangle facing along `hint`. */
-  tri(a: V3, b: V3, c: V3, colour: number, material: Material, hint: V3) {
-    this.faces.push({ pts: [a, b, c], flip: dot(cross(sub(b, a), sub(c, a)), hint) < 0, colour, material });
+  tri(a: V3, b: V3, c: V3, color: number, material: Material, hint: V3) {
+    this.faces.push({ pts: [a, b, c], flip: dot(cross(sub(b, a), sub(c, a)), hint) < 0, color, material });
     this.count++;
   }
 
   /** A quad (a, b, c, d in order round it), facing along `hint`. */
-  quad(a: V3, b: V3, c: V3, d: V3, colour: number, material: Material, hint: V3) {
-    this.face([a, b, c, d], colour, material, hint);
+  quad(a: V3, b: V3, c: V3, d: V3, color: number, material: Material, hint: V3) {
+    this.face([a, b, c, d], color, material, hint);
   }
 
   /** A closed convex shell from its faces (each a convex polygon in order round it), every
-   *  face turned away from the shell's centre. */
-  shell(faces: V3[][], colour: number | number[], material: Material = 'solid') {
+   *  face turned away from the shell's center. */
+  shell(faces: V3[][], color: number | number[], material: Material = 'solid') {
     const c = centroid(faces.flat());
-    faces.forEach((f, i) => this.face(f, Array.isArray(colour) ? colour[i] : colour, material, sub(centroid(f), c)));
+    faces.forEach((f, i) => this.face(f, Array.isArray(color) ? color[i] : color, material, sub(centroid(f), c)));
   }
 
   /** A convex prism (a hexahedron, with four corners) from its bottom and top rings
    *  (corresponding corners, in order round). */
-  hexa(bottom: V3[], top: V3[], colour: number, material: Material = 'solid') {
+  hexa(bottom: V3[], top: V3[], color: number, material: Material = 'solid') {
     const faces: V3[][] = [bottom, top], n = bottom.length;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; faces.push([bottom[i], bottom[j], top[j], top[i]]); }
-    this.shell(faces, colour, material);
+    this.shell(faces, color, material);
   }
 
   get triangles() { return this.count; }
 
   /** A facade panel on a side frame, over u0..u1 along it and v0..v1 up, at depth d: its windows
    *  laid out by `row` from u = 0 (the wall's start). */
-  facade(F: Frame, u0: number, u1: number, v0: number, v1: number, d: number, colour: number, row: WindowRow) {
-    this.quads.push({ pts: [F.p(u0, v0, d), F.p(u1, v0, d), F.p(u1, v1, d), F.p(u0, v1, d)], colour, row, u0 });
+  facade(F: Frame, u0: number, u1: number, v0: number, v1: number, d: number, color: number, row: WindowRow) {
+    this.quads.push({ pts: [F.p(u0, v0, d), F.p(u1, v0, d), F.p(u1, v1, d), F.p(u0, v1, d)], color, row, u0 });
     this.count += 2;
   }
 
@@ -85,7 +85,7 @@ export class ModelBuilder {
   /** The facade panels, or nothing when there are none. */
   facades(): Facades | undefined {
     if (!this.quads.length) return undefined;
-    const n = this.quads.length, positions = new Float32Array(n * 18), colours = new Uint32Array(n), params = new Float32Array(n * 48);
+    const n = this.quads.length, positions = new Float32Array(n * 18), colors = new Uint32Array(n), params = new Float32Array(n * 48);
     this.quads.forEach((q, i) => {
       const { row, u0 } = q, len = Math.hypot(q.pts[1][0] - q.pts[0][0], q.pts[1][2] - q.pts[0][2]);
       const uv = (k: number): [number, number] => [k === 0 || k === 3 ? u0 : u0 + len, k < 2 ? 0 : row.h];
@@ -94,9 +94,9 @@ export class ModelBuilder {
         positions.set(q.pts[k], i * 18 + j * 3);
         params.set([...uv(k), row.L, row.h, row.n, row.glass, row.sill, row.head], i * 48 + j * 8);
       });
-      colours[i] = q.colour;
+      colors[i] = q.color;
     });
-    return { positions, colours, params };
+    return { positions, colors, params };
   }
 }
 
@@ -104,17 +104,17 @@ export class ModelBuilder {
 export function toModel(faces: Face[]): Model {
   let n = 0;
   for (const f of faces) n += f.pts.length - 2;
-  const positions = new Float32Array(n * 9), colours = new Uint32Array(n), materials = new Uint8Array(n);
+  const positions = new Float32Array(n * 9), colors = new Uint32Array(n), materials = new Uint8Array(n);
   let t = 0;
   for (const f of faces) {
     const k = MATERIALS.indexOf(f.material);
     for (let j = 1; j < f.pts.length - 1; j++, t++) {
       const [a, b, c] = f.flip ? [f.pts[0], f.pts[j + 1], f.pts[j]] : [f.pts[0], f.pts[j], f.pts[j + 1]];
       positions.set(a, t * 9); positions.set(b, t * 9 + 3); positions.set(c, t * 9 + 6);
-      colours[t] = f.colour; materials[t] = k;
+      colors[t] = f.color; materials[t] = k;
     }
   }
-  return { positions, colours, materials };
+  return { positions, colors, materials };
 }
 
 /** A side frame: u along the side (left to right seen from outside), v up (absolute height),
@@ -131,7 +131,7 @@ export function frame(o: V3, u: V3): Frame {
 }
 
 /** A box aligned to a frame. */
-export function fbox(m: ModelBuilder, F: Frame, u0: number, u1: number, v0: number, v1: number, d0: number, d1: number, colour: number, material: Material = 'solid') {
+export function fbox(m: ModelBuilder, F: Frame, u0: number, u1: number, v0: number, v1: number, d0: number, d1: number, color: number, material: Material = 'solid') {
   const P = F.p;
-  m.hexa([P(u0, v0, d0), P(u1, v0, d0), P(u1, v0, d1), P(u0, v0, d1)], [P(u0, v1, d0), P(u1, v1, d0), P(u1, v1, d1), P(u0, v1, d1)], colour, material);
+  m.hexa([P(u0, v0, d0), P(u1, v0, d0), P(u1, v0, d1), P(u0, v0, d1)], [P(u0, v1, d0), P(u1, v1, d0), P(u1, v1, d1), P(u0, v1, d1)], color, material);
 }

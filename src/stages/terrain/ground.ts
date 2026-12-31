@@ -1,5 +1,5 @@
 // A region's own triangulated ground: constrained Delaunay over its boundary vertices plus
-// interior points (cell centres, cell corners inside the region, river course points), so
+// interior points (cell centers, cell corners inside the region, river course points), so
 // interior shape (summits, river and pond beds) is real geometry, and boundaries are edges.
 
 import Delaunator from 'delaunator';
