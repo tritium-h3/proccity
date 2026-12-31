@@ -30,7 +30,7 @@ vi.stubGlobal('Worker', class {
 /** A cascade with none of its levels (they're painted from the same footprints, as `near` below). */
 const site = () => new Cascade(1);
 
-const stateOf = (doc: CityDoc, stage: number): ViewState => ({ tree: doc.tree, stages: STAGES, generatedThrough: STAGES.length - 1, currentStage: stage, selectedId: null, exaggeration: 2, declared: declaredIn(doc, STAGES) });
+const stateOf = (doc: CityDoc, stage: number): ViewState => ({ tree: doc.tree, stages: STAGES, generatedThrough: STAGES.length - 1, currentStage: stage, selectedId: null, declared: declaredIn(doc, STAGES) });
 
 /** what a building is derived from: it's handed all that's declared above it, streets' values too */
 const STRUCTURES: ReadonlySet<string> = new Set(DECISIONS.map(e => e.key));

@@ -23,9 +23,6 @@ export interface ViewState {
   generatedThrough: number;
   currentStage: number;
   selectedId: string | null;
-  /** vertical exaggeration of the ground (display only): structures keep their real heights
-   *  and sit on the stretched ground */
-  exaggeration: number;
   /** names as shown (renames applied), for map labels and the walking address */
   names?: DisplayNames;
   /** everything declared on the way down to a piece (default: only what the tree holds) */
@@ -34,7 +31,7 @@ export interface ViewState {
 
 export interface BuiltView {
   group: THREE.Group; pickables: PickableMesh[]; dispose(): void;
-  /** height of the ground as drawn (smoothed, exaggerated), when a stage drew terrain */
+  /** height of the ground as drawn (smoothed), when a stage drew terrain */
   groundAt?: (x: number, z: number) => number;
   /** what you'd stand on: a bridge's deck, else the ground as drawn */
   surfaceAt?: (x: number, z: number) => number;
@@ -60,8 +57,8 @@ function stageShown(v: ViewState): string | null {
   return null;
 }
 
-/** Whether a view may stay, with only what looks otherwise drawn again: it's of the same stage, at the same height. */
-export const staysOn = (a: ViewState, b: ViewState): boolean => a.stages === b.stages && a.currentStage === b.currentStage && a.generatedThrough === b.generatedThrough && a.exaggeration === b.exaggeration;
+/** Whether a view may stay, with only what looks otherwise drawn again: it's of the same stage. */
+export const staysOn = (a: ViewState, b: ViewState): boolean => a.stages === b.stages && a.currentStage === b.currentStage && a.generatedThrough === b.generatedThrough;
 
 export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
   // Nothing painted for the last view may show in this one (it may not be tinted at all).
@@ -76,7 +73,7 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
   const add = (stageId: string, nodes: RegionNode[], isCurrent: boolean) => {
     const render = RENDERERS[stageId];
     if (!render || nodes.length === 0) return;
-    const ctx: RenderContext = { tree: v.tree, isCurrent, exaggeration: v.exaggeration, cascade, declared };
+    const ctx: RenderContext = { tree: v.tree, isCurrent, cascade, declared };
     const r = render(nodes, ctx);
     shown = { ctx, r };
     group.add(r.object);
@@ -115,7 +112,7 @@ export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
       waterAt = (x, z) => {
         const i = Math.floor(((x + half) / (2 * half)) * px), j = Math.floor(((z + half) / (2 * half)) * px);
         const w = i >= 0 && j >= 0 && i < px && j < px ? grid[(j * px + i) * 4] : 0;
-        return w ? water[w - 1]([x, z]) * v.exaggeration : -Infinity;
+        return w ? water[w - 1]([x, z]) : -Infinity;
       };
     }
     return Math.max(surfaceAt(x, z), waterAt(x, z));
@@ -174,7 +171,7 @@ function densify(ring: Point2[], step: number): Point2[] {
 }
 
 /** Outline of a region's footprint: at its top when capped, draped 1 m over the ground when open. */
-export function outline(tree: RegionNode, id: string, colour: number, opacity: number, exaggeration = 1,
+export function outline(tree: RegionNode, id: string, colour: number, opacity: number,
   groundAt?: (x: number, z: number) => number): THREE.Group | null {
   const node = findById(tree, id);
   if (!node) return null;
@@ -189,11 +186,9 @@ export function outline(tree: RegionNode, id: string, colour: number, opacity: n
     // A closed Line, not LineLoop: WebGPURenderer doesn't support LineLoop.
     // Over water the ground is the bed; draw on the water surface instead, or it's hidden.
     const water = waterSurfaceAt(node);
-    // Ground (and water) stretch with the exaggeration; heights above the ground don't.
-    const k = exaggeration;
-    const ground = groundAt ?? ((x: number, z: number) => groundHeightAt(tree, x, z) * k);
+    const ground = groundAt ?? ((x: number, z: number) => groundHeightAt(tree, x, z));
     const y = (x: number, z: number) => high !== null ? ground(x, z) + high + 0.3
-      : Math.max(ground(x, z), water ? water([x, z]) * k : -Infinity) + 1;
+      : Math.max(ground(x, z), water ? water([x, z]) : -Infinity) + 1;
     const pts = [...ring, ring[0]].map(([x, z]) => new THREE.Vector3(x, y(x, z), z));
     const g = new THREE.BufferGeometry().setFromPoints(pts);
     group.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: colour, transparent: opacity < 1, opacity })));

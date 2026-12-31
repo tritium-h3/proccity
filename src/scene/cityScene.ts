@@ -332,8 +332,6 @@ export function createCityScene(container: HTMLElement): CityScene {
         return;
       }
     }
-    // Ground drawn higher or lower takes a flying camera with it (leaving a walk, it rose over the camera).
-    const eye = flyCam.position, above = built?.floorAt && before && before.exaggeration !== v.exaggeration ? eye.y - built.floorAt(eye.x, eye.z) : null;
     if (built) { scene.remove(built.group); built.dispose(); }
     const b = v.tree.geometry.footprint[0]?.[0];
     const size = b ? Math.max(...b.map(p => Math.abs(p[0]))) * 2 : 0;
@@ -343,16 +341,14 @@ export function createCityScene(container: HTMLElement): CityScene {
     scene.add(built.group);
     if (built.live) built.live.onChange = refreshShadows;
     refreshShadows();
-    if (b) fitToSite(size, groundHeightAt(v.tree, 0, 0) * v.exaggeration);
-    if (above !== null && built.floorAt) eye.y = built.floorAt(eye.x, eye.z) + above;
+    if (b) fitToSite(size, groundHeightAt(v.tree, 0, 0));
     drawOutlines(v);
   }
 
   function drawOutlines(v: ViewState) {
     clearOutline(selection);
     clearOutline(hover); hover = null; hoverId = null;
-    // While walking, the walker stands on what this view drew (heights changed to 1×).
-    selection = v.selectedId && !(mode === 'walk' && !picking) ? outline(v.tree, v.selectedId, SELECT, 1, v.exaggeration, built?.groundAt) : null;
+    selection = v.selectedId && !(mode === 'walk' && !picking) ? outline(v.tree, v.selectedId, SELECT, 1, built?.groundAt) : null;
     if (selection) scene.add(selection);
     setPart(part);
   }
@@ -415,7 +411,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     if (id === hoverId) return; // same region: keep its outline
     hoverId = id;
     clearOutline(hover);
-    hover = id ? outline(view.tree, id, SELECT, 0.4, view.exaggeration, built?.groundAt) : null;
+    hover = id ? outline(view.tree, id, SELECT, 0.4, built?.groundAt) : null;
     if (hover) scene.add(hover);
   }
 

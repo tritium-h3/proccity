@@ -12,13 +12,11 @@ const VIEWS: { mode: ViewMode; label: string; title: string }[] = [
   { mode: 'walk', label: 'Walk', title: 'Walk the streets at eye level' },
 ];
 
-export function Toolbar({ editor, backend, exaggeration, onExaggeration, mode, onMode, walkable, heightLocked }: {
-  editor: CityEditor; backend: string | null; exaggeration: number; onExaggeration: (v: number) => void;
+export function Toolbar({ editor, backend, mode, onMode, walkable }: {
+  editor: CityEditor; backend: string | null;
   mode: ViewMode; onMode: (m: ViewMode) => void;
   /** why walking isn't available, or null when it is */
   walkable: string | null;
-  /** walking is always at 1× */
-  heightLocked: boolean;
 }) {
   const { doc, cities, saveState, generating, canUndo, canRedo, actions } = editor;
   const [menuOpen, setMenuOpen] = useState(false);
@@ -69,10 +67,6 @@ export function Toolbar({ editor, backend, exaggeration, onExaggeration, mode, o
             onClick={() => onMode(v.mode)}>{v.label}</button>
         ))}
       </span>
-      <label className={styles.heightScale} title={heightLocked ? 'Walking is always at true heights' : "Stretch the ground's heights in the view (roads and buildings keep their real size)"}>
-        Height ×{heightLocked ? 1 : exaggeration}
-        <input type="range" min={1} max={4} step={0.5} value={heightLocked ? 1 : exaggeration} disabled={heightLocked} onChange={e => onExaggeration(Number(e.target.value))} />
-      </label>
       {backend && <span className={styles.backend}>{backend}</span>}
       <button className={styles.small} onClick={actions.download} disabled={!doc}>Download</button>
       <button className={styles.small} onClick={() => fileRef.current?.click()}>Open</button>

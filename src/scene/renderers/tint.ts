@@ -87,7 +87,7 @@ export function tintedTerrain(ctx: RenderContext, paints: Paints, first: string 
   tex.anisotropy = 8;
   tex.needsUpdate = true;
   ctx.cascade?.setPolys(list, { minX: b.minX, minZ: b.minZ, size, px }, (tiles, painted) => { putTiles(pixels, tiles, painted, px); tex.needsUpdate = true; });
-  const base = buildTerrain(terrainNodes, { tint: { texture: tex, minX: b.minX, minZ: b.minZ, size, cascade: ctx.cascade }, exaggeration: ctx.exaggeration });
+  const base = buildTerrain(terrainNodes, { texture: tex, minX: b.minX, minZ: b.minZ, size, cascade: ctx.cascade });
   // The regions picked first are one stage's: on the way down to the point, not one by one.
   const pickables = base.pickables.map(p => ({
     mesh: p.mesh,
@@ -100,7 +100,7 @@ export function tintedTerrain(ctx: RenderContext, paints: Paints, first: string 
   let sampler: Tinted['heightAt'] | undefined;
   const out: Tinted = {
     object: base.object, pickables, ground: base.ground,
-    heightAt: (x, z) => (sampler ??= base.ground ? heightSampler(base.ground.pos, base.ground.tris, { minX: b.minX, minZ: b.minZ, size }, size / 1500) : (x, z) => groundHeightAt(ctx.tree, x, z) * ctx.exaggeration)(x, z),
+    heightAt: (x, z) => (sampler ??= base.ground ? heightSampler(base.ground.pos, base.ground.tris, { minX: b.minX, minZ: b.minZ, size }, size / 1500) : (x, z) => groundHeightAt(ctx.tree, x, z))(x, z),
     update(changed, more) {
       const next: Keyed = new Map();
       touched(ctx.tree, changed, n => next.set(n.id, []), (n, above) => next.set(n.id, paints(n, above)));

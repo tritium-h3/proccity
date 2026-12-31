@@ -1,8 +1,8 @@
 // Lot layout: the lots view with each lot's pieces painted (yards and gardens green, drives and paths
 // pale, parking dark, fences brown) and each building drawn as a massing box (the owner: walking a city
 // whose buildings aren't fleshed out shows its layouts as boxes). A box stands on the ground as drawn,
-// its ground floor at the highest point under it and its plinth down to the lowest, at its real height
-// (structures are deliberately out of scale with exaggerated ground). Colored by use; a mixed-use
+// its ground floor at the highest point under it and its plinth down to the lowest, at its real height.
+// Colored by use; a mixed-use
 // building shows its ground floor's use in a band below the floors above.
 
 import * as THREE from 'three/webgpu';
