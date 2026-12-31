@@ -3,6 +3,7 @@
 **`editor/`:** `history.ts` (undo/redo of the editable state; `rework` says what
 a change makes again) and `useCityEditor.ts` (all editor state and actions).
 Components: Toolbar, StagePanel (the parameters, by stage), Inspector, Toasts.
+A type set on a district is set on the cell clicked, which the inspector outlines (`pickedAt`); another cell of it is another place (`samePlace`).
 **The inspector** (`decisions.ts` is its pure model; `Variable.tsx` one variable): **raw variables, by their own
 names and stored values, each listed once where it's set** (the owner, 2026-12-27; labels only in the details):
 Set here, Set above (all that each place above holds, `allAbove`; `there`: this piece can't hold it; its pencil changes it on the nearest that can, `holderOf`, or, ticked, where it was set, `setWhere`), what's inside, and what isn't set, folded by level. A building shows its levels

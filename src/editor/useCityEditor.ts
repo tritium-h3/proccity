@@ -92,6 +92,8 @@ export function useCityEditor() {
   const historyRef = useRef<History | null>(null);
   const clientRef = useRef<GeneratorClient | null>(null);
   const lastPickRef = useRef<Point2 | null>(null);
+  /** where the selection was clicked, for showing the cell of a district it's in */
+  const [pickedAt, setPickedAt] = useState<Point2 | null>(null);
   const selectedRef = useRef<string | null>(null);
   /** What superseded or failed requests were meant to rebuild but never applied. */
   const pendingRef = useRef<Work | null>(null);
@@ -374,6 +376,7 @@ export function useCityEditor() {
     pick(hit: PickHit | null) {
       select(hit?.nodeId ?? null);
       lastPickRef.current = hit?.point ?? null;
+      setPickedAt(lastPickRef.current);
     },
     /** where the selection was clicked */
     picked: () => lastPickRef.current,
@@ -381,6 +384,7 @@ export function useCityEditor() {
       select(id);
       const node = docRef.current && findById(docRef.current.tree, id);
       lastPickRef.current = node ? pointIn(node) : null;
+      setPickedAt(lastPickRef.current);
     },
     /** Declares a decision on a piece, or (undefined) makes it undeclared there again. On the site it's a
      *  parameter: it holds for the whole city. The user's own values further down that this newly goes
@@ -481,7 +485,7 @@ export function useCityEditor() {
   }, [actions]);
 
   return {
-    doc, cities, saveState, generating, waiting, toasts, currentStage, selectedId,
+    doc, cities, saveState, generating, waiting, toasts, currentStage, selectedId, pickedAt,
     canUndo: undoState.canUndo,
     canRedo: undoState.canRedo,
     historyDepth: undoState.depth,

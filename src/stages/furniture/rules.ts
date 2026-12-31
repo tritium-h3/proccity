@@ -5,6 +5,7 @@
 
 import type { Candidates, Entry } from '../../levels/types.js';
 import type { Section } from '../streets/section.js';
+import type { DistrictType } from '../districts/rules.js';
 
 const choice = (key: string, label: string, options: [string, string][], help?: string): Entry => ({ key, label, type: 'choice', options: options.map(([value, l]) => ({ value, label: l })), ...(help ? { help } : {}) });
 export const CURBSIDE_DECISIONS: Entry[] = [
@@ -55,7 +56,7 @@ export const POWER_SIDE = 'curbside.power-side';
 export const DISTRICTS = CURBSIDE_DECISIONS.map(e => e.key).filter(k => k !== POWER_SIDE);
 
 interface Look { shape: Record<string, number>; trees: [number, number] | null; lights: 'along' | 'junctions'; style: string; apart: [number, number] }
-const BY_TYPE: Record<string, Look> = {
+const BY_TYPE: Record<DistrictType, Look> = {
   financial: { shape: { column: 1 }, trees: [15, 18], lights: 'along', style: 'modern', apart: [28, 32] },
   urban: { shape: { round: 0.5, column: 0.5 }, trees: [15, 18], lights: 'along', style: 'modern', apart: [28, 32] },
   'low-urban': { shape: { round: 0.6, column: 0.4 }, trees: [15, 18], lights: 'along', style: 'modern', apart: [28, 32] },
@@ -76,7 +77,7 @@ const pickYes = (chance: number): Candidates => ({ values: [{ value: true, weigh
 
 /** By the district's type, wherever there's room. */
 export function curbsideCandidates(type: string, name: string): Candidates {
-  const t = BY_TYPE[type] ?? BY_TYPE.undeveloped;
+  const t = BY_TYPE[type as DistrictType] ?? BY_TYPE.countryside; // (a street in no one district)
   switch (name) {
     case TREES: return yes(takes(TREES, type));
     case 'curbside.tree-shape': return pick(name, t.shape);

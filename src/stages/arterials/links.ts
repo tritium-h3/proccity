@@ -86,7 +86,7 @@ export function chooseLinks(n: number, developed: boolean[], cands: LinkCand[], 
   }
 
   // 3. No leaves. A developed district with one link takes its cheapest other link: straight to
-  //    a developed district (or one already linked), or through an Countryside district to a
+  //    a developed district (or one already linked), or through a Countryside district to a
   //    second link beyond it.
   const fixLeaves = () => {
     for (let guard = 0; guard <= n; guard++) {
@@ -124,7 +124,7 @@ export function chooseLinks(n: number, developed: boolean[], cands: LinkCand[], 
     if (place(i, false)) loops--;
   }
 
-  // 5. No district with exactly one link: an Countryside one (the road would only enter the
+  // 5. No district with exactly one link: a Countryside one (the road would only enter the
   //    wilds to stop), or a developed one no link could save (an enclave with one neighbor; it
   //    goes unlinked, reached later from its neighbor's roads). Dropping a link may make a new
   //    leaf, which gets its chance at a second link first.

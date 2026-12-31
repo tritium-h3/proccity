@@ -54,6 +54,17 @@ describe('seeds', () => {
     expect(set.seeds.filter(s => s.cell !== at + 3 && [1, N].includes(Math.abs(s.cell - at - 3)))).toEqual([]);
   });
 
+  it('moves the last of a type that gives way, rather than lose it', () => {
+    for (const seed of SEEDS) {
+      const plain = city(land(), {}, seed), downtown = plain.seeds.find(s => s.type === 'financial')!.cell;
+      const { seeds, main, missing } = city(land((x, z) => (z * N + x === downtown ? { set: 'suburban' } : {})), {}, seed), now = seeds.find(s => s.type === 'financial');
+      expect(missing).toEqual([]);
+      expect(now, `seed ${seed}`).toBeDefined();
+      expect(now!.cell).not.toBe(downtown);
+      expect(main).toBe(now!.cell);
+    }
+  });
+
   it('puts only the type declared for a region in it', () => {
     const l = land(x => ({ region: x < 4 ? 0 : 1, ...(x < 4 ? { declared: 'suburban' as const } : {}) })), { types } = city(l);
     types.forEach((t, i) => { if (i % N < 4) expect(t).toBe('suburban'); });

@@ -84,7 +84,19 @@ export function placeSeeds({ cells, graph, across }: Land, w: Wanted, rng: () =>
 
   // A user's holds, and those the rules placed give way where density couldn't grade between them.
   const own = cells.flatMap((c, cell) => (c.set && c.terrain !== 'hills' ? [{ cell, type: c.set, fixed: true }] : []));
-  const kept = [...seeds.filter(s => cells[s.cell].terrain === 'hills' || !own.some(u => u.cell === s.cell || from(u.cell)[s.cell] < Math.max(NEAREST, 0.6 * room(u.type, s.type)))), ...own];
-  if (main !== null && !kept.some(s => s.cell === main)) main = [...kept].filter(s => cells[s.cell].terrain !== 'hills').sort((a, b) => RANK[b.type] - RANK[a.type] || a.cell - b.cell)[0]?.cell ?? null;
+  const gap = (a: DistrictType, b: DistrictType) => Math.max(NEAREST, 0.6 * room(a, b));
+  const holds = (s: Seed) => cells[s.cell].terrain === 'hills' || !own.some(u => u.cell === s.cell || from(u.cell)[s.cell] < gap(u.type, s.type));
+  const kept = [...seeds.filter(holds), ...own];
+  // The last of its type moves to the nearest place with room for it.
+  for (const s of seeds.filter(x => !holds(x))) {
+    let to = -1;
+    if (!kept.some(k => k.type === s.type)) cells.forEach((c, i) => {
+      if (c.terrain === 'hills' || !allowedOn(s.type, c.terrain) || (c.declared && c.declared !== s.type) || from(s.cell)[i] === Infinity || (to >= 0 && from(s.cell)[i] >= from(s.cell)[to])) return;
+      if (kept.every(k => k.cell !== i && (cells[k.cell].terrain === 'hills' || from(k.cell)[i] >= gap(k.type, s.type)))) to = i;
+    });
+    if (to >= 0) kept.push({ ...s, cell: to }); else if (!kept.some(k => k.type === s.type)) missing.add(s.type);
+    if (main === s.cell) main = to >= 0 ? to : null;
+  }
+  main ??= [...kept].filter(s => cells[s.cell].terrain !== 'hills').sort((a, b) => RANK[b.type] - RANK[a.type] || a.cell - b.cell)[0]?.cell ?? null;
   return { seeds: kept, main, missing: [...missing].filter(t => !kept.some(s => s.type === t)) };
 }
