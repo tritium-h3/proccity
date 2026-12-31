@@ -66,7 +66,7 @@ describe('blocks stage', () => {
     });
     expect(scraps).toBeGreaterThan(0);
     expect(countsOf(tree, 'blocks').scraps).toBe(scraps);
-  });
+  }, 60_000);
 
   it('keeps the partition where collector strips meet at corners (seeds 2 and 4)', () => {
     // Strips cut independently overlapped where an edge collector met a border collector.

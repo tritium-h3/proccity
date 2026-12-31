@@ -28,7 +28,7 @@ describe('chooseLinks', () => {
     expect(degrees(4, cands, r.chosen)[2]).toBe(0);
   });
 
-  it('never leaves an Countryside district with exactly one link', () => {
+  it('never leaves a Countryside district with exactly one link', () => {
     // 0 and 2 are developed and only meet through Countryside 1; 0 also meets 3.
     const cands = [border(0, 1, 1), border(1, 2, 1), border(0, 3, 1), border(2, 3, 9), border(1, 3, 3)];
     for (const red of [0, 0.5, 1]) {
