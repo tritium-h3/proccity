@@ -9,6 +9,7 @@ import { nameStreets, type StreetToName } from './names.js';
 import { chainRoutes } from '../../naming/routes.js';
 import { ancestry, childId, heldBy, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionData, RegionNode, Settings } from '../../doc/types.js';
+import { obb } from './geometry.js';
 import { area, bounds, centroid } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
 import { TYPE_LABEL, type DistrictType } from '../districts/rules.js';
@@ -96,6 +97,12 @@ const zone: BlockRule = {
 const FAR_OUT = new Set(['rural', 'countryside']);
 const WATER = new Set(['sea', 'river', 'pond']);
 /** What a sub-district's rule sees of a block when it sets land aside; which of its sides are on water is noted on them. */
+/** From how much of its box a block fills (under 80%), and how narrow it is (under 45 m): the worse of the two. */
+function awkwardness(fp: MultiPolygon): number {
+  const box = obb(fp), of = (v: number, least: number, fine: number) => Math.min(1, Math.max(0, (fine - v) / (fine - least)));
+  return Math.max(of(area(fp) / (box.long * box.short || 1), 0.5, 0.8), of(box.short, 20, 45));
+}
+
 function plotOf(block: RegionNode, wet: (p: Point2) => boolean): Plot {
   const { sides = [], relief } = block.data ?? {}, fp = block.geometry.footprint, a = area(fp), along = alongOf(sides), on = heightOn(relief), heights = relief ? fp.flat(2).map(p => on(...p)) : [0];
   let all = 0, open = 0, water = 0;
@@ -107,7 +114,7 @@ function plotOf(block: RegionNode, wet: (p: Point2) => boolean): Plot {
     // (rings keep the interior on their left)
     if (wet(beyond([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2], [(to[1] - from[1]) / L, -(to[0] - from[0]) / L]))) { water += L; side.water = true; }
   }
-  return { id: block.id, area: a, at: centroid(fp), along, water: water / (all || 1), open: open / (all || 1), grade: (Math.max(...heights) - Math.min(...heights)) / Math.sqrt(a) };
+  return { id: block.id, area: a, at: centroid(fp), along, water: water / (all || 1), open: open / (all || 1), awkward: awkwardness(fp), grade: (Math.max(...heights) - Math.min(...heights)) / Math.sqrt(a) };
 }
 
 export const blocks: Stage = {
