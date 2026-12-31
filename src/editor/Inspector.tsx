@@ -19,7 +19,7 @@ import { furnitureOf, sideKey } from '../stages/furniture/sides.js';
 import { blocksOf } from '../stages/streets/links.js';
 import { footOn } from '../stages/streets/network.js';
 import { STREET_KINDS } from '../stages/streets/declared.js';
-import { aboveInside, allAbove, derivationOf, editIdOf, exceptions, holderOf, partSheet, placed, possible, rowsByLevel, setWhere, sheetOf, insideStreet, type From, type Row } from './decisions.js';
+import { aboveInside, allAbove, awaiting, derivationOf, editIdOf, exceptions, holderOf, partSheet, placed, possible, rowsByLevel, setWhere, sheetOf, insideStreet, type From, type Row } from './decisions.js';
 import { unknownOn } from './about.js';
 import styles from './editor.module.css';
 import type { Held } from './history.js';
@@ -108,7 +108,7 @@ function Piece({ doc, node, editor, onPart, start, onStarted, onOther }: { doc: 
   const { low, high } = node.geometry.height;
   const facts = Object.entries(node.attrs).filter(([k]) => !isName(k));
 
-  const place = (f: From) => (f.piece ? pathLabel(f.piece) : f.id === null ? 'the whole city' : f.id === node.id ? (street ? 'the street' : 'the building') : names.of(f.id));
+  const place = (f: From) => (f.piece ? pathLabel(f.piece) : f.id === null ? 'the whole city' : f.id === node.id ? `the ${street ? 'street' : KIND[node.kind] ?? node.kind}` : names.of(f.id));
   const go = (f: From) => {
     if (f.id === node.id) setPath(f.piece ?? null);
     else actions.selectNode(f.id ?? tree.id);
@@ -122,8 +122,9 @@ function Piece({ doc, node, editor, onPart, start, onStarted, onOther }: { doc: 
     const s = n === node ? sheet : sheetOf(doc, n, declared);
     return (p ? partSheet(node.id, p, declared(node), sheet) : [...s.here, ...s.inside]).find(r => r.entry.key === key);
   };
-  const draw: Draw = (row, at = '', moves = false) => {
-    const key = row.entry.key, k = `${at}|${key}`, held = row.mine === undefined && row.source === 'above' && !isSeveral(row.value), change = editing.has(k);
+  const settled = (r: Row) => (editor.waiting.has(r.entry.key) ? awaiting(r) : r);
+  const draw: Draw = (given, at = '', moves = false) => {
+    const row = settled(given), key = row.entry.key, k = `${at}|${key}`, held = row.mine === undefined && row.source === 'above' && !isSeveral(row.value), change = editing.has(k);
     const holder = row.there ? holderOf(above, row) : undefined, may = held && (!row.there || !!holder);
     const shared = { moves, place, open: open.has(k), onToggle: () => toggle(k), onSelect: go };
     if (held && !change) return <Variable key={k} {...shared} row={row} onDeclare={() => {}} {...(may ? { onEdit: () => flip(setEditing, k) } : {})} />;
@@ -148,12 +149,12 @@ function Piece({ doc, node, editor, onPart, start, onStarted, onOther }: { doc: 
       if (own.mine !== undefined) actions.declare(from!.id ?? tree.id, key, own.mine, undefined, from!.piece, { nodeId: near.id ?? tree.id, piece: near.piece });
     };
     const field = {
-      ...shared, row: shown, editing: change, ...(change && held ? { onEdit: () => flip(setEditing, k) } : {}),
+      ...shared, row: settled(shown), editing: change, ...(change && held ? { onEdit: () => flip(setEditing, k) } : {}),
       ...(up || holder ? { scope: { ...(holder ? { on: place({ ...near, by: 'user' }) } : {}), ...(up ? { wide: { place: place(from!), on: all, set: setAll, ...(!all && own.mine !== undefined && !possible(up.options, own.mine) ? { not: rawValue(own.mine) } : {}) } } : {}) } } : {}),
       onDeclare: (v: Declared | undefined, drag?: string) => actions.declare(target.id, key, v, drag && `${target.id}#${k}|${drag}`, to.piece),
     };
     const id = `${k}|${to.id}#${to.piece ?? ''}`;
-    return to.piece ? <Variable key={id} {...field} answersOnly /> : <OnPiece key={id} {...field} doc={doc} node={target} declared={declared} nameOf={names.of} />;
+    return to.piece ? <Variable key={id} {...field} answersOnly /> : <OnPiece key={id} {...field} waiting={editor.waiting.has(key)} doc={doc} node={target} declared={declared} nameOf={names.of} />;
   };
 
   return (
@@ -297,10 +298,10 @@ function Levels({ roots, set, draw, onSelect, onHover }: { roots: LevelPiece[]; 
 }
 
 /** A variable on a piece of the city, with how the value declared here fared (worked out when there is one). */
-function OnPiece({ doc, node, declared, nameOf, ...field }: { doc: CityDoc; node: RegionNode; declared: DeclaredOn; nameOf(id: string): string } & React.ComponentProps<typeof Variable>) {
+function OnPiece({ doc, node, declared, nameOf, waiting, ...field }: { doc: CityDoc; /** just set: the city is still as it was */ waiting: boolean; node: RegionNode; declared: DeclaredOn; nameOf(id: string): string } & React.ComponentProps<typeof Variable>) {
   const [shown, setShown] = useState(false);
   const key = field.row.entry.key, id = field.row.mine === undefined ? undefined : editIdOf(doc, node, key);
-  const lost = useMemo(() => (id ? exceptions(node, key, id, declared).filter(x => x !== node.id) : []), [id, node, key, declared]);
+  const lost = useMemo(() => (id && !waiting ? exceptions(node, key, id, declared).filter(x => x !== node.id) : []), [id, node, key, declared, waiting]);
   return (
     <>
       <Variable {...field} lost={lost.length} onShowLost={() => setShown(!shown)} />

@@ -15,7 +15,7 @@ import { createGeneratorClient, type GeneratorClient } from '../pipeline/client.
 import { piecesUnder, type Work } from '../pipeline/edit.js';
 import { first, NOTHING, together } from '../pipeline/run.js';
 import { describeDrop, labelFor, list, pieceOf, told } from './tell.js';
-import { newlyConflicting, onRoute } from './decisions.js';
+import { namesChanged, newlyConflicting, onRoute } from './decisions.js';
 import { STREET_KINDS } from '../stages/streets/declared.js';
 import { pieceNames } from '../naming/nameOf.js';
 import { cityName } from '../naming/forms.js';
@@ -47,6 +47,7 @@ const uuid = () => crypto.randomUUID();
 const REST = { part: 120, whole: 350 };
 /** A run shorter than this isn't worth showing as one, ms. */
 const BRIEF = 250;
+const NONE: ReadonlySet<string> = new Set();
 const randomSeed = () => Math.floor(Math.random() * 2 ** 32);
 
 function newDoc(): CityDoc {
@@ -75,6 +76,8 @@ export function useCityEditor() {
   const [cities, setCities] = useState<db.CityIndexEntry[]>([]);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [generating, setGenerating] = useState<{ stageIndex: number } | null>(null);
+  /** the names of values set that the city doesn't show yet */
+  const [waiting, setWaiting] = useState<ReadonlySet<string>>(NONE);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [currentStage, setCurrentStage] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -160,6 +163,7 @@ export function useCityEditor() {
     const work: Work = { run: together(pending?.run ?? NOTHING, mine?.run ?? NOTHING), pieces }, few = pieces !== null && work.run.site === null;
     pendingRef.current = work;
     setDoc(updated);
+    setWaiting(was => new Set([...was, ...namesChanged(prev, next)]));
     const overtaken = () => session !== sessionRef.current || latestEdit !== editRef.current; // another city, or a newer edit
     if (dragging) {
       await new Promise(r => setTimeout(r, few ? REST.part : REST.whole));
@@ -183,6 +187,7 @@ export function useCityEditor() {
     const done: CityDoc = { ...latest, tree: result.tree, overrides: result.overrides, parameters: result.parameters };
     if (selectedRef.current) select(reselect(latest.tree, done.tree, selectedRef.current, lastPickRef.current));
     setDoc(done);
+    setWaiting(NONE);
     autosaver.schedule(done);
     if (result.partitionProblems.length && import.meta.env.DEV) {
       console.warn('[proccity] partition problems:', result.partitionProblems);
@@ -224,6 +229,7 @@ export function useCityEditor() {
     sessionRef.current += 1;
     pendingRef.current = null;
     setGenerating(null);
+    setWaiting(NONE);
     setToasts(ts => ts.filter(t => !t.undoable)); // their Undo belongs to the previous city
     historyRef.current = new History(editStateOf(d));
     syncHistory();
@@ -472,7 +478,7 @@ export function useCityEditor() {
   }, [actions]);
 
   return {
-    doc, cities, saveState, generating, toasts, currentStage, selectedId,
+    doc, cities, saveState, generating, waiting, toasts, currentStage, selectedId,
     canUndo: undoState.canUndo,
     canRedo: undoState.canRedo,
     historyDepth: undoState.depth,
