@@ -48,9 +48,9 @@ export const LOT_USES = Object.keys(USES_OF) as LotUse[];
 
 export const useDecision: Entry = { key: USE, label: 'Use', type: 'choice', options: LOT_USES.map(value => ({ value, label: RULES[value].label })), help: 'What a lot in a special zone is for' };
 
-/** Its zone's uses, by how well they fit it. */
-export const useCandidates = (zone: Special, s: Site): Candidates => ({ values: LOT_USES.filter(u => RULES[u].zone === zone).map(value => {
-  const weight = RULES[value].weight(s);
+/** Its zone's uses, by how well they fit it; or the service the city planned there (`blocks/services.ts`). */
+export const useCandidates = (zone: Special, s: Site, planned?: string): Candidates => ({ values: LOT_USES.filter(u => RULES[u].zone === zone).map(value => {
+  const weight = planned && RULES[planned as LotUse]?.zone === zone ? Number(value === planned) : RULES[value].weight(s);
   return { value, weight, ...(weight > 0 ? {} : { unusual: true }) };
 }) });
 

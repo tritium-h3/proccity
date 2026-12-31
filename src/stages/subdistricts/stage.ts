@@ -19,7 +19,7 @@ import { COLLECTOR_WIDTH, layBorders } from './borders.js';
 import { middle, type DistrictType } from '../districts/rules.js';
 import type { Stage } from '../types.js';
 import { piecesIn, type CellPiece } from './pieces.js';
-import { codeOf, labelOf, stepCandidates } from './rules.js';
+import { ANY_WALK, PARK_WALK, codeOf, labelOf, stepCandidates } from './rules.js';
 import { kernelOf } from '../kernel.js';
 import { pieceStream } from '../../levels/decide.js';
 
@@ -43,7 +43,8 @@ export const subdistricts: Stage = {
 
   // A sub-district's step, among its district type's (or open land): set by the user on a
   // sub-district, or above it for every sub-district there, it holds where the type allows it.
-  decisions: [{ key: 'subdistrict.step', label: 'Density step', type: 'number', min: 0, max: 9, step: 1, help: '0 the sparsest to 9 the densest; 0 in any type but Countryside leaves open land' }],
+  decisions: [{ key: 'subdistrict.step', label: 'Density step', type: 'number', min: 0, max: 9, step: 1, help: '0 the sparsest to 9 the densest; 0 in any type but Countryside leaves open land' },
+    { key: 'subdistrict.park-walk', label: 'Walk to a park', type: 'number', min: 40, max: 1000, step: 5, unit: 'm', help: 'How far homes are from a park, on average, as the crow flies: parks are set aside until it’s met. Shorter means more parks' }],
 
   run(input) {
     const { tree, leaves, settings, attr } = input, kernel = kernelOf(input), seed = input.seed ?? 0;
@@ -59,7 +60,7 @@ export const subdistricts: Stage = {
     for (const r of tree.data?.roads ?? []) roads.add({ points: r.points, category: 'A', half: arterialHalf });
 
     // 1. Cut.
-    interface Piece { parent: RegionNode; id: string; name: string; fp: MultiPolygon; type: DistrictType; step: number }
+    interface Piece { parent: RegionNode; id: string; name: string; fp: MultiPolygon; type: DistrictType; step: number; walk?: number }
     const pieces: Piece[] = [];
     const superblocks = leaves.filter(n => n.kind === 'superblock').sort((a, b) => a.id.localeCompare(b.id));
     // Each superblock's settings: set on it or above it, else the site's.
@@ -72,7 +73,10 @@ export const subdistricts: Stage = {
         const name = `sub:${i}`, id = childId(sb.id, name);
         // The step a user set on it or above it, where its type allows it; else its cell's.
         const set = kernel.given({ id, kind: 'subdistrict', parent: sb, footprint: fp }, 'subdistrict.step', stepCandidates(type));
-        pieces.push({ parent: sb, id, name, fp, type, step: set === undefined ? step : Number(set) });
+        const at = set === undefined ? step : Number(set), piece = { id, kind: 'subdistrict', parent: sb, footprint: fp }, usual = at === 0 ? undefined : PARK_WALK[type];
+        // (where few live, only if it's asked for)
+        const walk = at === 0 ? undefined : usual === undefined ? kernel.given(piece, 'subdistrict.park-walk', ANY_WALK) : kernel.decide(piece, 'subdistrict.park-walk', { ...ANY_WALK, usual: [usual, usual] });
+        pieces.push({ parent: sb, id, name, fp, type, step: at, ...(walk === undefined ? {} : { walk: Number(walk) }) });
       });
     }
 
@@ -113,7 +117,7 @@ export const subdistricts: Stage = {
       stats[`ha:${code}`] = Math.round((stats[`ha:${code}`] ?? 0) + ha);
       const node: RegionNode = {
         id: p.id, name: p.name, kind: 'subdistrict', stage: 'subdistricts', geometry: makeSlab(rest[i]),
-        attrs: { 'subdistrict.step': step, code, label: labelOf(p.type, step) }, children: [],
+        attrs: { 'subdistrict.step': step, ...(p.walk === undefined ? {} : { 'subdistrict.park-walk': p.walk }), code, label: labelOf(p.type, step) }, children: [],
       };
       const kids = children.get(p.parent.id) ?? [];
       kids.push(node);
