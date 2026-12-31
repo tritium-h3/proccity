@@ -45,7 +45,7 @@ export function displayNames(doc: CityDoc): DisplayNames {
   return {
     city: doc.name,
     region(node) {
-      const own = node.attrs.districtName ?? node.attrs.regionName ?? node.attrs.roadName;
+      const own = node.attrs.districtName ?? node.attrs.regionName ?? node.attrs.roadName ?? node.attrs.placeName;
       const o = renames.find(r => r.stage === node.stage && r.kind === node.kind && containsPoint(node.geometry.footprint, r.anchor));
       return (o?.settings.name as string | undefined) ?? (typeof own === 'string' ? own : undefined);
     },

@@ -1,11 +1,11 @@
 // What the map can label, gathered once per city view: district names at a point well inside each
-// district, and road names along their centerlines (arterial routes, then streets). Pure: no DOM,
+// district, places' names (parks, schools, woods …) on their lots, and road names along their centerlines (arterial routes, then streets). Pure: no DOM,
 // no Three.js. Only stages up to the one shown are labeled (no street names over the terrain).
 
 import { walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
 import { toOutline } from '../../grammar/line.js';
-import { area, bounds, containsPoint } from '../../grammar/polygon.js';
+import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js';
 import type { DisplayNames } from '../../naming/display.js';
 
 export type RoadClass = 'A' | 'C' | 'L';
@@ -21,7 +21,10 @@ export interface LinePiece {
 
 export interface LineLabel { text: string; cls: RoadClass; route: string; pieces: LinePiece[]; length: number }
 
-export interface LabelSources { areas: AreaLabel[]; lines: LineLabel[] }
+/** `green`: a park or open land, not a building's grounds */
+export interface PlaceLabel extends AreaLabel { green: boolean }
+
+export interface LabelSources { areas: AreaLabel[]; places: PlaceLabel[]; lines: LineLabel[] }
 
 export function piece(points: Point2[]): LinePiece {
   const along = [0];
@@ -64,6 +67,15 @@ export function labelSources(tree: RegionNode, names: DisplayNames | undefined, 
     });
   }
 
+  const places: PlaceLabel[] = [];
+  if (shown.has('lots')) walk(tree, n => {
+    if (n.kind !== 'lot') return;
+    const text = names ? names.region(n) : (n.attrs.placeName as string | undefined);
+    if (!text) return;
+    const fp = n.geometry.footprint, c = centroid(fp);
+    places.push({ text, at: containsPoint(fp, c) ? c : labelPoint(fp), span: Math.sqrt(area(fp)), green: !n.children.some(k => k.kind === 'building') });
+  });
+
   const byRoute = new Map<string, LineLabel>();
   const add = (route: string, generated: string | undefined, cls: RoadClass, points: Point2[]) => {
     const text = (names?.route(route)) ?? generated;
@@ -76,5 +88,5 @@ export function labelSources(tree: RegionNode, names: DisplayNames | undefined, 
   };
   if (shown.has('arterials')) for (const r of tree.data?.roads ?? []) add(r.route ?? r.id, r.name, 'A', r.points);
   if (shown.has('blocks')) for (const s of tree.data?.streets ?? []) add(s.route ?? s.id, s.name, s.category, s.points);
-  return { areas, lines: [...byRoute.values()] };
+  return { areas, places, lines: [...byRoute.values()] };
 }

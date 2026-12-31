@@ -6,7 +6,9 @@
 import { settingsAt, settingsFrom } from '../settings.js';
 import { NAME_FIELD } from '../../naming/fields.js';
 import { nameStreets, type StreetToName } from './names.js';
+import { placeStems, type ToName } from '../../naming/places.js';
 import { chainRoutes } from '../../naming/routes.js';
+import { namerFor } from '../../naming/site.js';
 import { ancestry, childId, heldBy, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionData, RegionNode, Settings } from '../../doc/types.js';
 import { obb } from './geometry.js';
@@ -276,6 +278,21 @@ export const blocks: Stage = {
       if (had) had.segments.push(r.points); else counted.set(r.id, { id: r.id, name: r.name, segments: [r.points], half: r.half, rural: !!l && l.rural > 0.5 * l.all });
     }
     numberSides(superblocks.flatMap(sb => children.get(sb.id)!.flatMap(b => (b.kind === 'block' ? [b.data!.sides!] : []))), counted, center);
+    // What each place is called after: large parks first, then by id. A sub-district's open land is one place.
+    const toCall: ToName[] = [], calls = new Map<string, RegionData[]>();
+    for (const sb of superblocks) for (const block of children.get(sb.id)!) {
+      const aside = block.data?.aside;
+      if (!aside || aside.zone === 'AG') continue;
+      const key = aside.zone === 'OS' ? sb.id : block.id, had = calls.get(key);
+      if (had) { had.push(block.data!); continue; }
+      calls.set(key, [block.data!]);
+      const roads = (block.data!.sides ?? []).flatMap(d => d.street ?? []), district = attr(sb, 'districtName');
+      toCall.push({ key, kind: aside.zone, ...(aside.zone === 'PK' ? { large: aside.use === 'park' } : aside.use ? { use: aside.use } : {}), ...(typeof district === 'string' ? { district } : {}), streets: [...new Set(roads)] });
+    }
+    const districts: string[] = [];
+    walk(tree, n => { if (typeof n.attrs.districtName === 'string') districts.push(n.attrs.districtName); });
+    toCall.sort((a, b) => Number(!!b.large) - Number(!!a.large) || (a.key < b.key ? -1 : 1));
+    for (const [key, stem] of placeStems(toCall, namerFor(naming), districts)) for (const d of calls.get(key)!) d.aside!.stem = stem;
     stats.ms = Math.round(performance.now() - t0);
     return { children, data: data.set(tree.id, { streets, blockStats: stats }) };
   },

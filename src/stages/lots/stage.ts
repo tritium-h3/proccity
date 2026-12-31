@@ -6,6 +6,7 @@ import { settingsAt, settingsFrom, type Names } from '../settings.js';
 import { childId } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
 import { area, bounds, centroid, containsPoint } from '../../grammar/polygon.js';
+import { placeName } from '../../naming/places.js';
 import { NAME_FIELD } from '../../naming/fields.js';
 import { addressed } from './address.js';
 import { difference } from '../../grammar/clipper.js';
@@ -100,6 +101,9 @@ export const lots: Stage = {
           const { short } = obb(fp), c = home && i === 0 ? { values: [{ value: 'farmhouse' }] } : useCandidates(special, { ha: area(fp) / 1e4, short, step, water: (block.data?.sides ?? []).some(s => s.water) }, block.data?.aside?.use);
           const use = kernel.decide(lot, USE, c) as LotUse;
           attrs[USE] = use;
+          // (a stem is the only one of its kind, not of another)
+          const aside = block.data?.aside, called = aside?.stem && aside.zone === zone ? placeName(use, aside.stem) : undefined;
+          if (called) attrs.placeName = called;
           const given = givenBy(use, short, chance(lot.id, 'given'));
           stats[`use:${use}`] = (stats[`use:${use}`] ?? 0) + 1;
           kids.push({ ...node(`lot:${i}`, 'lot', fp, attrs), ...(Object.keys(given).length ? { data: { given }, dataStage: { given: 'lots' } } : {}) });

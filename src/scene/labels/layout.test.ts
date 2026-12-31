@@ -9,7 +9,7 @@ const line = (text: string, cls: RoadClass, points: Point2[]) => {
   return { text, cls, route: text, pieces: [p], length: p.along[p.along.length - 1] };
 };
 const grid = (): LabelSources => ({
-  areas: [{ text: 'Riverside', at: [0, 0], span: 3000 }],
+  areas: [{ text: 'Riverside', at: [0, 0], span: 3000 }], places: [],
   lines: [
     line('Main Avenue', 'A', [[-5000, 0], [5000, 0]]),
     line('Oak Street', 'C', [[0, -5000], [0, 5000]]),
@@ -48,7 +48,7 @@ describe('layoutLabels', () => {
     }
   });
   it('reads a road running right to left, or upwards, the right way up', () => {
-    const src: LabelSources = { areas: [], lines: [line('Back Street', 'A', [[500, 30], [-500, 30]]), line('Up Street', 'A', [[200, 300], [200, -300]])] };
+    const src: LabelSources = { areas: [], places: [], lines: [line('Back Street', 'A', [[500, 30], [-500, 30]]), line('Up Street', 'A', [[200, 300], [200, -300]])] };
     const placed = layoutLabels(src, view(1), measure);
     expect(placed.find(p => p.text === 'Back Street')!.angle).toBeCloseTo(0);
     expect(Math.abs(placed.find(p => p.text === 'Up Street')!.angle)).toBeCloseTo(Math.PI / 2);
@@ -60,7 +60,13 @@ describe('layoutLabels', () => {
     expect(a.filter(x => b.includes(x)).length).toBeGreaterThan(0);
   });
   it('skips a road where it bends too sharply for its name', () => {
-    const src: LabelSources = { areas: [], lines: [line('Zigzag Road', 'A', [[0, 0], [40, 40], [80, 0], [120, 40], [160, 0]])] };
+    const src: LabelSources = { areas: [], places: [], lines: [line('Zigzag Road', 'A', [[0, 0], [40, 40], [80, 0], [120, 40], [160, 0]])] };
     expect(layoutLabels(src, view(1, 80, 20), measure)).toEqual([]);
+  });
+  it('names a place once there’s room on its land, once however many lots it’s in', () => {
+    const src: LabelSources = { areas: [], lines: [], places: [{ text: 'Union Woods', at: [-200, 0], span: 200, green: true }, { text: 'Union Woods', at: [200, 0], span: 180, green: true }, { text: 'Fire Station 12', at: [0, 100], span: 50, green: false }] };
+    expect(layoutLabels(src, view(1), measure).map(p => [p.text, p.style, p.x])).toEqual([['Union Woods', 'green', 300]]);
+    expect(layoutLabels(src, view(0.5), measure).map(p => p.text).sort()).toEqual(['Fire Station 12', 'Union Woods']);
+    expect(layoutLabels(src, view(6), measure)).toEqual([]);
   });
 });
