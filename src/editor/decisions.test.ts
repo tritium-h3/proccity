@@ -11,7 +11,7 @@ import { declaredIn } from '../pipeline/declaredIn.js';
 import { generate } from '../pipeline/generate.js';
 import { STAGES } from '../stages/index.js';
 import { levelsIn, partsIn, wayTo, type LevelPiece } from '../levels/parts.js';
-import { aboveInside, allAbove, derivationOf, editIdOf, exceptions, holderOf, newlyConflicting, partSheet, placed, possible, rowOf, rowsByLevel, setWhere, sheetOf, within, type Row, type Sheet } from './decisions.js';
+import { aboveInside, allAbove, awaiting, derivationOf, editIdOf, exceptions, holderOf, namesChanged, newlyConflicting, partSheet, placed, possible, rowOf, rowsByLevel, setWhere, sheetOf, within, type Row, type Sheet } from './decisions.js';
 
 const setback: Entry = { key: 'layout.setback', label: 'Setback', type: 'number', min: 0, max: 60, step: 0.5, unit: 'm' };
 const path = ['site', 'site/d', 'site/d/l'].map(id => ({ id, attrs: {} }) as RegionNode);
@@ -35,6 +35,15 @@ describe('what holds on a piece, and where it came from', () => {
     expect(rowOf(setback, path, [user(30, 2), rule(7, 3)])).toMatchObject({ source: 'drawn', value: 7, gaveWay: { value: 30, from: { id: 'site/d' } } });
     // noted on the piece: nothing stored contradicts it
     expect(rowOf(setback, path, [user(30, 2)], { value: 7, candidates: { min: 0, max: 20, step: 1 } }, [{ id: 'u2', value: 30 }])).toMatchObject({ source: 'drawn', value: 7, gaveWay: { value: 30 } });
+  });
+  it('one just set shows as set, until the city tells whether it fits', () => {
+    const here = rowOf(setback, path, [user(5, 3)], { value: 3, candidates: { min: 1, max: 9, step: 1 } }), above = rowOf(setback, path, [user(5, 2)], { value: 3, candidates: { min: 1, max: 9, step: 1 } });
+    expect([here.value, above.value]).toEqual([3, 3]);
+    expect(awaiting(here)).toMatchObject({ value: 5, source: 'here', mine: 5 });
+    expect(awaiting(above)).toMatchObject({ value: 5, source: 'above', from: { id: 'site/d', by: 'user' } });
+    expect(awaiting({ ...here, gaveWay: { value: 5, from: { id: 'site/d', by: 'user' } } }).gaveWay).toBeUndefined();
+    const o = (id: string, v: number) => ({ id, settings: { 'layout.setback': v, 'block.zone': 'LR' } }) as unknown as Override;
+    expect(namesChanged({ overrides: [o('a', 1)], parameters: { x: 1 } }, { overrides: [o('a', 2)], parameters: { x: 1, y: 2 } }).sort()).toEqual(['layout.setback', 'y']);
   });
   it('an override goes against what’s above, which still shows', () => {
     expect(rowOf(setback, path, [user(5, 2), user(1, 3)])).toMatchObject({ source: 'here', value: 1, mine: 1, limit: { value: 5 } });

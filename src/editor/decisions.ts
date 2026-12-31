@@ -124,6 +124,22 @@ export function rowOf(entry: Row['entry'], path: RegionNode[], chain: Declaratio
   return row;
 }
 
+/** The names whose values differ between two states of a city's edits. */
+export function namesChanged(a: Pick<CityDoc, 'overrides' | 'parameters'>, b: Pick<CityDoc, 'overrides' | 'parameters'>): string[] {
+  const out = new Set<string>(), differ = (x: Record<string, unknown> = {}, y: Record<string, unknown> = {}) => { for (const k of [...Object.keys(x), ...Object.keys(y)]) if (JSON.stringify(x[k]) !== JSON.stringify(y[k])) out.add(k); };
+  differ(a.parameters, b.parameters);
+  const was = new Map(a.overrides.map(o => [o.id, o])), now = new Map(b.overrides.map(o => [o.id, o]));
+  for (const id of new Set([...was.keys(), ...now.keys()])) differ(was.get(id)?.settings, now.get(id)?.settings);
+  return [...out];
+}
+/** A row whose value was just declared, while the city is still as it was before: it shows what was declared, and can't tell yet
+ *  whether it fits. */
+export function awaiting(row: Row): Row {
+  const { gaveWay, ...rest } = row, above = [gaveWay, row.limit].find(x => x?.from.by === 'user'), set = row.mine ?? above?.value;
+  if (set === undefined || isSeveral(set)) return rest;
+  return { ...rest, value: set, source: row.mine !== undefined ? 'here' : 'above', ...(row.mine === undefined ? { from: above!.from } : {}) };
+}
+
 export interface Sheet { /** what this piece is and how it's divided */ here: Row[]; /** used further down */ inside: Row[]; /** a building's derivation, decisions only */ tree?: DerivationNode }
 
 /** Every decision made on a piece, and every one it may declare for what's inside it. The site's are the
