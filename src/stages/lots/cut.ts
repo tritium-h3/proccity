@@ -6,6 +6,7 @@
 // square to the street matters more than the terrain at this size.
 
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
+import { toSegment } from '../../grammar/line.js';
 import { difference, offsetPolyline, union } from '../../grammar/clipper.js';
 import { area, simplifyLine } from '../../grammar/polygon.js';
 import { fill, rectWidth } from '../blocks/divide.js';
@@ -102,11 +103,7 @@ function outlineMap(block: MultiPolygon, allowed: (p: Point2) => boolean, rank?:
     }
   }
   // The stretch a point lies on (rank comes with it, so ranks cost no road lookups either).
-  const on = (p: Point2) => (cells.get(`${Math.floor(p[0] / GRID)},${Math.floor(p[1] / GRID)}`) ?? []).find(([a, b]) => {
-    const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
-    const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2)) : 0;
-    return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]) <= ON;
-  });
+  const on = (p: Point2) => (cells.get(`${Math.floor(p[0] / GRID)},${Math.floor(p[1] / GRID)}`) ?? []).find(([a, b]) => toSegment(p, a, b) <= ON);
   return { allowed: p => !!on(p), ...(rank ? { rank: (p: Point2) => on(p)?.[2] ?? 0 } : {}) };
 }
 

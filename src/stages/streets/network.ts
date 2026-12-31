@@ -4,6 +4,7 @@
 // of a street keeps that, and from it the junctions are worked out, the same way when one is settled and when it's drawn.
 
 import type { Point2, RegionNode, RoadMeets, StreetSection } from '../../doc/types.js';
+import { footOn, lengthOf, pointAt } from '../../grammar/line.js';
 import { roadsAs, stripsOf, type Land } from './declared.js';
 import { section, type Category, type Section } from './section.js';
 import { inOrder } from './stretches.js';
@@ -32,35 +33,6 @@ const sub = (a: Point2, b: Point2): Point2 => [a[0] - b[0], a[1] - b[1]];
 const len = (a: Point2) => Math.hypot(a[0], a[1]);
 const unit = (a: Point2): Point2 => { const l = len(a) || 1; return [a[0] / l, a[1] / l]; };
 
-export function lengthOf(line: Point2[]): number { let t = 0; for (let i = 0; i + 1 < line.length; i++) t += len(sub(line[i + 1], line[i])); return t; }
-export function pointAt(line: Point2[], t: number): Point2 {
-  for (let i = 0; i + 1 < line.length; i++) {
-    const l = len(sub(line[i + 1], line[i]));
-    if (t <= l || i + 2 === line.length) { const k = l ? Math.max(0, Math.min(1, t / l)) : 0; return [line[i][0] + (line[i + 1][0] - line[i][0]) * k, line[i][1] + (line[i + 1][1] - line[i][1]) * k]; }
-    t -= l;
-  }
-  return line[0];
-}
-/** The stretch of a line from `a` to `b` meters along it. */
-export function between(line: Point2[], a: number, b: number): Point2[] {
-  const out = [pointAt(line, a)];
-  let at = 0;
-  for (let i = 1; i + 1 < line.length; i++) { at += len(sub(line[i], line[i - 1])); if (at > a + 1e-6 && at < b - 1e-6) out.push(line[i]); }
-  out.push(pointAt(line, b));
-  return out;
-}
-/** The nearest point of a line: how far off, and how far along. */
-export function footOn(line: Point2[], p: Point2): { d: number; t: number; dir: Point2 } {
-  let best = { d: Infinity, t: 0, dir: [1, 0] as Point2 }, at = 0;
-  for (let i = 0; i + 1 < line.length; i++) {
-    const v = sub(line[i + 1], line[i]), l = len(v), w = sub(p, line[i]);
-    const k = l ? Math.max(0, Math.min(1, (w[0] * v[0] + w[1] * v[1]) / (l * l))) : 0;
-    const d = Math.hypot(w[0] - v[0] * k, w[1] - v[1] * k);
-    if (d < best.d) best = { d, t: at + l * k, dir: unit(v) };
-    at += l;
-  }
-  return best;
-}
 
 const CELL = 60; // m
 const TOL = 1.5; // m: as the road index's

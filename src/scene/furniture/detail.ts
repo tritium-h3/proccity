@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import type { BlockSide } from '../../stages/furniture/sides.js';
 import type { Placer, Standing, Wire } from '../../stages/furniture/place.js';
-import { pointAt } from '../../stages/streets/network.js';
+import { pointAt } from '../../grammar/line.js';
 import type { Junction } from '../../stages/streets/network.js';
 import type { Live } from '../renderers/index.js';
 import type { GroundIndex } from '../streets/drape.js';

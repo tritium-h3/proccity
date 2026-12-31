@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
 import type { Point2 } from '../../doc/types.js';
+import { footOn, lengthOf } from '../../grammar/line.js';
 import { generate } from '../../pipeline/generate.js';
 import { STAGES } from '../index.js';
-import { lengthOf, ontoBorders, stretchesBeside, without } from './beside.js';
-import { project } from './loops.js';
+import { ontoBorders, stretchesBeside, without } from './beside.js';
 
 const road: Point2[] = [[0, 0], [2000, 0]], turn = { angle: Math.PI / 3, radius: 150 };
 
@@ -23,7 +23,7 @@ describe('roads beside another', () => {
     expect(parts[0][0]).toEqual([0, 800]);
     expect(parts[1].at(-1)).toEqual([2000, 800]);
     for (const [part, end] of [[parts[0], parts[0].at(-1)!], [parts[1], parts[1][0]]] as const) {
-      expect(project(road, end).d).toBeLessThan(1e-6);
+      expect(footOn(road, end).d).toBeLessThan(1e-6);
       expect(stretchesBeside(part, [road], 60, 50)).toEqual([]);
     }
   });
@@ -33,7 +33,7 @@ describe('roads beside another', () => {
     const [across, ...more] = without(off, [120, 404], [road], 62.5, turn, true)!;
     expect(more).toEqual([]);
     expect(across).toHaveLength(2);
-    expect(project(road, across[1]).d).toBeLessThan(1e-6);
+    expect(footOn(road, across[1]).d).toBeLessThan(1e-6);
     expect(without(bow, [100, 300], [road], 62.5, turn, true)).toEqual([]);
   });
   it('leaves nothing of a road that lies along it all the way', () => {

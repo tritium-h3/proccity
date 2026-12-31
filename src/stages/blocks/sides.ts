@@ -3,6 +3,7 @@
 // theirs from them, and nothing below a block looks for a road.
 
 import type { OutlineSide, MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
+import { toSegment } from '../../grammar/line.js';
 import type { RoadIndex, RoadLine } from './roads.js';
 import type { Category } from './rules.js';
 import { ORDER } from './rank.js';
@@ -44,9 +45,7 @@ export function sideAt(sides: OutlineSide[]): (p: Point2) => OutlineSide | null 
   return p => {
     let best: OutlineSide | null = null, off = ON;
     for (const s of cells.get(`${Math.floor(p[0] / GRID)},${Math.floor(p[1] / GRID)}`) ?? []) {
-      const dx = s.to[0] - s.from[0], dz = s.to[1] - s.from[1], L2 = dx * dx + dz * dz;
-      const d = L2 ? Math.max(0, Math.min(1, ((p[0] - s.from[0]) * dx + (p[1] - s.from[1]) * dz) / L2)) : 0;
-      const gap = Math.hypot(s.from[0] + dx * d - p[0], s.from[1] + dz * d - p[1]);
+      const gap = toSegment(p, s.from, s.to);
       if (gap < off || (gap <= off && !best)) { best = s; off = gap; }
     }
     return best;

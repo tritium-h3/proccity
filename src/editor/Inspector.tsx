@@ -17,7 +17,7 @@ import { displayNames } from '../naming/display.js';
 import { streetParts, type BlockPart, type Met, type StreetPart, type StreetParts } from '../naming/streetParts.js';
 import { furnitureOf, sideKey } from '../stages/furniture/sides.js';
 import { blocksOf } from '../stages/streets/links.js';
-import { footOn } from '../stages/streets/network.js';
+import { footOn } from '../grammar/line.js';
 import { STREET_KINDS } from '../stages/streets/declared.js';
 import { aboveInside, allAbove, awaiting, derivationOf, editIdOf, exceptions, holderOf, partSheet, placed, possible, rowsByLevel, setWhere, sheetOf, insideStreet, type From, type Row } from './decisions.js';
 import { unknownOn } from './about.js';

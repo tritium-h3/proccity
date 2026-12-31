@@ -3,9 +3,10 @@
 // then). Pure; cuts are traced along `ctx.field` where there is one, straight otherwise.
 
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
+import { toSegment } from '../../grammar/line.js';
 import { area, bounds, containsPoint, simplifyLine } from '../../grammar/polygon.js';
 import { offsetPolygons, offsetPolyline, union } from '../../grammar/clipper.js';
-import { chordsAlong, chordThrough, extend, outlineSamples, sideOf, obb, offsetPath, splitBand, walkToRoad, type Box } from './geometry.js';
+import { chordsAlong, chordThrough, extend, outlineSamples, obb, offsetPath, splitBand, walkToRoad, type Box } from './geometry.js';
 import type { Field } from './field.js';
 import type { Smoothed } from './height.js';
 import type { RoadIndex, RoadLine } from './roads.js';
@@ -511,7 +512,7 @@ export function squareEnds(piece: MultiPolygon, line: Point2[], which: boolean[]
     let best: [Point2, Point2] | null = null, bd = Infinity;
     for (const poly of piece) for (const r of poly) for (let i = 0; i < r.length; i++) {
       const a = r[i], b = r[(i + 1) % r.length];
-      const d = sideOf([a, b], e).d;
+      const d = toSegment(e, a, b);
       if (d < bd) { bd = d; best = [a, b]; }
     }
     if (!best) return true;
@@ -529,7 +530,7 @@ export function squareStub(piece: MultiPolygon, line: Point2[], len: number): Po
   const e = line[0];
   let best: [Point2, Point2] | null = null, bd = Infinity;
   for (const poly of piece) for (const r of poly) for (let i = 0; i < r.length; i++) {
-    const d = sideOf([r[i], r[(i + 1) % r.length]], e).d;
+    const d = toSegment(e, r[i], r[(i + 1) % r.length]);
     if (d < bd) { bd = d; best = [r[i], r[(i + 1) % r.length]]; }
   }
   if (!best) return null;

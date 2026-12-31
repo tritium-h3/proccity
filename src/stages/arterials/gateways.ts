@@ -4,6 +4,7 @@
 // gateways where that's possible.
 
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
+import { lengthOf } from '../../grammar/line.js';
 
 type Seg = [Point2, Point2];
 const segsOf = (mp: MultiPolygon): Seg[] => mp.flatMap(poly => poly.flatMap(ring => ring.map((p, i) => [p, ring[(i + 1) % ring.length]] as Seg)));
@@ -52,8 +53,7 @@ export function sharedBorder(a: MultiPolygon, b: MultiPolygon, tol: number): Poi
     }
     lines.push(line);
   }
-  const len = (l: Point2[]) => l.slice(1).reduce((t, q, i) => t + Math.hypot(q[0] - l[i][0], q[1] - l[i][1]), 0);
-  return lines.sort((x, y) => len(y) - len(x));
+  return lines.sort((x, y) => lengthOf(y) - lengthOf(x));
 }
 
 export interface PlaceOpts {

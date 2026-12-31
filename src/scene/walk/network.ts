@@ -5,6 +5,7 @@
 
 import { walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
+import { lerp, shareAlong } from '../../grammar/line.js';
 import { bounds, containsPoint } from '../../grammar/polygon.js';
 
 const ROAD_KINDS = new Set(['arterial', 'collector', 'local', 'bridge']);
@@ -127,8 +128,4 @@ export class RoadNetwork {
 
 const key = (p: Point2) => `${Math.floor(p[0] / CELL)},${Math.floor(p[1] / CELL)}`;
 
-function closest([a, b]: Seg, p: Point2): Point2 {
-  const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
-  const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2)) : 0;
-  return [a[0] + dx * t, a[1] + dz * t];
-}
+const closest = ([a, b]: Seg, p: Point2): Point2 => lerp(a, b, shareAlong(p, a, b));

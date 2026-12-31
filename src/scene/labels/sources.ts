@@ -4,6 +4,7 @@
 
 import { walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../doc/types.js';
+import { toOutline } from '../../grammar/line.js';
 import { area, bounds, containsPoint } from '../../grammar/polygon.js';
 import type { DisplayNames } from '../../naming/display.js';
 
@@ -33,19 +34,6 @@ export function piece(points: Point2[]): LinePiece {
   return { points, along, box };
 }
 
-/** Distance from p to the nearest edge of any ring. */
-function edgeDistance(fp: MultiPolygon, p: Point2): number {
-  let best = Infinity;
-  for (const poly of fp) for (const ring of poly) {
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const a = ring[j], b = ring[i], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
-      const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2)) : 0;
-      best = Math.min(best, Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]));
-    }
-  }
-  return best;
-}
-
 /** A point well inside a region (roughly the centre of its largest inscribed circle): a centroid
  *  can fall outside a curved district, or on its edge. A coarse grid search, then a finer one. */
 export function labelPoint(fp: MultiPolygon): Point2 {
@@ -57,7 +45,7 @@ export function labelPoint(fp: MultiPolygon): Point2 {
     for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
       const p: Point2 = [cx - hw + (2 * hw * i) / N, cz - hh + (2 * hh * j) / N];
       if (!containsPoint(fp, p)) continue;
-      const d = edgeDistance(fp, p);
+      const d = toOutline(fp, p);
       if (d > bestD) { bestD = d; best = p; }
     }
     [cx, cz] = best;

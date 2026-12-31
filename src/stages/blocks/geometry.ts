@@ -2,6 +2,7 @@
 // piece in two by a road band. Pure; polygons go through grammar/clipper.ts.
 
 import type { MultiPolygon, Point2, Polygon } from '../../doc/types.js';
+import { footOn, toSegment } from '../../grammar/line.js';
 import { difference, intersect, offsetPolyline, union } from '../../grammar/clipper.js';
 import { area } from '../../grammar/polygon.js';
 
@@ -108,19 +109,6 @@ export function outlineSamples(mp: MultiPolygon, step: number, keep: (p: Point2)
   return out;
 }
 
-/** Distance from p to the polyline and the side it's on (+1 left of the direction of travel). */
-export function sideOf(line: Point2[], p: Point2): { d: number; side: number } {
-  let best = { d: Infinity, side: 0 };
-  for (let i = 0; i + 1 < line.length; i++) {
-    const [ax, az] = line[i], [bx, bz] = line[i + 1];
-    const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
-    const t = L2 ? Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - az) * dz) / L2)) : 0;
-    const d = Math.hypot(ax + dx * t - p[0], az + dz * t - p[1]);
-    if (d < best.d) best = { d, side: Math.sign(dx * (p[1] - az) - dz * (p[0] - ax)) };
-  }
-  return best;
-}
-
 /** Extend a polyline's ends by `by` metres along their own directions. */
 export function extend(line: Point2[], by: number): Point2[] {
   if (line.length < 2) return line;
@@ -150,7 +138,7 @@ export function splitBy(piece: MultiPolygon, line: Point2[], width: number): [Mu
     if (area([poly]) < FRAGMENT) { crumbs.push(poly); continue; }
     // The polygon's farthest vertex from the road is safely on its side (a centroid may not be).
     let far = { d: -1, side: 0 };
-    for (const p of poly[0]) { const s = sideOf(line, p); if (s.d > far.d) far = s; }
+    for (const p of poly[0]) { const s = footOn(line, p); if (s.d > far.d) far = s; }
     sides[far.side > 0 ? 0 : 1].push(poly);
   }
   if (sides[0].length !== 1 || sides[1].length !== 1) return null;
@@ -177,9 +165,7 @@ export function walkToRoad(piece: MultiPolygon, e: Point2, isRoad: (p: Point2) =
   let ring: Point2[] | null = null, seg = -1, bestD = Infinity;
   for (const poly of piece) for (const r of poly) for (let i = 0; i < r.length; i++) {
     const a = r[i], b = r[(i + 1) % r.length];
-    const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
-    const t = L2 ? Math.max(0, Math.min(1, ((e[0] - a[0]) * dx + (e[1] - a[1]) * dz) / L2)) : 0;
-    const d = Math.hypot(a[0] + dx * t - e[0], a[1] + dz * t - e[1]);
+    const d = toSegment(e, a, b);
     if (d < bestD) { bestD = d; ring = r; seg = i; }
   }
   if (!ring) return null;

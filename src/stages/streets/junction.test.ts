@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { Point2, RegionNode } from '../../doc/types.js';
 import { allows, CATALOG } from '../catalog.js';
 import { crossed, JUNCTION_DECISIONS, junctionCandidates, meetingOf, reachOf, settleJunction, shapeOf } from './junction.js';
-import { connect, footOn, type Road } from './network.js';
+import { connect, type Road } from './network.js';
+import { footOn } from '../../grammar/line.js';
 import { section, type Category } from './section.js';
 import { settle } from './settle.js';
 

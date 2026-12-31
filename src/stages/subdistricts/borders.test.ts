@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
+import { footOn } from '../../grammar/line.js';
 import { area } from '../../grammar/polygon.js';
 import { stretchesBeside } from '../arterials/beside.js';
-import { project } from '../arterials/loops.js';
 import { layBorders, type Bordering } from './borders.js';
 
 const box = (x0: number, z0: number, x1: number, z1: number): MultiPolygon => [[[[x0, z0], [x1, z0], [x1, z1], [x0, z1]]]];
@@ -70,7 +70,7 @@ describe('streets along sub-districts’ borders', () => {
     const slant: Point2[] = [[700, 0], [500, 1000]], met = layBorders(subs, 18, none, { lines: [slant], half: 12.5 }).streets;
     expect(met).toHaveLength(1);
     const { line } = met[0];
-    expect(Math.min(...[line[0], line.at(-1)!].map(p => project(slant, p).d))).toBeLessThan(1);
+    expect(Math.min(...[line[0], line.at(-1)!].map(p => footOn(slant, p).d))).toBeLessThan(1);
     expect(stretchesBeside(line, [slant], 36, 18)).toEqual([]);
   });
 
@@ -80,11 +80,11 @@ describe('streets along sub-districts’ borders', () => {
     const met = (deg: number) => {
       const [p, q] = road(deg), at = (x: number) => p[1] + ((x - p[0]) / (q[0] - p[0])) * (q[1] - p[1]), gap = 12.5 / Math.sin((deg * Math.PI) / 180);
       const under = (x0: number, x1: number, parent: string): Bordering => sub(parent + x0, [[[[x0, -2000], [x1, -2000], [x1, at(x1) - gap], [x0, at(x0) - gap]]]], { parent });
-      const subs = [under(0, 500, 'p'), under(500, 1000, 'q')], r = layBorders(subs, 18, x => Math.abs(project([p, q], x).d - 12.5) < 1, { lines: [[p, q]], half: 12.5 });
+      const subs = [under(0, 500, 'p'), under(500, 1000, 'q')], r = layBorders(subs, 18, x => Math.abs(footOn([p, q], x).d - 12.5) < 1, { lines: [[p, q]], half: 12.5 });
       expect(r.streets).toHaveLength(1);
       expect(total(r)).toBeCloseTo(subs.reduce((t, x) => t + area(x.fp), 0), 0);
-      const l = r.streets[0].line, line = project([p, q], l[0]).d < 1 ? [...l].reverse() : l, a = line.at(-2)!, b = line.at(-1)!;
-      expect(project([p, q], b).d).toBeLessThan(1);
+      const l = r.streets[0].line, line = footOn([p, q], l[0]).d < 1 ? [...l].reverse() : l, a = line.at(-2)!, b = line.at(-1)!;
+      expect(footOn([p, q], b).d).toBeLessThan(1);
       const u = [b[0] - a[0], b[1] - a[1]], v = [q[0] - p[0], q[1] - p[1]];
       return (Math.acos(Math.abs(u[0] * v[0] + u[1] * v[1]) / Math.hypot(u[0], u[1]) / Math.hypot(v[0], v[1])) * 180) / Math.PI;
     };

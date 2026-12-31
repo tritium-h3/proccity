@@ -15,6 +15,7 @@
 // in short kinks that refused straight joins.
 
 import type { Point2 } from '../doc/types.js';
+import { footOn } from '../grammar/line.js';
 
 export interface Route { ids: string[]; points: Point2[] }
 export interface ChainOptions {
@@ -58,7 +59,7 @@ export function chainRoutes(roads: { id: string; points: Point2[] }[], opts: Cha
     return out;
   };
   // A corner is lone when no other piece passes through it (ends or middle).
-  const passesThrough = (p: Point2, skip: Set<number>) => roads.some((r, i) => !skip.has(i) && distanceTo(r.points, p) <= TOL);
+  const passesThrough = (p: Point2, skip: Set<number>) => roads.some((r, i) => !skip.has(i) && footOn(r.points, p).d <= TOL);
 
   const cos = Math.cos((maxTurn * Math.PI) / 180);
   const pairs: { a: number; b: number; score: number }[] = [];
@@ -117,14 +118,4 @@ export function chainRoutes(roads: { id: string; points: Point2[] }[], opts: Cha
   roads.forEach((r, i) => { if (!used.has(i) && r.points.length >= 2) walkFrom(i, false); });
   roads.forEach((r, i) => { if (!used.has(i)) { used.add(i); routes.push({ ids: [r.id], points: r.points }); } });
   return routes;
-}
-
-export function distanceTo(points: Point2[], p: Point2): number {
-  let best = Infinity;
-  for (let i = 0; i + 1 < points.length; i++) {
-    const a = points[i], b = points[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
-    const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2)) : 0;
-    best = Math.min(best, Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]));
-  }
-  return best;
 }

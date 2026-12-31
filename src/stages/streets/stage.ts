@@ -3,6 +3,7 @@
 // decisions of its roads, and of the junctions that are its own, and their parts are worked out when they're drawn.
 
 import type { Point2, RegionData, StreetSection } from '../../doc/types.js';
+import { lengthOf } from '../../grammar/line.js';
 import { heldBy } from '../../doc/tree.js';
 import { area } from '../../grammar/polygon.js';
 import { RoadIndex } from '../blocks/roads.js';
@@ -57,7 +58,7 @@ export const streets: Stage = {
       const given = new Map(ids.map(id => [id, streetGiven(piecesOn(byRoad, id), piecesOn(byRoad, id), all, kernel.declaredOn)]));
       const units = ids.map((id): Unit => {
         const land = byRoad.get(id)!, points = lines.get(id)!.points, types = new Map<string, number>();
-        const length = points.slice(1).reduce((t, p, i) => t + Math.hypot(p[0] - points[i][0], p[1] - points[i][1]), 0);
+        const length = lengthOf(points);
         for (const { on, footprint } of land) { const t = String(typeOf(on.id) ?? 'undeveloped'); types.set(t, (types.get(t) ?? 0) + area(footprint) / Number(on.attrs.width)); }
         const declared = Object.entries(given.get(id)!).map(([name, ds]) => [name, Array.isArray(ds) ? ds.map(d => d.id ?? d.value) : ds]);
         return { id, points, length, types, declared: JSON.stringify(declared) };

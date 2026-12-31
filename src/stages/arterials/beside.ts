@@ -3,8 +3,8 @@
 // a rule of its own, and none knows of every other; this goes over the finished lines, whatever laid them. Pure.
 
 import type { Point2 } from '../../doc/types.js';
+import { footOn, lengthOf, pointAt, slice } from '../../grammar/line.js';
 import { bounds } from '../../grammar/polygon.js';
-import { pointAt, project, slice } from './loops.js';
 import { smoothRoad } from './smooth.js';
 
 const STEP = 10; // m
@@ -13,7 +13,6 @@ const ALONG = 0.9;
 /** m along a border for each it was off it, moving onto it */
 const EASE = 4;
 
-export const lengthOf = (l: Point2[]) => l.slice(1).reduce((t, q, i) => t + Math.hypot(q[0] - l[i][0], q[1] - l[i][1]), 0);
 export const unitAt = (l: Point2[], t: number): Point2 => { const a = pointAt(l, Math.max(0, t - 2)), b = pointAt(l, t + 2), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
 
 /** The stretches of a road, m along it, that lie beside any of the others: within `near` of it and the same way, for `least` or more.
@@ -28,7 +27,7 @@ export function stretchesBeside(line: Point2[], others: Point2[][], near: number
     let on = false;
     for (const { o, c, L: M } of by) {
       if (p[0] < c.minX - near || p[0] > c.maxX + near || p[1] < c.minZ - near || p[1] > c.maxZ + near) continue;
-      const { at, d } = project(o, p);
+      const { t: at, d } = footOn(o, p);
       if (d >= near || at < 1 || at > M - 1) continue;
       const u = unitAt(line, t), v = unitAt(o, at);
       if (Math.abs(u[0] * v[0] + u[1] * v[1]) >= ALONG) { on = true; break; }
@@ -45,14 +44,14 @@ export interface Turn { /** the angle roads meet at, and the radius a road curve
 /** A road up to where it comes beside another, turned to meet it at an angle: `apart` from it when it turns. One that never
  *  gets that far off, where that will do (`short`), goes straight across from where it starts, or is nothing if it starts on the other. */
 export function meeting(line: Point2[], until: number, others: Point2[][], apart: number, { angle, radius }: Turn, short: boolean): Point2[] | null {
-  const nearest = (p: Point2) => others.map(o => ({ o, ...project(o, p) })).reduce((a, b) => (b.d < a.d ? b : a));
+  const nearest = (p: Point2) => others.map(o => ({ o, ...footOn(o, p) })).reduce((a, b) => (b.d < a.d ? b : a));
   const { o } = nearest(pointAt(line, until));
   // back to where it's far enough off to turn
   let t = until;
-  while (t > 0 && project(o, pointAt(line, t)).d < apart) t -= STEP;
+  while (t > 0 && footOn(o, pointAt(line, t)).d < apart) t -= STEP;
   if (t <= 0 && !short) return null;
   if (t <= 0) t = 0;
-  const p = pointAt(line, t), { at, d } = project(o, p), u = unitAt(line, t), v = unitAt(o, at), M = lengthOf(o);
+  const p = pointAt(line, t), { t: at, d } = footOn(o, p), u = unitAt(line, t), v = unitAt(o, at), M = lengthOf(o);
   const onto = pointAt(o, Math.max(0, Math.min(M, at + Math.sign(u[0] * v[0] + u[1] * v[1]) * (d / Math.tan(angle)))));
   if (t === 0) return d < STEP ? [] : [p, onto];
   // (what's left is smooth already: only the turn is rounded)
@@ -74,8 +73,8 @@ export function without(line: Point2[], [from, to]: [number, number], others: Po
 export function ontoBorders(line: Point2[], borders: Point2[][], near: number, least: number): Point2[] {
   let out = line;
   for (const border of borders) for (const [from, to] of stretchesBeside(out, [border], near, least).reverse()) {
-    const a = project(border, pointAt(out, from)), b = project(border, pointAt(out, to)), way = Math.sign(b.at - a.at);
-    const on = a.at + way * EASE * a.d, off = b.at - way * EASE * b.d;
+    const a = footOn(border, pointAt(out, from)), b = footOn(border, pointAt(out, to)), way = Math.sign(b.t - a.t);
+    const on = a.t + way * EASE * a.d, off = b.t - way * EASE * b.d;
     if ((off - on) * way < least / 2) continue;
     const L = lengthOf(out), stretch = way > 0 ? slice(border, on, off) : slice(border, off, on).reverse();
     out = [...slice(out, 0, from), ...stretch, ...slice(out, to, L)].filter((p, i, all) => !i || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > 1);

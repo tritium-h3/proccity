@@ -6,6 +6,7 @@
 
 import * as THREE from 'three/webgpu';
 import type { Point2 } from '../../doc/types.js';
+import { toSegment } from '../../grammar/line.js';
 import type { RoadNetwork } from '../walk/network.js';
 import type { GroundAt } from './maths.js';
 
@@ -100,9 +101,7 @@ export function headingAlong(lines: Point2[][], p: Point2, prefer: number): numb
   let best: [Point2, Point2] | null = null, bd = Infinity;
   for (const line of lines) for (let i = 0; i + 1 < line.length; i++) {
     const a = line[i], b = line[i + 1];
-    const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
-    const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2)) : 0;
-    const d = Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]);
+    const d = toSegment(p, a, b);
     if (d < bd) { bd = d; best = [a, b]; }
   }
   if (!best) return prefer;

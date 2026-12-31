@@ -4,6 +4,7 @@
 // site may be numbered. Longest routes are named first.
 
 import type { Point2, RegionNode } from '../../doc/types.js';
+import { lengthOf } from '../../grammar/line.js';
 import { centroid, containsPoint } from '../../grammar/polygon.js';
 import { arterialName } from '../../naming/forms.js';
 import { namerFor } from '../../naming/site.js';
@@ -12,7 +13,7 @@ import { chainRoutes } from '../../naming/routes.js';
 
 export interface NamedRoute { route: string; name: string; points: Point2[] }
 
-const length = (pts: Point2[]) => pts.reduce((m, p, i) => (i ? m + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+
 
 /** Road id → its route (the first piece's id) and the route's name. */
 export function nameArterials(roads: { id: string; points: Point2[]; exit: boolean }[], dists: RegionNode[], parentOf: (n: RegionNode) => RegionNode | undefined, naming: StageInput['naming']): Map<string, NamedRoute> {
@@ -20,7 +21,7 @@ export function nameArterials(roads: { id: string; points: Point2[]; exit: boole
   const main = dists.find(d => d.attrs.anchor === 'main');
   const centre: Point2 = main ? centroid(main.geometry.footprint) : [0, 0];
   const exitIds = new Set(roads.filter(r => r.exit).map(r => r.id));
-  const routes = chainRoutes(roads, { maxTurn: 40, corners: true }).sort((a, b) => length(b.points) - length(a.points));
+  const routes = chainRoutes(roads, { maxTurn: 40, corners: true }).sort((a, b) => lengthOf(b.points) - lengthOf(a.points));
   const out = new Map<string, NamedRoute>();
   for (const route of routes) {
     const pts = route.points;

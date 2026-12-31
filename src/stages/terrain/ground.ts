@@ -6,6 +6,7 @@ import Delaunator from 'delaunator';
 import Constrainautor from '@kninnug/constrainautor';
 import earcut from 'earcut';
 import type { GroundSurface, MultiPolygon, Point2 } from '../../doc/types.js';
+import { toOutline } from '../../grammar/line.js';
 import { containsPoint } from '../../grammar/polygon.js';
 import { vkey } from './cells.js';
 
@@ -37,7 +38,7 @@ export function constrainedSurface(
   const MIN_INSET = 1.5;
   for (const [x, z, y] of interior) {
     if (index.has(vkey([x, z]))) continue;
-    if (containsPoint(footprint, [x, z]) && distanceToBoundary(footprint, [x, z]) > MIN_INSET) add(x, z, y);
+    if (containsPoint(footprint, [x, z]) && toOutline(footprint, [x, z]) > MIN_INSET) add(x, z, y);
   }
 
   const keep = (tri: number[]): boolean => {
@@ -70,19 +71,6 @@ export function constrainedSurface(
     }
     return { points: points.slice(0, boundaryCount), triangles };
   }
-}
-
-function distanceToBoundary(mp: MultiPolygon, p: Point2): number {
-  let best = Infinity;
-  for (const poly of mp) for (const ring of poly) {
-    for (let i = 0; i < ring.length; i++) {
-      const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
-      const dx = bx - ax, dz = bz - az;
-      const t = Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - az) * dz) / (dx * dx + dz * dz || 1)));
-      best = Math.min(best, Math.hypot(p[0] - (ax + dx * t), p[1] - (az + dz * t)));
-    }
-  }
-  return best;
 }
 
 /** A flat (height 0) surface for a footprint (water's is drawn from its outline alone). */

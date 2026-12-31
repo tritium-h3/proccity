@@ -14,7 +14,7 @@ import { NOTHING } from '../../pipeline/run.js';
 import { ran } from '../../pipeline/testing.js';
 import { StreetPaint } from '../../scene/streets/paint.js';
 import { STAGES } from '../index.js';
-import { footOn, pointAt } from '../streets/network.js';
+import { footOn, pointAt } from '../../grammar/line.js';
 import { Placer, type Standing, type Wire } from './place.js';
 import { benchesFit } from './rules.js';
 import { answersOn, blockOf, districtIdOf, frameAt, furnitureOf, sideKey, subdistrictIdOf, type BlockSide } from './sides.js';

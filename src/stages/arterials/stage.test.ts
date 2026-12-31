@@ -7,6 +7,7 @@ import { createCityDoc, createSite } from '../../doc/create.js';
 import { groundHeightAt } from '../../doc/ground.js';
 import { ancestry, attachChildren, leaves } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionNode, Settings } from '../../doc/types.js';
+import { footOn, pointAt } from '../../grammar/line.js';
 import { intersect, offsetPolygons, offsetPolyline, union } from '../../grammar/clipper.js';
 import { checkPartition } from '../../grammar/partition.js';
 import { area, bounds, containsPoint } from '../../grammar/polygon.js';
@@ -16,7 +17,7 @@ import { STAGES } from '../index.js';
 import { districts } from '../districts/stage.js';
 import { defaultsFor, resolveAttr } from '../settings.js';
 import { terrain } from '../terrain/stage.js';
-import { districtsIn, loopsOf, pointAt, project } from './loops.js';
+import { districtsIn, loopsOf } from './loops.js';
 import { tightBends } from './smooth.js';
 import { slivers } from './space.js';
 import { arterials } from './stage.js';
@@ -471,7 +472,7 @@ describe('arterials stage', () => {
           const ours = Math.hypot(A[0][0] - shared[0], A[0][1] - shared[1]) < 50 ? A : [...A].reverse();
           const L = ours.slice(1).reduce((t, q, v) => t + Math.hypot(q[0] - ours[v][0], q[1] - ours[v][1]), 0);
           let run = 0, best = 0;
-          for (let d = 500; d < L; d += 25) { if (project(B, pointAt(ours, d)).d < 600) { run += 25; best = Math.max(best, run); } else run = 0; }
+          for (let d = 500; d < L; d += 25) { if (footOn(B, pointAt(ours, d)).d < 600) { run += 25; best = Math.max(best, run); } else run = 0; }
           expect(best, `${c.name}: ${through[a].id} beside ${through[b].id} from ${shared.map(Math.round)}`).toBeLessThanOrEqual(600);
         }
       }

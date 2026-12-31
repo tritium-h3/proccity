@@ -4,6 +4,7 @@
 // 5 m (4410 Mitchell Road is some 11 km out).
 
 import type { Point2 } from '../doc/types.js';
+import { footOn, lengthOf } from '../grammar/line.js';
 
 export interface RouteGeom {
   id: string;
@@ -54,17 +55,8 @@ export function stitch(segments: Point2[][]): Point2[] {
 
 /** Distance along the line of the point's foot, the line's length, and which side the point is on. */
 export function project(points: Point2[], p: Point2): { along: number; total: number; left: boolean; /** m from the line */ off: number } {
-  let best = { along: 0, dist: Infinity, left: true }, run = 0;
-  for (let i = 0; i + 1 < points.length; i++) {
-    const a = points[i], b = points[i + 1];
-    const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
-    if (L < 1e-9) continue;
-    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (L * L)));
-    const fx = a[0] + dx * t, fz = a[1] + dz * t, dist = Math.hypot(p[0] - fx, p[1] - fz);
-    if (dist < best.dist) best = { along: run + t * L, dist, left: dx * (p[1] - fz) - dz * (p[0] - fx) > 0 };
-    run += L;
-  }
-  return { along: best.along, total: run, left: best.left, off: best.dist };
+  const { d, t, side } = footOn(points, p);
+  return { along: t, total: lengthOf(points), left: side > 0, off: d };
 }
 
 /** How a street counts: the number at each distance along it, and which way it's counted. */

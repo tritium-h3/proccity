@@ -2,7 +2,7 @@
 // street's lanes and sidewalks across it, a railing along each edge, and piers. Pure.
 
 import type { MultiPolygon, Point2 } from '../../doc/types.js';
-import { footOn, lengthOf, pointAt } from '../../stages/streets/network.js';
+import { footOn, lengthOf, pointAt } from '../../grammar/line.js';
 import type { Section } from '../../stages/streets/section.js';
 import type { Rgba } from '../paint/index.js';
 import { COLOR } from './paint.js';

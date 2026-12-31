@@ -2,6 +2,7 @@
 // block was handed (`blocks/numbers.ts`).
 
 import type { OutlineSide, Point2, RegionNode } from '../../doc/types.js';
+import { shareAlong, toSegment } from '../../grammar/line.js';
 import { centroid } from '../../grammar/polygon.js';
 import { numbersIn } from '../../naming/addresses.js';
 
@@ -17,9 +18,8 @@ export function addressed(sides: OutlineSide[], lots: { at: Point2; road?: strin
   lots.forEach(({ at, road }, i) => {
     let best: OutlineSide | undefined, d = Infinity, t = 0;
     for (const s of has) if (s.road === road) {
-      const dx = s.to[0] - s.from[0], dz = s.to[1] - s.from[1], L2 = dx * dx + dz * dz, u = L2 ? Math.max(0, Math.min(1, ((at[0] - s.from[0]) * dx + (at[1] - s.from[1]) * dz) / L2)) : 0;
-      const off = Math.hypot(s.from[0] + dx * u - at[0], s.from[1] + dz * u - at[1]);
-      if (off < d) { d = off; best = s; t = u; }
+      const off = toSegment(at, s.from, s.to);
+      if (off < d) { d = off; best = s; t = shareAlong(at, s.from, s.to); }
     }
     if (best) along.set(key(best), [...(along.get(key(best)) ?? []), { i, n: best.numbers![0] + (best.numbers![1] - best.numbers![0]) * t }]);
   });
