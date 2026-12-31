@@ -106,7 +106,7 @@ function Piece({ doc, node, editor, onPart, start, onStarted, onOther }: { doc: 
   const steps = part ? way : wayIn, at = part?.path ?? spot?.path;
   const nameField = STAGES.find(s => s.id === node.stage)?.overridable?.[node.kind]?.find(f => f.key === 'name');
   const rename = renameFor(doc, node)?.settings.name as string | undefined;
-  const generated = [node.attrs.districtName, node.attrs.regionName, node.attrs.roadName].find(v => typeof v === 'string') as string | undefined;
+  const generated = [node.attrs.districtName, node.attrs.regionName, node.attrs.roadName, node.attrs.placeName].find(v => typeof v === 'string') as string | undefined;
   const { low, high } = node.geometry.height;
   const facts = Object.entries(node.attrs).filter(([k]) => !isName(k));
 

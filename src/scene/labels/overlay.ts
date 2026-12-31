@@ -11,6 +11,8 @@ const FONT = 'Roboto, "Segoe UI", system-ui, -apple-system, sans-serif';
 interface Look { size: number; weight: number; fill: string; halo: number; spacing?: number; upper?: boolean }
 const LOOKS: Record<LabelStyle, Look> = {
   district: { size: 12, weight: 500, fill: '#5d6672', halo: 3, spacing: 1.6, upper: true },
+  green: { size: 11.5, weight: 500, fill: '#2f6b3a', halo: 3 },
+  place: { size: 11, weight: 500, fill: '#6a4a86', halo: 3 },
   A: { size: 12.5, weight: 500, fill: '#2b2f33', halo: 3.5 },
   C: { size: 11.5, weight: 500, fill: '#3c4043', halo: 3 },
   L: { size: 11, weight: 400, fill: '#4a4f54', halo: 3 },

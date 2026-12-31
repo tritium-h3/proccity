@@ -73,4 +73,4 @@ Civic buildings are laid out as small offices. They get rules of their own when 
 
 ## In what order
 
-1. **Done.** The services plan, and parks by the walk. 2. **Done.** Large parks, and parks across borders. 3. Names. Each ends with a city to look at.
+1. **Done.** The services plan, and parks by the walk. 2. **Done.** Large parks, and parks across borders. 3. **Done.** Names. Each ends with a city to look at.

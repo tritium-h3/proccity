@@ -18,7 +18,7 @@ export interface MapView {
   w: number; h: number;
 }
 
-export type LabelStyle = 'district' | RoadClass;
+export type LabelStyle = 'district' | 'green' | 'place' | RoadClass;
 export interface Placed { text: string; style: LabelStyle; x: number; y: number; angle: number }
 export type Measure = (text: string, style: LabelStyle) => { w: number; h: number };
 
@@ -26,6 +26,8 @@ export type Measure = (text: string, style: LabelStyle) => { w: number; h: numbe
 export const SHOW_BELOW: Record<RoadClass, number> = { A: 8, C: 2.2, L: 1 };
 /** Below this many meters per pixel, streets are placed before district names. */
 const STREETS_FIRST = 1.5;
+/** a place is named once its land is this much of its name's width across */
+const PLACE_ROOM = 0.7;
 const PAD = 4; // px kept clear around a label
 const REPEAT = 3; // a road's name repeats about every this many label widths
 const MIN_REPEAT = 220; // px
@@ -86,6 +88,19 @@ export function layoutLabels(src: LabelSources, view: MapView, measure: Measure)
     }
   };
 
+  // The largest first, each where there's nearly room for its name on its own land; land in several lots is named once.
+  const places = () => {
+    const named = new Set<string>();
+    for (const a of [...src.places].sort((p, q) => q.span - p.span)) {
+      const x = sx(a.at[0]), y = sy(a.at[1]);
+      if (named.has(a.text) || x < 0 || y < 0 || x > w || y > h) continue;
+      const style = a.green ? 'green' : 'place', m = measure(a.text, style);
+      if (a.span / gpp < m.w * PLACE_ROOM) continue;
+      const box = { x, y, angle: 0, hx: m.w / 2 + PAD, hy: m.h / 2 + PAD };
+      if (free(box)) { put(a.text, style, box); named.add(a.text); }
+    }
+  };
+
   // The ground in view, widened a little so labels straddling the edge are still considered.
   const half = { x: (w / 2) * gpp, z: (h / 2) * gpp };
   const roads = (cls: RoadClass) => {
@@ -126,7 +141,7 @@ export function layoutLabels(src: LabelSources, view: MapView, measure: Measure)
     }
   };
 
-  if (gpp >= STREETS_FIRST) { districts(); roads('A'); roads('C'); roads('L'); }
-  else { roads('A'); roads('C'); districts(); roads('L'); }
+  if (gpp >= STREETS_FIRST) { districts(); roads('A'); roads('C'); places(); roads('L'); }
+  else { roads('A'); roads('C'); places(); districts(); roads('L'); }
   return placed.map(({ box: _box, ...p }) => p);
 }

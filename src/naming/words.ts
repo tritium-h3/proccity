@@ -110,6 +110,15 @@ export const DESCRIBING = {
   color: ['Red', 'White', 'Black', 'Blue', 'Green', 'Gray', 'Silver', 'Golden', 'Rusty', 'Amber'],
 };
 
+/** What churches and hospitals are called after. */
+export const FAITH = {
+  saints: ['St. Agnes', 'St. Brigid', 'St. Anthony', 'St. Francis', 'St. Joseph', 'St. Mary', 'St. Patrick', 'St. Cecilia', 'St. Nicholas', 'St. Stanislaus', 'St. Casimir', 'St. Lucy', 'St. Mark',
+    'St. Luke', 'St. John', 'St. Peter', 'St. Paul', 'St. Clare', 'St. Rose', 'St. Martin', 'St. Demetrios', 'St. Gregory', 'St. Elizabeth', 'St. Vincent', 'St. Andrew', 'St. Kateri', 'St. Rita', 'St. Jude',
+    'St. Barbara', 'St. Michael', 'St. Sava', 'St. Volodymyr', 'St. Mina', 'Our Lady of Guadalupe', 'Our Lady of Lourdes', 'Our Lady of Fatima', 'Our Lady of La Vang', 'Holy Cross', 'Holy Family', 'Sacred Heart'],
+  virtues: ['Grace', 'Zion', 'Bethel', 'Mount Olive', 'Calvary', 'Emmanuel', 'Trinity', 'Hope', 'New Hope', 'Ebenezer', 'Shiloh', 'Antioch', 'Good Shepherd', 'Redeemer', 'Friendship', 'Macedonia', 'Covenant', 'Faith',
+    'New Life', 'Mount Zion', 'Salem', 'Bethany', 'Peace', 'Resurrection', 'Pilgrim', 'Concord', 'Galilee', 'Jordan', 'Greater Mount Carmel', 'Living Waters'],
+};
+
 export const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th',
   '13th', '14th', '15th', '16th', '17th', '18th', '19th', '20th', '21st', '22nd', '23rd', '24th', '25th',
   '26th', '27th', '28th', '29th', '30th'];
