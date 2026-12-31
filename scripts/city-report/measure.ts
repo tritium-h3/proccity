@@ -78,7 +78,7 @@ export function measure(seed: number): Measured {
     const fp = n.geometry.footprint, ha = () => area(fp) / HA, add = (u: LandUse) => { out.uses[type][u] += ha(); };
     if (WATER.has(n.kind)) { out.map.shapes.push(shape(fp, 'water')); return; }
     if (n.kind === 'district') { type = n.attrs['district.type'] as DistrictType; districts.push({ fp, type }); }
-    const step = n.kind === 'subdistrict' ? Number(n.attrs['subdistrict.step']) : n.kind === 'district' && type === 'countryside' ? 0 : null;
+    const step = n.kind === 'subdistrict' ? Number(n.attrs['subdistrict.step']) : null;
     if (step !== null) { dense.push({ fp, step }); out.steps[step] += ha(); }
     if (STREETS.has(n.kind)) { add('streets'); return; }
     if (n.kind === 'open') { add('spare'); return; }
