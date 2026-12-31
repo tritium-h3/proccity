@@ -4,7 +4,7 @@
 import { gzipSync } from 'node:zlib';
 import { createCityDoc } from '../../src/doc/create.js';
 import type { MultiPolygon, Point2, RegionNode } from '../../src/doc/types.js';
-import { area, simplifyLine } from '../../src/grammar/polygon.js';
+import { area, centroid, simplifyLine } from '../../src/grammar/polygon.js';
 import { generate } from '../../src/pipeline/generate.js';
 import { countsOf } from '../../src/pipeline/reports.js';
 import { rasterize } from '../../src/scene/rasterize.js';
@@ -40,10 +40,14 @@ export interface Measured {
   /** lots nothing could be laid out on; blocks with no zone; pieces that couldn't be made of what they were handed */
   refused: number; unzoned: number; gaveUp: number;
   /** arterial loops round one or two districts, ends that go nowhere, and districts with a single way in */
+  /** m from homes in town (all but rural land), as the crow flies, by how many live there: half are nearer than the first, nine in ten than the second */
+  walk: Record<'park' | 'school' | 'fire-station' | 'hospital', [number, number]>;
   localLoops: number; deadEnds: number; oneWayIn: number;
   map: { size: number; shapes: { step: number | 'water'; rings: Point2[][] }[]; roads: Point2[][] };
 }
 
+/** what's as good as a park to walk to */
+const GREEN = new Set(['park', 'plaza', 'square', 'playground', 'sports-field', 'shore']);
 const HA = 1e4, WATER = new Set(['sea', 'river', 'pond']), STREETS = new Set(['arterial', 'collector', 'local']);
 const byType = <T,>(make: () => T) => Object.fromEntries(TYPES.map(t => [t, make()])) as Record<DistrictType, T>;
 
@@ -51,7 +55,7 @@ const SET_ASIDE: Record<Special, LandUse> = { PK: 'parks', CV: 'services', UT: '
 const purposeOf = (zone: Zone): LandUse => { if (isSpecial(zone)) return SET_ASIDE[zone]; const u = USES[zone]; return u.length > 1 ? 'mixed' : u[0] === 'R' ? 'homes' : u[0] === 'C' ? 'shops' : 'offices'; };
 
 /** A building's floors by use, from its own answers or its lot's. */
-function floorsOf(b: RegionNode, lot: RegionNode, zone: Zone): { R: number; C: number; O: number } {
+export function floorsOf(b: RegionNode, lot: RegionNode, zone: Zone): { R: number; C: number; O: number } {
   const own = b.data?.building?.decisions ?? {}, laid = lot.data?.layout ?? {}, n = (k: string) => Number(own[k] ?? laid[k] ?? 0);
   // (what's built on special lots isn't homes, shops or offices, but a farm's house)
   if (b.attrs.role === 'garage' || (isSpecial(zone) && zone !== 'AG')) return { R: 0, C: 0, O: 0 };
@@ -69,8 +73,10 @@ export function measure(seed: number): Measured {
     uses: byType(() => Object.fromEntries(LAND_USES.map(u => [u, 0])) as Record<LandUse, number>), built: byType(() => 0),
     steps: Array<number>(10).fill(0), jumps: Array<number>(10).fill(0), downtown: byType(() => 0),
     floor: { homes: 0, offices: 0, shops: 0 }, buildings: 0, towers: 0, lots: 0, refused: 0, unzoned: 0, gaveUp: doc.gaveUp.length, localLoops: 0, deadEnds: 0, oneWayIn: 0,
+    walk: { park: [0, 0], school: [0, 0], 'fire-station': [0, 0], hospital: [0, 0] },
     map: { size: base.site.size, shapes: [], roads: [] },
   };
+  const homes: { at: Point2; floor: number }[] = [], places: { use: string; at: Point2 }[] = [];
   // pieces at one density, and each district, for what lies beside what
   const dense: { fp: MultiPolygon; step: number }[] = [], districts: { fp: MultiPolygon; type: DistrictType }[] = [];
 
@@ -86,9 +92,12 @@ export function measure(seed: number): Measured {
     if (n.kind === 'lot' && zone) {
       const buildings = n.children.filter(c => c.kind === 'building');
       out.lots++;
+      const use = n.attrs['lot.use'], center = centroid(fp);
+      if (typeof use === 'string') places.push({ use: GREEN.has(use) ? 'park' : use, at: center });
       add(buildings.length || isSpecial(zone) ? purposeOf(zone) : 'spare');
       for (const b of buildings) {
         const m2 = area(b.geometry.footprint), f = floorsOf(b, n, zone);
+        if (f.R && type !== 'rural' && type !== 'countryside') homes.push({ at: center, floor: m2 * f.R });
         out.buildings++; out.built[type] += m2 / HA;
         if (Number(b.attrs.height) >= 30) out.towers++;
         out.floor.homes += m2 * f.R; out.floor.shops += m2 * f.C; out.floor.offices += m2 * f.O;
@@ -101,6 +110,12 @@ export function measure(seed: number): Measured {
   };
   visit(tree, 'countryside');
   out.land = TYPES.reduce((t, k) => t + LAND_USES.reduce((s, u) => s + out.uses[k][u], 0), 0);
+  const lived = homes.reduce((s, h) => s + h.floor, 0);
+  for (const use of Object.keys(out.walk) as (keyof Measured['walk'])[]) {
+    const to = places.filter(p => p.use === use).map(p => p.at), far = homes.map(h => ({ m: Math.min(...to.map(p => Math.hypot(p[0] - h.at[0], p[1] - h.at[1]))), floor: h.floor })).sort((a, b) => a.m - b.m);
+    const within = (share: number) => { let s = 0; for (const h of far) if ((s += h.floor) >= share * lived) return h.m; return 0; };
+    out.walk[use] = [within(0.5), within(0.9)];
+  }
   out.refused = (countsOf(tree, 'layout').empty ?? 0) + (countsOf(tree, 'layout').unusable ?? 0);
   const stats = tree.data?.stats ?? {};
   out.localLoops = stats.localLoops ?? 0; out.deadEnds = stats.deadEnds ?? 0; out.oneWayIn = stats.leaves ?? 0;

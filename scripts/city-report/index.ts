@@ -30,6 +30,7 @@ type Figure = { name: string; of: (m: Measured) => number; show: (v: number) => 
 const landFor = (m: Measured, u: LandUse) => sum(TYPES.map(t => m.uses[t][u]));
 const residents = (m: Measured) => m.floor.homes / FLOOR.resident, jobs = (m: Measured) => m.floor.offices / FLOOR.office + m.floor.shops / FLOOR.shop;
 const percent = (v: number) => `${(100 * v).toFixed(v > 0 && v < 0.0995 ? 1 : 0)}%`, count = (v: number) => (v >= 9.995e5 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e5 ? `${Math.round(v / 1000)}k` : v >= 100 ? Math.round(v).toLocaleString('en-US') : String(+v.toFixed(1)));
+const meters = (v: number) => `${Math.round(v / 5) * 5} m`;
 const share = (a: number, b: number) => (b ? a / b : 0);
 
 const FIGURES: { group: string; figures: Figure[] }[] = [
@@ -53,6 +54,15 @@ const FIGURES: { group: string; figures: Figure[] }[] = [
     { name: 'Jobs a resident', of: m => share(jobs(m), residents(m)), show: v => v.toFixed(2), want: 'about 0.5' },
     { name: 'Buildings', of: m => m.buildings, show: count },
     { name: 'Over 30 m high', of: m => m.towers, show: count },
+  ] },
+  { group: 'Walks from home, in town', figures: [
+    { name: 'To a park or shore', of: m => m.walk.park[0], show: meters, want: 'as short as can be' },
+    { name: 'To a park or shore, nine in ten homes within', of: m => m.walk.park[1], show: meters },
+    { name: 'To a school', of: m => m.walk.school[0], show: meters },
+    { name: 'To a school, nine in ten homes within', of: m => m.walk.school[1], show: meters },
+    { name: 'To a fire station', of: m => m.walk['fire-station'][0], show: meters },
+    { name: 'To a fire station, nine in ten homes within', of: m => m.walk['fire-station'][1], show: meters },
+    { name: 'To a hospital', of: m => m.walk.hospital[0], show: meters },
   ] },
   { group: 'What went wrong', figures: [
     { name: 'Pieces that gave up at a stage’s boundary', of: m => m.gaveUp, show: count, want: '0' },
@@ -127,6 +137,7 @@ ${all.map((m, i) => `| ${m.seed} | ${each.map(([name]) => find(name).show(now.fi
 ## How it's measured
 
 - **Residents and jobs are rough**: ${FLOOR.resident} m² of floor a resident, ${FLOOR.office} m² an office job, ${FLOOR.shop} m² a shop job. They're for comparing one version with another.
+- **A walk** is straight from the middle of a home's lot to the middle of the park's, half of all residents living nearer.
 - **A border** is where land at two different densities meets, or two types of district for downtown's. The two sides of a road meet; the two banks of a river don't.
 - **Density steps** run from 0 (countryside) and 1 (rural) to 9 (the middle of downtown), as in \`src/stages/subdistricts/rules.ts\`.
 `;
