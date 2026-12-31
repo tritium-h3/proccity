@@ -9,7 +9,8 @@ import { houseDecisions } from '../../levels/house.js';
 import { layoutDecisions } from '../../levels/layout.js';
 import { STORY_COUNTS } from '../../levels/stories.js';
 import { askedLot, lotTarget } from '../lots/rules.js';
-import type { Developed, Zone } from './rules.js';
+import type { Zone } from './rules.js';
+import type { DistrictType } from '../districts/rules.js';
 
 const NOT_THEIRS = new Set(['lot.empty', 'layout.front', 'block.zone', 'building.role']);
 const STRUCTURE_NAMED = new Set([...layoutDecisions, ...buildingDecisions, ...houseDecisions].map(e => e.key).filter(k => !NOT_THEIRS.has(k)));
@@ -26,7 +27,7 @@ export const steering = (own: Declarations): [string, Declared][] =>
   Object.entries(own).filter(([name, v]) => STRUCTURE_NAMED.has(name) && asks(v));
 
 /** Whether a usual lot of a zone, and the main building on it, can keep them all. */
-export function zoneKeeps(zone: Zone, type: Developed, step: number, asked: [string, Declared][], says: (name: string) => Declared | undefined): boolean {
+export function zoneKeeps(zone: Zone, type: DistrictType, step: number, asked: [string, Declared][], says: (name: string) => Declared | undefined): boolean {
   const { frontage: w, depth: d } = askedLot(lotTarget(zone, step, Number(says('block.lot-size') ?? 1) || 1, type), says);
   const footprint: Footprint = [[0, 0], [0, d], [w, d], [w, 0]];
   const context: Context = { sides: (['neighbor', 'neighbor', 'neighbor', 'street-L'] as const).map(facing => ({ facing, distance: 0 })), entrances: [] };

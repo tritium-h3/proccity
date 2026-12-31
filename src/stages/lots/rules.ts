@@ -8,8 +8,9 @@
 
 import { isRange } from '../../levels/decide.js';
 import type { Declared } from '../../levels/types.js';
-import type { Developed, Zone } from '../blocks/rules.js';
+import type { Zone } from '../blocks/rules.js';
 import { LOT_DEPTH, LOT_FRONTAGE } from './settings.js';
+import type { DistrictType } from '../districts/rules.js';
 
 export type Size = { frontage: number; depth: number };
 
@@ -37,11 +38,11 @@ const BIG: Size = { frontage: 160, depth: 70 };
 // In urban districts big lots are square (the owner, 2026-12-08: towers on long flat lots), even if a
 // block then holds a couple of them.
 const SQUARE: Size = { frontage: 75, depth: 75 };
-const URBAN = new Set<Developed>(['low-urban', 'urban', 'financial']);
+const URBAN = new Set<DistrictType>(['low-urban', 'urban', 'financial']);
 // The least a block must hold of a big-lot zone: an urban-core lot, not a whole block.
 const BIG_MIN: Size = { frontage: 30, depth: 30 };
 
-function base(zone: Zone, step: number, type?: Developed): Size {
+function base(zone: Zone, step: number, type?: DistrictType): Size {
   if (BIG_LOT.has(zone)) return type && URBAN.has(type) ? SQUARE : BIG;
   const fixed = FIXED[zone];
   if (fixed) return fixed;
@@ -51,7 +52,7 @@ function base(zone: Zone, step: number, type?: Developed): Size {
 
 const times = (s: Size, k: number): Size => ({ frontage: s.frontage * k, depth: s.depth * k });
 
-export const lotTarget = (zone: Zone, step: number, scale = 1, type?: Developed): Size => times(base(zone, step, type), scale);
+export const lotTarget = (zone: Zone, step: number, scale = 1, type?: DistrictType): Size => times(base(zone, step, type), scale);
 
 /** A length as declared: itself, or as near the usual one as a range allows. */
 const held = (usual: number, d: Declared | undefined) => (typeof d === 'number' ? d : isRange(d) ? Math.min(d.max, Math.max(d.min, usual)) : usual);
@@ -63,7 +64,7 @@ export const minLot = (zone: Zone, step: number, scale = 1): Size => times(BIG_L
 
 /** How much larger the lots declared for an area are than its usual ones, by its small-lot zones if it has any: its blocks
  *  follow (2026-12-30-lots-blocks-zones-design.md, part 4). */
-export function lotScale(zones: Zone[], type: Developed, step: number, size: number, says: (name: string) => Declared | undefined): Size {
+export function lotScale(zones: Zone[], type: DistrictType, step: number, size: number, says: (name: string) => Declared | undefined): Size {
   const small = zones.filter(z => !BIG_LOT.has(z)), usual = (small.length ? small : zones).map(z => lotTarget(z, step, 1, type));
   const mean = (of: (s: Size) => number, l: Size[]) => l.reduce((t, s) => t + of(s), 0) / l.length, asked = usual.map(s => askedLot(times(s, size), says));
   return { frontage: mean(s => s.frontage, asked) / mean(s => s.frontage, usual), depth: mean(s => s.depth, asked) / mean(s => s.depth, usual) };
@@ -71,4 +72,4 @@ export function lotScale(zones: Zone[], type: Developed, step: number, size: num
 
 /** How many lot depths from an allowed road lots reach before the rest of a block is open ground:
  *  one in rural land, so its blocks keep fields behind the roadside lots. */
-export const openReach = (t: Developed | undefined) => (t === 'rural' ? 1 : 2);
+export const openReach = (t: DistrictType | undefined) => (t === 'rural' ? 1 : 2);

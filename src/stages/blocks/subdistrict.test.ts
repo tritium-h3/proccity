@@ -20,7 +20,7 @@ describe('a sub-district’s rule', { timeout: 60_000 }, () => {
     const stages = STAGES.map((s, i) => (i !== at ? s : { ...s, run: (input: Parameters<NonNullable<typeof s.run>>[0]) => { for (const [id, p] of input.parts!) made.set(id, structuredClone(p.made)); return s.run!(input); } }));
     const { tree } = generate({ doc, fromStage: 0, stages }), found = subdistrict.made(JSON.parse(JSON.stringify(tree)));
     let subs = 0;
-    walk(tree, n => { if (n.kind === 'subdistrict' && n.attrs['subdistrict.step'] !== 0) subs++; });
+    walk(tree, n => { if (n.kind === 'subdistrict') subs++; });
     expect([made.size, found.size]).toEqual([subs, subs]);
     for (const [id, m] of found) {
       // (a street carried on across a road goes by the first of them, whatever it was called while cutting)

@@ -11,6 +11,9 @@ before it, so they partition it exactly). The layout's decisions are stored on t
 and `layLot(…, stored)` rebuilds the same pieces from them. Given from above: the city's front
 (`layout.front`) and everything declared on the way down to it (`kernel.declaredOn`): the
 block's zone (`block.zone`), `lot.empty` on a vacant lot, its block's row (`data.row`). Each lot draws from its own stream (a hash of its id).
+- **Lots that are all grounds** (`grounds.ts`: a park, a plaza, a cemetery, woods, a field; the lot's `lot.use`) aren't the grammar's: each is
+  divided by its use, its shape and the roads along it into `path`, `plaza`, `garden`, `sand`, `pitch`, `yard`, `woods`, `meadow`, `field`, `pasture` or
+  `orchard`. What grows there isn't stored (`furniture/planting.ts`).
 - **Rows are the block's level, run first in the layout stage** (`layout/rows.ts`, step 4 of the one
   grammar): only H zones may have party walls; HC, HCR and HCO blocks are rows by the Row blocks: shops
   share (0.85), HR and HO by the other (0.3), both layout settings (`block.row-*`). A row decides, through

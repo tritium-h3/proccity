@@ -2,11 +2,11 @@
 // within its type (level 1 full color), those left as open land shown as natural ground, and the
 // arterials and the streets along their borders painted as roads. Tinted, so no triangles.
 
-import type { Developed } from '../../stages/blocks/rules.js';
 import { STEPS } from '../../stages/subdistricts/rules.js';
 import { addBridges, ASPHALT, COLLECTOR } from './arterials.js';
 import type { StageRenderer } from './index.js';
 import { DISTRICT_COLOR, paleness, passOf, rgbaOf, tintedTerrain, towardWhite } from './tint.js';
+import type { DistrictType } from '../../stages/districts/rules.js';
 
 const ALPHA = 0.85;
 
@@ -16,7 +16,7 @@ export const renderSubdistricts: StageRenderer = (nodes, ctx) => addBridges(tint
   // In their own shade, as the blocks view has them: black, they read as arterials.
   if (n.kind === 'collector' && n.stage === 'subdistricts') return [{ footprint: n.geometry.footprint, rgba: rgbaOf(COLLECTOR, 1), pass: passOf(n) }];
   if (n.kind !== 'subdistrict') return [];
-  const t = above.find(x => x.kind === 'district')?.attrs['district.type'] as Developed, step = Number(n.attrs['subdistrict.step']), hex = DISTRICT_COLOR[t];
+  const t = above.find(x => x.kind === 'district')?.attrs['district.type'] as DistrictType, step = Number(n.attrs['subdistrict.step']), hex = DISTRICT_COLOR[t];
   if (step === 0 || !hex) return [];
   return [{ footprint: n.geometry.footprint, rgba: towardWhite(rgbaOf(hex, ALPHA), paleness(STEPS[t], step)), pass: passOf(n) }];
 }, nodes[0]?.stage), ctx);

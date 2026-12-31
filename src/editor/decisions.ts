@@ -92,12 +92,16 @@ export function derivationOf(doc: CityDoc, path: RegionNode[], declared: Declare
 
 const levelRank = (key: string) => (LEVEL_ORDER as readonly string[]).indexOf(levelOf(key));
 
+/** The piece on the way down a declaration was made on (null: the city): what a lot's use gives it, on the lot (`declared.ts`). */
+const madeAt = (path: RegionNode[], { depth }: Declaration): string | null =>
+  (depth ? (depth < 0 ? path.find(n => n.data?.given) : path[Math.min(depth, path.length) - 1])?.id ?? null : null);
+
 /** One decision on a piece, from the chain of what's declared on the way down to it. */
 export function rowOf(entry: Row['entry'], path: RegionNode[], chain: Declaration[], made?: Pick<Decided, 'value' | 'candidates' | 'left'>, gone: { id: string; value: Declared }[] = [],
   /** where a piece that isn't a region is, and its declarations come from */ at?: { depth: number; whence(d: Declaration): From }): Row {
   chain = chain.filter(d => !d.piece);
-  const depth = at?.depth ?? path.length, whence = at?.whence ?? ((d: Declaration): From => ({ id: d.depth ? path[d.depth - 1]?.id ?? null : null, by: d.by }));
-  const above = effective(chain.filter(d => (d.depth ?? 0) < depth)), own = chain.filter(d => d.depth === depth);
+  const depth = at?.depth ?? path.length, whence = at?.whence ?? ((d: Declaration): From => ({ id: madeAt(path, d), by: d.by }));
+  const above = effective(chain.filter(d => (d.depth ?? 0) < depth)), own = chain.filter(d => d.depth === depth), itself = path.at(-1)?.id;
   const mine = own.find(d => d.by === 'user'), ruled = own.findLast(d => d.by === 'rule'), limit = above.at(-1);
   // (a row's, on a lot built without it, was no edit's)
   const lost = gone.map(g => (g.id === LEFT_OUT ? chain.findLast(d => d.by === 'rule') : chain.find(d => d.id === g.id))).find(Boolean);
@@ -105,7 +109,8 @@ export function rowOf(entry: Row['entry'], path: RegionNode[], chain: Declaratio
   const missed = lost ?? (user ? undefined : chain.findLast(d => d.by === 'user'));
   const row: Row = { entry, source: 'drawn' };
   if (mine) row.mine = mine.value;
-  if (limit) row.limit = { value: limit.value, from: whence(limit) };
+  // (what its own use gives it holds nothing back: it's the lot's)
+  if (limit && !(limit.depth! < 0 && whence(limit).id === itself)) row.limit = { value: limit.value, from: whence(limit) };
   if (missed) row.gaveWay = { value: missed.value, from: whence(missed) };
   // (a row's, on a lot built without it)
   if (lost?.by === 'rule') row.gaveWay = { value: gone.find(g => g.id === LEFT_OUT)!.value, from: whence(lost) };
@@ -115,7 +120,7 @@ export function rowOf(entry: Row['entry'], path: RegionNode[], chain: Declaratio
     row.value = answer;
     // an answer declared (not a limit it was drawn within) came from there
     const d = inForce.findLast(x => x !== ruled && !isSeveral(x.value) && x.value === answer);
-    if (d) { row.source = d === mine ? 'here' : 'above'; if (d !== mine) row.from = whence(d); }
+    if (d && !(d.depth! < 0 && whence(d).id === itself)) { row.source = d === mine ? 'here' : 'above'; if (d !== mine) row.from = whence(d); }
     // (to the centimeter: it's whatever the lot's own size leaves)
     else if (made?.left) { row.left = true; row.value = Math.round(Number(answer) * 100) / 100; }
   } else if (mine && mine !== lost) { row.value = mine.value; row.source = 'here'; }
@@ -214,7 +219,7 @@ function storiesOn(doc: CityDoc, lot: RegionNode, path: RegionNode[], declared: 
     // a height holds the stories in it back, and stories the height they add up to
     row.linked = (name === 'layout.height' ? HEIGHT_PARTS : ['layout.height']).flatMap(n => {
       const d = effective(chain(under, n)).at(-1);
-      return d ? [{ name: n, value: d.value, from: { id: d.depth ? path[d.depth - 1]?.id ?? null : null, by: d.by } }] : [];
+      return d ? [{ name: n, value: d.value, from: { id: madeAt(path, d), by: d.by } }] : [];
     });
     if (!row.linked.length) delete row.linked;
   };
@@ -239,7 +244,7 @@ function footprintOn(lot: RegionNode, path: RegionNode[], given: Given): ((row: 
     const held = above.filter(x => LINKED[name].includes(x.name));
     if (!held.length) return;
     row.wider = wider;
-    row.linked = held.map(({ name: n, d }) => ({ name: n, value: d.value, from: { id: d.depth ? path[d.depth - 1]?.id ?? null : null, by: d.by } }));
+    row.linked = held.map(({ name: n, d }) => ({ name: n, value: d.value, from: { id: madeAt(path, d), by: d.by } }));
   };
 }
 const size = (c: Candidates) => ('values' in c ? c.values.length : c.max - c.min);
@@ -247,7 +252,7 @@ const size = (c: Candidates) => ('values' in c ? c.values.length : c.max - c.min
 /** Where a declaration on a street was made: the piece its edit is on, or the piece on the way down at its depth. */
 function madeOn(doc: CityDoc, path: RegionNode[], d: Declaration): string | null {
   const o = d.by === 'user' ? doc.overrides.find(x => x.id === d.id) : undefined;
-  return (o && pieceUnder(doc.tree, o)?.id) ?? (d.depth ? path[Math.min(d.depth, path.length) - 1]?.id ?? null : null);
+  return (o && pieceUnder(doc.tree, o)?.id) ?? madeAt(path, d);
 }
 
 /** A street's piece: what the roads it's made of settled, from what's declared on it and above it, and on the whole

@@ -64,7 +64,7 @@ const BY_TYPE: Record<DistrictType, Look> = {
   'town-core': { shape: { round: 1 }, trees: [15, 18], lights: 'along', style: 'old-fashioned', apart: [18, 22] },
   suburban: { shape: { round: 0.65, cone: 0.35 }, trees: [18, 22], lights: 'along', style: 'plain', apart: [42, 48] },
   rural: { shape: { round: 1 }, trees: null, lights: 'junctions', style: 'plain', apart: [42, 48] },
-  countryside: { shape: { round: 1 }, trees: null, lights: 'along', style: 'plain', apart: [42, 48] },
+  countryside: { shape: { round: 1 }, trees: null, lights: 'junctions', style: 'plain', apart: [42, 48] },
 };
 
 const pick = (name: string, w: Record<string, number>): Candidates => {
@@ -85,7 +85,7 @@ export function curbsideCandidates(type: string, name: string): Candidates {
     case 'curbside.lights': return pick(name, { [t.lights]: 1 });
     case 'curbside.light-style': return pick(name, { [t.style]: 1 });
     case 'curbside.light-spacing': return { min: 10, max: 100, step: 1, usual: t.apart };
-    case 'curbside.power-lines': return yes(type === 'rural');
+    case 'curbside.power-lines': return yes(type === 'rural' || type === 'countryside');
     case POWER_SIDE: return pick(name, { left: 1, right: 1 });
     case HYDRANTS: return type === 'suburban' ? pickYes(0.5) : yes(type in LINED);
     case SHELTERS: case BENCHES: case CANS: return yes(takes(name, type));

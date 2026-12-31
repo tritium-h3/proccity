@@ -15,7 +15,7 @@ import type { DistrictType } from '../districts/rules.js';
 export interface StreetToName { id: string; route?: string; category: 'C' | 'L'; points: Point2[]; type: DistrictType; stem?: string }
 
 const STYLE: Partial<Record<DistrictType, StreetStyle>> = {
-  suburban: 'suburban', rural: 'rural', 'town-core': 'town', 'town-business': 'town',
+  suburban: 'suburban', rural: 'rural', countryside: 'rural', 'town-core': 'town', 'town-business': 'town',
   'low-urban': 'dense', urban: 'dense', financial: 'dense',
 };
 

@@ -47,7 +47,7 @@ const only = <T>(names: ReadonlySet<string>, o: Record<string, T>): Record<strin
  *  numbers. Which street is which doesn't matter either, only which sides are on the same one. */
 function facing(sides: OutlineSide[]): unknown {
   const roads = [...new Set(sides.map(s => s.road))];
-  return sides.map(({ from, to, facing, rank, road, street, numbers }) => [from, to, facing, rank, road === undefined ? -1 : roads.indexOf(road), !!street && !!numbers]);
+  return sides.map(({ from, to, facing, water, rank, road, street, numbers }) => [from, to, water ? 'water' : facing, rank, road === undefined ? -1 : roads.indexOf(road), !!street && !!numbers]);
 }
 
 /** A block being made: with a stand-in for the way down to it, holding only what's declared there. */
@@ -74,10 +74,10 @@ export class Made {
   }
 
   private digest(): string {
-    const { block, all } = this, { sides, relief } = block.data ?? {}, above = ancestry(this.top, block.id).slice(0, -1);
+    const { block, all } = this, { sides, relief, aside } = block.data ?? {}, above = ancestry(this.top, block.id).slice(0, -1);
     const given = Object.entries(declarer(all.parameters, this.layer).on(above)).sort(([a], [b]) => (a < b ? -1 : 1));
     const inside = this.overrides.filter(o => Object.keys(o.settings).some(k => k !== 'name')).sort((a, b) => a.id.localeCompare(b.id));
-    return digest(JSON.stringify([all.common, block.geometry.footprint, sides && facing(sides), relief ?? null, given, inside]));
+    return digest(JSON.stringify([all.common, block.geometry.footprint, sides && facing(sides), relief ?? null, aside ?? null, given, inside]));
   }
 
   /** The pieces a stage before made in it, with what users declared on them. */

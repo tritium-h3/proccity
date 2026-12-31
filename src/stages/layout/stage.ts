@@ -25,6 +25,8 @@ import { LINKED } from '../../levels/links.js';
 import type { Declaration, Decisions, Given, P2, Shape } from '../../levels/types.js';
 import { barrierDecisions } from '../../levels/barrier.js';
 import { sharedFences, stored } from './fences.js';
+import { groundsOf } from './grounds.js';
+import { hasBuilding, USE, type LotUse } from '../lots/uses.js';
 import { blockRow, blockStream, rowLook } from './rows.js';
 import { LEFT_OUT, NO_ROW } from '../declared.js';
 import { settingsAt, settingsFrom, type Names } from '../settings.js';
@@ -156,7 +158,10 @@ export function piecesOf(lot: RegionNode, laid: Laid | null, /** its fences, les
       best.geometry = makeSlab(joined); left = rest;
     }
   }
-  if (area(left) >= CRUMB || !out.length) out.push({ id: childId(lot.id, 'yard'), name: 'yard', kind: 'yard', stage: 'layout', geometry: makeSlab(left), attrs: {}, children: [] });
+  // What a bent lot's layout didn't reach is paved where all its own grounds are.
+  const paved = laid?.ground.plaza && !laid.ground.yard ? out.find(o => o.kind === 'plaza') : undefined;
+  if (paved && area(left) >= CRUMB) paved.geometry = makeSlab(union(paved.geometry.footprint, left));
+  else if (area(left) >= CRUMB || !out.length) out.push({ id: childId(lot.id, 'yard'), name: 'yard', kind: 'yard', stage: 'layout', geometry: makeSlab(left), attrs: {}, children: [] });
   else if (area(left) > 0) {
     // A crumb too small to be a yard joins the biggest piece, so nothing is left uncovered.
     const big = out.reduce((a, b) => (area(b.geometry.footprint) > area(a.geometry.footprint) ? b : a));
@@ -197,10 +202,15 @@ function depthOf(lot: RegionNode, zone: string): [number, number] | null {
 }
 
 function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): BlockMade {
-  const zone = block.attrs['block.zone'], lots = block.children.filter(n => n.kind === 'lot').sort((a, b) => a.id.localeCompare(b.id));
-  if (typeof zone !== 'string' || !lots.length) return {};
+  const zone = block.attrs['block.zone'], all = block.children.filter(n => n.kind === 'lot').sort((a, b) => a.id.localeCompare(b.id));
+  if (typeof zone !== 'string' || !all.length) return {};
   const seed = Math.floor(rng() * 2 ** 32), children = new Map<string, RegionNode[]>(), data = new Map<string, RegionData>();
   const stats: Record<string, number> = { lots: 0, leftOut: 0, built: 0, empty: 0, vacant: 0, unusable: 0, buildings: 0, threw: 0, rowBlocks: 0, rowsDropped: 0 }, gaveUp: NonNullable<BlockMade['gaveUp']> = [];
+  // Those that are all grounds, then the rest by the grammar.
+  const isGrounds = (l: RegionNode) => l.attrs[USE] !== undefined && !hasBuilding(l.attrs[USE]), lots = all.filter(l => !isGrounds(l));
+  for (const l of all) if (isGrounds(l)) children.set(l.id, groundsOf(l, l.attrs[USE] as LotUse, pieceStream(seed, l.id, 'grounds')));
+  stats.grounds = all.length - lots.length;
+  if (!lots.length) return { children, counts: stats };
   const hasUser = (g: Given) => Object.values(g).some(ds => Array.isArray(ds) && effective(ds).some(d => d.by === 'user'));
   type Tried = { laid: Laid | null | 'threw'; given: Given; gone: { name: string; declaration: Declaration }[]; /** what it drew without the users' */ drawn?: Decisions };
   const plain = (lot: RegionNode, given: Given, keep?: Decisions): Laid | null | 'threw' => {
@@ -247,8 +257,8 @@ function laidOut(block: RegionNode, { kernel, attr, settings, rng }: BlockKit): 
   if (row['layout.party-wall'] === 'both') {
     // The lots that can't take the row are built without it; one nobody declared goes where too few are left in it.
     lots.forEach((lot, i) => { if (refused(lot, laid[i]) || (!declared && missed(lot, laid[i]))) leftOut.add(i); });
-    const all = lots.filter(l => l.attrs['lot.empty'] !== true).length, left = all - leftOut.size;
-    if (!declared && leftOut.size && (left < 2 || left * 2 < all)) { row = NO_ROW; laid = lots.map(lot => lay(lot, row)); leftOut.clear(); stats.rowsDropped++; }
+    const built = lots.filter(l => l.attrs['lot.empty'] !== true).length, left = built - leftOut.size;
+    if (!declared && leftOut.size && (left < 2 || left * 2 < built)) { row = NO_ROW; laid = lots.map(lot => lay(lot, row)); leftOut.clear(); stats.rowsDropped++; }
     for (const i of leftOut) {
       const user = laid[i].given['layout.party-wall'], by = Array.isArray(user) ? user.findLast(d => d.by === 'user') : undefined, free = lay(lots[i], NO_ROW);
       laid[i] = by ? { ...free, gone: [...free.gone.filter(g => g.name !== 'layout.party-wall'), { name: 'layout.party-wall', declaration: by }] } : free;

@@ -138,14 +138,14 @@ describe('the street furniture stage', { timeout: 60_000 }, () => {
       for (const s of things) k[s.kind] = (k[s.kind] ?? 0) + 1;
       kinds.set(type, k);
       if (type === 'suburban' && step !== undefined && step < 3) expect(things.some(s => s.kind === 'hydrant')).toBe(false);
-      if (b.side !== 'median' && type !== 'rural') { km += (b.link.to - b.link.from) / 2000; props += things.filter(s => s.kind === 'bench' || s.kind === 'can' || s.kind === 'shelter').length; }
+      if (b.side !== 'median' && type !== 'rural' && type !== 'countryside') { km += (b.link.to - b.link.from) / 2000; props += things.filter(s => s.kind === 'bench' || s.kind === 'can' || s.kind === 'shelter').length; }
       if (things.some(s => s.kind === 'shelter')) expect(b.strip.deep).toBeGreaterThanOrEqual(2.9);
     }
     expect(props).toBeGreaterThan(20);
     expect(props / km).toBeLessThan(4);
     for (const [type, k] of kinds) {
-      if (type === 'rural' || type === 'suburban') expect([k.bench, k.can, k.shelter]).toEqual([undefined, undefined, undefined]);
-      if (type === 'rural') expect(k.hydrant).toBeUndefined();
+      if (type === 'rural' || type === 'countryside' || type === 'suburban') expect([k.bench, k.can, k.shelter]).toEqual([undefined, undefined, undefined]);
+      if (type === 'rural' || type === 'countryside') expect(k.hydrant).toBeUndefined();
       else if (type !== 'suburban') expect(k.hydrant).toBeGreaterThan(0);
       if (type === 'town-core') expect(k.shelter).toBeUndefined();
       if (type === 'town-business') expect(k.bench).toBeUndefined();

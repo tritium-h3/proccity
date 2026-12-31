@@ -13,7 +13,8 @@ import { STAGES } from '../index.js';
 
 /** these tests need the city only through the blocks (a 30 km city through every stage runs out of memory) */
 const THROUGH = STAGES.findIndex(s => s.id === 'blocks');
-import { smallestLot, type Developed } from './rules.js';
+import { isSpecial, smallestLot } from './rules.js';
+import type { DistrictType } from '../districts/rules.js';
 
 const cache = new Map<number, RegionNode>();
 export function city(seed: number): RegionNode {
@@ -30,14 +31,13 @@ const outline = (n: RegionNode) => n.geometry.footprint.flat().reduce((m, ring) 
 }, 0), 0);
 
 describe('blocks stage', () => {
-  it('divides every developed sub-district into streets and blocks that partition it', () => {
+  it('divides every sub-district into streets and blocks that partition it', () => {
     const tree = city(1);
     let developed = 0, divided = 0;
     const typeOf = heldBy(tree, 'district', 'district.type');
     walk(tree, n => {
       if (n.kind !== 'subdistrict') return;
       const type = typeOf(n.id) as string;
-      if (n.attrs['subdistrict.step'] === 0) { expect(n.children, n.id).toHaveLength(0); return; }
       developed++;
       expect(n.children.length, n.id).toBeGreaterThan(0);
       if (n.children.length > 1) divided++;
@@ -47,7 +47,7 @@ describe('blocks stage', () => {
       const tol = (edges * 1e-3) / area(n.geometry.footprint);
       const check = checkPartition(n.geometry, n.children.map(k => k.geometry), Math.max(1e-6, tol));
       expect(check.problems.map(p => p.slice(0, 300)), n.id).toEqual([]);
-      const lot = smallestLot(type as Developed, Number(n.attrs['subdistrict.step']));
+      const lot = smallestLot(type as DistrictType, Number(n.attrs['subdistrict.step']));
       const blocks = n.children.filter(k => k.kind === 'block');
       if (blocks.length > 1) for (const b of blocks) expect(area(b.geometry.footprint), b.id).toBeGreaterThanOrEqual(lot.area);
     });
@@ -55,14 +55,15 @@ describe('blocks stage', () => {
     expect(divided / developed).toBeGreaterThan(0.5);
   }, 120_000);
 
-  it('zones no scrap too small for a lot, and leaves nothing else unzoned', () => {
+  it('zones every block, and makes a scrap too small for a lot a park', () => {
     const tree = city(2), typeOf = heldBy(tree, 'district', 'district.type'), stepOf = heldBy(tree, 'subdistrict', 'subdistrict.step');
     let scraps = 0;
     walk(tree, n => {
       if (n.kind !== 'block') return;
-      const scrap = area(n.geometry.footprint) < smallestLot(typeOf(n.id) as Developed, Number(stepOf(n.id))).area;
+      const scrap = area(n.geometry.footprint) < smallestLot(typeOf(n.id) as DistrictType, Number(stepOf(n.id))).area;
       if (scrap) scraps++;
-      expect(n.attrs['block.zone'] === undefined, n.id).toBe(scrap);
+      expect(n.attrs['block.zone'], n.id).toBeDefined();
+      if (scrap) expect(isSpecial(n.attrs['block.zone']), `${n.id} ${n.attrs['block.zone']}`).toBe(true);
     });
     expect(scraps).toBeGreaterThan(0);
     expect(countsOf(tree, 'blocks').scraps).toBe(scraps);
@@ -188,11 +189,11 @@ describe('zone pins', () => {
     walk(city(1), n => {
       if (n.kind !== 'block') return;
       all++;
-      if (n.attrs['block.zone'] === undefined) return;
+      if (isSpecial(n.attrs['block.zone'])) return; // (a scrap, or facing no road homes may: a park in any district)
       zoned++;
       expect(zoneFits(typeOf(n.id) as 'urban', facesOn(n), n.attrs['block.zone'] as 'MR'), n.id).toBe(true);
     });
-    expect(zoned / all).toBeGreaterThan(0.8);
+    expect(zoned / all).toBeGreaterThan(0.6);
   }, 120_000);
 });
 

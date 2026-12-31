@@ -11,6 +11,7 @@ import { declaredIn } from '../pipeline/declaredIn.js';
 import { generate } from '../pipeline/generate.js';
 import { STAGES } from '../stages/index.js';
 import { levelsIn, partsIn, wayTo, type LevelPiece } from '../levels/parts.js';
+import { pointIn } from './reselect.js';
 import { aboveInside, allAbove, awaiting, derivationOf, editIdOf, exceptions, holderOf, namesChanged, newlyConflicting, partSheet, placed, possible, rowOf, rowsByLevel, setWhere, sheetOf, within, type Row, type Sheet } from './decisions.js';
 
 const setback: Entry = { key: 'layout.setback', label: 'Setback', type: 'number', min: 0, max: 60, step: 0.5, unit: 'm' };
@@ -340,4 +341,24 @@ describe('the inspector on a real city', { timeout: 120_000 }, () => {
     // within a range from the city, there's nowhere else to change it
     expect(setWhere({ ...height, value: { min: 3, max: 9 } })).toBeUndefined();
   });
+});
+
+describe('what a lot’s use gives its building', () => {
+  const site = createCityDoc({ name: 'u', seed: 8, now: 'n', id: 'o', size: 3000, stages: STAGES }), base = { ...site, generatedThrough: STAGES.findIndex(s => s.id === 'buildings') };
+  const make = (more: Partial<CityDoc>): CityDoc => { const d = { ...base, ...more }, r = generate({ doc: d, fromStage: 0, stages: STAGES }); return { ...d, tree: r.tree, overrides: r.overrides }; };
+  const gather = (n: RegionNode, kind: string): RegionNode[] => { const out: RegionNode[] = []; walk(n, x => { if (x.kind === kind) out.push(x); }); return out; };
+  const row = (doc: CityDoc, id: string, key: string) => { const s = sheetOf(doc, ancestry(doc.tree, id).at(-1)!, declaredIn(doc, STAGES)); return [...s.here, ...s.inside].find(r => r.entry.key === key)!; };
+  it('is the lot’s own, and gives way to what a user declares anywhere above it, or on it', () => {
+    const plain = make({}), lots = gather(plain.tree, 'lot').filter(l => l.data?.given?.['building.style'] !== undefined && l.children.some(c => c.data?.building));
+    expect(lots.length).toBeGreaterThan(5);
+    const lot = lots[0], b = lot.children.find(c => c.data?.building)!, style = lot.data!.given!['building.style'];
+    expect(row(plain, lot.id, 'layout.building-width').source).toBe('drawn');
+    expect(row(plain, b.id, 'building.style')).toMatchObject({ value: style, source: 'above', from: { id: lot.id, by: 'rule' } });
+    const other = style === 'brick' ? 'concrete' : 'brick';
+    const city = make({ parameters: { 'building.style': other } });
+    expect(row(city, b.id, 'building.style')).toMatchObject({ value: other, source: 'above', from: { id: null } });
+    const width = Number(lot.data!.given!['layout.building-width'] ?? 14) - 2;
+    const own = make({ overrides: [{ id: 'w', stage: 'lots', kind: 'lot', anchor: pointIn(lot), settings: { 'layout.building-width': width }, createdAt: 'a' }] });
+    expect(row(own, lot.id, 'layout.building-width')).toMatchObject({ value: width, source: 'here' });
+  }, 120_000);
 });

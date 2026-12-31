@@ -7,6 +7,7 @@
 
 import * as THREE from 'three/webgpu';
 import type { RegionNode, Ring } from '../../doc/types.js';
+import { builtAs } from '../../levels/density.js';
 import type { Zone } from '../../stages/blocks/rules.js';
 import { BuildingDetail, type Look, type Stood } from '../buildings/detail.js';
 import type { Keyed } from '../paint/picture.js';
@@ -19,7 +20,9 @@ import { groundUnder } from '../../stages/blocks/relief.js';
 const ARTERIAL = '#1c1c1e', COLLECTOR = '#4c4c52', LOCAL = '#a8a8ac', OPEN = '#9aa67e', UNZONED = '#d8d4c8';
 const PIECE: Record<string, string> = {
   yard: '#93ad6c', garden: '#6f9a4e', plaza: '#cdc6b8', drive: '#a3a29c', path: '#d2c9b4', parking: '#6c6c70', barrier: '#7a6650', building: '#8e8a84',
+  pitch: '#7cab55', sand: '#dccba0', woods: '#5f7f48', meadow: '#a3b06c', pasture: '#9dba6a', orchard: '#8faa5c',
 };
+const CROPS = ['#cdbb72', '#a8b25e', '#d8c98c', '#8ea653', '#b8a266', '#bfc27a'], GRAVEL = '#b5b0a5', FIELDS = '#a9b073';
 const USE: Record<string, string> = { R: '#ebdfc6', C: '#d98a70', O: '#93a9c9', garage: '#c2bbaf' };
 /** a mixed-use building's ground floor band, m */
 const GROUND_BAND = 4.5;
@@ -34,13 +37,18 @@ const paints = (n: RegionNode, above: readonly RegionNode[], barrier = 'barrier'
     case 'arterial': return paint(ARTERIAL, 0.9);
     case 'collector': return paint(COLLECTOR, 1);
     case 'local': return paint(LOCAL, 1);
-    case 'open': return n.stage === 'lots' ? paint(OPEN, ALPHA) : [];
+    // (behind the houses out of town, more fields)
+    case 'open': return n.stage === 'lots' ? paint(above.some(x => x.attrs['district.type'] === 'rural') ? FIELDS : OPEN, ALPHA) : [];
     case 'block': return n.children.length ? [] : paint(UNZONED, ALPHA);
+    // (which crop is a field's own to say)
+    case 'field': return paint(CROPS[cropOf(n.id)], ALPHA);
+    case 'yard': return paint(zoneOf(above) === 'UT' ? GRAVEL : PIECE.yard, ALPHA);
     // a lot the layout couldn't use keeps its zone's color
     case 'lot': return n.children.length ? [] : paint(ZONE_COLOR[zoneOf(above) as Zone] ?? UNZONED, ALPHA);
     default: return n.stage === 'layout' && PIECE[n.kind] ? paint(PIECE[n.kind === 'barrier' ? barrier : n.kind], ALPHA) : [];
   }
 };
+const cropOf = (id: string) => { let h = 7; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return (h >>> 0) % CROPS.length; };
 const zoneOf = (above: readonly RegionNode[]) => String(above.find(x => x.kind === 'block')?.attrs['block.zone'] ?? 'LR');
 
 /** A city laid out: the lots' pieces painted on the ground, and its buildings standing on it, in chunks. */
@@ -78,8 +86,8 @@ export const renderLayout: StageRenderer = (nodes, ctx) => standing(nodes, ctx, 
 /** A box's bands from the ground up, by use (a mixed-use building shows its ground floor's use below
  *  the rest), and its top's color. */
 export interface Bands { bands: { to: number | null; color: string | number }[]; top: string | number; /** how high it's built, where that's short of its height */ height?: number; /** its wings, where some are lower: each one's outline, and how high it's built */ wings?: { ring: Ring; height: number }[] }
-export function bandsByUse(b: RegionNode, zone: string): Bands {
-  const uses = zone.slice(1);
+export function bandsByUse(b: RegionNode, code: string): Bands {
+  const zone = builtAs(code), uses = zone.slice(1);
   if (b.attrs.role === 'garage') return { bands: [{ to: null, color: USE.garage }], top: USE.garage };
   if (uses.length > 1) return { bands: [{ to: GROUND_BAND, color: USE[uses[0]] }, { to: null, color: USE[uses.at(-1)!] }], top: USE[uses.at(-1)!] };
   return { bands: [{ to: null, color: USE[uses] ?? USE.R }], top: USE[uses] ?? USE.R };

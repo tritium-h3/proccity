@@ -6,9 +6,9 @@ import { intersect } from '../../grammar/clipper.js';
 import { checkPartition } from '../../grammar/partition.js';
 import { area, centroid, containsPoint } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
-import type { Developed } from '../blocks/rules.js';
 import { STAGES } from '../index.js';
 import { allowed, codeOf, STEPS } from './rules.js';
+import type { DistrictType } from '../districts/rules.js';
 
 const THROUGH = STAGES.findIndex(s => s.id === 'subdistricts');
 function gen(seed: number, overrides: Override[] = []) {
@@ -31,12 +31,12 @@ describe('sub-districts stage', () => {
     expect(STAGES.map(s => s.id).slice(0, 5)).toEqual(['terrain', 'districts', 'arterials', 'subdistricts', 'blocks']);
   });
 
-  it('partitions each developed superblock and leaves Countryside alone', () => {
+  it('partitions each superblock, Countryside’s into one', () => {
     const tree = city(1);
     let developed = 0;
     walk(tree, n => {
       if (n.kind !== 'superblock') return;
-      if (typeOf(tree, n) === 'countryside') { expect(n.children, n.id).toHaveLength(0); return; }
+      if (typeOf(tree, n) === 'countryside') expect(n.children, n.id).toHaveLength(1);
       developed++;
       expect(n.children.length, n.id).toBeGreaterThan(0);
       const check = checkPartition(n.geometry, n.children.map(k => k.geometry), 1e-4);
@@ -50,12 +50,12 @@ describe('sub-districts stage', () => {
       const tree = city(seed);
       let off = 0;
       for (const s of subs(tree)) {
-        const t = typeOf(tree, s) as Developed, step = Number(s.attrs['subdistrict.step']);
+        const t = typeOf(tree, s) as DistrictType, step = Number(s.attrs['subdistrict.step']);
         expect(allowed(t, step), `${s.id} ${t} ${step}`).toBe(true);
         expect(s.attrs.code).toBe(codeOf(t, step));
         expect(typeof s.attrs.label).toBe('string');
         if (STEPS[t].length === 3 && step !== 0 && step !== STEPS[t][1]) off++;
-        expect(step, s.id).toBeGreaterThan(0);
+        expect(step === 0, s.id).toBe(t === 'countryside');
       }
       expect(off, `seed ${seed}`).toBeGreaterThan(0);
       expect(tree.data?.subdistrictStats?.subdistricts).toBe(subs(tree).length);

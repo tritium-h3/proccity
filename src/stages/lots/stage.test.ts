@@ -6,7 +6,7 @@ import type { RegionNode } from '../../doc/types.js';
 import { checkPartition } from '../../grammar/partition.js';
 import { area } from '../../grammar/polygon.js';
 import { generate } from '../../pipeline/generate.js';
-import { FACES, type Zone } from '../blocks/rules.js';
+import { FACES, ROADLESS, type Zone } from '../blocks/rules.js';
 import { STAGES } from '../index.js';
 import { BIG_LOT } from './rules.js';
 
@@ -29,11 +29,12 @@ describe('lots stage', () => {
     expect(ids.indexOf('lots')).toBe(ids.indexOf('blocks') + 1);
   });
 
-  it('partitions every zoned block into lots (and open ground), each fronting an allowed road', () => {
-    let blocks = 0, lots = 0, open = 0;
+  it('partitions every block into lots (and open ground), each fronting an allowed road, but for fields and open space', () => {
+    let blocks = 0, lots = 0;
     walk(city(), n => {
       if (n.kind !== 'block') return;
-      if (!n.attrs['block.zone']) { open++; expect(n.children.map(k => k.kind), n.id).toEqual(['open']); expect(n.children[0].geometry, n.id).toEqual(n.geometry); return; }
+      const zone = n.attrs['block.zone'] as Zone;
+      expect(zone, n.id).toBeDefined();
       blocks++;
       expect(n.children.length, n.id).toBeGreaterThan(0);
       const edges = (outline(n) + n.children.reduce((m, k) => m + outline(k), 0)) / 2;
@@ -42,11 +43,10 @@ describe('lots stage', () => {
       for (const l of n.children) {
         if (l.kind !== 'lot') { expect(l.kind).toBe('open'); continue; }
         lots++;
-        expect(FACES[n.attrs['block.zone'] as Zone], `${l.id} ${l.attrs.edges}`).toContain(l.attrs.front);
+        if (!ROADLESS.has(zone) || l.attrs['lot.use'] === 'farmhouse') expect(FACES[zone], `${l.id} ${l.attrs.edges}`).toContain(l.attrs.front);
         expect(String(l.attrs.edges).length).toBe(l.geometry.footprint.flat().reduce((m, r) => m + r.length, 0));
       }
     });
-    expect(open).toBeGreaterThan(0);
     expect(blocks).toBeGreaterThan(1000);
     expect(lots).toBeGreaterThan(10_000);
     expect(lots).toBeLessThan(90_000);

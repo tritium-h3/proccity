@@ -2,12 +2,17 @@
 // a building is taller and covers more of its lot, within what the zone allows
 // (docs/superpowers/specs/2026-12-31-density-and-open-land-design.md, section 3). With no step (the bench) it's in the middle.
 
+/** What the buildings of a special zone are built as: where those of the zones of homes, shops and offices are told by their
+ *  letters, these borrow one's. (A lot's use, `stages/lots/uses.ts`, says more of them.) */
+const AS: Record<string, string> = { CV: 'MO', UT: 'LO', AG: 'LR' };
+export const builtAs = (zone: string): string => AS[zone] ?? zone;
+
 /** The steps over which each density letter goes from thin to thick, the middle about where it usually stands. */
 const STEPS: Record<string, [number, number]> = { L: [1, 5], H: [4, 6], M: [4, 8], U: [5, 9] };
 
 /** 0 where the zone is built thinnest, 1 where it's thickest. */
 export function thickness(zone: string, step: unknown): number {
-  const [lo, hi] = STEPS[zone[0]] ?? [1, 9], n = Number(step);
+  const [lo, hi] = STEPS[builtAs(zone)[0]] ?? [1, 9], n = Number(step);
   return step === undefined || step === null || !Number.isFinite(n) ? 0.5 : Math.min(1, Math.max(0, (n - lo) / (hi - lo)));
 }
 

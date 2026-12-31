@@ -8,12 +8,12 @@ import { area, simplifyLine } from '../../src/grammar/polygon.js';
 import { generate } from '../../src/pipeline/generate.js';
 import { countsOf } from '../../src/pipeline/reports.js';
 import { rasterize } from '../../src/scene/rasterize.js';
-import { USES, type Zone } from '../../src/stages/blocks/rules.js';
+import { isSpecial, USES, type Special, type Zone } from '../../src/stages/blocks/rules.js';
 import { TYPES, type DistrictType } from '../../src/stages/districts/rules.js';
 import { STAGES } from '../../src/stages/index.js';
 
-/** What land is for. `spare`: in town, but nothing's on it (open ground inside blocks, vacant lots). */
-export const LAND_USES = ['homes', 'shops', 'offices', 'mixed', 'streets', 'parks', 'spare', 'empty'] as const;
+/** What land is for. `spare`: in town, but nothing's on it (open ground inside blocks, vacant lots). `empty`: nothing divides it. */
+export const LAND_USES = ['homes', 'shops', 'offices', 'mixed', 'streets', 'parks', 'services', 'open', 'farms', 'spare', 'empty'] as const;
 export type LandUse = typeof LAND_USES[number];
 
 /** Rough figures: m² of floor a resident, an office job and a shop job take. */
@@ -47,14 +47,16 @@ export interface Measured {
 const HA = 1e4, WATER = new Set(['sea', 'river', 'pond']), STREETS = new Set(['arterial', 'collector', 'local']);
 const byType = <T,>(make: () => T) => Object.fromEntries(TYPES.map(t => [t, make()])) as Record<DistrictType, T>;
 
-const purposeOf = (zone: Zone): LandUse => { const u = USES[zone]; return u.length > 1 ? 'mixed' : u[0] === 'R' ? 'homes' : u[0] === 'C' ? 'shops' : 'offices'; };
+const SET_ASIDE: Record<Special, LandUse> = { PK: 'parks', CV: 'services', UT: 'services', OS: 'open', AG: 'farms' };
+const purposeOf = (zone: Zone): LandUse => { if (isSpecial(zone)) return SET_ASIDE[zone]; const u = USES[zone]; return u.length > 1 ? 'mixed' : u[0] === 'R' ? 'homes' : u[0] === 'C' ? 'shops' : 'offices'; };
 
 /** A building's floors by use, from its own answers or its lot's. */
 function floorsOf(b: RegionNode, lot: RegionNode, zone: Zone): { R: number; C: number; O: number } {
   const own = b.data?.building?.decisions ?? {}, laid = lot.data?.layout ?? {}, n = (k: string) => Number(own[k] ?? laid[k] ?? 0);
-  if (b.attrs.role === 'garage') return { R: 0, C: 0, O: 0 };
+  // (what's built on special lots isn't homes, shops or offices, but a farm's house)
+  if (b.attrs.role === 'garage' || (isSpecial(zone) && zone !== 'AG')) return { R: 0, C: 0, O: 0 };
   const out = { R: n('stack.home-stories') || n('body.stories'), C: n('stack.shop-stories'), O: n('stack.office-stories') };
-  if (!(out.R + out.C + out.O)) out[USES[zone][0]] = Math.max(1, Math.round(Number(b.attrs.height) / 3.6));
+  if (!(out.R + out.C + out.O)) out[USES[zone][0] ?? 'R'] = Math.max(1, Math.round(Number(b.attrs.height) / 3.6));
   return out;
 }
 
@@ -76,7 +78,7 @@ export function measure(seed: number): Measured {
     const fp = n.geometry.footprint, ha = () => area(fp) / HA, add = (u: LandUse) => { out.uses[type][u] += ha(); };
     if (WATER.has(n.kind)) { out.map.shapes.push(shape(fp, 'water')); return; }
     if (n.kind === 'district') { type = n.attrs['district.type'] as DistrictType; districts.push({ fp, type }); }
-    const step = n.kind === 'subdistrict' ? Number(n.attrs['subdistrict.step']) : n.kind === 'district' && type === 'countryside' ? 0 : null;
+    const step = n.kind === 'subdistrict' ? Number(n.attrs['subdistrict.step']) : null;
     if (step !== null) { dense.push({ fp, step }); out.steps[step] += ha(); }
     if (STREETS.has(n.kind)) { add('streets'); return; }
     if (n.kind === 'open') { add('spare'); return; }
@@ -84,7 +86,7 @@ export function measure(seed: number): Measured {
     if (n.kind === 'lot' && zone) {
       const buildings = n.children.filter(c => c.kind === 'building');
       out.lots++;
-      add(buildings.length ? purposeOf(zone) : 'spare');
+      add(buildings.length || isSpecial(zone) ? purposeOf(zone) : 'spare');
       for (const b of buildings) {
         const m2 = area(b.geometry.footprint), f = floorsOf(b, n, zone);
         out.buildings++; out.built[type] += m2 / HA;

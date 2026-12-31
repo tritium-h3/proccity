@@ -8,15 +8,15 @@ import { isRange } from '../levels/decide.js';
 import { houseRoof, STYLES } from '../levels/house.js';
 import { countName, goesWith, partsFor, roofFor, type SeesDeclared } from '../levels/stories.js';
 import type { Candidates } from '../levels/types.js';
-import { DISTRICT_ZONES, type Developed } from './blocks/rules.js';
+import { DISTRICT_ZONES } from './blocks/rules.js';
 import { zoneCandidates } from './blocks/zones.js';
-import { typeCandidates, type TerrainKind } from './districts/rules.js';
+import { typeCandidates, type TerrainKind, type DistrictType } from './districts/rules.js';
 import { rowCandidates } from './layout/rows.js';
 import { stepCandidates } from './subdistricts/rules.js';
 
 /** `path`: the way down to the piece, the site first. */
 export function optionsAt(path: RegionNode[], name: string): Candidates | undefined {
-  const n = path.at(-1)!, type = path.find(p => p.kind === 'district')?.attrs['district.type'] as Developed | undefined;
+  const n = path.at(-1)!, type = path.find(p => p.kind === 'district')?.attrs['district.type'] as DistrictType | undefined;
   switch (`${n.kind} ${name}`) {
     case 'flat region.grade': case 'slope region.grade': case 'hills region.grade': { const [min, max] = GRADES[n.kind as LandKind]; return { min, max, step: 0.1 }; }
     case 'flat region.elevation': return { min: Number(n.attrs.minElevation ?? 1), max: 400, step: 1 };

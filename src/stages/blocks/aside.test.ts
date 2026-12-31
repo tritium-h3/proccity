@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { createRng } from '../../pipeline/seeds.js';
+import type { DistrictType } from '../districts/rules.js';
+import { setAside, SHARES, type Plot } from './aside.js';
+import type { Special } from './rules.js';
+
+/** a grid of blocks of about 1 ha, a collector along every fifth row */
+const plots = (more: (i: number, j: number) => Partial<Plot> = () => ({})): Plot[] => Array.from({ length: 100 }, (_, k) => {
+  const i = k % 10, j = Math.floor(k / 10);
+  return { id: `b${k}`, area: 1e4 * (0.7 + 0.06 * ((k * 7) % 11)), at: [i * 110, j * 110], along: { A: 0, C: j % 5 ? 0 : 100, L: 300 }, water: 0, open: 0, grade: 0, ...more(i, j) };
+});
+const shareOf = (made: Map<string, Special>, all: Plot[], z: Special) => all.filter(p => made.get(p.id) === z).reduce((t, p) => t + p.area, 0) / all.reduce((t, p) => t + p.area, 0);
+const mean = (type: DistrictType, step: number, z: Special) => { const all = plots(); let t = 0; for (let s = 0; s < 40; s++) t += shareOf(setAside(type, step, all, createRng(s)), all, z); return t / 40; };
+
+describe('what a sub-district sets aside', () => {
+  it('comes to its type’s shares, on average', () => {
+    for (const [type, step] of [['rural', 1], ['suburban', 5], ['town-core', 6], ['town-business', 6], ['urban', 8], ['financial', 9]] as const) for (const [z, [, dense]] of Object.entries(SHARES[type]) as [Special, [number, number]][]) {
+      const got = mean(type, step, z), thin = SHARES[type][z]![0];
+      expect(got, `${type} ${z}`).toBeGreaterThan(Math.min(thin, dense) - 0.02);
+      expect(got, `${type} ${z}`).toBeLessThan(Math.max(thin, dense) + 0.02);
+    }
+  });
+  it('is the same each time', () => expect(setAside('urban', 7, plots(), createRng(4))).toEqual(setAside('urban', 7, plots(), createRng(4))));
+  it('leaves banks open, in any district', () => {
+    for (const type of ['suburban', 'financial', 'rural'] as const) {
+      const made = setAside(type, 5, plots(i => (i === 0 ? { water: 0.25 } : {})), createRng(1));
+      for (let j = 0; j < 10; j++) expect(made.get(`b${j * 10}`), type).toBe('OS');
+    }
+  });
+  it('puts utilities on a larger road', () => {
+    const all = plots();
+    for (let s = 0; s < 20; s++) for (const [id, z] of setAside('town-business', 6, all, createRng(s))) if (z === 'UT') expect(all.find(p => p.id === id)!.along.C).toBeGreaterThan(0);
+  });
+  it('spreads parks out: no home is far from one', () => {
+    const all = plots(), made = setAside('urban', 6, all, createRng(2)), parks = all.filter(p => made.get(p.id) === 'PK');
+    const far = all.map(p => Math.min(...parks.map(q => Math.hypot(p.at[0] - q.at[0], p.at[1] - q.at[1]))));
+    expect(Math.max(...far)).toBeLessThan(700);
+  });
+  it('is all of the countryside, and all open land where a user leaves a district undeveloped', () => {
+    expect([...new Set(setAside('countryside', 0, plots(), createRng(1)).values())].sort()).toEqual(expect.arrayContaining(['AG', 'OS']));
+    expect(setAside('countryside', 0, plots(), createRng(1)).size).toBe(100);
+    const left = setAside('urban', 0, plots(), createRng(1));
+    expect([left.size, ...new Set(left.values())]).toEqual([100, 'OS']);
+  });
+});

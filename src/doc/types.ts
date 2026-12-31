@@ -62,12 +62,16 @@ export interface RegionData {
   gaveWay?: GaveWay[];
   /** a block's: what each stretch of its outline faces, as the rule that laid the streets left it */
   sides?: OutlineSide[];
+  /** a block's: the special zone its sub-district set it aside for, if any (`stages/blocks/aside.ts`) */
+  aside?: 'PK' | 'CV' | 'UT' | 'OS' | 'AG';
   /** a block's: how the ground lies under it, from its lowest point (none where it's level) */
   relief?: GroundSurface;
   /** a block's: a digest of all it was made from, down to its buildings (`pipeline/blocks.ts`) */
   handed?: string;
   /** a block's, and the site's: what each stage had to tell of making it. The city's is the sum (`pipeline/reports.ts`) */
   report?: Record<string, StageReport>;
+  /** a lot's: what its use makes usual of its building (`stages/lots/uses.ts`). It counts as declared above all users do, so theirs replace it */
+  given?: Decisions;
   /** a block's row (the layout stage's): what its lots are given, party walls, setback, depth, … */
   row?: Decisions;
   /** a building's description (2026-12-12-buildings-stage-design.md): its shape as the layout made it
@@ -136,7 +140,7 @@ export interface RegionNode {
 }
 
 /** A stretch of a block's outline and what it faces: a road, by category, or open land (`stages/blocks/sides.ts`). */
-export interface OutlineSide { from: Point2; to: Point2; facing: 'A' | 'C' | 'L' | 'open'; /** its route */ road?: string; /** which its lots would rather front, higher first */ rank?: number;
+export interface OutlineSide { from: Point2; to: Point2; facing: 'A' | 'C' | 'L' | 'open'; /** what's open there is water */ water?: true; /** its route */ road?: string; /** which its lots would rather front, higher first */ rank?: number;
   /** the street's name, and the numbers on this side of it at `from` and `to` */ street?: string; numbers?: [number, number] }
 
 export interface StageState { id: string; seedOffset: number }

@@ -1,4 +1,4 @@
-// What stands along the streets, drawn near the camera: worked out a chunk at a time, nearest first, and every
+// What stands along the streets and grows in parks, woods and open ground, drawn near the camera: worked out a chunk at a time, nearest first, and every
 // tree of one shape drawn at once from one model. Trees thin to their simplest beyond a few hundred meters and
 // end where they'd be specks; lights and wires end sooner, and the small things soonest. Nothing in the map view.
 
@@ -9,6 +9,9 @@ import { pointAt } from '../../grammar/line.js';
 import type { Junction } from '../../stages/streets/network.js';
 import type { Live } from '../renderers/index.js';
 import type { GroundIndex } from '../streets/drape.js';
+import { plant, type Ground } from '../../stages/furniture/planting.js';
+import { bounds } from '../../grammar/polygon.js';
+import { same } from '../../doc/same.js';
 import { HOOKS, MODELS, type ModelName } from './models.js';
 
 const CHUNK = 200; // m
@@ -21,13 +24,16 @@ const SAG = 0.02, HANGS = 6; // of a span; pieces of a hanging wire
 interface Batch { matrices: number[]; colors: number[] }
 interface Chunk { made: boolean; stale: boolean; near: Map<ModelName, Batch>; far: Map<ModelName, Batch>; lights: Map<ModelName, Batch>; small: Map<ModelName, Batch>; pits: Map<ModelName, Batch>; wires: number[] }
 
+/** a tree in the grass, for what a street's has besides */
+const TREE: Omit<Standing, 'at'> = { kind: 'tree', t: 0, face: [0, 1], lift: 0, rise: 0, look: 'round', tall: 0, wide: 0, tint: 0 } as Omit<Standing, 'at'>;
+
 export class FurnitureDetail implements Live {
   readonly group = new THREE.Group();
   onChange: (() => void) | null = null;
   /** ms each chunk took, newest last */
   readonly times: number[] = [];
-  /** the block sides and junctions in each chunk */
-  private within = new Map<string, { sides: BlockSide[]; junctions: Junction[] }>();
+  /** the block sides, junctions and planted ground in each chunk */
+  private within = new Map<string, { sides: BlockSide[]; junctions: Junction[]; grounds: Ground[] }>();
   private chunks = new Map<string, Chunk>();
   private meshes = new Map<ModelName, THREE.InstancedMesh>();
   private wires: THREE.LineSegments | null = null;
@@ -36,22 +42,33 @@ export class FurnitureDetail implements Live {
   private at: THREE.Vector3 | null = null;
   private waiting = 0;
 
-  constructor(private placer: Placer, private ground: () => GroundIndex) { this.gather(); }
+  constructor(private placer: Placer, private ground: () => GroundIndex, private grounds: Ground[] = []) { this.gather(); }
 
   private gather() {
     this.within.clear();
-    const at = (p: readonly [number, number]) => { const k = `${Math.floor(p[0] / CHUNK)},${Math.floor(p[1] / CHUNK)}`; let l = this.within.get(k); if (!l) this.within.set(k, l = { sides: [], junctions: [] }); return l; };
+    const chunk = (k: string) => { let l = this.within.get(k); if (!l) this.within.set(k, l = { sides: [], junctions: [], grounds: [] }); return l; };
+    const at = (p: readonly [number, number]) => chunk(`${Math.floor(p[0] / CHUNK)},${Math.floor(p[1] / CHUNK)}`);
+    for (const g of this.grounds) {
+      const b = bounds(g.footprint);
+      for (let i = Math.floor(b.minX / CHUNK); i <= Math.floor(b.maxX / CHUNK); i++) for (let j = Math.floor(b.minZ / CHUNK); j <= Math.floor(b.maxZ / CHUNK); j++) chunk(`${i},${j}`).grounds.push(g);
+    }
     for (const road of this.placer.around.net.roads.values()) for (const b of this.placer.of(road)) {
       at(pointAt(road.ext, (b.link.from + b.link.to) / 2)).sides.push(b);
     }
     for (const j of this.placer.around.net.junctions) at(j.at).junctions.push(j);
   }
 
-  /** The streets, driveways or answers changed: what's shown stays until it's made again. */
-  again(placer: Placer) {
-    this.placer = placer;
+  /** The streets, driveways or answers changed (`placer`), or the ground where things grow: what's shown stays until it's made again. */
+  again(placer: Placer | null, grounds: Ground[]) {
+    const was = this.within;
+    this.placer = placer ?? this.placer;
+    this.grounds = grounds;
+    this.within = new Map();
     this.gather();
-    for (const [k, c] of this.chunks) if (this.within.has(k)) c.stale = true; else this.chunks.delete(k);
+    for (const [k, c] of this.chunks) {
+      const now = this.within.get(k);
+      if (!now) this.chunks.delete(k); else if (placer || !same(was.get(k)?.grounds, now.grounds)) c.stale = true;
+    }
     this.at = null;
   }
 
@@ -89,18 +106,24 @@ export class FurnitureDetail implements Live {
       for (const v of m.elements) b.matrices.push(v);
       b.colors.push(color.r, color.g, color.b);
     };
+    const shade = (tint: number) => { const v = 0.86 + 0.26 * tint, warm = ((tint * 7) % 1) * 0.14 - 0.07; color.setRGB(v * (1 + warm), v, v * (1 - warm)); };
     // how the ground under a thing slopes, over `by` m along the street and half a meter across it
     const lie = (s: Standing, by: number): [number, number] => {
       const [fx, fz] = s.face, mid = ground.at(s.at) ?? 0, at = (x: number, z: number) => ground.at([s.at[0] + fz * x + fx * z, s.at[1] - fx * x + fz * z]) ?? mid;
       return [(at(by, 0) - at(-by, 0)) / (2 * by), at(0, 0.5) - at(0, -0.5) + s.rise];
     };
-    const { sides, junctions } = this.within.get(k)!;
+    const { sides, junctions, grounds } = this.within.get(k)!, [ci, cj] = k.split(',').map(Number);
+    for (const g of grounds) for (const t of plant(g, { minX: ci * CHUNK, minZ: cj * CHUNK, maxX: (ci + 1) * CHUNK, maxZ: (cj + 1) * CHUNK })) {
+      const s: Standing = { ...TREE, at: t.at }, base = y(s);
+      shade(t.tint);
+      add(c.near, t.look, s, base, t.wide, t.tall);
+      add(c.far, `${t.look}-far` as ModelName, s, base, t.wide, t.tall);
+    }
     for (const { things, wires } of [...sides.map(b => this.placer.on(b)), ...junctions.map(j => ({ things: this.placer.at(j), wires: [] }))]) {
       for (const s of things) {
         const base = y(s);
         if (s.kind === 'tree') {
-          const v = 0.86 + 0.26 * s.tint, warm = ((s.tint * 7) % 1) * 0.14 - 0.07;
-          color.setRGB(v * (1 + warm), v, v * (1 - warm));
+          shade(s.tint);
           add(c.near, s.look as ModelName, s, base, s.wide, s.tall);
           add(c.far, `${s.look}-far` as ModelName, s, base, s.wide, s.tall);
           color.setRGB(1, 1, 1);

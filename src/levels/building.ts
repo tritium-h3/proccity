@@ -7,6 +7,7 @@
 // each part alike: its walls where parts meet are inside the building.
 
 import { checkFootprint } from './footprint.js';
+import { builtAs } from './density.js';
 import { ZONE_CODES } from './layout.js';
 import { withPlans } from './compound.js';
 import { faces } from './roofs.js';
@@ -83,7 +84,7 @@ export const buildingLevels: Record<string, Level> = {
   // houses stand (a main building or its garage in a residential zone of low or high density)
   // and one fits the volume, else one of the others.
   building(s, k) {
-    const zone = String(k.decide('block.zone', { values: ZONE_CODES.map(value => ({ value, weight: value === 'LR' ? 1 : 0 })), fixed: true }));
+    const zone = builtAs(String(k.decide('block.zone', { values: ZONE_CODES.map(value => ({ value, weight: value === 'LR' ? 1 : 0 })), fixed: true })));
     const garage = k.decide('building.role', { values: ROLES.map(value => ({ value, weight: value === 'main' ? 1 : 0 })), fixed: true }) === 'garage';
     const houses = zone === 'LR' || zone === 'HR' ? houseStyles(s, k.plinth, garage, k.declared('body.stories')) : [];
     let fit: Weights = Object.fromEntries(houses.map(name => [name, STYLES[name].weight]));

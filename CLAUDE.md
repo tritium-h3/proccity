@@ -57,7 +57,7 @@ Sites are **10 km** by default (5–60 km), with 1.8 km terrain cells, regions o
 were first tuned at 2 km (`SMALL_SCALE`) or 30 km (`LARGE_SCALE`, both in `stages/testing.ts`), with many more districts.
 **Layout distances derive from a setting** (cell size, river width, district size, spacing, site size); physical things don't scale
 (road widths, grades, vertical tolerances). When a scale changes, look at the city again as well as at the tests.
-Seed 1 at 10 km takes about 28 s: blocks, lots, layouts and buildings are nearly all of it. The save is 102 MB, 12.5 MB gzipped.
+Seed 1 at 10 km takes about 28 s: blocks, lots, layouts and buildings are nearly all of it. The save is 91 MB, about 12 MB gzipped.
 
 ## Dev
 

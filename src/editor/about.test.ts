@@ -27,7 +27,7 @@ describe('a decision’s information box', () => {
 
 describe('a name nothing knows', () => {
   it('is kept and shown where it was declared, and changes nothing', () => {
-    const base = createCityDoc({ name: 'x', seed: 3, now: 'n', id: 'i', stages: STAGES, size: 5000 }), last = STAGES.findIndex(s => s.id === 'buildings');
+    const base = createCityDoc({ name: 'x', seed: 3, now: 'n', id: 'i', stages: STAGES, size: 3000 }), last = STAGES.findIndex(s => s.id === 'buildings');
     const make = (d: CityDoc) => generate({ doc: { ...d, generatedThrough: last }, fromStage: 0, stages: STAGES });
     const plain = make(base), block = byKind(plain.tree, 'block').find(b => b.attrs['block.zone'])!;
     const o: Override = { id: 'o', stage: block.stage, kind: 'block', anchor: pointIn(block), settings: { 'window.shutters': true, 'layout.gazebo': 2, folly: 'x' }, createdAt: 'a' };

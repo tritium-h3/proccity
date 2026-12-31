@@ -101,7 +101,7 @@ function leaves(zone: string, t: Usual, block: Piece, kernel: CityKernel, lots: 
   const setback = kernel.decide(block, 'layout.setback', within(front(t), half(Math.min(...lots.map(l => l[0] - back - need(l))))));
   // A house's stories follow from its style, so a row of houses says how many; elsewhere they follow from the height.
   const count = zone === 'HR' && stories && says('layout.height') === undefined ? kernel.decide(block, 'body.stories', { values: [{ value: stories }] }) : undefined;
-  return { 'layout.setback': setback, ...(count === undefined ? {} : { 'body.stories': count }), 'layout.height': heightOf(zone, t, block, kernel, count, zone === 'HR' ? null : stories) };
+  return { 'layout.setback': setback, ...(count === undefined ? {} : { 'body.stories': count, 'stack.home-stories': count }), 'layout.height': heightOf(zone, t, block, kernel, count, zone === 'HR' ? null : stories) };
 }
 
 /** High enough for the stories declared above (or settled here), unless the height is declared too: then each lot says which

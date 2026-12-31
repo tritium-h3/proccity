@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { TYPES } from '../districts/rules.js';
-import type { Developed } from '../blocks/rules.js';
+import { TYPES, type DistrictType } from '../districts/rules.js';
 import { allowed, codeOf, labelOf, spacing, STEP_BLOCKS, STEPS } from './rules.js';
 
-const DEV = TYPES.filter(t => t !== 'countryside') as Developed[];
+const DEV = TYPES.filter(t => t !== 'countryside') as DistrictType[];
 
 describe('density ladder', () => {
   it('codes a sub-district by type letter and step', () => {

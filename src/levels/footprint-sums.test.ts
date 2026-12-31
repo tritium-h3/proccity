@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { derive, nodes, Refusal } from './derive.js';
 import { sampleFootprint } from './footprint.js';
+import { builtAs } from './density.js';
 import { profileOf, ZONE_CODES } from './layout.js';
 import { partsOf } from './shape.js';
 import { adds, settle, type Part } from './sum.js';
@@ -73,7 +74,7 @@ const SIZES: Record<string, [number, number]> = { L: [30, 45], H: [16, 30], M: [
 describe('a lot’s footprint', () => {
   it('is what its decisions say, in every zone: each the real distance, each sum adding up', () => {
     for (const zone of ZONE_CODES) for (let seed = 1; seed < 40; seed++) {
-      const [w, h] = SIZES[zone[0]], r = lay(zone, sampleFootprint(w, h), {}, stream(seed * 77)), v = valuesOf(r) as Record<string, number>, name = `${zone} ${seed}`;
+      const [w, h] = SIZES[builtAs(zone)[0]], r = lay(zone, sampleFootprint(w, h), {}, stream(seed * 77)), v = valuesOf(r) as Record<string, number>, name = `${zone} ${seed}`;
       expect(v['lot.empty'], name).toBe(false);
       const m = measured(r, w, h), yards = [v['layout.left-yard'], v['layout.right-yard']];
       // (a strip mall's is the mall's own, behind its pads)
@@ -83,7 +84,7 @@ describe('a lot’s footprint', () => {
       expect(v['layout.building-width'], name).toBeCloseTo(m.width, 2);
       expect(yards.sort((a, b) => a - b), name).toEqual(m.yards.map(x => expect.closeTo(x, 2)));
       expect(yards[0] + yards[1] + v['layout.building-width'], name).toBeCloseTo(w, 2);
-      if (zone[0] !== 'M') expect(v['layout.setback'] + v['layout.building-depth'] + v['layout.back-yard'], name).toBeCloseTo(h, 2);
+      if (builtAs(zone)[0] !== 'M') expect(v['layout.setback'] + v['layout.building-depth'] + v['layout.back-yard'], name).toBeCloseTo(h, 2);
       // rebuilt from what's stored
       expect(valuesOf(lay(zone, sampleFootprint(w, h), {}, undefined, r.decisions)), name).toEqual(v);
     }
@@ -92,7 +93,7 @@ describe('a lot’s footprint', () => {
   it('holds whichever of them is declared, in every zone', () => {
     const tries: Record<string, number>[] = [{ 'layout.back-yard': 9 }, { 'layout.setback': 8 }, { 'layout.back-yard': 7, 'layout.setback': 6 }, { 'layout.left-yard': 3 }, { 'layout.right-yard': 3 }, { 'layout.left-yard': 2, 'layout.right-yard': 2.5 }];
     for (const zone of ZONE_CODES) for (const t of tries) for (let seed = 1; seed < 12; seed++) {
-      const [w, h] = SIZES[zone[0]], v = valuesOf(lay(zone, sampleFootprint(w, h), user(t), stream(seed * 31))), name = `${zone} ${JSON.stringify(t)} ${seed}`;
+      const [w, h] = SIZES[builtAs(zone)[0]], v = valuesOf(lay(zone, sampleFootprint(w, h), user(t), stream(seed * 31))), name = `${zone} ${JSON.stringify(t)} ${seed}`;
       expect(v['lot.empty'], name).toBe(false);
       expect(v, name).toMatchObject(t);
     }

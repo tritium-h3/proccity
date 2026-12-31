@@ -7,17 +7,18 @@ import type { Declarations, Declared } from '../../levels/types.js';
 import { generate } from '../../pipeline/generate.js';
 import { STAGES } from '../index.js';
 import { steering, zoneKeeps } from './keeps.js';
-import { USES, ZONES, type Developed, type Zone } from './rules.js';
+import { BUILT, USES, type Zone } from './rules.js';
+import type { DistrictType } from '../districts/rules.js';
 
-const AT: Record<string, [Developed, number]> = { L: ['suburban', 3], H: ['town-core', 5], M: ['low-urban', 6], U: ['financial', 9] };
-const keeping = (name: string, v: Declared) => ZONES.filter(z => zoneKeeps(z, ...AT[z[0]], [[name, v]], () => undefined));
+const AT: Record<string, [DistrictType, number]> = { L: ['suburban', 3], H: ['town-core', 5], M: ['low-urban', 6], U: ['financial', 9] };
+const keeping = (name: string, v: Declared) => BUILT.filter(z => zoneKeeps(z, ...AT[z[0]], [[name, v]], () => undefined));
 
 describe('which zones can keep a value', () => {
   it('party walls: the H zones', () => expect(keeping('layout.party-wall', 'both').every(z => z[0] === 'H')).toBe(true));
-  it('a campus: the M zones', () => expect(keeping('layout.fill', 'campus')).toEqual(ZONES.filter(z => z[0] === 'M')));
+  it('a campus: the M zones', () => expect(keeping('layout.fill', 'campus')).toEqual(BUILT.filter(z => z[0] === 'M')));
   it('stories by use: the zones with that use, in a building with several', () => {
-    expect(keeping('stack.office-stories', 3)).toEqual(ZONES.filter(z => USES[z].includes('O')));
-    expect(keeping('stack.shop-stories', 1)).toEqual(ZONES.filter(z => USES[z].includes('C')));
+    expect(keeping('stack.office-stories', 3)).toEqual(BUILT.filter(z => USES[z].includes('O')));
+    expect(keeping('stack.shop-stories', 1)).toEqual(BUILT.filter(z => USES[z].includes('C')));
   });
   it('a house style: the zones of houses', () => expect(keeping('building.style', 'craftsman')).toEqual(['LR', 'HR']));
   it('steers by nothing that asks for nothing, nor by what no zone matters to', () => {
@@ -45,6 +46,11 @@ describe('a value declared on a block', () => {
   it('leaves a zone declared', () => {
     const b = block(z => z === 'HR');
     expect(zones(run([on(b, { 'stack.shop-stories': 1, 'block.zone': 'HR' })]).tree).get(b.id)).toBe('HR');
+  }, 60_000);
+  it('makes a whole sub-district a park, scraps and all, and moves no other’s', () => {
+    const sub = (() => { let best: RegionNode | undefined; walk(plain.tree, n => { if (n.kind === 'subdistrict' && n.attrs['subdistrict.step'] !== 0 && n.children.length > (best?.children.length ?? 0)) best = n; }); return best!; })();
+    const after = zones(run([on(sub, { 'block.zone': 'PK' })]).tree);
+    for (const [id, z] of was) expect(after.get(id), id).toBe(id.startsWith(`${sub.id}/`) ? 'PK' : z);
   }, 60_000);
   it('steers nothing from above', () => expect(zones(run([], { 'stack.shop-stories': 1 }).tree)).toEqual(was), 60_000);
 });

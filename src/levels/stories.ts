@@ -3,6 +3,7 @@
 // is left above it. The layout uses the sum to settle a height that holds the stories declared, and the
 // building to settle the stories in it.
 
+import { builtAs } from './density.js';
 import { fits, isRange, none } from './decide.js';
 import type { Candidates, Decision, Declared, RuleKit } from './types.js';
 
@@ -19,7 +20,7 @@ const SHOPS_UNDER = 2;
 /** A zone's uses from the ground up: C shops (all stories), R apartments, O offices; CR and CO shops
  *  on the ground floor then the other; COR shops, then offices, then apartments. */
 export function usesOf(zone: string): Use[] {
-  const u = zone.slice(1);
+  const u = builtAs(zone).slice(1);
   return [...(u.includes('C') ? ['shop' as const] : []), ...(u.includes('O') ? ['office' as const] : []), ...(u.includes('R') ? ['home' as const] : [])];
 }
 

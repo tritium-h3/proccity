@@ -4,12 +4,13 @@ import { TYPE_LABEL, TYPES, type DistrictType } from '../../src/stages/districts
 import { CLIFF, LAND_USES, type LandUse, type Measured } from './measure.js';
 
 const INK = '#191919', SOFT = '#666666', GRID = '#e6e6e6', EMPTY = '#fbd3b5', WATER = '#d3d8dc';
-/** pale to deep, a density step each, 1–9; what's empty stands apart */
+/** pale to deep, a density step each, 1–9; the countryside stands apart */
 const STEP = [EMPTY, '#cce3fd', '#b6d5f8', '#9dc8f7', '#6aabf1', '#519ced', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'];
 const USE: Record<LandUse, { label: string; fill: string; dark?: boolean }> = {
   homes: { label: 'Homes', fill: '#257de0', dark: true }, shops: { label: 'Shops', fill: '#f47230' }, offices: { label: 'Offices', fill: '#00b894' },
-  mixed: { label: 'Mixed', fill: '#f2a600' }, streets: { label: 'Streets', fill: '#8c8c8c' }, parks: { label: 'Parks and services', fill: '#008a17', dark: true },
-  spare: { label: 'Spare, in town', fill: '#e2e2e2' }, empty: { label: 'Empty', fill: EMPTY },
+  mixed: { label: 'Mixed', fill: '#f2a600' }, streets: { label: 'Streets', fill: '#8c8c8c' }, parks: { label: 'Parks', fill: '#008a17', dark: true },
+  services: { label: 'Services', fill: '#9a4fd0', dark: true }, open: { label: 'Open space', fill: '#86c440' }, farms: { label: 'Farms', fill: '#a8690f', dark: true },
+  spare: { label: 'Spare', fill: '#e2e2e2' }, empty: { label: 'Empty', fill: EMPTY },
 };
 export const pct = (v: number, of: number) => (of ? `${Math.round((100 * v) / of)}%` : '–');
 const sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
@@ -25,7 +26,7 @@ function legend(x: number, y: number, items: { label: string; fill: string }[]):
   return items.map(i => { const s = box(at, y - 10, 12, 12, i.fill, 3) + text(at + 18, y, i.label, { size: 12, fill: SOFT }); at += 34 + i.label.length * 6.7; return s; }).join('');
 }
 
-/** Every city small, by density: what's empty and where it stands. */
+/** Every city small, by density. */
 export function maps(all: Measured[]): string {
   const cols = 5, w = 176, gap = 16, rows = Math.ceil(all.length / cols), W = 48 + cols * w + (cols - 1) * gap, top = 76;
   const one = (m: Measured, i: number) => {
@@ -34,14 +35,14 @@ export function maps(all: Measured[]): string {
     return `<g transform="translate(${x} ${y})">${box(0, 0, w, w, '#f4f4f4')}${m.map.shapes.map(s => `<path fill-rule="evenodd" fill="${s.step === 'water' ? WATER : STEP[s.step]}" d="${s.rings.map(r => line(r, true)).join('')}"/>`).join('')}`
       + `<path fill="none" stroke="#ffffff" stroke-width="0.8" d="${m.map.roads.map(r => line(r, false)).join('')}"/>${text(0, w + 17, `Seed ${m.seed}`, { size: 12, fill: SOFT })}</g>`;
   };
-  const ramp = [text(24, 58, 'Density step', { size: 12, fill: SOFT }), ...STEP.slice(1).map((c, i) => box(106 + i * 22, 47, 21, 13, c) + text(116.5 + i * 22, 57.5, String(i + 1), { size: 10, at: 'middle', fill: i > 4 ? '#ffffff' : INK }))].join('');
-  return card(W, top + rows * (w + 36) + 4, 'The cities, by density', ramp + legend(330, 58, [{ label: 'Empty', fill: EMPTY }, { label: 'Water', fill: WATER }]) + all.map(one).join(''));
+  const ramp = [text(24, 58, 'Density step', { size: 12, fill: SOFT }), ...STEP.map((c, i) => box(106 + i * 22, 47, 21, 13, c) + text(116.5 + i * 22, 57.5, String(i), { size: 10, at: 'middle', fill: i > 4 ? '#ffffff' : INK }))].join('');
+  return card(W, top + rows * (w + 36) + 4, 'The cities, by density', ramp + legend(330, 58, [{ label: 'Water', fill: WATER }]) + all.map(one).join(''));
 }
 
 /** What land is used for, in the whole city and in each type of district. */
 export function landUse(all: Measured[]): string {
   const of = (types: readonly DistrictType[]) => LAND_USES.map(u => sum(all.flatMap(m => types.map(t => m.uses[t][u]))));
-  const rows = [{ label: 'Whole city', v: of(TYPES) }, ...TYPES.filter(t => t !== 'countryside').map(t => ({ label: TYPE_LABEL[t], v: of([t]) }))].filter(r => sum(r.v) > 0);
+  const rows = [{ label: 'Whole city', v: of(TYPES) }, ...TYPES.map(t => ({ label: TYPE_LABEL[t], v: of([t]) }))].filter(r => sum(r.v) > 0);
   const W = 928, x0 = 140, wide = W - x0 - 24, line = 40, top = 82;
   const shown = LAND_USES.filter((_, i) => rows.some(r => r.v[i] > 0));
   const body = rows.map((r, k) => {
@@ -64,10 +65,10 @@ function columns(title: string, note: string, bars: { label: string; v: number; 
     return (h > 0.5 ? `<path fill="${b.fill}" d="M${(x - w / 2).toFixed(1)} ${y0}v${(-Math.max(0, h - 4)).toFixed(1)}q0 -4 4 -4h${(w - 8).toFixed(1)}q4 0 4 4v${Math.max(0, h - 4).toFixed(1)}z"/>` : '') + text(x, y0 - h - 8, pct(b.v, total), { size: 12, at: 'middle' }) + text(x, y0 + 18, b.label, { size: 12, at: 'middle', fill: SOFT });
   }).join('') + text(W / 2, H - 14, below, { size: 12, at: 'middle', fill: SOFT }));
 }
-export const density = (all: Measured[]) => columns('Land at each density', 'Share of land, streets between districts left out', STEP.map((fill, i) => ({ label: i ? String(i) : 'Empty', v: sum(all.map(m => m.steps[i])), fill })), 'Density step, sparsest to densest');
+export const density = (all: Measured[]) => columns('Land at each density', 'Share of land, streets between districts left out', STEP.map((fill, i) => ({ label: i ? String(i) : '0: Countryside', v: sum(all.map(m => m.steps[i])), fill })), 'Density step, sparsest to densest');
 export const jumps = (all: Measured[]) => columns('How far density jumps across a border', `Share of all borders between land of different densities. ${CLIFF} steps or more is a cliff`,
   Array.from({ length: 9 }, (_, i) => ({ label: String(i + 1), v: sum(all.map(m => m.jumps[i + 1])), fill: i + 1 >= CLIFF ? '#f47230' : '#257de0' })), 'Steps between one side and the other');
 export const downtown = (all: Measured[]) => {
-  const v = TYPES.filter(t => t !== 'financial').map(t => ({ label: t === 'countryside' ? 'Empty' : TYPE_LABEL[t], v: sum(all.map(m => m.downtown[t])), fill: t === 'countryside' ? '#f47230' : '#257de0' }));
+  const v = TYPES.filter(t => t !== 'financial').map(t => ({ label: TYPE_LABEL[t], v: sum(all.map(m => m.downtown[t])), fill: t === 'countryside' ? '#f47230' : '#257de0' }));
   return columns('What stands beside downtown', 'Share of the border of Financial districts', v, 'Type of district on the other side');
 };

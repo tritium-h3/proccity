@@ -7,12 +7,12 @@ import { RANGE, type DistrictType } from '../districts/rules.js';
 import type { OutlineSide } from '../../doc/types.js';
 import type { Candidates } from '../../levels/types.js';
 import { BIG_LOT, minLot } from '../lots/rules.js';
-import { DISTRICT_ZONES, FACES, needsOf, zoneWeight, type Category, type Developed, type Zone } from './rules.js';
+import { BUILT, builtIn, DISTRICT_ZONES, FACES, isSpecial, needsOf, ROADLESS, zoneWeight, type Built, type Category, type Special, type Zone } from './rules.js';
 import { alongOf } from './sides.js';
 
 /** May a zone go on a block of this district facing these roads? */
 export const zoneFits = (t: DistrictType, faces: Category[], z: Zone) =>
-  t !== 'countryside' && DISTRICT_ZONES[t].includes(z) && FACES[z].some(c => faces.includes(c));
+  DISTRICT_ZONES[t].includes(z) && (ROADLESS.has(z) || FACES[z].some(c => faces.includes(c)));
 
 /** the share of a block's outline such lots need: more than its short end, or they're a few with empty land behind (43% of it) */
 const LINED = 0.25;
@@ -28,8 +28,8 @@ const served = (z: Zone, step: number, along: Record<Category, number>) => {
 const HEAVIER = 1.6; // × how likely the heavier of two zones of the same use is at the top of a type's range, and the lighter at the bottom
 /** How much each zone's weight changes with density: among those of the same uses, the heavier is likelier the denser it is. The
  *  uses keep their balance, which is the type's alone. */
-export function heavier(t: Developed, step: number, zones: Zone[]): Partial<Record<Zone, number>> {
-  const range = RANGE[t], lo = range.at(-1)!, hi = range[0], tilt = hi > lo ? (2 * (Math.min(hi, Math.max(lo, step)) - lo)) / (hi - lo) - 1 : 0, out: Partial<Record<Zone, number>> = {};
+export function heavier(t: DistrictType, step: number, zones: Built[]): Partial<Record<Built, number>> {
+  const range = RANGE[t], lo = range.at(-1)!, hi = range[0], tilt = hi > lo ? (2 * (Math.min(hi, Math.max(lo, step)) - lo)) / (hi - lo) - 1 : 0, out: Partial<Record<Built, number>> = {};
   for (const uses of new Set(zones.map(z => z.slice(1)))) {
     const same = zones.filter(z => z.slice(1) === uses), by = same.map(z => HEAVIER ** (tilt * 'LHMU'.indexOf(z[0]))), mean = by.reduce((s, x) => s + x, 0) / same.length;
     same.forEach((z, i) => { out[z] = by[i] / mean; });
@@ -38,10 +38,12 @@ export function heavier(t: Developed, step: number, zones: Zone[]): Partial<Reco
 }
 
 /** A block's zone candidates: its district's zones whose lots may face a road it borders, by the
- *  district's use weights. `restricted`: its roads ruled out some district zones. */
-export function zoneCandidates(t: Developed, step: number, sides: OutlineSide[]): { candidates: Candidates; restricted: boolean } {
-  const all = DISTRICT_ZONES[t], along = alongOf(sides), faces = (['A', 'C', 'L'] as const).filter(c => along[c] > 0);
-  const here = all.filter(z => zoneFits(t, faces, z)), usual = here.filter(z => served(z, step, along)), by = heavier(t, step, usual);
-  const ok = here.map(value => ({ value, weight: zoneWeight(t, value) * (by[value] ?? 1), ...(usual.includes(value) ? {} : { unusual: true }) }));
-  return { candidates: { values: ok }, restricted: ok.filter(x => !x.unusual).length < all.length };
+ *  district's use weights. `aside`: the special zone its sub-district set it aside for (`aside.ts`), which it then is; a special
+ *  zone is never drawn otherwise. A user may declare any of them. `restricted`: its roads ruled out some of the others. */
+export function zoneCandidates(t: DistrictType, step: number, sides: OutlineSide[], aside?: Special): { candidates: Candidates; restricted: boolean } {
+  const all = builtIn(t), along = alongOf(sides), faces = (['A', 'C', 'L'] as const).filter(c => along[c] > 0);
+  const here = BUILT.filter(z => all.includes(z) && zoneFits(t, faces, z)), usual = here.filter(z => served(z, step, along)), by = heavier(t, step, usual);
+  const ok = here.map(value => ({ value: value as Zone, weight: zoneWeight(t, value) * (by[value] ?? 1), ...(!aside && usual.includes(value) ? {} : { unusual: true }) }));
+  const special = DISTRICT_ZONES[t].filter(z => isSpecial(z) && z !== aside && zoneFits(t, faces, z)).map(value => ({ value, weight: 0, unusual: true }));
+  return { candidates: { values: [...(aside ? [{ value: aside as Zone, weight: 1 }] : []), ...ok, ...special] }, restricted: usual.length < all.length };
 }

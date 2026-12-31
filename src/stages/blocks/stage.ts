@@ -11,23 +11,26 @@ import { ancestry, childId, heldBy, walk } from '../../doc/tree.js';
 import type { MultiPolygon, Point2, RegionData, RegionNode, Settings } from '../../doc/types.js';
 import { area, bounds, centroid } from '../../grammar/polygon.js';
 import { makeSlab } from '../../grammar/slab.js';
-import { TYPE_LABEL } from '../districts/rules.js';
+import { TYPE_LABEL, type DistrictType } from '../districts/rules.js';
 import type { BlockMade, BlockRule, SettingField, Stage } from '../types.js';
 import { STEP_BLOCKS, STEPS } from '../subdistricts/rules.js';
 import type { BlockSettings } from './divide.js';
 import { heightRaster } from './height.js';
-import { developed, laidBefore, streetIds, subdistrict, type Cut, type Handed } from './subdistrict.js';
+import { laidBefore, streetIds, subdistrict, subdistrictsOf, type Cut, type Handed } from './subdistrict.js';
 import { BLOCKS_NAMES } from './settings.js';
 import { RoadIndex } from './roads.js';
-import { DISTRICT_ZONES, smallestLot, ZONES, type Developed, type Zone } from './rules.js';
+import { builtIn, smallestLot, ZONES, type Special, type Zone } from './rules.js';
+import { setAside, type Plot } from './aside.js';
+import { areaAt, areaOf, beyond } from '../subdistricts/borders.js';
+import { pieceStream } from '../../levels/decide.js';
 import { lotScale } from '../lots/rules.js';
 import type { Declared } from '../../levels/types.js';
 import { LOT_DEPTH, LOT_FRONTAGE, LOT_SIZE, lotDecisions, lotSettings } from '../lots/settings.js';
 import { steering, zoneKeeps } from './keeps.js';
 import { rankedRoads } from './rank.js';
-import { facesOn, sidesOf } from './sides.js';
+import { alongOf, facesOn, sidesOf } from './sides.js';
 import { numberSides, type NumberedRoute } from './numbers.js';
-import { reliefOf } from './relief.js';
+import { heightOn, reliefOf } from './relief.js';
 import { zoneCandidates } from './zones.js';
 import { isSeveral, narrow, none } from '../../levels/decide.js';
 import { CATEGORY, joinStreets, roadsOf, STREET_KINDS, streetScope } from '../streets/declared.js';
@@ -39,8 +42,8 @@ import { STREET_JOG, STREET_TURN } from '../subdistricts/stage.js';
  *  (the panel folds each group away). Defaults: `STEP_BLOCKS`. */
 function stepFields(): SettingField[] {
   const out: SettingField[] = [];
-  for (let k = 9; k >= 1; k--) {
-    const types = (Object.keys(STEPS) as Developed[]).filter(t => STEPS[t].includes(k)).map(t => TYPE_LABEL[t]);
+  for (let k = 9; k >= 0; k--) {
+    const types = (Object.keys(STEPS) as DistrictType[]).filter(t => STEPS[t].includes(k)).map(t => TYPE_LABEL[t]);
     const group = `Step ${k} · ${types.join(' / ')}`, d = STEP_BLOCKS[k];
     out.push(
       { key: `subdistrict.block-depth-${k}`, group, label: 'Block depth', type: 'number', min: 30, max: 600, step: 5, default: d.depth, unit: 'm', help: 'Across a block, from street to street, at this density step' },
@@ -57,20 +60,24 @@ export type StreetData = NonNullable<RegionData['streets']>[number];
 const NONE: Settings = {};
 /** Whether a block is a scrap: too small for any lot of its district (what's left where a road weaves along a border), however
  *  small its lots are declared. */
-function isScrap(block: RegionNode, type: Developed, step: number, says: (name: string) => Declared | undefined): boolean {
-  const size = says(LOT_SIZE), by = lotScale(DISTRICT_ZONES[type], type, step, typeof size === 'number' ? size : 1, says);
+function isScrap(block: RegionNode, type: DistrictType, step: number, says: (name: string) => Declared | undefined): boolean {
+  const size = says(LOT_SIZE), by = lotScale(builtIn(type), type, step, typeof size === 'number' ? size : 1, says);
   return area(block.geometry.footprint) < smallestLot(type, step, { frontage: Math.min(1, by.frontage), depth: Math.min(1, by.depth) }).area;
 }
-/** A block's zone, among its district's zones whose lots may face a road it borders: the user's holds only where the
- *  generator could have picked it (set on a sub-district or above, it holds on the blocks that can take it). */
+/** A block's zone: what its sub-district set it aside for, else one of its district's homes, shops and offices whose lots may
+ *  face a road it borders. The user's holds only where its district allows it and it may face the roads there (set on a
+ *  sub-district or above, it holds on the blocks that can take it). */
 const zone: BlockRule = {
   settles: ['block.zone'],
   reads: ['district.type', 'subdistrict.step', LOT_SIZE, LOT_FRONTAGE, LOT_DEPTH],
   make(block, { attr, kernel }): BlockMade {
-    const type = attr('district.type') as Developed, step = Number(attr('subdistrict.step')), piece = { id: block.id, kind: 'block', footprint: block.geometry.footprint };
-    // A scrap is open ground, unless the user zones it themselves.
-    if (kernel.own(piece)['block.zone'] === undefined && isScrap(block, type, step, name => kernel.declared(piece, name))) return { attrs: NONE, counts: { scraps: 1 } };
-    const { candidates, restricted } = zoneCandidates(type, step, block.data?.sides ?? []);
+    const type = attr('district.type') as DistrictType, step = Number(attr('subdistrict.step')), piece = { id: block.id, kind: 'block', footprint: block.geometry.footprint };
+    const sides = block.data?.sides ?? [], other: Special = facesOn(block).length ? 'PK' : 'OS';
+    // A scrap is a pocket park (open space, with no road to it), unless the user zones it themselves.
+    if (kernel.own(piece)['block.zone'] === undefined && isScrap(block, type, step, name => kernel.declared(piece, name))) return { attrs: { 'block.zone': other }, counts: { scraps: 1 } };
+    let { candidates, restricted } = zoneCandidates(type, step, sides, block.data?.aside);
+    // So is one where nothing else may face its roads.
+    if (!('values' in candidates) || !candidates.values.some(v => !v.unusual)) ({ candidates, restricted } = zoneCandidates(type, step, sides, other));
     let z = none(candidates) ? null : kernel.decide(piece, 'block.zone', candidates);
     // What's declared on the block itself steers it: a zone that can't keep it is drawn again among those that can. (Not what's
     // declared above: two office stories on a district may only mean where there are offices.)
@@ -84,6 +91,24 @@ const zone: BlockRule = {
       ...(z === null ? { gaveUp: [{ piece: block.id, what: `${attr('district.type')} block`, why: 'no zone of its district may face its roads', handed: { faces: facesOn(block).join('') } }] } : {}) };
   },
 };
+
+/** where addresses go by distance */
+const FAR_OUT = new Set(['rural', 'countryside']);
+const WATER = new Set(['sea', 'river', 'pond']);
+/** What a sub-district's rule sees of a block when it sets land aside; which of its sides are on water is noted on them. */
+function plotOf(block: RegionNode, wet: (p: Point2) => boolean): Plot {
+  const { sides = [], relief } = block.data ?? {}, fp = block.geometry.footprint, a = area(fp), along = alongOf(sides), on = heightOn(relief), heights = relief ? fp.flat(2).map(p => on(...p)) : [0];
+  let all = 0, open = 0, water = 0;
+  for (const side of sides) {
+    const { from, to, facing } = side, L = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    all += L;
+    if (facing !== 'open' || !L) continue;
+    open += L;
+    // (rings keep the interior on their left)
+    if (wet(beyond([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2], [(to[1] - from[1]) / L, -(to[0] - from[0]) / L]))) { water += L; side.water = true; }
+  }
+  return { id: block.id, area: a, at: centroid(fp), along, water: water / (all || 1), open: open / (all || 1), grade: (Math.max(...heights) - Math.min(...heights)) / Math.sqrt(a) };
+}
 
 export const blocks: Stage = {
   id: 'blocks',
@@ -106,7 +131,7 @@ export const blocks: Stage = {
 
   subdistrict,
   block: zone,
-  decisions: [{ key: 'block.zone', label: 'Zone', type: 'choice', options: ZONES.map(z => ({ value: z, label: z })), help: 'What may be built on the block: its density (L, M, H, U) and its uses (R homes, C shops, O offices)' }, ...lotDecisions],
+  decisions: [{ key: 'block.zone', label: 'Zone', type: 'choice', options: ZONES.map(z => ({ value: z, label: z })), help: 'What may be built on the block: its density (L, M, H, U) and its uses (R homes, C shops, O offices); or PK a park, CV civic, UT a utility, OS open space, AG farmland' }, ...lotDecisions],
 
   run(input) {
     // Each sub-district is divided already, by its own rule (`subdistrict.ts`). Here the streets are joined up across
@@ -114,7 +139,7 @@ export const blocks: Stage = {
     const { tree, leaves, settings, attr, naming } = input, divided = input.parts as Map<string, { handed: Handed; made: Cut }>;
     const t0 = performance.now();
     const s = settingsFrom(settings, BLOCKS_NAMES) as Settings & BlockSettings;
-    const children = new Map<string, RegionNode[]>(), superblocks = developed(leaves);
+    const children = new Map<string, RegionNode[]>(), superblocks = subdistrictsOf(leaves);
     const site = bounds(tree.geometry.footprint), height = heightRaster(tree, (site.maxX - site.minX) / 500);
     const { arterialHalf, along } = laidBefore(tree), names0 = new Set([...along.values()].map(st => st.name));
     const streets: StreetData[] = [...along.values()].map(st => ({ ...st }));
@@ -134,7 +159,7 @@ export const blocks: Stage = {
     }
 
     for (const sb of superblocks) {
-      const type = attr(sb, 'district.type') as Developed;
+      const type = attr(sb, 'district.type') as DistrictType;
       const out = divided.get(sb.id)!.made;
       // A superblock no cut fits is still a block (one child), so it gets a zone like any other.
       const kids: RegionNode[] = [];
@@ -199,15 +224,21 @@ export const blocks: Stage = {
     // What each block faces, now every street is laid and its route known.
     const laid = new RoadIndex(), { lines, rankOf } = rankedRoads({ roads: tree.data?.roads, streets }, arterialHalf);
     for (const r of lines) laid.add(r);
-    for (const sb of superblocks) for (const block of children.get(sb.id)!) {
-      if (block.kind !== 'block') continue;
-      const relief = reliefOf(block.geometry.footprint, ancestry(tree, sb.id).find(n => n.data?.ground)?.data?.ground);
-      block.data = { sides: sidesOf(block.geometry.footprint, laid, rankOf), ...(relief ? { relief } : {}) };
-      block.dataStage = { sides: 'blocks', ...(relief ? { relief: 'blocks' } : {}) };
+    const water = tree.children.filter(n => WATER.has(n.kind)).map(n => areaOf(n.geometry.footprint));
+    for (const sb of superblocks) {
+      const plots: Plot[] = [], mine = children.get(sb.id)!.filter(b => b.kind === 'block');
+      for (const block of mine) {
+        const relief = reliefOf(block.geometry.footprint, ancestry(tree, sb.id).find(n => n.data?.ground)?.data?.ground);
+        block.data = { sides: sidesOf(block.geometry.footprint, laid, rankOf), ...(relief ? { relief } : {}) };
+        block.dataStage = { sides: 'blocks', ...(relief ? { relief: 'blocks' } : {}) };
+        plots.push(plotOf(block, p => !!areaAt(water, p)));
+      }
+      const aside = setAside(attr(sb, 'district.type') as DistrictType, Number(sb.attrs['subdistrict.step']), plots, pieceStream(input.seed ?? 0, sb.id, 'aside'));
+      for (const block of mine) { const z = aside.get(block.id); if (z) { block.data!.aside = z; block.dataStage!.aside = 'blocks'; } }
     }
     // Their numbers, each street counted out from the main center: a country road's by distance.
     const counted = new Map<string, NumberedRoute>(), land = new Map<string, { all: number; rural: number }>(), typeOf = heldBy(tree, 'district', 'district.type');
-    const strip = (n: RegionNode, under: string) => { const k = String(n.attrs.route), l = land.get(k) ?? { all: 0, rural: 0 }, a = area(n.geometry.footprint); l.all += a; if (typeOf(under) === 'rural') l.rural += a; land.set(k, l); };
+    const strip = (n: RegionNode, under: string) => { const k = String(n.attrs.route), l = land.get(k) ?? { all: 0, rural: 0 }, a = area(n.geometry.footprint); l.all += a; if (FAR_OUT.has(String(typeOf(under)))) l.rural += a; land.set(k, l); };
     let center: Point2 = [0, 0];
     walk(tree, n => { if (n.kind === 'arterial' || n.kind === 'collector') strip(n, n.id); if (n.kind === 'district' && n.attrs.anchor === 'main') center = centroid(n.geometry.footprint); });
     for (const [under, kids] of children) for (const k of kids) if (k.kind === 'collector' || k.kind === 'local') strip(k, under);

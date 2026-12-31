@@ -35,16 +35,17 @@ const share = (a: number, b: number) => (b ? a / b : 0);
 const FIGURES: { group: string; figures: Figure[] }[] = [
   { group: 'Land', figures: [
     { name: 'Empty land', of: m => share(landFor(m, 'empty'), m.land), show: percent, want: 'none' },
-    { name: 'Empty, in Countryside districts', of: m => share(m.uses.countryside.empty, m.land), show: percent },
-    { name: 'Empty, inside other districts', of: m => share(landFor(m, 'empty') - m.uses.countryside.empty, m.land), show: percent },
-    { name: 'Parks and services', of: m => share(landFor(m, 'parks'), m.land), show: percent, want: 'some, everywhere' },
-    { name: 'Spare ground in town', of: m => share(landFor(m, 'spare'), m.land), show: percent },
+    { name: 'Parks', of: m => share(landFor(m, 'parks'), m.land), show: percent, want: 'some, everywhere' },
+    { name: 'Services (civic and utilities)', of: m => share(landFor(m, 'services'), m.land), show: percent, want: 'some, everywhere' },
+    { name: 'Open space', of: m => share(landFor(m, 'open'), m.land), show: percent },
+    { name: 'Farmland', of: m => share(landFor(m, 'farms'), m.land), show: percent },
+    { name: 'Spare ground', of: m => share(landFor(m, 'spare'), m.land), show: percent },
     { name: 'Streets', of: m => share(landFor(m, 'streets'), m.land), show: percent },
     { name: 'Downtown (Financial)', of: m => share(sum(LAND_USES.map(u => m.uses.financial[u])), m.land), show: percent, want: 'under 3%' },
   ] },
   { group: 'Density', figures: [
     { name: 'Borders that are cliffs', of: m => share(sum(m.jumps.slice(CLIFF)), sum(m.jumps.slice(1))), show: percent, want: 'few' },
-    { name: 'Downtown’s border that’s empty', of: m => share(m.downtown.countryside, sum(Object.values(m.downtown))), show: percent, want: 'none' },
+    { name: 'Downtown’s border on Countryside', of: m => share(m.downtown.countryside, sum(Object.values(m.downtown))), show: percent, want: 'none' },
   ] },
   { group: 'People', figures: [
     { name: 'Residents', of: residents, show: count },
@@ -84,14 +85,14 @@ function page(all: Measured[], now: Saved, was: Saved | null): string {
     return `| ${f.name} | **${f.show(mean(v))}** |${changed ? ` ${old ? f.show(mean(old)) : '–'} |` : ''} ${f.show(Math.min(...v))} – ${f.show(Math.max(...v))} | ${f.want ?? ''} |`;
   };
   const table = ({ group, figures }: typeof FIGURES[number]) => `### ${group}\n\n| | average |${changed ? ' on main |' : ''} lowest – highest | want |\n|---|--:|${changed ? '--:|' : ''}--:|---|\n${figures.map(row).join('\n')}\n`;
-  const each = [['Empty land', 'empty'], ['Borders that are cliffs', 'cliffs'], ['Residents', 'residents'], ['Jobs', 'jobs'], ['Buildings', 'buildings'], ['Over 30 m high', 'over 30 m'], ['Lots nothing fits on', 'lots refused']] as const;
+  const each = [['Parks', 'parks'], ['Open space', 'open'], ['Farmland', 'farms'], ['Borders that are cliffs', 'cliffs'], ['Residents', 'residents'], ['Jobs', 'jobs'], ['Buildings', 'buildings'], ['Over 30 m high', 'over 30 m'], ['Lots nothing fits on', 'lots refused']] as const;
   const find = (name: string) => FIGURES.flatMap(g => g.figures).find(f => f.name === name)!;
   const v = (name: string) => { const f = find(name); return f.show(mean(now.figures[name])); };
   return `# City report
 
 *${all.length} cities, seeds ${all[0].seed}–${all.at(-1)!.seed}, at the default settings. Made by \`npx tsx scripts/city-report/index.ts\`: don't edit it by hand.*
 
-**On average ${v('Empty land')} of the land is empty and ${v('Parks and services')} is parks or services. ${v('Borders that are cliffs')} of the borders between densities are cliffs.
+**On average ${v('Parks')} of the land is parks, ${v('Services (civic and utilities)')} schools, churches and other services, ${v('Open space')} open space and ${v('Farmland')} farmland; ${v('Empty land')} is empty. ${v('Borders that are cliffs')} of the borders between densities are cliffs.
 There are ${v('Residents')} residents and ${v('Jobs')} jobs.**
 
 ![Every city, colored by density](maps.svg)
@@ -100,8 +101,8 @@ There are ${v('Residents')} residents and ${v('Jobs')} jobs.**
 
 ![What land is used for, in the whole city and in each type of district](land-use.svg)
 
-"Spare" is ground inside blocks that no lot reaches (fields, in rural land) and lots left vacant. "Empty" is Countryside
-districts, and anything left as open land in the others.
+"Spare" is ground inside blocks that no lot reaches (behind the houses, in rural land) and lots left vacant. "Empty" is land with
+no zone, or nothing on it at all.
 
 ## Density
 
@@ -127,7 +128,7 @@ ${all.map((m, i) => `| ${m.seed} | ${each.map(([name]) => find(name).show(now.fi
 
 - **Residents and jobs are rough**: ${FLOOR.resident} m² of floor a resident, ${FLOOR.office} m² an office job, ${FLOOR.shop} m² a shop job. They're for comparing one version with another.
 - **A border** is where land at two different densities meets, or two types of district for downtown's. The two sides of a road meet; the two banks of a river don't.
-- **Density steps** run from 1 (rural) to 9 (the middle of downtown), as in \`src/stages/subdistricts/rules.ts\`. Empty land is 0.
+- **Density steps** run from 0 (countryside) and 1 (rural) to 9 (the middle of downtown), as in \`src/stages/subdistricts/rules.ts\`.
 `;
 }
 

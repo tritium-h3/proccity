@@ -1,41 +1,41 @@
-// The density ladder: one scale of steps, 1 (sparsest) to 9 (densest), shared by every district
+// The density ladder: one scale of steps, 0 (Countryside) to 9 (densest), shared by every district
 // type. Each type covers a few steps (its levels, level 1 the densest), and types next in rank
 // overlap or touch, so a district border is a partial step. A sub-district's code is its type's
-// letter and its step (F9); 0 is open land, where a user leaves one unbuilt (U0). Its name is the type and a level word.
+// letter and its step (F9); in any other type 0 is open land, where a user leaves one unbuilt (U0). Its name is the type and a level word.
 // Design: docs/superpowers/specs/2026-11-27-subdistricts-design.md
 
-import { RANGE, TYPE_LABEL } from '../districts/rules.js';
-import type { Developed } from '../blocks/rules.js';
+import { RANGE, TYPE_LABEL, type DistrictType } from '../districts/rules.js';
 import type { Candidates } from '../../levels/types.js';
 
-export const STEPS: Record<Developed, number[]> = RANGE;
+export const STEPS: Record<DistrictType, number[]> = RANGE;
 
 /** The steps a sub-district may be declared: its type's, or 0, left as open land. */
-export const stepCandidates = (t: Developed): Candidates => ({ values: [0, ...STEPS[t]].map(value => ({ value })) });
+export const stepCandidates = (t: DistrictType): Candidates => ({ values: [...new Set([0, ...STEPS[t]])].map(value => ({ value })) });
 
-export const LETTER: Record<Developed, string> = {
-  rural: 'R', suburban: 'S', 'town-core': 'T', 'town-business': 'B', 'low-urban': 'L', urban: 'U', financial: 'F',
+export const LETTER: Record<DistrictType, string> = {
+  countryside: 'R', rural: 'R', suburban: 'S', 'town-core': 'T', 'town-business': 'B', 'low-urban': 'L', urban: 'U', financial: 'F',
 };
 
 const WORDS: Record<number, string[]> = { 1: [''], 2: ['High', 'Low'], 3: ['High', 'Mid', 'Low'] };
 
-export const codeOf = (t: Developed, step: number) => `${LETTER[t]}${step}`;
+export const codeOf = (t: DistrictType, step: number) => `${LETTER[t]}${step}`;
 
-export function labelOf(t: Developed, step: number): string {
-  if (step === 0) return 'Open land';
+export function labelOf(t: DistrictType, step: number): string {
+  if (step === 0 && t !== 'countryside') return 'Open land';
   const r = STEPS[t];
   const word = WORDS[r.length][r.indexOf(step)];
   return word ? `${TYPE_LABEL[t]} ${word}` : TYPE_LABEL[t];
 }
 
-export const allowed = (t: Developed, step: number) => step === 0 || STEPS[t].includes(step);
+export const allowed = (t: DistrictType, step: number) => step === 0 || STEPS[t].includes(step);
 
 export interface BlockSpacing { depth: number; length: number; collectors: number }
 
 // Block depth, block length and collector spacing at each step (the owner, 2026-12-04: tight town
 // cores, large suburban lots, sparse rural land). Town cores (steps 4–5) have the smallest blocks, 8–12
 // storefronts each. From there up they're a size for block-sized lots, a little smaller the denser it is. Suburban blocks are
-// short so each holds few large lots; rural blocks are large fields with lots along their roads.
+// short so each holds few large lots; rural blocks are large fields with lots along their roads. In the countryside a road or two
+// cross the woods and farms.
 // Design: docs/superpowers/specs/2026-12-04-density-contrast-design.md
 export const STEP_BLOCKS: Record<number, BlockSpacing> = {
   9: { depth: 70, length: 150, collectors: 400 },
@@ -47,6 +47,7 @@ export const STEP_BLOCKS: Record<number, BlockSpacing> = {
   3: { depth: 130, length: 240, collectors: 700 },
   2: { depth: 150, length: 300, collectors: 900 },
   1: { depth: 300, length: 700, collectors: 1800 },
+  0: { depth: 500, length: 1000, collectors: 5000 },
 };
 
 /** The blocks stage's settings that size blocks: Block size × and each step's three numbers
@@ -58,7 +59,7 @@ const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite
 /** Block depth, block length and collector spacing at a step: its settings (else the table) ×
  *  Block size. */
 export function spacing(step: number, s: SpacingSettings = {}): BlockSpacing {
-  const t = STEP_BLOCKS[Math.min(9, Math.max(1, Math.round(step)))];
+  const t = STEP_BLOCKS[Math.min(9, Math.max(0, Math.round(step)))];
   const k = num(s.blockSize, 1);
   return {
     depth: num(s[`depth${step}`], t.depth) * k,

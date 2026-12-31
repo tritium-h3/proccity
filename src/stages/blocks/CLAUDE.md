@@ -1,13 +1,12 @@
 # Blocks
 
-**`stages/blocks/`:** each developed **sub-district** is divided by collectors, then local
+**`stages/blocks/`:** each **sub-district** is divided by collectors, then local
 roads, by recursive cuts, into blocks, and each block gets a zone. The zone tables, district
 zones, road facing and use weights are in `rules.ts`, copied from the owner's notes
-(`docs/notes/zoningBlocks.md` is the source of truth). Sub-districts left as open land and
-superblocks are left alone.
+(`docs/notes/zoningBlocks.md` is the source of truth). Countryside is one sub-district to a superblock, with very large blocks (step 0).
 - `edges.ts`: an outline as runs, by what lies beyond. A sub-district meets a road (an arterial, or a street along its
   border, laid by the sub-districts stage: every block must face a road; beside open land a dense type has a whole
-  collector on its side, "big lots, then across the street nothing") or **open** land (water, Countryside,
+  collector on its side, "big lots, then across the street nothing") or **open** land (water,
   the site edge). Blocks meet open land
   with a rough edge; the owner wants rough outskirts and no shore or park-edge roads.
 - **The principle (the owner, 2026-11-27): a road carries on as far as it can, and the bigger
@@ -64,6 +63,12 @@ superblocks are left alone.
   **What's declared on the block itself steers its zone** (`keeps.ts`): one that can't keep it is drawn again among those that can, found by
   building on a usual lot of each, so there's no table. Not what's declared above. A user's zone (`block.zone`, on the
   block or above it) holds only where the generator could have chosen it.
-- **A scrap has no zone** (`isScrap`; the owner, 2026-12-30: empty space is always our fallback): a block too small for any lot of its district, left where an
-  arterial weaves along a border (0–3 a city), unless a user zones it. The lots stage makes any block with no zone open ground.
+- `aside.ts`: **what a sub-district sets aside** before its blocks take homes, shops and offices (`2026-12-31-density-and-open-land-design.md`, section 5): the special
+  zones PK, CV, UT, OS and AG, each a share of the land by district type (`SHARES`), denser meaning a little less. It sees the whole sub-district, so
+  parks spread out (some over several blocks), civic buildings go on the larger roads and utilities on nothing less. Banks and shores (a fifth of
+  the outline on water, `side.water`) are open space in any district, and the countryside is all woods, meadow and farmland. A share's last block is taken by
+  chance, so shares are met on average. Each block is handed what it's set aside for (`data.aside`), and its own rule settles its zone: that one, unless a
+  user says otherwise. A user's `block.zone: PK` on a sub-district makes all of it a park.
+- **A scrap is a park** (`isScrap`): a block too small for any lot of its district, left where an arterial weaves along a border, and one facing
+  only roads its district's homes, shops and offices may not. With no road at all it's open space. The owner wants no land truly empty.
 - Site data: `streets` (centerlines) and `blockStats` (its own key: the arterials own `stats`). Zones are counted in the blocks' reports.
