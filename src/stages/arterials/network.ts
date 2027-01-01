@@ -81,14 +81,14 @@ export function networkOn({ dists, s, g, cellM, masks, edgeDist, wetAt }: Land, 
     for (const r of rs) { const { d, on } = footOn(r.points, end); if (d < bd) { bd = d; best = on; } }
     if (!best || bd <= 1 || bd >= 2 * g.cell) return path;
     // The nearest road point can be behind the last cell: replace cells rather than double
-    // back (a hairpin at the junction).
+    // back (a hairpin at the junction), if only the start is left.
     const out = [...path];
     const back = (q: Point2) => {
       if (out.length < 2) return false;
       const a = out[out.length - 2], b = out[out.length - 1];
       return (b[0] - a[0]) * (q[0] - b[0]) + (b[1] - a[1]) * (q[1] - b[1]) < 0;
     };
-    while (out.length > 2 && back(best)) out.pop();
+    while (out.length > 1 && back(best)) out.pop();
     return [...out, best];
   };
   // Most of the line already lies on a placed road (the neighboring district laid a border

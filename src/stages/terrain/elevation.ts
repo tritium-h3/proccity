@@ -49,12 +49,13 @@ export function riverSurfaceAt(course: Point2[], profile: number[], p: Point2): 
   return profile[best];
 }
 
-/** Where the land meets the water: each corner's height there, by its node. On a dry site, the site's own edge. */
+/** Where the land meets the water: the height there of each corner and each point along the edges, by its node. On a dry site, the site's own edge. */
 export function banksOf(cells: Cell[], ways: Ways, o: { course: Point2[] | null; profile: number[] | null; sea: MultiPolygon | null; river: MultiPolygon | null }): Map<number, number> {
   const out = new Map<number, number>(), BAND = 2;
   const bank = o.river && o.course && o.profile ? offsetPolygons(o.river, BAND) : null, shore = o.sea ? offsetPolygons(o.sea, BAND) : null;
-  for (const c of cells) for (const ring of c.poly) for (const p of ring) {
-    const n = ways.corner.get(vkey(p))!;
+  for (const [ci, c] of cells.entries()) if (c.touchesRiver || c.touchesSea) for (const n of ways.nodes[ci]) {
+    if (n === ways.middle[ci]) continue;
+    const p = ways.points[n];
     const river = bank && c.touchesRiver && containsPoint(bank, p) ? riverSurfaceAt(o.course!, o.profile!, p) + BANK : -Infinity, sea = shore && c.touchesSea && containsPoint(shore, p) ? BANK : -Infinity;
     if (Math.max(river, sea) > -Infinity) out.set(n, Math.max(river, sea, out.get(n) ?? -Infinity));
   }
@@ -111,7 +112,7 @@ export function computeLevels(cells: Cell[], c: Classified, groups: RegionGroup[
     for (const k of rim) if (!land.has(k)) vertex.set(k, at - BED);
   }
   const center = cells.map((_, i) => (pondSurface[i] !== null ? pondSurface[i]! - BED : h[ways.middle[i]]));
-  return { vertex, center, pondSurface, steep: cells.map((cell, i) => (c.kind[i] === 'pond' ? 0 : steepness(cell.seed, ways.bent(cell.poly[0], p => vertex.get(vkey(p))!, BEND), p => vertex.get(vkey(p))!, center[i]))) };
+  return { vertex, center, pondSurface, steep: cells.map((cell, i) => (c.kind[i] === 'pond' ? 0 : steepness(cell.seed, ways.bent(cell.poly[0], p => vertex.get(vkey(p))!, BEND, p => o.banks.has(ways.corner.get(vkey(p))!)), p => vertex.get(vkey(p))!, center[i]))) };
 }
 
 /** How steep a cell's ground is on average, %, as a fan about its middle. */

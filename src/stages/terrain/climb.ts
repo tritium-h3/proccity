@@ -74,16 +74,16 @@ export class Ways {
   }
 
   /** A cell's outline with the points along its edges that its ground must bend at: where the land lies more than `off` from
-   *  straight between those either side. */
-  bent(ring: Point2[], height: (p: Point2) => number, off: number): Point2[] {
+   *  straight between those either side. `bank`: the water's points, where it stays straight, as the water's own outline is. */
+  bent(ring: Point2[], height: (p: Point2) => number, off: number, bank: (p: Point2) => boolean): Point2[] {
     return ring.flatMap((a, k) => {
       const b = ring[(k + 1) % ring.length], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / this.step);
       if (n < 2) return [a];
       // (worked out one way round whichever cell asks, so both have the same)
-      const turned = after(a, b), all = turned ? [b, ...between(b, a, n), a] : [a, ...between(a, b, n), b], h = all.map(height), keep = new Set<number>();
+      const turned = after(a, b), all = turned ? [b, ...between(b, a, n), a] : [a, ...between(a, b, n), b], h = all.map(height), wet = all.map(bank), keep = new Set<number>();
       const split = (i: number, j: number) => {
         let far = off, at = -1;
-        for (let m = i + 1; m < j; m++) { const d = Math.abs(h[m] - h[i] - ((h[j] - h[i]) * (m - i)) / (j - i)); if (d > far) { far = d; at = m; } }
+        for (let m = i + 1; m < j; m++) { if (wet[m]) continue; const d = Math.abs(h[m] - h[i] - ((h[j] - h[i]) * (m - i)) / (j - i)); if (d > far) { far = d; at = m; } }
         if (at >= 0) { keep.add(at); split(i, at); split(at, j); }
       };
       split(0, n);

@@ -222,7 +222,7 @@ export const terrain: SiteStage = {
     const usual = settled(false)!, withUsers = settled(true), { levels } = withUsers ?? usual;
     let { minLevel, grades } = withUsers ?? usual;
     const vertexElevation = (p: Point2) => levels.vertex.get(vkey(p));
-    for (const [ci, cell] of cells.entries()) if (classified.kind[ci] !== 'pond') cell.poly = cell.poly.map(ring => ways.bent(ring, p => vertexElevation(p)!, BEND));
+    for (const [ci, cell] of cells.entries()) if (classified.kind[ci] !== 'pond') cell.poly = cell.poly.map(ring => ways.bent(ring, p => vertexElevation(p)!, BEND, p => banks.has(ways.corner.get(vkey(p))!)));
     // The unsplit flat each region came from: its pieces share one level and one override scope.
     let levelGroup: number[] = groups.map((_, gi) => gi);
 

@@ -552,3 +552,22 @@ describe('flats are flat', () => {
     expect(steep / total).toBeLessThan(0.02);
   }, 120_000);
 });
+
+describe('no gaps between the land and the water (sky seen through a river bank)', () => {
+  it('has every region meet its neighbors at one height, all along their edges', () => {
+    for (const seed of [1, 3, 4, 16, 39]) {
+      const { tree } = generate({ doc: { ...createCityDoc({ name: 'g', seed, now: 'n', id: 'o', stages: [terrain] }), generatedThrough: 0 }, fromStage: 0, stages: [terrain] });
+      const regions = tree.children.map(n => ({ id: n.id, g: n.data!.ground! })), off: string[] = [];
+      for (const { id, g } of regions) {
+        const sides = new Map<string, number>(), key = (i: number, j: number) => (i < j ? `${i},${j}` : `${j},${i}`);
+        for (const [i, j, k] of g.triangles) for (const e of [key(i, j), key(j, k), key(k, i)]) sides.set(e, (sides.get(e) ?? 0) + 1);
+        const rim = new Set([...sides].filter(([, n]) => n === 1).flatMap(([e]) => e.split(',').map(Number)));
+        for (const i of rim) for (const o of regions) {
+          const h = o.id === id ? null : heightOnSurface(o.g, g.points[i][0], g.points[i][1]);
+          if (h !== null && Math.abs(h - g.points[i][2]) > 0.2) off.push(`${seed}: ${id} ${(g.points[i][2] - h).toFixed(1)} m over ${o.id}`);
+        }
+      }
+      expect(off).toEqual([]);
+    }
+  });
+});

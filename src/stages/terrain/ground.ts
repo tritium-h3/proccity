@@ -55,7 +55,7 @@ export function constrainedSurface(
       const tri: [number, number, number] = [del.triangles[t], del.triangles[t + 1], del.triangles[t + 2]];
       if (keep(tri)) triangles.push(tri);
     }
-    return { points, triangles };
+    return { points, triangles: withinRim(triangles, edges) };
   } catch {
     // Rare shapes the constrainer rejects (e.g. a self-touching boundary): ear-clip the
     // footprint without interior points, so the region still gets a surface.
@@ -70,6 +70,21 @@ export function constrainedSurface(
       for (let t = 0; t < tri.length; t += 3) triangles.push([ids[tri[t]], ids[tri[t + 1]], ids[tri[t + 2]]]);
     }
     return { points: points.slice(0, boundaryCount), triangles };
+  }
+}
+
+/** Less the slivers outside the outline: where three of its points are all but in line, the middle one may leave a triangle
+ *  with no width between it and the other two, which stands on edge where their heights differ. It has a side that's neither
+ *  on the outline nor shared. */
+function withinRim(triangles: [number, number, number][], outline: [number, number][]): [number, number, number][] {
+  const key = (i: number, j: number) => (i < j ? `${i},${j}` : `${j},${i}`), rim = new Set(outline.map(([i, j]) => key(i, j)));
+  const sidesOf = ([i, j, k]: [number, number, number]) => [key(i, j), key(j, k), key(k, i)];
+  for (;;) {
+    const uses = new Map<string, number>();
+    for (const t of triangles) for (const e of sidesOf(t)) uses.set(e, (uses.get(e) ?? 0) + 1);
+    const left = triangles.filter(t => sidesOf(t).every(e => rim.has(e) || uses.get(e)! > 1));
+    if (left.length === triangles.length) return left;
+    triangles = left;
   }
 }
 
