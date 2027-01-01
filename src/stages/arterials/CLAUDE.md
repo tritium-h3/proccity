@@ -26,9 +26,6 @@ size (`2026-11-24-arterial-loops-design.md`; the owner: no rings around one dist
     district's roads crossed a neighbor's road to reach it, closing a small ring). A road
     that ends at the tee's own gateway doesn't count: joining it closes a ring back through
     the gateway.
-  - A gateway that already has a road in the district (two gateways can coincide) isn't used
-    again: the pair's other gateway becomes a tee, so the road forks rather than running
-    beside the first.
   - Town centers and lone gateways go to a central junction (**star**). Later spokes join
     the center or any road already in the district, and the first spoke is cut back to its
     last joint (routed separately, spokes lay on top of each other for kilometers).
@@ -48,7 +45,22 @@ size (`2026-11-24-arterial-loops-design.md`; the owner: no rings around one dist
   in (a usable piece left after an inward offset of half the Usable width, so a strip a road
   strays into doesn't count), junctions along a road, and cutting a piece out of one.
 - `space.ts`: slivers (narrower than the Usable width, or tinier than its square).
-- `stage.ts`:
+- `stage.ts` runs the steps in order, each in a file named for what it does. They share `Land` (`land.ts`: the routing grid, water, each
+  district's cells and center) and `Network` (`network.ts`: the roads laid so far, and how one is laid). `checks.ts` has what a road's line
+  must not do.
+
+  | step | file |
+  |---|---|
+  | every link there could be, and its cost | `candidates.ts` |
+  | the links chosen, and their gateways | `gates.ts` |
+  | bridges, then roads in each district: along borders, across, to a center, tees | `lay.ts`, routed by `district.ts` |
+  | join up a district's roads; join stray pieces | `join.ts` |
+  | open loops round one or two districts | `open.ts` |
+  | cut back dead ends; carry on what's left | `ends.ts` |
+  | roads beside another share it | `share.ts`, `beside.ts` |
+  | cut the roads out of the land | `cut.ts` |
+
+  What they do:
   - Builds the graph: border links, river links (the shortest bridge between facing banks, within 45° of square to both: on the inside of a bend the shortest way over water led back to the same bank)
     and exit links.
   - Places gateways as links are chosen.
