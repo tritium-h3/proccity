@@ -1,12 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { createSite } from '../../doc/create.js';
+import { createCityDoc, createSite } from '../../doc/create.js';
 import { groundHeightAt } from '../../doc/ground.js';
 import { leaves } from '../../doc/tree.js';
 import type { Point2, Settings } from '../../doc/types.js';
 import { intersect, offsetPolygons, union } from '../../grammar/clipper.js';
 import { area, bounds, containsPoint } from '../../grammar/polygon.js';
+import { generate } from '../../pipeline/generate.js';
 import { createRng } from '../../pipeline/seeds.js';
 import { defaultsFor } from '../settings.js';
+import { STAGES } from '../index.js';
+import { sharp } from './checks.js';
 import { tightBends } from './smooth.js';
 import { slivers } from './space.js';
 import { arterials } from './stage.js';
@@ -176,5 +179,13 @@ describe('arterials stage', () => {
     const site = createSite(2000);
     const out = arterials.run({ tree: site, leaves: leaves(site), settings: { ...defaultsFor(arterials.settings), ...LARGE_SCALE.arterials } as Settings, rng: createRng(1), attr: () => undefined, overridesForStage: [] });
     expect([...out.children.values()].flat()).toEqual([]);
+  });
+});
+
+describe('a road meeting one behind the way it came (found at 30 km)', () => {
+  it('never doubles back, however short its route', () => {
+    // (seed 28: a through road went past its gateway's road by 8 m, and back)
+    const { tree } = generate({ doc: { ...createCityDoc({ name: 'b', seed: 28, now: 'n', id: 'b', stages: STAGES }), generatedThrough: STAGES.findIndex(x => x.id === 'arterials') }, fromStage: 0, stages: STAGES });
+    for (const r of tree.data!.roads!) expect(sharp(r.points), `${r.id} (${r.how})`).toBe(false);
   });
 });

@@ -24,7 +24,8 @@
   is never steeper than its kind, but for what crosses a cell between those points. Relief is a cap: grades ease to fit under it. **Land that can't be as
   steep as its kind becomes the kind it is** (`kindOf`, with some leeway), and its neighbors climb from it, until settled. The user's
   `region.grade` (any land) and `region.elevation` (flats) come after, on the land as it would be: theirs keeps its kind.
-  Long cell edges are bent where the climb leaves the straight line (`bent`).
+  Long cell edges are bent where the climb leaves the straight line (`bent`). **All along the water, not only at its corners, the land is held at the
+  bank** (`banksOf`): the water's own outline is straight there, and land climbing between two corners left the sky showing through.
 - `split.ts`: once levels are settled, flat, slope and hills regions over 1.5 × `regionSize`
   are cut at their necks: the cut along cell edges with the lowest cut length / sqrt(smaller
   piece's area), with each piece ≥ 0.4 × the target. Candidates come from a spectral

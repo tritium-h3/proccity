@@ -80,7 +80,8 @@ export const arterials: SiteStage = {
     remarkRoads(g, roads.map(r => r.points));
     const extended = extend(land, net);
     const { shared, beside } = shareRoads(land, net);
-    const localLoops = shared ? localLoopsOf(land, net).length : left;
+    // (a dead end carried on closes one)
+    const localLoops = connectors || trimmed || extended || shared ? localLoopsOf(land, net).length : left;
     // Expected 0.
     const deadEnds = roads.flatMap(r => [r.points[0], r.points[r.points.length - 1]].filter(p => net.deadAt(p, r, roads))).length;
 
