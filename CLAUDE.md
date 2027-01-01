@@ -89,7 +89,8 @@ started with (a new page entry was dropped until the restart).
 
 **Screenshot check:** the bench renders blank under `--virtual-time-budget` (async GPU init); drive
 Chrome in real time over CDP instead (`Emulation.setDeviceMetricsOverride`, `Page.navigate`, wait,
-`Page.captureScreenshot`). Headless Chrome's capture is 87px taller than the page viewport, so
+`Page.captureScreenshot`). Start Chrome as `setpriv --pdeathsig KILL google-chrome …`, so it dies with the script however that ends:
+one left behind keeps rendering the city in software. Headless Chrome's capture is 87px taller than the page viewport, so
 a dark strip along the bottom is an artifact, not a layout bug. Pass a window height
 87px larger than the viewport you want:
 `google-chrome --headless=new --no-sandbox --ignore-certificate-errors --hide-scrollbars
