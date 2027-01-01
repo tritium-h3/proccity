@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HoverName } from './editor/HoverName.js';
 import { Inspector, type Spot } from './editor/Inspector.js';
 import { isTextEntry } from './editor/keys.js';
+import { SettingsDialog } from './editor/SettingsDialog.js';
 import { Toasts } from './editor/Toasts.js';
 import { Tree } from './editor/Tree.js';
 import { Toolbar } from './editor/Toolbar.js';
@@ -13,11 +14,13 @@ import type { ViewMode } from './scene/controls/point.js';
 import type { PartShape } from './scene/view.js';
 import { declaredIn } from './pipeline/declaredIn.js';
 import { displayNames } from './naming/display.js';
+import { loadSettings, saveSettings, type Settings } from './storage/settings.js';
 import { STAGES } from './stages/index.js';
 import styles from './App.module.css';
 
 export default function App() {
-  const editor = useCityEditor();
+  const [settings, setSettings] = useState(loadSettings), [settling, setSettling] = useState(false);
+  const editor = useCityEditor(settings.workers);
   const { doc, currentStage, selectedId, part, pickedAt, looks, actions } = editor;
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<CityScene | null>(null);
@@ -52,6 +55,9 @@ export default function App() {
     return () => { scene.dispose(); sceneRef.current = null; };
   }, []);
 
+  useEffect(() => { sceneRef.current?.setSettings(settings); }, [settings]);
+  const change = (s: Settings) => { setSettings(s); saveSettings(s); };
+
   useEffect(() => {
     sceneRef.current?.onPick(actions.pick);
   }, [actions]);
@@ -74,8 +80,8 @@ export default function App() {
     if (!scene || !selectedId || (part && !inside)) return;
     const at = inside ? { part: inside.shape } : selectedId === root ? null : { id: selectedId, picked: pickedAt };
     scene.aim(at);
-    if (looked.current !== looks) { looked.current = looks; scene.frame(at); }
-  }, [doc?.tree, root, currentStage, selectedId, part, pickedAt, spot, looks]);
+    if (looked.current !== looks) { looked.current = looks; if (settings.frame) scene.frame(at); }
+  }, [doc?.tree, root, currentStage, selectedId, part, pickedAt, spot, looks, settings.frame]);
   useEffect(() => { if (!selectedId) sceneRef.current?.aim(null); }, [selectedId]);
 
   // Esc goes up to what holds the selection. (Walking, it frees the mouse.)
@@ -100,7 +106,7 @@ export default function App() {
 
   return (
     <div className={styles.app}>
-      <Toolbar editor={editor} backend={backend} mode={mode} onMode={setMode} walkable={walkable} />
+      <Toolbar editor={editor} onSettings={() => setSettling(true)} mode={mode} onMode={setMode} walkable={walkable} />
       <Tree editor={editor} inside={inside} names={names} onPart={hoverPart} onPiece={hoverPiece} />
       <div className={styles.viewWrap}>
         <div ref={containerRef} className={styles.viewport} />
@@ -121,6 +127,7 @@ export default function App() {
         )}
       </div>
       <Inspector editor={editor} inside={inside} onPart={showPart} onSpot={setSpot} />
+      {settling && <SettingsDialog editor={editor} settings={settings} onChange={change} backend={backend} onClose={() => setSettling(false)} />}
     </div>
   );
 }

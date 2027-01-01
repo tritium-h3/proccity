@@ -90,7 +90,7 @@ rather than by face. The sun's shadow box follows the view (`updateShadowBox`): 
 camera's distance to what it looks at, snapped (powers of √2, centers to an eighth), redrawn only when it
 steps or for a second after the city changes (`shadow.autoUpdate = false`), with biases in meters: depth
 bias as a share of the box's depth range (a fixed share of ~2 km detached shadows from their objects), normal
-bias about the filter's reach (`scene/softShadow.ts`, a smooth 5×5); a site-wide box left massing boxes' walls streaked. No shadows in the map view. The pixel ratio is capped at 1.5. Stage renderers live in
+bias about the filter's reach (`scene/softShadow.ts`, a smooth 5×5); a site-wide box left massing boxes' walls streaked. No shadows in the map view. The pixel ratio is capped at 1.5 unless the Sharpness setting says otherwise. Stage renderers live in
 `scene/renderers/`, **not on the stage**,
 so the worker never bundles Three.js. The current stage's regions cover the site
 completely, so the site ground isn't drawn under them; drawing both z-fights. The districts

@@ -76,7 +76,6 @@
 .views button:first-child { border-radius: 5px 0 0 5px; margin-left: 0; }
 .views button:last-child { border-radius: 0 5px 5px 0; }
 .views .viewCurrent { color: var(--bg); background: var(--accent); border-color: var(--accent); }
-.backend { color: var(--text-muted); font-family: var(--font-mono); font-size: 0.75rem; padding: var(--space-1) var(--space-2); }
 
 /* The stages: fixed widths, so nothing moves under the pointer from one to the next */
 .strip { display: flex; align-items: center; gap: var(--space-2); }
@@ -187,6 +186,34 @@
 .part { display: flex; align-items: center; border-radius: 4px; }
 .part:hover { background: rgba(255, 255, 255, 0.04); }
 .twist { width: 1.2em; padding: 0; color: var(--text-muted); background: none; border: 0; cursor: pointer; }
+
+/* Settings */
+.dialog {
+  width: min(560px, 92vw); max-height: none; padding: 0; overflow: hidden; color: var(--text); background: #171b25;
+  border: 1px solid var(--border); border-radius: var(--radius); font-size: 0.875rem;
+}
+.dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+.dialogInside { max-height: 86vh; overflow-y: auto; padding: var(--space-4) calc(1.5 * var(--space-4)) calc(1.5 * var(--space-4)); }
+.dialogInside h3 { margin: calc(1.5 * var(--space-4)) 0 var(--space-2); font-size: 0.875rem; }
+.dialogInside p { margin: 2px 0 0; }
+.dialogHead { display: flex; align-items: center; justify-content: space-between; }
+.dialogHead h2 { margin: 0; font-size: 1.125rem; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-1) 0; }
+.setting small { display: block; color: var(--text-muted); font-size: 0.75rem; line-height: 1.35; }
+.setting input { accent-color: var(--accent); }
+.setting select { padding: 2px var(--space-1); color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; font: inherit; }
+.settingRange { display: flex; align-items: center; gap: var(--space-2); }
+.settingRange output { width: 3em; text-align: right; font-family: var(--font-mono); font-size: 0.75rem; }
+.saved { width: 100%; border-collapse: collapse; }
+.saved td { padding: 2px 0; }
+.saved td:nth-child(2), .saved td:nth-child(3) { color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.saved td:last-child { width: 2em; text-align: right; }
+.saved tfoot td { padding-top: var(--space-1); color: var(--text-muted); border-top: 1px solid var(--border); }
+.keys { margin: 0 0 var(--space-3); }
+.keys > div { display: grid; grid-template-columns: 11rem 1fr; padding: 2px 0; }
+.keys dd { margin: 0; color: var(--text-muted); }
+.keysWhere { color: var(--text-muted); font-size: 0.75rem; }
+.keys kbd { padding: 0 5px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--border); border-radius: 4px; font-family: var(--font); font-size: 0.75rem; }
 
 /* Toasts */
 .toasts {

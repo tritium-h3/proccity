@@ -9,3 +9,12 @@ export function isTextEntry(t: { tagName: string; type?: string; isContentEditab
   if (t.tagName === 'INPUT') return !NON_TEXT_INPUTS.has((t.type ?? '').toLowerCase());
   return false;
 }
+
+/** What the keys and the mouse do, as the settings list them. */
+export const KEYS: { where: string; keys: [string, string][] }[] = [
+  { where: 'Anywhere', keys: [['[', 'the previous stage'], [']', 'the next stage'], ['Esc', 'up to what holds the selection'], ['Ctrl + Z', 'undo'], ['Shift + Ctrl + Z', 'redo'], ['Alt + ←', 'back to where you were (the browser’s Back)']] },
+  { where: 'Fly', keys: [['Click', 'select a piece; the sky, the whole city'], ['Left drag', 'move over the ground'], ['Right drag', 'turn around what’s selected, or look around'], ['Wheel', 'nearer, or farther'], ['W A S D', 'fly along'], ['E', 'up'], ['Q', 'down']] },
+  { where: 'Map', keys: [['Drag', 'move'], ['Wheel', 'zoom']] },
+  { where: 'Walk', keys: [['W A S D', 'walk'], ['Shift', 'run'], ['Click', 'look around with the mouse (Esc frees it)'], ['F', 'back to flying']] },
+  { where: 'The tree', keys: [['↑ ↓', 'through the pieces'], ['←', 'up to what holds it'], ['→', 'into it'], ['Enter', 'select it']] },
+];

@@ -19,7 +19,7 @@ export interface GeneratorClient {
   dispose(): void;
 }
 
-export function createGeneratorClient(): GeneratorClient {
+export function createGeneratorClient(/** to make blocks with, as it's set now */ workers: () => number = () => 0): GeneratorClient {
   const gate = createLatestGate();
   const pending = new Map<number, { put: Asked['put']; since: number; part: boolean; resolve: (o: GenerateOutcome) => void; onProgress?: (i: number, share?: number) => void }>();
 
@@ -65,7 +65,7 @@ export function createGeneratorClient(): GeneratorClient {
       return new Promise(resolve => {
         const { send, put } = ask(doc, work, STAGES);
         pending.set(ticket, { put, since: performance.now(), part: few, resolve, onProgress });
-        worker.postMessage({ type: 'generate', ticket, ...send } satisfies WorkerRequest);
+        worker.postMessage({ type: 'generate', ticket, workers: workers(), ...send } satisfies WorkerRequest);
       });
     },
     dispose() {

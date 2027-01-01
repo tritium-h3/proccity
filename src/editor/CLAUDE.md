@@ -2,7 +2,9 @@
 
 **`editor/`:** `history.ts` (undo/redo of what's decided; `rework` says what
 a change makes again) and `useCityEditor.ts` (all editor state and actions).
-Components: Toolbar (with StageStrip, the stages), Tree (left), Inspector (right; CityValues for the whole city), HoverName, Toasts.
+Components: Toolbar (with StageStrip, the stages), Tree (left), Inspector (right; CityValues for the whole city), HoverName, Toasts, SettingsDialog.
+**A setting is the editor's, a parameter the city's** (`storage/settings.ts`: the list, which the dialog draws, its defaults, and what's kept in this
+browser). Settings aren't undone. One is added when something needs it. A new key goes in `KEYS` (`keys.ts`), which the dialog lists.
 **The tree** (`treeRows.ts` is its pure model, `Tree.tsx` draws it): the way down to what's selected, open, with its neighbors at each level, and
 what's inside it, from the city to a window. Selecting is the only way to open a branch. Long lists show those nearest what's selected, or
 the click, and open whole with a filter. It has only what the stage shown has made. A dot marks where the user set something, a fainter one what holds it (`setBy`). Hovering

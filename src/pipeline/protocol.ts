@@ -1,7 +1,7 @@
 import type { Batch, Finished } from './blocks.js';
 import type { Answer, Asked } from './edit.js';
 
-export type WorkerRequest = { type: 'generate'; ticket: number } & Asked['send'];
+export type WorkerRequest = { type: 'generate'; ticket: number; /** to make blocks with (0: as many as there's room for) */ workers: number } & Asked['send'];
 
 export type WorkerReply =
   | { type: 'progress'; ticket: number; stageIndex: number; /** of its blocks, how many are made: 0 to 1 */ share?: number }

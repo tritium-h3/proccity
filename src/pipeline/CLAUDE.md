@@ -16,7 +16,7 @@ handed to it, and be in the digest.** Its streets' names, numbers
 and ids aren't (only its lots' addresses use them): where only those moved, the page gives its lots their addresses again (`readdressed`).
 **Blocks are made several at once** (`makers.ts`): `generateIter` yields them as a `Batch` of plain data, each block to go through every
 stage's rule for blocks in one go, and is handed them back made. `makeBlocks` is the one way they're made: in place for tests, scripts and fewer than 60, else shared among up
-to 8 workers (`maker.ts`), 40 at a time. So a stage's rule for blocks can't follow a later stage's rule for the site, and nothing a rule keeps in a module may
+to 8 workers (`maker.ts`; a setting can say how many), 40 at a time. So a stage's rule for blocks can't follow a later stage's rule for the site, and nothing a rule keeps in a module may
 carry from one block to the next. If a worker fails or can't load, the generation worker makes the batch itself. Seed 1 in Chrome: 20 s in place, 11 s with 4 workers,
 9.5 s with 8; 12 gain nothing.
 What a piece draws comes from its own stream, never from how many were made before it.

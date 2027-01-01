@@ -14,6 +14,9 @@ const LOOK = 0.005; // radians per pixel
 
 export class FlyControls {
   enabled = false;
+  /** how fast it turns and flies, × */
+  turning = 1;
+  flying = 1;
   yaw = Math.PI / 4;
   pitch = -0.6;
   /** what's selected: its middle, and how far it reaches */
@@ -68,7 +71,7 @@ export class FlyControls {
   update(dt: number) {
     const p = this.cam.position;
     if (this.enabled && this.keys.size) {
-      const v = Math.max(5, 0.8 * this.height()) * dt;
+      const v = Math.max(5, 0.8 * this.height()) * this.flying * dt;
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
       const k = (a: string) => (this.keys.has(a) ? 1 : 0);
       const fwd = k('KeyW') - k('KeyS'), right = k('KeyD') - k('KeyA'), up = k('KeyE') - k('KeyQ');
@@ -116,8 +119,8 @@ export class FlyControls {
   private onMove = (e: PointerEvent) => {
     if (!this.enabled) return;
     if (this.look && e.buttons & 2) {
-      const about = this.about(), yaw = this.yaw - (e.clientX - this.look.x) * LOOK;
-      const pitch = Math.min(about ? Math.max(0, this.pitch) : 1.2, Math.max(-1.55, this.pitch - (e.clientY - this.look.y) * LOOK));
+      const about = this.about(), yaw = this.yaw - (e.clientX - this.look.x) * LOOK * this.turning;
+      const pitch = Math.min(about ? Math.max(0, this.pitch) : 1.2, Math.max(-1.55, this.pitch - (e.clientY - this.look.y) * LOOK * this.turning));
       this.look = { x: e.clientX, y: e.clientY };
       this.take(about ? orbited(this.pose(), about.at, yaw, pitch) : { ...this.pose(), yaw, pitch });
     } else this.look = null;

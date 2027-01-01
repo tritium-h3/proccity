@@ -13,8 +13,8 @@ const VIEWS: { mode: ViewMode; label: string; title: string }[] = [
   { mode: 'walk', label: 'Walk', title: 'Walk the streets at eye level' },
 ];
 
-export function Toolbar({ editor, backend, mode, onMode, walkable }: {
-  editor: CityEditor; backend: string | null;
+export function Toolbar({ editor, onSettings, mode, onMode, walkable }: {
+  editor: CityEditor; onSettings: () => void;
   mode: ViewMode; onMode: (m: ViewMode) => void;
   /** why walking isn't available, or null when it is */
   walkable: string | null;
@@ -52,7 +52,8 @@ export function Toolbar({ editor, backend, mode, onMode, walkable }: {
             }}>Rename…</button>
             <button className={styles.menuItem} onClick={() => { setMenuOpen(false); fileRef.current?.click(); }}>Open a file…</button>
             <button className={styles.menuItem} disabled={!doc} onClick={() => { setMenuOpen(false); actions.download(); }}>Download</button>
-            {backend && <><hr className={styles.menuRule} /><span className={styles.backend} title="What draws the city">{backend}</span></>}
+            <hr className={styles.menuRule} />
+            <button className={styles.menuItem} onClick={() => { setMenuOpen(false); onSettings(); }}>Settings…</button>
           </div>
         )}
       </div>

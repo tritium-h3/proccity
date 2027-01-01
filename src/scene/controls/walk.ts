@@ -18,6 +18,8 @@ const SMOOTH = 0.2; // s
 
 export class WalkControls {
   enabled = false;
+  /** how fast it turns, × */
+  turning = 1;
   pos: Point2 = [0, 0];
   yaw = 0;
   pitch = 0;
@@ -67,8 +69,8 @@ export class WalkControls {
   };
   private onMouse = (e: MouseEvent) => {
     if (!this.enabled || document.pointerLockElement !== this.dom) return;
-    this.yaw -= e.movementX * LOOK;
-    this.pitch = Math.min(PITCH, Math.max(-PITCH, this.pitch - e.movementY * LOOK));
+    this.yaw -= e.movementX * LOOK * this.turning;
+    this.pitch = Math.min(PITCH, Math.max(-PITCH, this.pitch - e.movementY * LOOK * this.turning));
   };
   private onKey = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
