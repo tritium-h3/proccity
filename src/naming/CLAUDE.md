@@ -28,7 +28,7 @@ never moves geometry (a seed-1 city hashes the same with and without it).
   no other's (`blocks/numbers.ts`), and its lots number themselves in it.
 - **Places** (`places.ts`: parks, schools, churches, woods …; `2026-12-31-places-design.md`, section 3): the blocks stage hands each block set aside for one a **stem** (`data.aside.stem`: a surname,
   its district, a street it faces, a word, a saint) that no other place of its kind has; the lots stage makes the name (`attrs.placeName`) from the stem and what the lot is for, so another use changes the form alone.
-  A stem and a use always make the same name: a sub-district's open land shares a stem, so its woods are one wood however many blocks they're in. Fire stations are numbered. Farmland, scraps
+  A stem and a use always make the same name: blocks of a sub-district's open land with only a street between them share a stem (`blocks/together.ts`), so a wood in several blocks is one wood, and one further off is another. Fire stations are numbered. Farmland, scraps
   nobody set aside, and a block that's now in another zone than it was set aside for have an address only. On the map they're named once there's room on their own land (`scene/labels`), green for parks and open land, purple for the rest.
 - **Every piece has a name** (`naming/nameOf.ts`, `pieceNames(doc)`), worked out when shown and never stored: up to
   the nearest stored name, a step for each piece on the way (`123 Main St › garage`, `400 block of Main St, odd

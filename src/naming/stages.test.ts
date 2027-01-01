@@ -4,6 +4,7 @@ import { walk } from '../doc/tree.js';
 import type { RegionNode } from '../doc/types.js';
 import { generate } from '../pipeline/generate.js';
 import { STAGES } from '../stages/index.js';
+import { together } from '../stages/blocks/together.js';
 
 const through = (stageId: string, site: { stems?: string[]; familiarity?: number } = {}, seed = 1) => {
   const base = createCityDoc({ name: 'n', seed, now: 'n', id: 'o', stages: STAGES });
@@ -114,7 +115,7 @@ describe('street names (seed 1, 10 km)', () => {
 });
 
 describe('place names (seed 5, 10 km)', () => {
-  const tree = through('lots', {}, 5), sub = (id: string) => id.split('/').slice(0, -2).join('/');
+  const tree = through('lots', {}, 5);
   const named = nodes(tree, x => x.kind === 'lot' && typeof x.attrs.placeName === 'string');
   it('names every park, school and wood its sub-districts set aside, and no farmland', () => {
     const aside = new Set(nodes(tree, x => x.kind === 'block' && !!x.data?.aside && x.data.aside.zone !== 'AG' && x.data.aside.zone === x.attrs['block.zone']).map(b => b.id)), lots = nodes(tree, x => x.kind === 'lot' && aside.has(x.id.split('/').slice(0, -1).join('/')));
@@ -122,9 +123,12 @@ describe('place names (seed 5, 10 km)', () => {
     expect(lots.filter(l => typeof l.attrs.placeName !== 'string').map(l => l.attrs['lot.use'])).toEqual([]);
     expect(named.some(l => ['field', 'pasture', 'orchard', 'farmhouse'].includes(String(l.attrs['lot.use'])))).toBe(false);
   });
-  it('gives no two places one name, but for one sub-district’s open land', () => {
+  it('gives no two places one name, but for open land across a street', () => {
+    const bySub = new Map<string, RegionNode[]>();
+    for (const b of nodes(tree, x => x.kind === 'block' && x.data?.aside?.zone === 'OS')) { const k = b.id.split('/').slice(0, -1).join('/'); bySub.set(k, [...(bySub.get(k) ?? []), b]); }
+    const place = new Map([...bySub.values()].flatMap(bs => [...together(bs.map(b => ({ id: b.id, fp: b.geometry.footprint })))]));
     const where = new Map<string, Set<string>>();
-    for (const l of named) { const k = String(l.attrs.placeName); where.set(k, (where.get(k) ?? new Set()).add(['woods', 'meadow', 'shore'].includes(String(l.attrs['lot.use'])) ? sub(l.id) : l.id)); }
+    for (const l of named) { const k = String(l.attrs.placeName); where.set(k, (where.get(k) ?? new Set()).add(['woods', 'meadow', 'shore'].includes(String(l.attrs['lot.use'])) ? place.get(l.id.split('/').slice(0, -1).join('/')) ?? l.id : l.id)); }
     expect([...where].filter(([, s]) => s.size > 1).map(([k]) => k)).toEqual([]);
   });
 });

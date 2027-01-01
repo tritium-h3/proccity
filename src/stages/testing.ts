@@ -94,3 +94,12 @@ export const LARGE_SCALE = {
   districts: { 'region.district-size': 1800 },
   arterials: { 'district.gateway-spacing': 2000, 'district.usable-width': 300, 'district.curve-radius': 150 },
 };
+
+declare const process: { cpuUsage(since?: { user: number; system: number }): { user: number; system: number } };
+/** ms of processor time `f` takes: time on the clock also counts waiting for the other files' tests. */
+export function cpuMs(f: () => void): number {
+  const from = process.cpuUsage();
+  f();
+  const { user, system } = process.cpuUsage(from);
+  return (user + system) / 1000;
+}
