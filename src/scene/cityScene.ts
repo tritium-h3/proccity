@@ -12,7 +12,8 @@ import type { Point2, RegionNode } from '../doc/types.js';
 import { Cascade } from './cascade/cascade.js';
 import { sharpWindow, type SharpView } from './cascade/sharp.js';
 import { FlyControls } from './controls/fly.js';
-import { rayGround, type Vec3 } from './controls/maths.js';
+import { Show, type Showing } from './show.js';
+import { rayGround, type GroundAt, type Vec3 } from './controls/maths.js';
 import { MapControls } from './controls/map.js';
 import { headingAlong, WalkControls } from './controls/walk.js';
 import { RoadNetwork, roadFootprints } from './walk/network.js';
@@ -57,6 +58,13 @@ export interface CityScene {
   frame(p: Aim | null): void;
   /** outlines a piece as if the cursor were on it, or none */
   hover(id: string | null): void;
+  /** plays a view of the tour, fading from the one before, or (null) ends it: the camera goes back to where it was, unless it's to `stay` */
+  show(s: Showing | null, stay?: boolean): void;
+  pauseShow(paused: boolean): void;
+  /** where the next view will be seen from, so what's near is made before it shows */
+  showNext(at: Vec3 | null): void;
+  /** the ground (bridges and water too) as drawn, and what the camera takes in; null before there's a city */
+  sight(): { ground: GroundAt; lens: Lens } | null;
   /** the piece under the cursor, as it changes, and where the cursor is in the view, and the view's width; null for none */
   onHover(fn: (at: { id: string; x: number; y: number; width: number } | null) => void): void;
   /** the camera has moved, and come to rest */
@@ -206,6 +214,7 @@ export function createCityScene(container: HTMLElement): CityScene {
   function updateShadowBox() {
     let at: [number, number, number] | null = null, dist = Infinity;
     if (mode === 'walk' && !picking) { at = [walker.pos[0], walkCam.position.y - 1.7, walker.pos[1]]; dist = 100; }
+    else if (show.now?.low) { const p = flyCam.position; at = [p.x - 60 * Math.sin(fly.yaw), p.y - 3, p.z - 60 * Math.cos(fly.yaw)]; dist = 120; }
     else {
       const hit = fly.focus();
       if (hit) { at = [hit[0], hit[1], hit[2]]; const o = flyCam.position; dist = Math.hypot(hit[0] - o.x, hit[1] - o.y, hit[2] - o.z); }
@@ -334,6 +343,7 @@ export function createCityScene(container: HTMLElement): CityScene {
 
   function cameraNow(): { point: ViewPoint; span: number } | null {
     if (!siteSize) return null;
+    if (show.now) return shownFrom; // (the tour is nowhere the user has gone)
     if (going) return going.to; // (where it's about to be)
     if (mode === 'walk' && !picking) return { point: { mode: 'walk', at: [...walker.pos, walker.yaw, walker.pitch] }, span: 100 };
     if (mode === 'map' || picking === 'map') return { point: { mode: 'map', at: [map.center.x, map.center.y, map.width] }, span: map.width };
@@ -341,7 +351,9 @@ export function createCityScene(container: HTMLElement): CityScene {
     return { point: { mode: 'fly', at: [p.x, p.y, p.z, fly.yaw, fly.pitch] }, span: f ? Math.hypot(f[0] - p.x, f[1] - p.y, f[2] - p.z) : Math.max(20, fly.height()) };
   }
   const flown = ({ at, yaw, pitch }: Pose): ViewPoint => ({ mode: 'fly', at: [...at, yaw, pitch] });
-  function lookFrom({ mode: to, at }: ViewPoint, glides = false) {
+  function lookFrom(p: ViewPoint, glides = false) {
+    const { mode: to, at } = p;
+    if (show.now) { shownFrom = { point: p, span: 1 }; return; } // (once the tour is over)
     stay();
     const moves = glides && to === mode;
     setMode(to);
@@ -385,6 +397,25 @@ export function createCityScene(container: HTMLElement): CityScene {
     if (t >= 1) going = null;
   }
 
+  // The tour: the camera is the show's, and what's selected isn't outlined.
+  const show = new Show(dom), tourFog = new THREE.Fog(HORIZON, 4000, 15000);
+  let shownFrom: { point: ViewPoint; span: number } | null = null, showsNext: THREE.Vector3 | null = null;
+  function play(s: Showing | null, stays = false) {
+    if (s) {
+      if (!show.now) { stay(); shownFrom = cameraNow(); setMode('fly'); modeFn?.('fly'); unhover(); fly.enabled = false; scene.backgroundNode = skyNode; }
+      showsNext = null;
+      show.play(s);
+    } else if (show.now) {
+      show.stop();
+      fly.enabled = true;
+      scene.backgroundNode = null; scene.fog = fog; showsNext = null;
+      if (!stays && shownFrom) lookFrom(shownFrom.point);
+    }
+    const quiet = !!show.now;
+    if (selection) selection.visible = !quiet;
+    if (partLines) partLines.visible = !quiet;
+  }
+
   const subjectAt = (p: Aim): Subject | null => {
     const ground = built?.floorAt;
     if (!view || !ground) return null;
@@ -410,7 +441,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     }
     const up = Math.tan((flyCam.fov * Math.PI) / 360), lens: Lens = { up, side: up * aspect }, ground = built!.floorAt!;
     const but = p && 'part' in p ? ('building' in p.part ? p.part.building : null) : p?.id ?? null;
-    const solids = s.radius < CLOSE && standsIn(view) ? solidsNear(view.tree, [s.center[0], s.center[2]], 6 * s.radius + 150, but, ground) : [];
+    const solids = s.radius < CLOSE && standsIn(view) ? solidsNear(view.tree, [s.center[0], s.center[2]], 6 * s.radius + 150, new Set(but ? [but] : []), ground) : [];
     const scenery: Scenery = { solids, ground };
     if (wellFramed(s, going?.to.point.mode === 'fly' ? poseOf(going.to.point) : fly.pose(), lens, scenery)) return;
     goFly(framing(s, lens, fly.yaw, scenery, whole ? 0.85 : undefined));
@@ -569,6 +600,8 @@ export function createCityScene(container: HTMLElement): CityScene {
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       keepGoing(now);
+      const pose = show.frame(now, dt, built?.live?.ready() ?? true);
+      if (pose) { fly.take(pose); scene.fog = show.now!.low ? walkFog : tourFog; }
       updateHover(); // at most one hover raycast per frame
       const onMap = mode === 'map' || picking === 'map';
       if (mode === 'walk' && !picking) { walker.update(dt); updatePlace(); }
@@ -576,7 +609,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       else fly.update(dt);
       updateRest(now);
       updateCascade();
-      built?.live?.update(onMap ? null : (camera() as THREE.PerspectiveCamera), dom.clientHeight);
+      built?.live?.update(onMap ? null : (camera() as THREE.PerspectiveCamera), dom.clientHeight, showsNext);
       // No shadows on the map (the owner): looking straight down they only clutter it. Back in fly
       // or walk the map is redrawn, since the city may have changed meanwhile.
       const shadows = !onMap && settings.shadows;
@@ -585,6 +618,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       if (shadows && performance.now() < shadowUntil) sun.shadow.needsUpdate = true;
       drawSharp();
       renderer.render(scene, camera());
+      show.drawn(now);
       if (onMap && relabel) { labels.setSources(relabel()); relabel = null; }
       labels.draw(onMap && settings.labels ? { cx: map.center.x, cz: map.center.y, gpp: map.width / (dom.clientWidth || 1), w: dom.clientWidth, h: dom.clientHeight } : null);
     });
@@ -609,6 +643,13 @@ export function createCityScene(container: HTMLElement): CityScene {
     frame,
     onHover(fn) { hoverFn = fn; },
     hover: hoverOn,
+    show: play,
+    pauseShow(p) { show.paused = p; },
+    showNext(at) { showsNext = at && new THREE.Vector3(...at); },
+    sight() {
+      const ground = built?.floorAt, up = Math.tan((flyCam.fov * Math.PI) / 360);
+      return ground ? { ground, lens: { up, side: (up * (dom.clientWidth || 1)) / (dom.clientHeight || 1) } } : null;
+    },
     onRest(fn) { restFn = fn; },
     onPick(fn) { pickFn = fn; },
     onModeChange(fn) { modeFn = fn; },
@@ -633,6 +674,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       clearOutline(selection);
       clearOutline(hover);
       clearOutline(partLines);
+      show.dispose();
       renderer.dispose();
       dom.remove();
     },

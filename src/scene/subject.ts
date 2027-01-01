@@ -22,16 +22,16 @@ const boxOf = (n: RegionNode): Box => {
 };
 const height = (b: RegionNode) => Number(b.attrs.height ?? 6);
 /** A building as it stands: its ground floor at the highest ground under it. */
-const solidOf = (b: RegionNode, ground: GroundAt): Solid[] => b.geometry.footprint.flatMap(([ring]) => {
+export const solidOf = (b: RegionNode, ground: GroundAt): Solid[] => b.geometry.footprint.flatMap(([ring]) => {
   if (!ring?.length) return [];
   const under = ring.map(([x, z]) => ground(x, z));
   return [{ ring, low: Math.min(...under), high: Math.max(...under) + height(b) }];
 });
 
-/** The buildings with their box within a circle, less those in `but`. */
-export function solidsNear(tree: RegionNode, [x, z]: Point2, r: number, but: string | null, ground: GroundAt): Solid[] {
+/** The buildings with their box within a circle, less those among `but`, and in them. */
+export function solidsNear(tree: RegionNode, [x, z]: Point2, r: number, but: ReadonlySet<string>, ground: GroundAt): Solid[] {
   const out: Solid[] = [], visit = (n: RegionNode) => {
-    if (n.id === but) return;
+    if (but.has(n.id)) return;
     if (n !== tree) { const b = boxOf(n); if (b.x0 > x + r || b.x1 < x - r || b.z0 > z + r || b.z1 < z - r) return; }
     if (n.kind === 'building') out.push(...solidOf(n, ground)); else n.children.forEach(visit);
   };

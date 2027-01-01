@@ -3,6 +3,7 @@
 
 export interface Settings {
   frame: boolean; glide: boolean; turnSpeed: number; moveSpeed: number;
+  tourSeconds: number; captions: boolean; tourMoves: boolean;
   sharpness: number; shadows: boolean; labels: boolean;
   /** 0: as many as the computer has room for */
   workers: number;
@@ -14,12 +15,15 @@ export type Setting = { group: string; label: string; help?: string } & (
   | { key: Of<number>; type: 'number'; min: number; max: number; step: number; unit: string }
   | { key: Of<number>; type: 'choice'; options: { value: number; label: string }[] });
 
-export const DEFAULTS: Settings = { frame: true, glide: true, turnSpeed: 1, moveSpeed: 1, sharpness: 1.5, shadows: true, labels: true, workers: 0 };
+export const DEFAULTS: Settings = { frame: true, glide: true, turnSpeed: 1, moveSpeed: 1, tourSeconds: 10, captions: true, tourMoves: true, sharpness: 1.5, shadows: true, labels: true, workers: 0 };
 export const SETTINGS: Setting[] = [
   { key: 'frame', group: 'Camera', label: 'Go to what’s selected', type: 'boolean' },
   { key: 'glide', group: 'Camera', label: 'Glide there', help: 'Otherwise the view changes at once. It never glides if your system asks for reduced motion.', type: 'boolean' },
   { key: 'turnSpeed', group: 'Camera', label: 'Turning speed', help: 'Of right drag, and of looking around while walking', type: 'number', min: 0.25, max: 3, step: 0.25, unit: '×' },
   { key: 'moveSpeed', group: 'Camera', label: 'Flying speed', help: 'Of W A S D and Q E', type: 'number', min: 0.25, max: 4, step: 0.25, unit: '×' },
+  { key: 'tourSeconds', group: 'Tour', label: 'Each view lasts', type: 'number', min: 5, max: 30, step: 1, unit: ' s' },
+  { key: 'captions', group: 'Tour', label: 'Captions', type: 'boolean' },
+  { key: 'tourMoves', group: 'Tour', label: 'Slow movement', type: 'boolean' },
   { key: 'sharpness', group: 'Drawing', label: 'Sharpness', help: 'Lower is faster. Above Normal only shows on a high-density screen.', type: 'choice', options: [{ value: 0.75, label: 'Coarse' }, { value: 1, label: 'Normal' }, { value: 1.5, label: 'Fine' }, { value: 2, label: 'Finest' }] },
   { key: 'shadows', group: 'Drawing', label: 'Shadows', type: 'boolean' },
   { key: 'labels', group: 'Drawing', label: 'Names on the map', type: 'boolean' },

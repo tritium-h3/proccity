@@ -161,12 +161,12 @@ export class BuildingDetail {
   get pickables(): PickableMesh[] { return this.chunks.flatMap(c => (c.box ? [c.box] : [])); }
 
   /** Each frame: what each chunk should show from this camera (null: the map, boxes everywhere). */
-  update(camera: THREE.PerspectiveCamera | null, viewportHeight: number) {
+  update(camera: THREE.PerspectiveCamera | null, viewportHeight: number, next: THREE.Vector3 | null = null) {
     if (this.disposed) return;
     const focal = camera ? viewportHeight / (2 * Math.tan((camera.fov * Math.PI) / 360)) : 0;
     for (const c of this.chunks) {
       if (!camera || !c.items.length) { c.want = 'box'; c.near = Infinity; continue; }
-      const d = Math.max(1, camera.position.distanceTo(c.center) - c.radius), px = (10 * focal) / d;
+      const d = Math.max(1, Math.min(camera.position.distanceTo(c.center), next?.distanceTo(c.center) ?? Infinity) - c.radius), px = (10 * focal) / d;
       const hold = (l: Level) => (c.shown === l || c.pending?.level === l ? HOLD : 1);
       c.want = px > FULL_PX * hold('full') ? 'full' : px > COARSE_PX * hold('coarse') ? 'coarse' : 'box';
       c.near = d;
@@ -223,6 +223,8 @@ export class BuildingDetail {
     c.stale = false;
     if (c.box) c.box.mesh.visible = level === 'box';
   }
+
+  ready(): boolean { return this.chunks.every(c => c.want === c.shown && !c.stale); }
 
   /** Triangles drawn in detail now, and chunks by level: for the panel and for tuning. */
   stats() {

@@ -28,7 +28,8 @@ const render = (nodes: RegionNode[], ctx: RenderContext, furnished: boolean): Re
   if (things) out.object.add(things.group);
   out.raisedAt = (x, z) => curbs.at(x, z);
   out.live = {
-    update(camera, tall) { for (const l of all) l.update(camera, tall); },
+    update(camera, tall, next) { for (const l of all) l.update(camera, tall, next); },
+    ready: () => all.every(l => l.ready()),
     get onChange() { return all[0].onChange; }, set onChange(f) { all[0].onChange = f; if (things) things.onChange = f; },
     dispose() { for (const l of all) l.dispose(); },
   };

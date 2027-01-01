@@ -109,6 +109,13 @@ frequencies all follow the site size. **No hover work runs while a mouse button 
 and the hover outline is rebuilt only when the hovered region changes. Rebuilding it every
 frame of a drag made moving the camera crawl at 30 km.
 
+## The tour
+
+`show.ts` plays the views `src/tour/` chooses. The next fades in over a picture of the last frame (drawing two views at once would take two of
+everything), once `Live.ready()` says what's near its camera has been made, or after 4 s. Buildings near where the next view begins are made
+beforehand (`showNext`). While it plays, the camera is the show's: `cameraNow` goes on giving where the user was, so the address doesn't
+change, and leaving goes back there unless the tour was stopped to `stay`.
+
 ## Three.js notes
 
 - **Import from `three/webgpu`, not `three`.** `WebGPURenderer` uses WebGPU where available

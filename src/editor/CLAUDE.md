@@ -2,7 +2,7 @@
 
 **`editor/`:** `history.ts` (undo/redo of what's decided; `rework` says what
 a change makes again) and `useCityEditor.ts` (all editor state and actions).
-Components: Toolbar (with StageStrip, the stages), Tree (left), Inspector (right; CityValues for the whole city), HoverName, Toasts, SettingsDialog.
+Components: Toolbar (with StageStrip, the stages), Tree (left), Inspector (right; CityValues for the whole city), HoverName, Toasts, SettingsDialog, Tour (which has the window to itself and takes the keys, `src/tour/`).
 **A setting is the editor's, a parameter the city's** (`storage/settings.ts`: the list, which the dialog draws, its defaults, and what's kept in this
 browser). Settings aren't undone. One is added when something needs it. A new key goes in `KEYS` (`keys.ts`), which the dialog lists.
 **The tree** (`treeRows.ts` is its pure model, `Tree.tsx` draws it): the way down to what's selected, open, with its neighbors at each level, and
@@ -27,7 +27,7 @@ names and stored values, each listed once where it's set** (the owner, 2026-12-2
 Set here, Set above (all that each place above holds, `allAbove`; `there`: this piece can't hold it; its pencil changes it on the nearest that can, `holderOf`, or, ticked, where it was set, `setWhere`), what's inside, and what isn't set, folded by level. A building shows its levels
 as the grammar has them (`levelsIn`, `rowsByLevel`), wrappers like `body` included, whose values are held on the
 building; levels with nothing set are only in the tree. **The whole city** is a piece like any other, and what's inspected when nothing is selected: its variables (the parameters, and the site's size,
-seed and names) are listed by the stage that reads them, the one shown first and open, and stay in place when set, marked (`CityValues`). A variable's details open with its **information box** (`about.ts`: what it means, its level, what it can be, where it's set, who reads it), all from the catalog, in code, never in the JSON;
+seed and names) are listed by the stage that reads them, the one shown first and open, and stay in place when set, marked (`CityValues`), under a few places Worth a look (`src/tour/worth.ts`; what gave up is known only since the city was opened). A variable's details open with its **information box** (`about.ts`: what it means, its level, what it can be, where it's set, who reads it), all from the catalog, in code, never in the JSON;
 a new decision needs its `help`, a new level its line in `LEVEL_IS`. Options come from `stages/options.ts` for city pieces, a derivation's candidates for lots and
 buildings; **Override** opens a control to what's above it. Pieces are outlined in the view (`setPart`). `declare` is the one action: a new value clears
 the user's own below it that it newly goes against, with an offer to keep them (`newlyConflicting`). `tell.ts`

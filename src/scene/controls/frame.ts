@@ -32,7 +32,7 @@ export function axesOf(yaw: number, pitch: number): { right: Vec3; up: Vec3; ahe
   const s = Math.sin(yaw), c = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
   return { right: [c, 0, -s], up: [s * sp, cp, c * sp], ahead: [-s * cp, sp, -c * cp] };
 }
-const along = (a: Vec3, d: Vec3, t: number): Vec3 => [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t];
+export const along = (a: Vec3, d: Vec3, t: number): Vec3 => [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t];
 
 export function subjectOf(points: Vec3[], facing?: number): Subject {
   const mid = (k: number) => { let lo = Infinity, hi = -Infinity; for (const p of points) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]); } return (lo + hi) / 2; };
@@ -41,7 +41,7 @@ export function subjectOf(points: Vec3[], facing?: number): Subject {
 }
 
 /** Whether something stands between two points. */
-function hidden(from: Vec3, to: Vec3, { solids, ground }: Scenery): boolean {
+export function hidden(from: Vec3, to: Vec3, { solids, ground }: Scenery): boolean {
   const d = less(to, from), at = (t: number) => from[1] + d[1] * t;
   for (let k = 1; k < 24; k++) { const t = (0.97 * k) / 24, p = along(from, d, t); if (ground(p[0], p[2]) > p[1] + 0.5) return true; }
   for (const { ring, low, high } of solids) {
