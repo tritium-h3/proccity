@@ -65,7 +65,7 @@ A place's name is a **form** by its use, and a **stem**: a person's surname, its
 | Utilities | Reed Park Substation, Union Water Works |
 | Woods, meadow, shore | Birch Woods, Reed Meadow, Union Shore |
 
-Farms and fields go unnamed. The city hands out the stems, so none repeats. Names show on the map and in the inspector beside the address, and are renamed like any lot's.
+Farms and fields go unnamed. The city hands out the stems, so none repeats. Blocks of open land with only a street between them, in one sub-district, are one place. Names show on the map and in the inspector beside the address, and are renamed like any lot's.
 
 ## Later
 

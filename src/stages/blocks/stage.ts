@@ -25,6 +25,7 @@ import { RoadIndex } from './roads.js';
 import { builtIn, smallestLot, ZONES, type Special, type Zone } from './rules.js';
 import { BANK, setAside, type Plot } from './aside.js';
 import { planServices, SERVICES, type Service, serviceSettings, type Place } from './services.js';
+import { together } from './together.js';
 import { areaAt, areaOf, beyond } from '../subdistricts/borders.js';
 import { pieceStream } from '../../levels/decide.js';
 import { lotScale } from '../lots/rules.js';
@@ -278,12 +279,13 @@ export const blocks: Stage = {
       if (had) had.segments.push(r.points); else counted.set(r.id, { id: r.id, name: r.name, segments: [r.points], half: r.half, rural: !!l && l.rural > 0.5 * l.all });
     }
     numberSides(superblocks.flatMap(sb => children.get(sb.id)!.flatMap(b => (b.kind === 'block' ? [b.data!.sides!] : []))), counted, center);
-    // What each place is called after: large parks first, then by id. A sub-district's open land is one place.
+    // What each place is called after: large parks first, then by id. A sub-district's open land is one place where only streets part it.
     const toCall: ToName[] = [], calls = new Map<string, RegionData[]>();
+    const openLand = new Map(superblocks.flatMap(sb => [...together(children.get(sb.id)!.filter(b => b.data?.aside?.zone === 'OS').map(b => ({ id: b.id, fp: b.geometry.footprint })))]));
     for (const sb of superblocks) for (const block of children.get(sb.id)!) {
       const aside = block.data?.aside;
       if (!aside || aside.zone === 'AG') continue;
-      const key = aside.zone === 'OS' ? sb.id : block.id, had = calls.get(key);
+      const key = openLand.get(block.id) ?? block.id, had = calls.get(key);
       if (had) { had.push(block.data!); continue; }
       calls.set(key, [block.data!]);
       const roads = (block.data!.sides ?? []).flatMap(d => d.street ?? []), district = attr(sb, 'districtName');
