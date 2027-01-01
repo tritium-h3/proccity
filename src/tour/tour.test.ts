@@ -12,6 +12,7 @@ import { groundHeightAt } from '../scene/view.js';
 import { STAGES } from '../stages/index.js';
 import { Director, run, type Chosen } from './director.js';
 import { factsOf, type City } from './facts.js';
+import { junctions } from './finders.js';
 import { isInside } from './moves.js';
 import { worthALook } from './worth.js';
 
@@ -58,6 +59,10 @@ describe.each([2, 7])('the tour of city %i', seed => {
       const named = / in (?!the city)([^,]+)/.exec(line)?.[1];
       if (named && kind !== 'junction') expect(nodes.some(d => d.kind === 'district' && c.names.of(d.id) === named && (on.id.startsWith(`${d.id}/`) || kind === 'street' || kind === 'homes')), line).toBe(true);
     }
+  });
+
+  it('says an angle only of roads that leave one place', () => {
+    for (const v of junctions(c)) { const at = / only (\d+)° apart/.exec(v.line)?.[1]; if (at) expect(Number(at), v.title).toBeGreaterThan(8); }
   });
 
   it('has places worth a look at every stage', () => {

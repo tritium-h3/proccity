@@ -213,6 +213,7 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
   const byOwner = new Map<string, Divided>();
   const stats: Record<string, number> = { rejectedEnds: 0, rejectedSplit: 0, rejectedSize: 0, collectorsSkipped: 0, rejectedCheck: 0, rejectedThin: 0, rejectedSquare: 0, rejectedAngle: 0, edgeRuns: 0, edgeRunM: 0, openEnds: 0, junctionsClose: 0, continued: 0, localOnArterial: 0, crossroads: 0 };
   let routes = 0;
+  const turns: Point2[] = []; // where the streets cut so far turn from the square stubs they end in
   const mark = items[0]?.owner ?? '';
   const outOf = (owner: string) => {
     let o = byOwner.get(owner);
@@ -281,6 +282,8 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
         const stubbed = fixed && (i === 0 ? fixed : fixed.reverse());
         if (stubbed && gradeCost(stubbed, ctx) !== Infinity) line = stubbed;
       }
+      // Two from the same junction, on the same side of it, would share a stub: two streets on the same ground.
+      if (stubsOf(line).some(p => turns.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < w / 2))) { stats.rejectedAngle++; continue; }
       { const why = badLine(line, ctx); if (why) { stats.rejectedCheck++; stats[`rejected_${why}`] = (stats[`rejected_${why}`] ?? 0) + 1; continue; } }
       const cost = run + gradeCost(line, ctx);
       if (top && cost >= top.run) continue;
@@ -334,6 +337,7 @@ export function divideAll(items: Item[]): { byOwner: Map<string, Divided>; stats
     });
     o.streets.push({ points: b.points, category, width: w, route });
     o.strips.push(split[0]);
+    turns.push(...stubsOf(line));
     ctx.roads.add({ points: line, category, half: w / 2 });
     for (const wk of walks) if (wk) { ctx.roads.add({ points: wk.path, category, half: w }); stats.edgeRuns++; stats.edgeRunM += Math.round(wk.length); }
     queue.push(enqueue({ owner: it.owner, piece: split[1], ctx }), enqueue({ owner: it.owner, piece: split[2], ctx }));
@@ -532,6 +536,8 @@ export function squareEnds(piece: MultiPolygon, line: Point2[], which: boolean[]
 }
 const MIN_ANGLE = (50 * Math.PI) / 180;
 const STUB = 25; // m
+/** Where a line turns from the stubs at its ends. */
+const stubsOf = (line: Point2[]): Point2[] => [[line[0], line[1]], [line[line.length - 1], line[line.length - 2]]].flatMap(([e, p]) => (line.length > 2 && Math.hypot(p[0] - e[0], p[1] - e[1]) <= STUB + 1 ? [p] : []));
 
 /** Re-aim the first end of a cut square to the outline: a stub `len` long along the inward normal,
  *  then on to the cut where it is half again that far from the end. */

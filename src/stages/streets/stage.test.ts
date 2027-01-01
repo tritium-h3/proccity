@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createCityDoc } from '../../doc/create.js';
 import { findById, walk } from '../../doc/tree.js';
 import type { CityDoc, Override, RegionNode, StreetSection } from '../../doc/types.js';
+import { footOn, lengthOf, pointAt } from '../../grammar/line.js';
+import { bounds } from '../../grammar/polygon.js';
 import { insideStreet, onRoute, sheetOf } from '../../editor/decisions.js';
 import { pointIn } from '../../editor/reselect.js';
 import type { Declarations } from '../../levels/types.js';
@@ -37,6 +39,15 @@ describe('the streets stage', () => {
   it('reads nothing the stages after the blocks make', () => {
     const { send } = ask(doc, { run: { ...NOTHING, site: LAST }, pieces: null }, STAGES);
     walk(send.doc.tree, n => { if (n.kind === 'block') expect(n.children).toEqual([]); });
+  });
+  it('never has one street lie along another', () => {
+    const roads = [...blocksOf(doc.tree).net.roads.values()].map(r => ({ r, b: bounds([[r.line]]) }));
+    for (const { r, b } of roads) for (const { r: o, b: c } of roads) {
+      if (o === r || o.category === 'A' || r.category === 'A' || b.minX > c.maxX + 4 || c.minX > b.maxX + 4 || b.minZ > c.maxZ + 4 || c.minZ > b.maxZ + 4) continue;
+      let beside = 0;
+      for (let t = 2.5; t < lengthOf(r.line); t += 5) if (footOn(o.line, pointAt(r.line, t)).d < 4) beside += 5;
+      expect(beside, `${r.id} on ${o.id}`).toBeLessThanOrEqual(20);
+    }
   });
   it('gives every road one cross-section that fills it', () => {
     const seen = sections(doc).flatMap(s => s.roads);
