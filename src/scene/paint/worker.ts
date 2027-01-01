@@ -34,6 +34,6 @@ self.onmessage = (e: MessageEvent<PaintRequest>) => {
   }
   const { minX, minZ, size } = msg.place;
   const pixels = index.paint(minX, minZ, size, msg.px, msg.ss);
-  const reply: PaintReply = { type: 'paint', view, level: msg.level, place: msg.place, pixels, ms: performance.now() - t0 };
+  const reply: PaintReply = { type: 'paint', view, level: msg.level, place: msg.place, pixels, ms: performance.now() - t0, ...(msg.ahead === undefined ? {} : { ahead: msg.ahead }) };
   (self as unknown as Worker).postMessage(reply, [pixels.buffer]);
 };

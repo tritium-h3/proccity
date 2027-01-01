@@ -10,7 +10,8 @@ import type { RegionNode } from '../../doc/types.js';
 import { GLASS, TRIM } from '../../levels/palette.js';
 import type { Detail } from '../../levels/types.js';
 import { same } from '../../doc/same.js';
-import type { PickableMesh } from '../renderers/index.js';
+import type { Pose } from '../controls/frame.js';
+import { UNKNOWN, type Ahead, type PickableMesh } from '../renderers/index.js';
 import type { Bands } from '../renderers/layout.js';
 import type { Built, BuildItem, FenceItem } from './build.js';
 import type { BuildRequest } from './worker.js';
@@ -22,6 +23,8 @@ export const CHUNK = 200;
 const FULL_PX = 55, COARSE_PX = 5, HOLD = 0.8;
 /** at most this many chunks drawn in detail at once (the farthest go back to boxes) */
 const MAX_DETAILED = 120;
+/** bytes of chunks made in detail that are kept though they aren't shown */
+const KEEP = 160e6;
 
 /** How a building is drawn: its description, for detail (null: it's only ever a box), and its box's colors (none for a fence: it's too
  *  small to see from there). */
@@ -38,15 +41,17 @@ export interface Chunk {
   items: (BuildItem | FenceItem)[];
   box: PickableMesh | null;
   shown: Level;
-  /** its buildings changed since what's shown was derived */
-  stale: boolean;
-  meshes: THREE.Mesh[];
-  /** the job building it, and at which level */
-  pending: { job: number; level: Detail } | null;
-  /** the level wanted this frame, and how near (for the queue) */
+  /** what's been made of it, shown or not */
+  made: Map<Detail, Made>;
+  /** the jobs making it */
+  pending: Map<Detail, number>;
+  /** the level wanted this frame */
   want: Level;
-  near: number;
 }
+/** `used`: the last frame it was wanted; `stale`: its buildings have changed since. */
+interface Made { meshes: THREE.Mesh[]; bytes: number; used: number; stale: boolean }
+interface Wanted { c: Chunk; level: Detail; near: number }
+const isMade = (c: Chunk, level: Detail) => c.made.get(level)?.stale === false;
 
 // One pool for the page: workers start once (each loads the grammar), and jobs carry a number so a
 // reply for a view since replaced is dropped.
@@ -55,7 +60,7 @@ let nextJob = 1;
 const owners = new Map<number, (b: Built) => void>();
 function workers() {
   if (!pool) {
-    const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 2));
+    const n = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 2));
     pool = Array.from({ length: n }, () => {
       const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
       const w = { worker, busy: false };
@@ -108,6 +113,10 @@ export class BuildingDetail {
     facade: facadeMaterial(),
   };
   private disposed = false;
+  private frame = 0;
+  /** px a 1 m thing takes at 1 m */
+  private focal = 0;
+  private views = new WeakMap<Pose[], Wanted[]>();
   /** called when what's drawn changes (the shadow map is redrawn) */
   onChange: (() => void) | null = null;
 
@@ -134,7 +143,7 @@ export class BuildingDetail {
     }
     const has = new Set(this.chunks.map(c => c.key));
     for (const key of byKey.keys()) if (!has.has(key))
-      this.chunks.push({ key, buildings: [], center: new THREE.Vector3(), radius: 0, items: [], box: null, shown: 'box', stale: false, meshes: [], pending: null, want: 'box', near: Infinity });
+      this.chunks.push({ key, buildings: [], center: new THREE.Vector3(), radius: 0, items: [], box: null, shown: 'box', made: new Map(), pending: new Map(), want: 'box' });
     let changed = false;
     for (const c of this.chunks) {
       const more = byKey.get(c.key) ?? [], stay = gone.size ? c.buildings.filter(s => !gone.has(s.building.id) || kept.has(s.building.id)) : c.buildings;
@@ -151,52 +160,71 @@ export class BuildingDetail {
       c.radius = sphere.radius;
       if (c.box) { this.group.add(c.box.mesh); c.box.mesh.visible = c.shown === 'box'; }
       // a job under way is building what it was
-      if (c.pending) { owners.delete(c.pending.job); c.pending = null; }
-      c.stale = c.shown !== 'box';
+      for (const job of c.pending.values()) owners.delete(job);
+      c.pending.clear();
+      for (const [level, m] of c.made) if (level === c.shown) m.stale = true; else this.drop(c, level, m);
     }
-    if (changed) this.onChange?.();
+    if (changed) { this.views = new WeakMap(); this.onChange?.(); }
   }
 
   /** The chunks' box meshes, for picking (a hidden one still picks its building). */
   get pickables(): PickableMesh[] { return this.chunks.flatMap(c => (c.box ? [c.box] : [])); }
 
-  /** Each frame: what each chunk should show from this camera (null: the map, boxes everywhere). */
-  update(camera: THREE.PerspectiveCamera | null, viewportHeight: number, next: THREE.Vector3 | null = null) {
-    if (this.disposed) return;
-    const focal = camera ? viewportHeight / (2 * Math.tan((camera.fov * Math.PI) / 360)) : 0;
+  /** What each chunk in detail should show from these places, the nearest first. */
+  private wanted(from: readonly THREE.Vector3[], holds = false): Wanted[] {
+    const out: Wanted[] = [];
     for (const c of this.chunks) {
-      if (!camera || !c.items.length) { c.want = 'box'; c.near = Infinity; continue; }
-      const d = Math.max(1, Math.min(camera.position.distanceTo(c.center), next?.distanceTo(c.center) ?? Infinity) - c.radius), px = (10 * focal) / d;
-      const hold = (l: Level) => (c.shown === l || c.pending?.level === l ? HOLD : 1);
-      c.want = px > FULL_PX * hold('full') ? 'full' : px > COARSE_PX * hold('coarse') ? 'coarse' : 'box';
-      c.near = d;
+      if (!c.items.length) continue;
+      const near = Math.max(1, Math.min(...from.map(p => p.distanceTo(c.center))) - c.radius), px = (10 * this.focal) / near;
+      const hold = (l: Level) => (holds && c.shown === l ? HOLD : 1);
+      if (px > COARSE_PX * hold('coarse')) out.push({ c, near, level: px > FULL_PX * hold('full') ? 'full' : 'coarse' });
     }
-    // the nearest few in detail
-    const detailed = this.chunks.filter(c => c.want !== 'box').sort((a, b) => a.near - b.near);
-    for (const c of detailed.slice(MAX_DETAILED)) c.want = 'box';
+    return out.sort((a, b) => a.near - b.near).slice(0, MAX_DETAILED);
+  }
+  /** The same for a view that's known, which is always the same. */
+  private of(view: Pose[]): Wanted[] {
+    let w = this.views.get(view);
+    if (!w) this.views.set(view, w = this.wanted(view.map(p => new THREE.Vector3(...p.at))));
+    return w;
+  }
+
+  /** Each frame: what each chunk should show from this camera (null: the map, boxes everywhere), and what's to be made for where it's going. */
+  update(camera: THREE.PerspectiveCamera | null, viewportHeight: number, ahead: Ahead = UNKNOWN) {
+    if (this.disposed) return;
+    const focal = camera ? viewportHeight / (2 * Math.tan((camera.fov * Math.PI) / 360)) : this.focal;
+    if (focal !== this.focal) { this.focal = focal; this.views = new WeakMap(); }
+    this.frame++;
+    const now = !camera ? [] : ahead.now.length ? this.of(ahead.now) : this.wanted([camera.position], true), next = ahead.next.map(v => this.of(v));
+    for (const c of this.chunks) c.want = 'box';
+    for (const w of now) w.c.want = w.level;
     let changed = false;
-    for (const c of this.chunks) if (c.want === 'box' && c.shown !== 'box') { this.show(c, 'box', []); changed = true; }
+    for (const c of this.chunks) if (c.want !== c.shown && (c.want === 'box' || c.made.has(c.want))) { this.show(c, c.want); changed = true; }
     if (changed) this.onChange?.();
-    // queue: nearest first, to idle workers
-    const pool = detailed.length ? workers() : [];
-    for (const c of detailed) {
-      if (c.want === 'box' || (c.want === c.shown && !c.stale) || c.pending?.level === c.want) continue;
-      const free = pool.find(w => !w.busy);
-      if (!free) break;
-      const job = nextJob++, level = c.want;
-      c.pending = { job, level };
-      free.busy = true;
-      owners.set(job, built => this.receive(c, job, level, built));
-      const msg: BuildRequest = { job, items: c.items, detail: level };
-      free.worker.postMessage(msg);
-    }
+    for (const { c, level } of [now, ...next].flat()) { const m = c.made.get(level); if (m) m.used = this.frame; }
+    // Nearest first, to idle workers; what's ahead leaves one free, so what's near now never waits for it.
+    const pool = now.length || next.length ? workers() : [];
+    const ask = (list: Wanted[], spare: number) => {
+      for (const { c, level } of list) {
+        if (isMade(c, level) || c.pending.has(level)) continue;
+        const free = pool.filter(w => !w.busy);
+        if (free.length <= spare) return;
+        const job = nextJob++;
+        c.pending.set(level, job);
+        free[0].busy = true;
+        owners.set(job, built => this.receive(c, job, level, built));
+        const msg: BuildRequest = { job, items: c.items, detail: level };
+        free[0].worker.postMessage(msg);
+      }
+    };
+    ask(now, 0);
+    for (const l of next) ask(l, pool.length > 1 ? 1 : 0);
   }
 
   private receive(c: Chunk, job: number, level: Detail, built: Built) {
-    if (this.disposed || c.pending?.job !== job) return;
-    c.pending = null;
-    if (c.want !== level) return;
+    if (this.disposed || c.pending.get(level) !== job) return;
+    c.pending.delete(level);
     const meshes: THREE.Mesh[] = [];
+    let bytes = 0;
     const mesh = (positions: Float32Array, colors: Float32Array, material: THREE.Material, extra: Record<string, Float32Array> = {}) => {
       if (!positions.length) return;
       const g = new THREE.BufferGeometry();
@@ -204,6 +232,7 @@ export class BuildingDetail {
       g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       for (const [name, data] of Object.entries(extra)) g.setAttribute(name, new THREE.BufferAttribute(data, 4));
       g.computeVertexNormals();
+      bytes += Object.values(g.attributes).reduce((t, a) => t + a.array.byteLength, 0);
       const m = new THREE.Mesh(g, material);
       m.castShadow = true; m.receiveShadow = true;
       meshes.push(m);
@@ -211,31 +240,41 @@ export class BuildingDetail {
     mesh(built.solid.positions, built.solid.colors, this.materials.solid);
     mesh(built.glass.positions, built.glass.colors, this.materials.glass);
     mesh(built.facade.positions, built.facade.colors, this.materials.facade, { facadeA: built.facade.a, facadeB: built.facade.b });
-    this.show(c, level, meshes);
-    this.onChange?.();
+    const shows = c.shown === level, was = c.made.get(level);
+    if (was) this.drop(c, level, was);
+    c.made.set(level, { meshes, bytes, used: this.frame, stale: false });
+    if (shows || c.want === level) { this.show(c, level); this.onChange?.(); }
+    this.forget();
   }
 
-  private show(c: Chunk, level: Level, meshes: THREE.Mesh[]) {
-    for (const m of c.meshes) { this.group.remove(m); m.geometry.dispose(); }
-    c.meshes = meshes;
-    for (const m of meshes) this.group.add(m);
+  private show(c: Chunk, level: Level) {
+    for (const [l, m] of c.made) for (const x of m.meshes) if (l === level) this.group.add(x); else this.group.remove(x);
     c.shown = level;
-    c.stale = false;
     if (c.box) c.box.mesh.visible = level === 'box';
   }
+  private drop(c: Chunk, level: Detail, m: Made) {
+    for (const x of m.meshes) { this.group.remove(x); x.geometry.dispose(); }
+    c.made.delete(level);
+  }
+  /** What isn't wanted now or soon is kept a while, for going back; the longest unused goes first. */
+  private forget() {
+    const idle = this.chunks.flatMap(c => [...c.made].filter(([l, m]) => l !== c.shown && m.used < this.frame).map(([level, m]) => ({ c, level, m }))).sort((a, b) => b.m.used - a.m.used);
+    let bytes = 0;
+    for (const { c, level, m } of idle) if ((bytes += m.bytes) > KEEP) this.drop(c, level, m);
+  }
 
-  ready(): boolean { return this.chunks.every(c => c.want === c.shown && !c.stale); }
+  ready(from: Pose[]): boolean { return this.of(from).every(({ c, level }) => isMade(c, level)); }
 
   /** Triangles drawn in detail now, and chunks by level: for the panel and for tuning. */
   stats() {
     const out = { box: 0, coarse: 0, full: 0, triangles: 0 };
-    for (const c of this.chunks) { out[c.shown]++; for (const m of c.meshes) out.triangles += m.geometry.getAttribute('position').count / 3; }
+    for (const c of this.chunks) { out[c.shown]++; if (c.shown !== 'box') for (const m of c.made.get(c.shown)!.meshes) out.triangles += m.geometry.getAttribute('position').count / 3; }
     return out;
   }
 
   dispose() {
     this.disposed = true;
-    for (const c of this.chunks) { c.meshes.forEach(m => m.geometry.dispose()); if (c.pending) owners.delete(c.pending.job); }
+    for (const c of this.chunks) { for (const m of c.made.values()) m.meshes.forEach(x => x.geometry.dispose()); for (const job of c.pending.values()) owners.delete(job); }
     Object.values(this.materials).forEach(m => m.dispose());
   }
 }

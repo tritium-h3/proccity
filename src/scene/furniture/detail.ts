@@ -7,7 +7,8 @@ import type { BlockSide } from '../../stages/furniture/sides.js';
 import type { Placer, Standing, Wire } from '../../stages/furniture/place.js';
 import { pointAt } from '../../grammar/line.js';
 import type { Junction } from '../../stages/streets/network.js';
-import type { Live } from '../renderers/index.js';
+import type { Pose } from '../controls/frame.js';
+import { UNKNOWN, type Ahead, type Live } from '../renderers/index.js';
 import type { GroundIndex } from '../streets/drape.js';
 import { plant, type Ground } from '../../stages/furniture/planting.js';
 import { bounds } from '../../grammar/polygon.js';
@@ -41,6 +42,8 @@ export class FurnitureDetail implements Live {
   private wire = new THREE.LineBasicNodeMaterial({ color: 0x2e3133, transparent: true, opacity: 0.75 });
   private at: THREE.Vector3 | null = null;
   private waiting = 0;
+  /** the view what's shown is for, where that's known */
+  private known: Pose[] | null = null;
 
   constructor(private placer: Placer, private ground: () => GroundIndex, private grounds: Ground[] = []) { this.gather(); }
 
@@ -70,26 +73,49 @@ export class FurnitureDetail implements Live {
       if (!now) this.chunks.delete(k); else if (placer || !same(was.get(k)?.grounds, now.grounds)) c.stale = true;
     }
     this.at = null;
+    this.coming = new WeakMap();
   }
 
-  ready(): boolean { return this.waiting === 0; }
+  /** The chunks near any of these places, nearest first. */
+  private near(from: readonly (readonly number[])[]): { k: string; d: number }[] {
+    const out = new Map<string, number>();
+    for (const [x, y, z] of from) {
+      const up = Math.max(0, y - (this.ground().at([x, z]) ?? 0));
+      if (up < FAR) for (let i = Math.floor((x - FAR) / CHUNK); i <= Math.floor((x + FAR) / CHUNK); i++) for (let j = Math.floor((z - FAR) / CHUNK); j <= Math.floor((z + FAR) / CHUNK); j++) {
+        const k = `${i},${j}`, d = Math.hypot(Math.max(0, i * CHUNK - x, x - (i + 1) * CHUNK), up, Math.max(0, j * CHUNK - z, z - (j + 1) * CHUNK));
+        if (d < Math.min(FAR, out.get(k) ?? Infinity) && this.within.has(k)) out.set(k, d);
+      }
+    }
+    return [...out].map(([k, d]) => ({ k, d })).sort((a, b) => a.d - b.d);
+  }
+  private unmade(near: { k: string }[]) { return near.filter(({ k }) => { const c = this.chunks.get(k); return !c || c.stale; }); }
+  private makeSome(left: { k: string }[], t0: number): number {
+    let made = 0;
+    for (const { k } of left) { if (made && performance.now() - t0 > BUDGET) break; this.make(k); made++; }
+    return made;
+  }
+  /** what's still to be made for the views to come, soonest first, worked out once for each */
+  private coming = new WeakMap<Pose[], { k: string }[]>();
+  private toCome(from: Pose[]) {
+    let l = this.coming.get(from);
+    if (!l || l.length) this.coming.set(from, l = this.unmade(l ?? this.near(from.map(p => p.at))));
+    return l;
+  }
+  ready(from: Pose[]): boolean { return !this.toCome(from).length; }
 
-  update(camera: THREE.PerspectiveCamera | null) {
+  update(camera: THREE.PerspectiveCamera | null, _tall = 0, ahead: Ahead = UNKNOWN) {
     this.group.visible = !!camera;
     if (!camera) return;
-    const p = camera.position, floor = this.ground().at([p.x, p.z]) ?? 0, up = Math.max(0, p.y - floor);
-    const far = (i: number, j: number) => Math.hypot(Math.max(0, i * CHUNK - p.x, p.x - (i + 1) * CHUNK), up, Math.max(0, j * CHUNK - p.z, p.z - (j + 1) * CHUNK));
-    const moved = !this.at || this.at.distanceTo(p) > STEP;
-    if (!moved && !this.waiting) return;
-    const near: { k: string; d: number }[] = [];
-    if (up < FAR) for (let i = Math.floor((p.x - FAR) / CHUNK); i <= Math.floor((p.x + FAR) / CHUNK); i++) for (let j = Math.floor((p.z - FAR) / CHUNK); j <= Math.floor((p.z + FAR) / CHUNK); j++) {
-      const k = `${i},${j}`, d = far(i, j);
-      if (d < FAR && this.within.has(k)) near.push({ k, d });
+    // (in a view that's known, what's near any of it is shown for all of it)
+    const p = camera.position, known = ahead.now.length ? ahead.now : null, moved = !this.at || known !== this.known || (!known && this.at.distanceTo(p) > STEP);
+    if (!moved && !this.waiting) {
+      const t0 = performance.now(), left = ahead.next.flatMap(v => this.toCome(v));
+      if (left.length) this.makeSome(left, t0);
+      return;
     }
-    near.sort((a, b) => a.d - b.d);
-    const t0 = performance.now(), left = near.filter(({ k }) => { const c = this.chunks.get(k); return !c || c.stale; });
-    let made = 0;
-    for (const { k } of left) { this.make(k); made++; if (performance.now() - t0 > BUDGET) break; }
+    this.known = known;
+    const near = this.near(known ? known.map(v => v.at) : [p.toArray()]);
+    const t0 = performance.now(), left = this.unmade(near), made = this.makeSome(left, t0);
     const had = this.waiting;
     this.waiting = left.length - made;
     // while many are being made, what's shown catches up every so often

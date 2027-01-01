@@ -12,7 +12,9 @@ import type { Point2, RegionNode } from '../doc/types.js';
 import { Cascade } from './cascade/cascade.js';
 import { sharpWindow, type SharpView } from './cascade/sharp.js';
 import { FlyControls } from './controls/fly.js';
-import { Show, type Showing } from './show.js';
+import type { Focus } from './cascade/cascade.js';
+import { placesOf, Show, type Path, type Showing } from './show.js';
+import type { Ahead } from './renderers/index.js';
 import { rayGround, type GroundAt, type Vec3 } from './controls/maths.js';
 import { MapControls } from './controls/map.js';
 import { headingAlong, WalkControls } from './controls/walk.js';
@@ -27,7 +29,7 @@ export type Backend = 'WebGPU' | 'WebGL 2';
 export type { ViewState } from './view.js';
 export type { WalkPlace } from './walk/locate.js';
 
-import { focusOf, framing, glide, wellFramed, type Lens, type Pose, type Scenery, type Subject } from './controls/frame.js';
+import { axesOf, focusOf, framing, glide, wellFramed, type Lens, type Pose, type Scenery, type Subject } from './controls/frame.js';
 import { CLOSE, partSubject, pieceSubject, solidsNear } from './subject.js';
 import { DEFAULTS, type Settings } from '../storage/settings.js';
 import { samePoint, type ViewMode, type ViewPoint } from './controls/point.js';
@@ -61,8 +63,8 @@ export interface CityScene {
   /** plays a view of the tour, fading from the one before, or (null) ends it: the camera goes back to where it was, unless it's to `stay` */
   show(s: Showing | null, stay?: boolean): void;
   pauseShow(paused: boolean): void;
-  /** where the next view will be seen from, so what's near is made before it shows */
-  showNext(at: Vec3 | null): void;
+  /** the views to come, soonest first, so what's near them is made before they show */
+  showNext(paths: Path[]): void;
   /** the ground (bridges and water too) as drawn, and what the camera takes in; null before there's a city */
   sight(): { ground: GroundAt; lens: Lens } | null;
   /** the piece under the cursor, as it changes, and where the cursor is in the view, and the view's width; null for none */
@@ -159,17 +161,21 @@ export function createCityScene(container: HTMLElement): CityScene {
   let cascade: Cascade | null = null, cascadeSize = 0;
   let modeFn: ((m: ViewMode) => void) | null = null;
 
+  /** The ground at the center of a view, and how fine it's seen there; under the camera where it looks at the sky. */
+  function focusAt({ at: [x, y, z], yaw, pitch }: Pose): Focus {
+    const ground = built?.groundAt ?? (() => 0), hit = rayGround([x, y, z], axesOf(yaw, pitch).ahead, ground, flyCam.far);
+    const d = hit ? Math.hypot(hit[0] - x, hit[1] - y, hit[2] - z) : Math.max(1, y - ground(x, z));
+    return { on: hit ? [hit[0], hit[2]] : [x, z], pixel: (d * 2 * Math.tan((flyCam.fov * Math.PI) / 360)) / (dom.height || 1) };
+  }
+
   /** The cascade follows the ground point at the center of the view. */
-  function updateCascade() {
+  function updateCascade(next: Focus[]) {
     if (!cascade) return;
     // Walking: every level is worth painting (0), centered on the walker.
     if (mode === 'walk' && !picking) { cascade.update(walker.pos, 0); return; }
     if (mode === 'map' || picking === 'map') { cascade.update([map.center.x, map.center.y], map.groundPerPixel()); return; }
-    const hit = fly.focus();
-    if (!hit) return;
-    const o = flyCam.position;
-    const dist = Math.hypot(hit[0] - o.x, hit[1] - o.y, hit[2] - o.z);
-    cascade.update([hit[0], hit[2]], (dist * 2 * Math.tan((flyCam.fov * Math.PI) / 360)) / (dom.height || 1));
+    const { on, pixel } = focusAt(fly.pose());
+    cascade.update(on, pixel, next);
   }
 
   /** The ground near the camera, drawn sharp for this very view (cascade/sharp.ts). */
@@ -214,7 +220,7 @@ export function createCityScene(container: HTMLElement): CityScene {
   function updateShadowBox() {
     let at: [number, number, number] | null = null, dist = Infinity;
     if (mode === 'walk' && !picking) { at = [walker.pos[0], walkCam.position.y - 1.7, walker.pos[1]]; dist = 100; }
-    else if (show.now?.low) { const p = flyCam.position; at = [p.x - 60 * Math.sin(fly.yaw), p.y - 3, p.z - 60 * Math.cos(fly.yaw)]; dist = 120; }
+    else if (show.now?.path.low) { const p = flyCam.position; at = [p.x - 60 * Math.sin(fly.yaw), p.y - 3, p.z - 60 * Math.cos(fly.yaw)]; dist = 120; }
     else {
       const hit = fly.focus();
       if (hit) { at = [hit[0], hit[1], hit[2]]; const o = flyCam.position; dist = Math.hypot(hit[0] - o.x, hit[1] - o.y, hit[2] - o.z); }
@@ -343,7 +349,7 @@ export function createCityScene(container: HTMLElement): CityScene {
 
   function cameraNow(): { point: ViewPoint; span: number } | null {
     if (!siteSize) return null;
-    if (show.now) return shownFrom; // (the tour is nowhere the user has gone)
+    if (show.on) return shownFrom; // (the tour is nowhere the user has gone)
     if (going) return going.to; // (where it's about to be)
     if (mode === 'walk' && !picking) return { point: { mode: 'walk', at: [...walker.pos, walker.yaw, walker.pitch] }, span: 100 };
     if (mode === 'map' || picking === 'map') return { point: { mode: 'map', at: [map.center.x, map.center.y, map.width] }, span: map.width };
@@ -353,7 +359,7 @@ export function createCityScene(container: HTMLElement): CityScene {
   const flown = ({ at, yaw, pitch }: Pose): ViewPoint => ({ mode: 'fly', at: [...at, yaw, pitch] });
   function lookFrom(p: ViewPoint, glides = false) {
     const { mode: to, at } = p;
-    if (show.now) { shownFrom = { point: p, span: 1 }; return; } // (once the tour is over)
+    if (show.on) { shownFrom = { point: p, span: 1 }; return; } // (once the tour is over)
     stay();
     const moves = glides && to === mode;
     setMode(to);
@@ -398,20 +404,28 @@ export function createCityScene(container: HTMLElement): CityScene {
   }
 
   // The tour: the camera is the show's, and what's selected isn't outlined.
-  const show = new Show(dom), tourFog = new THREE.Fog(HORIZON, 4000, 15000);
-  let shownFrom: { point: ViewPoint; span: number } | null = null, showsNext: THREE.Vector3 | null = null;
+  const show = new Show(dom, p => (built?.live?.ready(placesOf(p)) ?? true) && (!cascade || (cascade.ready(focusAt(placesOf(p)[0])) && (show.now?.path !== p || cascade.isSharp)))), tourFog = new THREE.Fog(HORIZON, 4000, 15000);
+  let shownFrom: { point: ViewPoint; span: number } | null = null, showsNext: Path[] = [];
+  /** Where the camera is going: the tour's views, or the end of the way it's on. */
+  const NOWHERE: Ahead = { now: [], next: [] };
+  let heading: { to: unknown; ahead: Ahead } | null = null;
+  function whereTo(): Ahead {
+    if (show.on) return { now: show.now ? placesOf(show.now.path) : [], next: showsNext.filter(p => p !== show.now?.path).map(placesOf) };
+    if (!going || going.to.point.mode !== 'fly') return NOWHERE;
+    if (heading?.to !== going.to) heading = { to: going.to, ahead: { now: [], next: [[poseOf(going.to.point)]] } };
+    return heading.ahead;
+  }
   function play(s: Showing | null, stays = false) {
     if (s) {
-      if (!show.now) { stay(); shownFrom = cameraNow(); setMode('fly'); modeFn?.('fly'); unhover(); fly.enabled = false; scene.backgroundNode = skyNode; }
-      showsNext = null;
+      if (!show.on) { stay(); shownFrom = cameraNow(); setMode('fly'); modeFn?.('fly'); unhover(); fly.enabled = false; }
       show.play(s);
-    } else if (show.now) {
+    } else if (show.on) {
       show.stop();
       fly.enabled = true;
-      scene.backgroundNode = null; scene.fog = fog; showsNext = null;
+      scene.backgroundNode = null; scene.fog = fog; showsNext = [];
       if (!stays && shownFrom) lookFrom(shownFrom.point);
     }
-    const quiet = !!show.now;
+    const quiet = show.on;
     if (selection) selection.visible = !quiet;
     if (partLines) partLines.visible = !quiet;
   }
@@ -600,16 +614,16 @@ export function createCityScene(container: HTMLElement): CityScene {
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       keepGoing(now);
-      const pose = show.frame(now, dt, built?.live?.ready() ?? true);
-      if (pose) { fly.take(pose); scene.fog = show.now!.low ? walkFog : tourFog; }
+      const pose = show.frame(now, dt);
+      if (pose) { fly.take(pose); scene.backgroundNode = skyNode; scene.fog = show.now!.path.low ? walkFog : tourFog; }
       updateHover(); // at most one hover raycast per frame
       const onMap = mode === 'map' || picking === 'map';
       if (mode === 'walk' && !picking) { walker.update(dt); updatePlace(); }
       else if (onMap) map.update();
       else fly.update(dt);
       updateRest(now);
-      updateCascade();
-      built?.live?.update(onMap ? null : (camera() as THREE.PerspectiveCamera), dom.clientHeight, showsNext);
+      updateCascade(whereTo().next.flatMap(v => [v[0], v[Math.floor(v.length / 2)]]).map(focusAt));
+      built?.live?.update(onMap ? null : (camera() as THREE.PerspectiveCamera), dom.clientHeight, whereTo());
       // No shadows on the map (the owner): looking straight down they only clutter it. Back in fly
       // or walk the map is redrawn, since the city may have changed meanwhile.
       const shadows = !onMap && settings.shadows;
@@ -645,7 +659,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     hover: hoverOn,
     show: play,
     pauseShow(p) { show.paused = p; },
-    showNext(at) { showsNext = at && new THREE.Vector3(...at); },
+    showNext(paths) { showsNext = paths; },
     sight() {
       const ground = built?.floorAt, up = Math.tan((flyCam.fov * Math.PI) / 360);
       return ground ? { ground, lens: { up, side: (up * (dom.clientWidth || 1)) / (dom.clientHeight || 1) } } : null;

@@ -1,6 +1,7 @@
 // How each stage's regions look, keyed by stage id. Kept out of the stage
 // modules so the generation worker never bundles Three.js.
 
+import type { Pose } from '../controls/frame.js';
 import type { Changed } from '../../doc/tree.js';
 import type { DeclaredOn } from '../../pipeline/declaredIn.js';
 import type * as THREE from 'three/webgpu';
@@ -47,11 +48,15 @@ export interface Rendered {
   /** what's drawn changes with the camera (buildings in detail where they're seen) */
   live?: Live;
 }
+/** Where the camera is going to be: the rest of the view it's in, if that's known, and the views to come, soonest first. What's drawn near it is
+ *  made for all of it ahead of time, and doesn't change during a view that's known (`scene/CLAUDE.md`, "Made ahead"). */
+export interface Ahead { now: Pose[]; next: Pose[][] }
+export const UNKNOWN: Ahead = { now: [], next: [] };
 export interface Live {
   /** each frame: the perspective camera, or null in the map view */
-  update(camera: THREE.PerspectiveCamera | null, viewportHeight: number, /** where the camera will be next, to have it ready */ next?: THREE.Vector3 | null): void;
-  /** whether all that's wanted for the camera has been made */
-  ready(): boolean;
+  update(camera: THREE.PerspectiveCamera | null, viewportHeight: number, ahead: Ahead): void;
+  /** whether all that's wanted near the camera from these places has been made */
+  ready(from: Pose[]): boolean;
   /** called when what's drawn changes (shadows are redrawn) */
   onChange: (() => void) | null;
   dispose(): void;

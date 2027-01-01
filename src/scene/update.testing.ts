@@ -1,5 +1,6 @@
 // A view updated after an edit, against one drawn from nothing (`update*.test.ts`): what's painted, at a site's pixels and
 // close up; the buildings, their boxes and what each is derived from; bridges; and what's raised and stands near a camera.
+import { UNKNOWN } from './renderers/index.js';
 import * as THREE from 'three/webgpu';
 import { expect, it, vi } from 'vitest';
 import { changedPieces, walk } from '../doc/tree.js';
@@ -61,9 +62,9 @@ function shows(v: BuiltView, at: [number, number][]) {
   if (v.live) for (const [x, z] of at.slice(0, 2)) {
     // (from afar first: what's raised already stays a little beyond where it would be made)
     camera.position.set(x, 5000, z);
-    v.live.update(camera, 800);
+    v.live.update(camera, 800, UNKNOWN);
     camera.position.set(x, v.surfaceAt!(x, z) + 20, z);
-    for (let i = 0; i < 400; i++) v.live.update(camera, 800);
+    for (let i = 0; i < 400; i++) v.live.update(camera, 800, UNKNOWN);
     v.group.traverse(o => {
       if (o instanceof THREE.InstancedMesh) { if (o.visible) for (let i = 0; i < o.count; i++) standing.push(Array.from(o.instanceMatrix.array.slice(i * 16, i * 16 + 16), round).join()); }
       else if (o instanceof THREE.LineSegments) standing.push(...triangles(o.geometry, ['position']));

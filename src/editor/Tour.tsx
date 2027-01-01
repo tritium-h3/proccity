@@ -6,10 +6,14 @@ import type { CityDoc } from '../doc/types.js';
 import { pieceNames } from '../naming/nameOf.js';
 import type { CityScene } from '../scene/cityScene.js';
 import type { Settings } from '../storage/settings.js';
+import type { Path } from '../scene/show.js';
 import { Director, type Chosen } from '../tour/director.js';
 import { factsOf } from '../tour/facts.js';
 import type { On } from '../tour/finders.js';
 import styles from './editor.module.css';
+
+/** views chosen before they're wanted, so they can be made ready */
+const AHEAD = 2;
 
 interface Player { go(by: 1 | -1): void; pause(on: boolean): void; leave(to: On | null): void }
 
@@ -23,12 +27,14 @@ export function Tour({ scene, doc, settings, onLeave }: { scene: RefObject<CityS
     const s = scene.current!, calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let director: Director | null = null, frame = 0, over = false;
     /** the views so far, those gone back from included; the one shown; and whether the next is to show as soon as it's chosen */
-    const views: Chosen[] = [];
+    const views: Chosen[] = [], paths: Path[] = [];
+    const pathOf = ({ way }: Chosen): Path => { const moves = set.current.tourMoves && !calm; return { at: t => way.at(moves ? t : 0.5), low: !!way.low }; };
     let at = -1, wanted = true, choosing: ReturnType<Director['next']> | null = null;
     const show = (i: number) => {
       at = i;
-      const { view: v, way } = views[i], moves = set.current.tourMoves && !calm;
-      s.show({ at: t => way.at(moves ? t : 0.5), low: !!way.low, seconds: set.current.tourSeconds, begun: () => setView(v), done: () => go(1) });
+      const v = views[i].view;
+      s.showNext(paths.slice(i, i + 1 + AHEAD));
+      s.show({ path: paths[i], seconds: set.current.tourSeconds, begun: () => setView(v), done: () => go(1) });
     };
     const go = (by: 1 | -1) => {
       if (at + by < 0) return;
@@ -43,13 +49,13 @@ export function Tour({ scene, doc, settings, onLeave }: { scene: RefObject<CityS
         if (sight) director = new Director(factsOf(doc.tree, names, sight.ground), () => s.sight()?.lens ?? sight.lens, Math.random);
         return;
       }
-      if (views.length > at + 1) return;
+      if (views.length > at + AHEAD) return;
       const r = (choosing ??= director.next()).next();
       if (!r.done) return;
       choosing = null;
       if (!r.value) { setNone(true); cancelAnimationFrame(frame); return; }
-      views.push(r.value);
-      if (wanted) { wanted = false; show(views.length - 1); } else s.showNext(r.value.way.at(0).at);
+      views.push(r.value); paths.push(pathOf(r.value));
+      if (wanted) { wanted = false; show(at + 1); } else s.showNext(paths.slice(Math.max(0, at), at + 1 + AHEAD));
     };
     frame = requestAnimationFrame(step);
     let stays = false;
@@ -82,6 +88,7 @@ export function Tour({ scene, doc, settings, onLeave }: { scene: RefObject<CityS
   return (
     <div className={`${styles.tour} ${idle && !paused ? styles.tourIdle : ''}`} onPointerMove={() => { setIdle(false); rest(); }} onClick={() => player.current?.leave(view?.on ?? null)}>
       {none && <div className={styles.tourCaption}><div className={styles.tourTitle}>Nothing to see yet</div><div>This city has nothing the tour can show clearly.</div></div>}
+      {!none && !view && <div className={styles.tourCaption}>Getting the first view ready…</div>}
       {settings.captions && view && <div key={`${view.on.id}|${view.on.part ?? ''}`} className={styles.tourCaption} aria-live="polite"><div className={styles.tourTitle}>{view.title}</div><div>{view.line}</div></div>}
       <div className={styles.tourButtons} onClick={e => e.stopPropagation()}>
         <button className={styles.small} title="The one before (←)" aria-label="Previous view" onClick={() => player.current?.go(-1)}>◂</button>
