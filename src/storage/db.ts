@@ -1,11 +1,11 @@
 // Cities live in IndexedDB: `cities` holds whole documents, gzipped (`pack.ts`), `index` holds the
-// small { id, name, modifiedAt } rows the city list needs.
+// small { id, name, modifiedAt, bytes } rows the city list needs.
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { CityDoc } from '../doc/types.js';
 import { pack, unpackText } from './pack.js';
 
-export interface CityIndexEntry { id: string; name: string; modifiedAt: string }
+export interface CityIndexEntry { id: string; name: string; modifiedAt: string; /** as it's stored */ bytes?: number }
 /** a stored city: its document as gzipped JSON */
 interface Stored { id: string; gz: Uint8Array<ArrayBuffer> }
 
@@ -22,7 +22,7 @@ const db = () => (dbPromise ??= openDB<ProccityDB>('proccity', 1, {
   },
 }));
 
-const entryOf = (doc: CityDoc): CityIndexEntry => ({ id: doc.id, name: doc.name, modifiedAt: doc.modifiedAt });
+const entryOf = (doc: CityDoc, bytes: number): CityIndexEntry => ({ id: doc.id, name: doc.name, modifiedAt: doc.modifiedAt, bytes });
 
 export async function listCities(): Promise<CityIndexEntry[]> {
   const all = await (await db()).getAll('index');
@@ -38,7 +38,7 @@ export async function saveCity(doc: CityDoc): Promise<void> {
   // Packed before the transaction opens: one left waiting on other work commits itself.
   const gz = await pack(doc);
   const tx = (await db()).transaction(['cities', 'index'], 'readwrite');
-  await Promise.all([tx.objectStore('cities').put({ id: doc.id, gz }), tx.objectStore('index').put(entryOf(doc)), tx.done]);
+  await Promise.all([tx.objectStore('cities').put({ id: doc.id, gz }), tx.objectStore('index').put(entryOf(doc, gz.byteLength)), tx.done]);
 }
 
 export async function deleteCity(id: string): Promise<void> {

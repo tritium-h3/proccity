@@ -13,7 +13,7 @@ const makers = new Makers();
 let newest = 0;
 
 self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
-  const { type: _, ticket, ...asked } = e.data;
+  const { type: _, ticket, workers, ...asked } = e.data;
   newest = Math.max(newest, ticket);
   try {
     const it = generateIter({ ...asked, stages: STAGES, devChecks: import.meta.env.DEV });
@@ -25,7 +25,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       if (step.done) return post({ type: 'done', ticket, answer: answer(step.value, asked.run!, STAGES) });
       const { stageIndex, batch } = step.value;
       post({ type: 'progress', ticket, stageIndex });
-      made = batch && await makers.make(batch, share => post({ type: 'progress', ticket, stageIndex, share }));
+      made = batch && await makers.make(batch, workers, share => post({ type: 'progress', ticket, stageIndex, share }));
     }
   } catch (err) {
     post({ type: 'error', ticket, message: err instanceof Error ? err.message : String(err) });

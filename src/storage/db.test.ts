@@ -33,5 +33,6 @@ describe('stored gzipped', () => {
     const raw = await (await openDB('proccity', 1)).get('cities', 'z');
     expect(raw.gz[0]).toBe(0x1f);
     expect(await loadCity('z')).toEqual(big);
+    expect((await listCities()).find(c => c.id === 'z')?.bytes).toBe(raw.gz.byteLength);
   });
 });

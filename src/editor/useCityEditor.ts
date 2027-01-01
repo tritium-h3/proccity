@@ -80,7 +80,9 @@ export function renameFor(doc: CityDoc, node: RegionNode): Override | undefined 
   return STREET_KINDS.has(node.kind) ? onRoute(doc, node, 'name') : overrideOn(doc, node, 'name');
 }
 
-export function useCityEditor() {
+export function useCityEditor(/** to make blocks with */ workers: number) {
+  const workersRef = useRef(workers);
+  useEffect(() => { workersRef.current = workers; }, [workers]);
   const [doc, setDocState] = useState<CityDoc | null>(null);
   const [cities, setCities] = useState<db.CityIndexEntry[]>([]);
   const [saveState, setSaveState] = useState<SaveState>('idle');
@@ -145,7 +147,7 @@ export function useCityEditor() {
   }, []);
 
   useEffect(() => {
-    const client = createGeneratorClient();
+    const client = createGeneratorClient(() => workersRef.current);
     clientRef.current = client;
     const unsub = autosaver.subscribe(s => {
       setSaveState(s);

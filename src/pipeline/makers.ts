@@ -22,18 +22,24 @@ export class Makers {
   private team: Maker[] | null = null;
   private job: Job | null = null;
 
-  /** The batch made, in order. One begun before and not finished is dropped: its promise never settles. */
-  async make(batch: Batch, told: (share: number) => void): Promise<Finished[]> {
+  /** The batch made, in order, by so many workers (0: as many as there's room for). One begun before and not finished is dropped: its promise never settles. */
+  async make(batch: Batch, workers: number, told: (share: number) => void): Promise<Finished[]> {
     this.job = null;
     if (batch.blocks.length < FEW || typeof Worker === 'undefined') return makeBlocks(batch, STAGES);
+    const many = workers || Math.max(2, Math.min(MOST, (navigator.hardwareConcurrency || 4) - 1));
+    if (this.team && this.team.length !== many) this.stop();
     return new Promise((done, failed) => {
       this.job = { batch, next: 0, out: [], left: partsOf(batch), told, done, failed };
-      for (const m of this.team ??= this.start()) this.give(m);
+      for (const m of this.team ??= this.start(many)) this.give(m);
     });
   }
 
-  private start(): Maker[] {
-    const many = Math.max(2, Math.min(MOST, (navigator.hardwareConcurrency || 4) - 1));
+  private stop(): void {
+    for (const m of this.team ?? []) m.worker.terminate();
+    this.team = null;
+  }
+
+  private start(many: number): Maker[] {
     return Array.from({ length: many }, () => {
       const m: Maker = { worker: new Worker(new URL('./maker.ts', import.meta.url), { type: 'module' }), on: null };
       m.worker.onmessage = (e: MessageEvent<MakerReply>) => {
@@ -68,8 +74,8 @@ export class Makers {
   /** One went wrong, or couldn't load (the site was built again since the page opened): the batch is made here, where a mistake of a rule's shows as itself. */
   private without(): void {
     const { job } = this;
-    for (const m of this.team ?? []) m.worker.terminate();
-    this.team = this.job = null;
+    this.stop();
+    this.job = null;
     if (job) try { job.done(makeBlocks(job.batch, STAGES)); } catch (e) { job.failed(e); }
   }
 }

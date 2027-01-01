@@ -28,6 +28,7 @@ export type { WalkPlace } from './walk/locate.js';
 
 import { focusOf, framing, glide, wellFramed, type Lens, type Pose, type Scenery, type Subject } from './controls/frame.js';
 import { CLOSE, partSubject, pieceSubject, solidsNear } from './subject.js';
+import { DEFAULTS, type Settings } from '../storage/settings.js';
 import { samePoint, type ViewMode, type ViewPoint } from './controls/point.js';
 
 export interface PickHit { nodeId: string; point: Point2 }
@@ -43,6 +44,8 @@ export interface CityScene {
   setPart(p: PartShape | null): void;
   /** walk: the next click on the ground drops the walker there (on the nearest road) */
   setMode(m: ViewMode): void;
+  /** how it moves and draws */
+  setSettings(s: Settings): void;
   onPick(fn: (hit: PickHit | null) => void): void;
   /** where the camera is, and about how far off what it looks at is, m; null before there's a city */
   camera(): { point: ViewPoint; span: number } | null;
@@ -78,8 +81,10 @@ const REST = 600;
 export function createCityScene(container: HTMLElement): CityScene {
   // WebGPURenderer uses WebGPU where available and falls back to WebGL 2.
   const renderer = new THREE.WebGPURenderer({ antialias: true });
-  // 1.5, not 2: on a high-DPI screen 2 shades ~78 % more pixels for a barely visible gain.
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  // 1.5 unless it's set otherwise: on a high-DPI screen 2 shades ~78 % more pixels for a barely visible gain.
+  let settings = DEFAULTS;
+  const sharpen = () => renderer.setPixelRatio(Math.min(window.devicePixelRatio, settings.sharpness));
+  sharpen();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap was removed in r186
   renderer.toneMapping = TONE_MAPPING;
@@ -357,7 +362,7 @@ export function createCityScene(container: HTMLElement): CityScene {
   const stay = () => { going = null; led = false; };
   function start(to: { point: ViewPoint; span: number }, ms: number, at: (t: number) => void, glides: boolean) {
     led = true;
-    if (glides && !calm?.matches) going = { to, ms, since: null, at }; else { going = null; at(1); }
+    if (glides && settings.glide && !calm?.matches) going = { to, ms, since: null, at }; else { going = null; at(1); }
   }
   function goFly(to: Pose, glides = true) {
     const from = fly.pose(), ground = built?.floorAt ?? (() => 0), far = site() * 6, a = focusOf(from, ground, far, Math.max(20, fly.height())), b = focusOf(to, ground, far, a.d), way = glide(from, to, a, b);
@@ -574,13 +579,14 @@ export function createCityScene(container: HTMLElement): CityScene {
       built?.live?.update(onMap ? null : (camera() as THREE.PerspectiveCamera), dom.clientHeight);
       // No shadows on the map (the owner): looking straight down they only clutter it. Back in fly
       // or walk the map is redrawn, since the city may have changed meanwhile.
-      if (sun.castShadow === onMap) { sun.castShadow = !onMap; if (!onMap) refreshShadows(); }
+      const shadows = !onMap && settings.shadows;
+      if (sun.castShadow !== shadows) { sun.castShadow = shadows; if (shadows) refreshShadows(); }
       if (!onMap) updateShadowBox();
-      if (!onMap && performance.now() < shadowUntil) sun.shadow.needsUpdate = true;
+      if (shadows && performance.now() < shadowUntil) sun.shadow.needsUpdate = true;
       drawSharp();
       renderer.render(scene, camera());
       if (onMap && relabel) { labels.setSources(relabel()); relabel = null; }
-      labels.draw(onMap ? { cx: map.center.x, cz: map.center.y, gpp: map.width / (dom.clientWidth || 1), w: dom.clientWidth, h: dom.clientHeight } : null);
+      labels.draw(onMap && settings.labels ? { cx: map.center.x, cz: map.center.y, gpp: map.width / (dom.clientWidth || 1), w: dom.clientWidth, h: dom.clientHeight } : null);
     });
     const backend = renderer.backend as { isWebGPUBackend?: boolean };
     return backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
@@ -592,6 +598,12 @@ export function createCityScene(container: HTMLElement): CityScene {
     setPart,
     setMode,
     camera: cameraNow,
+    setSettings(s) {
+      const was = settings;
+      settings = s;
+      fly.turning = walker.turning = s.turnSpeed; fly.flying = s.moveSpeed;
+      if (was.sharpness !== s.sharpness) { sharpen(); resize(); }
+    },
     lookFrom,
     aim,
     frame,
