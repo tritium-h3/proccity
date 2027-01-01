@@ -12,7 +12,7 @@ vi.stubGlobal('Worker', class {
   postMessage(m: PaintRequest) {
     if (m.type === 'change') edits++;
     const after = edits;
-    if (m.type === 'paint') waiting.push(() => this.onmessage!({ data: { type: 'paint', view: m.view, level: m.level, place: m.place, pixels: Uint8Array.of(after), ms: 0 } }));
+    if (m.type === 'paint') waiting.push(() => this.onmessage!({ data: { type: 'paint', view: m.view, level: m.level, place: m.place, pixels: Uint8Array.of(after), ms: 0, ahead: m.ahead } }));
   }
   terminate() {}
 });
@@ -54,4 +54,28 @@ it('paints a level again when the camera had moved on while it was painted, and 
   c.update([0, 0], 0);
   answer();
   expect(old()).toBe(0);
+});
+
+it('has the levels ready where the camera is going, and none painted before an edit', () => {
+  const { c, change, old } = painted(), there = { on: [700, 300] as [number, number], pixel: 0 };
+  const settle = () => { for (let i = 0; i < 20; i++) { c.update([0, 0], 0, [there]); answer(); } };
+  expect(c.ready(there)).toBe(false);
+  settle();
+  expect(c.ready(there)).toBe(true);
+  c.update(there.on, 0);
+  expect(waiting).toHaveLength(0); // nothing left to paint
+  expect(c.levels.every((l, i) => l.place.value.w === 1 && Math.abs(l.place.value.x + l.place.value.z / 2 - 700) <= l.place.value.z / 16 + 1e-6 && i >= 0)).toBe(true);
+  c.update([0, 0], 0, [there]);
+  change(); // (over where it was, whether shown or kept)
+  settle();
+  c.update([0, 0], 0);
+  expect(old()).toBe(0);
+});
+
+it('keeps the soonest of many places ready, rather than painting them over and over', () => {
+  const { c } = painted(), many = Array.from({ length: 30 }, (_, i) => ({ on: [700 + 60 * i, 300] as [number, number], pixel: 0 }));
+  const settle = (times: number) => { let asked = 0; for (let i = 0; i < times; i++) { c.update([0, 0], 0, many); asked += waiting.length; answer(); } return asked; };
+  settle(200);
+  expect(settle(50)).toBe(0);
+  expect(c.ready(many[0]) && c.ready(many[1])).toBe(true);
 });

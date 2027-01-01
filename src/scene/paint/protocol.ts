@@ -13,8 +13,8 @@ export type PaintRequest =
   | { type: 'tiles'; view: number; tiles: Uint32Array; frame: Frame }
   /** a window's shapes themselves, those worth drawing at `pixel` (m) */
   | { type: 'mesh'; view: number; place: LevelPlace; pixel: number }
-  | { type: 'paint'; view: number; level: number; place: LevelPlace; px: number; ss: number };
+  | { type: 'paint'; view: number; level: number; place: LevelPlace; px: number; ss: number; /** for where the camera is going: how many changes had been sent */ ahead?: number };
 
 export interface MeshReply { type: 'mesh'; view: number; place: LevelPlace; mesh: PaintMesh; ms: number }
 export interface TilesReply { type: 'tiles'; view: number; tiles: Uint32Array; pixels: Uint8Array }
-export interface PaintReply { type: 'paint'; view: number; level: number; place: LevelPlace; pixels: Uint8Array; ms: number }
+export interface PaintReply { type: 'paint'; view: number; level: number; place: LevelPlace; pixels: Uint8Array; ms: number; ahead?: number }

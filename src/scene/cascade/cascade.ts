@@ -19,6 +19,12 @@ export interface CascadeLevel {
   place: UniformNode<'vec4'>;
 }
 
+/** What's looked at from a place, and the ground a pixel of the screen covers there. */
+export interface Focus { on: [number, number]; pixel: number }
+/** levels kept painted, for going back to, and for where the camera is going (4 MB each) */
+const KEEP = 12, MOST = 40;
+const keyOf = (level: number, p: LevelPlace) => `${level}|${p.minX}|${p.minZ}`;
+
 interface State { size: number; shown: LevelPlace | null; pending: boolean; /** painted over since it was asked for: shown until it's repainted */ stale: boolean }
 
 export class Cascade {
@@ -32,12 +38,19 @@ export class Cascade {
   private worker: Worker;
   private view = 0;
   private hasPolys = false;
+  private going = false;
   /** the site's own picture, beyond the levels: which of its squares are to be painted again, and where they go */
   private far: { frame: Frame; put(tiles: Uint32Array, pixels: Uint8Array): void; want: Set<number>; pending: boolean } | null = null;
   /** which each of the footprints is to the worker: they're counted as they come */
   private numbers = new Map<Painted, number>();
   private count = 0;
   private focus: [number, number] = [0, 0];
+  /** painted levels by where they are, the last used last */
+  private kept = new Map<string, { place: LevelPlace; pixels: Uint8Array }>();
+  /** a level is being painted for where the camera is going */
+  private coming = false;
+  /** how many times the city has changed: what was asked for before that isn't kept */
+  private changes = 0;
 
   constructor(siteSize: number) {
     const sizes = cascadeSizes(siteSize);
@@ -68,6 +81,7 @@ export class Cascade {
     this.numbers.clear();
     this.far = null;
     this.near = { pending: false, stale: false, want: null, pixel: 0 };
+    this.kept.clear(); this.coming = false;
     this.sharp.drop();
     this.states.forEach((s, i) => { s.pending = false; this.hide(i); });
   }
@@ -99,12 +113,40 @@ export class Cascade {
     for (const p of made) this.numbers.set(p, this.count++);
     const over = (at: LevelPlace | null) => !!at && boxes.some(b => at.minX < b.maxX && at.minZ < b.maxZ && at.minX + at.size > b.minX && at.minZ + at.size > b.minZ);
     for (const s of this.states) if (s.pending || over(s.shown)) s.stale = true;
+    for (const [k, l] of this.kept) if (over(l.place)) this.kept.delete(k);
+    this.changes++;
     if (this.near.pending || over(this.sharp.shown)) this.near.stale = true;
     const { frame, want } = this.far!, pixel = frame.size / frame.px;
     tilesUnder([...gone, ...made].filter(p => pixel <= (p.upTo ?? Infinity)), frame, want);
   }
 
-  update(focus: [number, number], groundPerScreenPixel: number) {
+  /** The levels wanted for a place. */
+  private wanted({ on, pixel }: Focus): { level: number; place: LevelPlace }[] {
+    const live = liveLevels(this.states.map(s => s.size), PX, pixel);
+    return this.states.flatMap((s, level) => (live[level] ? [{ level, place: place(s.size, on) }] : [])).reverse();
+  }
+  /** Whether all that's wanted there is painted. */
+  ready(f: Focus): boolean {
+    return !this.hasPolys || this.wanted(f).every(({ level, place: p }) => { const s = this.states[level]; return this.kept.has(keyOf(level, p)) || (!!s.shown && !s.stale && accepts(s.shown, p)); });
+  }
+  /** Whether what's near the camera is drawn sharp, where it's to be. */
+  get isSharp() { return !this.hasPolys || !this.near.want || (!this.near.pending && !this.near.stale && !!this.sharp.shown); }
+
+  private put(level: number, p: LevelPlace, pixels: Uint8Array) {
+    const lv = this.levels[level], s = this.states[level];
+    (lv.texture.image as { data: Uint8Array }).data = pixels;
+    lv.texture.needsUpdate = true;
+    lv.place.value.set(p.minX, p.minZ, p.size, 1);
+    s.shown = p; s.stale = false;
+  }
+  private keep(level: number, p: LevelPlace, pixels: Uint8Array, most: number) {
+    const k = keyOf(level, p);
+    this.kept.delete(k); this.kept.set(k, { place: p, pixels });
+    for (const old of this.kept.keys()) { if (this.kept.size <= most) break; this.kept.delete(old); }
+  }
+
+  /** `next`: where the camera is going, painted when nothing else is to be. */
+  update(focus: [number, number], groundPerScreenPixel: number, next: Focus[] = []) {
     this.focus = focus;
     if (!this.hasPolys) return;
     const live = liveLevels(this.states.map(s => s.size), PX, groundPerScreenPixel);
@@ -119,11 +161,25 @@ export class Cascade {
       }
       const want = place(s.size, focus);
       if (s.shown && !s.stale && accepts(s.shown, want)) continue;
+      const kept = this.kept.get(keyOf(i, want));
+      if (kept) { this.keep(i, want, kept.pixels, MOST); this.put(i, want, kept.pixels); continue; }
       s.pending = true;
       s.stale = false;
       const msg: PaintRequest = { type: 'paint', view: this.view, level: i, place: want, px: PX, ss: SS };
       this.worker.postMessage(msg);
     }
+    // (no more than are kept, the soonest the last to go: or they'd push one another out for ever)
+    const ahead = [...new Map(next.flatMap(f => this.wanted(f)).map(w => [keyOf(w.level, w.place), w])).values()].slice(0, MOST - 2 * this.states.length);
+    for (const { level, place: p } of [...ahead].reverse()) { const k = keyOf(level, p), had = this.kept.get(k); if (had) { this.kept.delete(k); this.kept.set(k, had); } }
+    if (!this.coming && !this.near.pending && !this.states.some(s => s.pending)) for (const { level, place: p } of ahead) {
+      const k = keyOf(level, p), shown = this.states[level];
+      if (this.kept.has(k) || (shown.shown && !shown.stale && accepts(shown.shown, p))) continue;
+      this.coming = true;
+      const msg: PaintRequest = { type: 'paint', view: this.view, level, place: p, px: PX, ss: SS, ahead: this.changes };
+      this.worker.postMessage(msg);
+      break;
+    }
+    this.going = next.length > 0;
     // The site's own, seen least, once those are done.
     const far = this.far;
     if (far?.want.size && !far.pending && !this.near.pending && !this.states.some(s => s.pending)) {
@@ -155,17 +211,19 @@ export class Cascade {
 
   private receive(r: PaintReply) {
     if (r.view !== this.view) return; // painted for a view since replaced
-    const s = this.states[r.level], lv = this.levels[r.level];
+    const most = this.going ? MOST : KEEP;
+    if (r.ahead !== undefined) { this.coming = false; if (r.ahead === this.changes) this.keep(r.level, r.place, r.pixels, most); return; }
+    const s = this.states[r.level];
     s.pending = false;
+    if (!s.stale) this.keep(r.level, r.place, r.pixels, most);
     this.times.push(r.ms);
     if (this.times.length > 50) this.times.shift();
     // The camera moved on while it was painting: drop it; the next update asks again.
     // (What it shows is still from before it asked.)
     if (!accepts(place(s.size, this.focus), r.place)) { s.stale = !!s.shown; return; }
-    (lv.texture.image as { data: Uint8Array }).data = r.pixels;
-    lv.texture.needsUpdate = true;
-    lv.place.value.set(r.place.minX, r.place.minZ, r.place.size, 1);
-    s.shown = r.place;
+    const stale = s.stale;
+    this.put(r.level, r.place, r.pixels);
+    s.stale = stale;
   }
 
   dispose() {

@@ -109,12 +109,25 @@ frequencies all follow the site size. **No hover work runs while a mouse button 
 and the hover outline is rebuilt only when the hovered region changes. Rebuilding it every
 frame of a drag made moving the camera crawl at 30 km.
 
+## Made ahead
+
+What's drawn near the camera (buildings in detail, curbs, things along the streets, the painted ground) takes seconds to make where a view is new, mostly the
+chunks of buildings in full: about 7 s of a worker's time. So it's made before it's needed, and kept after:
+
+- **`Ahead`** (`renderers/index.ts`) says where the camera is going: `now`, the rest of the view it's in where that's known, and `next`, the views to
+  come. Every `Live` is given it each frame, makes what's near the camera first, then with time to spare what's ahead, and says whether it's `ready` for a place.
+  The cascade does the same with `Focus`. `whereTo` in `cityScene.ts` is the one place that decides it: the tour's views, or the end of a glide.
+- **In a view that's known, detail is settled for all of it**: each chunk is shown as its nearest moment needs, so nothing changes on the way.
+- **What was made is kept** for going back, up to a limit (`KEEP`: 160 MB of buildings, 12 painted levels), the longest unused going first. An edit drops what it changes.
+- Work ahead never delays what's near: it leaves a worker free, and is painted only when nothing else is waiting.
+
+Anything else that knows where the camera will go says so in `whereTo`; anything new that's made near the camera is a `Live`.
+
 ## The tour
 
-`show.ts` plays the views `src/tour/` chooses. The next fades in over a picture of the last frame (drawing two views at once would take two of
-everything), once `Live.ready()` says what's near its camera has been made, or after 4 s. Buildings near where the next view begins are made
-beforehand (`showNext`). While it plays, the camera is the show's: `cameraNow` goes on giving where the user was, so the address doesn't
-change, and leaving goes back there unless the tour was stopped to `stay`.
+`show.ts` plays the views `src/tour/` chooses; `editor/Tour.tsx` chooses two ahead. The next fades in over a still of the last frame (drawing two views at once would take two
+of everything), once it's ready: until then the one before goes on moving, for 5 s at most. While it plays, the camera is the show's: `cameraNow` goes on giving where the
+user was, so the address doesn't change, and leaving goes back there unless the tour was stopped to `stay`.
 
 ## Three.js notes
 
