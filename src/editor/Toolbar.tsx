@@ -56,7 +56,7 @@ export function Toolbar({ editor, backend, mode, onMode, walkable }: {
       <button className={styles.icon} disabled={!canRedo} onClick={actions.redo} title="Redo (Shift+Ctrl+Z)">↷</button>
 
       <span className={styles.status}>
-        {generating ? `Generating: ${STAGES[generating.stageIndex]?.title ?? ''}…` : SAVE_LABEL[saveState]}
+        {generating ? `Generating: ${STAGES[generating.stageIndex]?.title ?? ''}…${generating.share === undefined ? '' : ` ${Math.floor(generating.share * 100)}%`}` : SAVE_LABEL[saveState]}
       </span>
 
       <span className={styles.spacer} />

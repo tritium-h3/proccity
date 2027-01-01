@@ -5,6 +5,7 @@
 
 import { ancestry, attachTo, near, walk } from '../doc/tree.js';
 import type { CityDoc, OutlineSide, Override, Point2, RegionData, RegionNode, StageReport } from '../doc/types.js';
+import { checkPartition } from '../grammar/partition.js';
 import { containsPoint } from '../grammar/polygon.js';
 import { makeSlab } from '../grammar/slab.js';
 import { declarer, type Layer } from '../stages/declared.js';
@@ -50,6 +51,36 @@ function facing(sides: OutlineSide[]): unknown {
   return sides.map(({ from, to, facing, water, rank, road, street, numbers }) => [from, to, water ? 'water' : facing, rank, road === undefined ? -1 : roads.indexOf(road), !!street && !!numbers]);
 }
 
+/** A block to be made, with all that making it takes, as plain data: it may be made in another worker. */
+export interface ToMake {
+  /** the way down to it, and it */
+  top: RegionNode; id: string; handed: string; report: Record<string, StageReport>;
+  overrides: Override[]; values: Landed['values']; edits: Landed['edits'];
+}
+/** Blocks to be made together, each through all of these stages' rules (by index). */
+export interface Batch { stages: number[]; all: Omit<Blocks, 'stages'>; blocks: ToMake[]; devChecks: boolean }
+export interface Finished { block: RegionNode; dropped: DroppedOverride[]; gaveUp: GaveUp[]; partitionProblems: string[] }
+
+/** Makes a batch: the one way blocks are made, here or in a worker of its own (`makers.ts`). */
+export function makeBlocks({ stages: through, all, blocks, devChecks }: Batch, stages: Stage[]): Finished[] {
+  const withStages = { ...all, stages };
+  return blocks.map(b => {
+    const made = Made.of(b, withStages), partitionProblems: string[] = [];
+    for (const i of through) {
+      const created = made.run(stages[i]);
+      if (devChecks) for (const n of created) if (n.children.length) check(n, n.children, partitionProblems);
+    }
+    made.done();
+    return { block: made.block, dropped: made.dropped, gaveUp: made.gaveUp, partitionProblems };
+  });
+}
+
+/** Whether what a piece was divided into fills it, all the way down. */
+export function check(p: RegionNode, ks: RegionNode[], problems: string[]): void {
+  for (const problem of checkPartition(p.geometry, ks.map(k => k.geometry)).problems) problems.push(`${p.id}: ${problem}`);
+  for (const k of ks) if (k.children.length) check(k, k.children, problems);
+}
+
 /** A block being made: with a stand-in for the way down to it, holding only what's declared there. */
 export class Made {
   readonly dropped: DroppedOverride[] = [];
@@ -58,19 +89,32 @@ export class Made {
   readonly handed: string;
   private readonly top: RegionNode;
   private readonly layer = new Landed();
-  private overrides: Override[];
 
-  constructor(readonly block: RegionNode, above: RegionNode[], overrides: Override[], layer: Layer, private readonly all: Blocks, from: number) {
-    const { names } = all;
-    this.overrides = overrides;
+  private constructor(readonly block: RegionNode, private overrides: Override[], private readonly all: Blocks, { top, handed, report, values, edits }: Pick<ToMake, 'top' | 'report' | 'values' | 'edits'> & { handed?: string }) {
+    this.top = top;
+    this.layer.add({ values, edits });
+    this.handed = handed ?? this.digest();
+    this.report = report;
+  }
+
+  /** One sent to be made. */
+  static of({ id, overrides, ...rest }: ToMake, all: Blocks): Made {
+    return new Made(ancestry(rest.top, id).at(-1)!, overrides, all, rest);
+  }
+  toSend(): ToMake {
+    return { top: this.top, id: this.block.id, handed: this.handed, report: this.report, overrides: this.overrides, values: this.layer.values, edits: this.layer.edits };
+  }
+
+  /** One in the city's tree, under the pieces above it, to be made from a stage on. */
+  static under(above: RegionNode[], block: RegionNode, overrides: Override[], layer: Layer, all: Blocks, from: number): Made {
+    const { names } = all, landed = new Landed();
     const down = [...above].reverse().reduce<RegionNode>((child, n) => ({ id: n.id, name: n.name, kind: n.kind, stage: n.stage, geometry: NO_SHAPE, attrs: only(names, n.attrs), children: [child] }), block);
-    this.top = down;
     for (const n of above) {
       const v = layer.values.get(n.id);
-      if (v) this.layer.add({ values: new Map([[n.id, only(names, v)]]), edits: new Map([[n.id, only(names, layer.edits.get(n.id)!)]]) });
+      if (v) landed.add({ values: new Map([[n.id, only(names, v)]]), edits: new Map([[n.id, only(names, layer.edits.get(n.id)!)]]) });
     }
-    this.handed = this.digest();
-    this.report = Object.fromEntries(Object.entries(block.data?.report ?? {}).filter(([id]) => all.stages.some((s, i) => s.id === id && i < from)));
+    const report = Object.fromEntries(Object.entries(block.data?.report ?? {}).filter(([id]) => all.stages.some((s, i) => s.id === id && i < from)));
+    return new Made(block, overrides, all, { top: down, report, values: landed.values, edits: landed.edits });
   }
 
   private digest(): string {
@@ -94,8 +138,8 @@ export class Made {
   }
 
   /** Runs a stage's rule on it. */
-  run(stage: Stage, seed: number): RegionNode[] {
-    const { block, top, layer, all } = this, mine = this.overrides.filter(o => o.stage === stage.id);
+  run(stage: Stage): RegionNode[] {
+    const { block, top, layer, all } = this, seed = all.seeds[stage.id], mine = this.overrides.filter(o => o.stage === stage.id);
     const kernel = cityKernel({ tree: top, overrides: mine, seed, parameters: all.parameters, layer }), settings = settingsOf([...stage.settings, ...(stage.run ? [] : stage.uses ?? [])], all.parameters, seed), way = ancestry(top, block.id);
     const out = stage.block!.make(block, {
       kernel, settings, rng: createRng(seed),
@@ -132,16 +176,17 @@ export function note(n: RegionNode, data: RegionData, stage: string): void {
 }
 
 /** What all blocks are made with. */
-export class Blocks {
-  readonly names: ReadonlySet<string>;
-  readonly common: string;
-  readonly parameters: CityDoc['parameters'];
-  constructor(doc: CityDoc, readonly stages: Stage[]) {
-    this.names = namesOf(stages);
-    this.parameters = only(this.names, doc.parameters);
-    const through = stages.slice(0, doc.generatedThrough + 1).filter(s => s.block);
-    this.common = JSON.stringify(through.map(s => [s.id, stageSeed(doc.seed, s.id, doc.stages.find(x => x.id === s.id)?.seedOffset ?? 0)]));
-  }
+export interface Blocks {
+  stages: Stage[]; names: ReadonlySet<string>; parameters: CityDoc['parameters'];
+  /** each stage's, by its id */
+  seeds: Record<string, number>;
+  /** the part of the digest that's the same for them all */
+  common: string;
+}
+export function blocksOf(doc: CityDoc, stages: Stage[]): Blocks {
+  const names = namesOf(stages), seeds = Object.fromEntries(stages.filter(s => s.block).map(s => [s.id, stageSeed(doc.seed, s.id, doc.stages.find(x => x.id === s.id)?.seedOffset ?? 0)]));
+  const common = JSON.stringify(stages.slice(0, doc.generatedThrough + 1).filter(s => s.block).map(s => [s.id, seeds[s.id]]));
+  return { stages, names, parameters: only(names, doc.parameters), seeds, common };
 }
 
 /** What's known of a block beside those sent to be made: what it was handed, and what it tells. */

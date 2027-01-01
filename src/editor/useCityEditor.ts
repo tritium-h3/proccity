@@ -80,7 +80,7 @@ export function useCityEditor() {
   const [doc, setDocState] = useState<CityDoc | null>(null);
   const [cities, setCities] = useState<db.CityIndexEntry[]>([]);
   const [saveState, setSaveState] = useState<SaveState>('idle');
-  const [generating, setGenerating] = useState<{ stageIndex: number } | null>(null);
+  const [generating, setGenerating] = useState<{ stageIndex: number; /** of its blocks made, 0 to 1 */ share?: number } | null>(null);
   /** the names of values set that the city doesn't show yet */
   const [waiting, setWaiting] = useState<ReadonlySet<string>>(NONE);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -178,7 +178,7 @@ export function useCityEditor() {
     }
     let stageAt = first(work.run)!;
     const brief = few ? setTimeout(() => setGenerating({ stageIndex: stageAt }), BRIEF) : undefined;
-    const outcome = await clientRef.current!.run(updated, work, few, stageIndex => { stageAt = stageIndex; if (!few) setGenerating({ stageIndex }); });
+    const outcome = await clientRef.current!.run(updated, work, few, (stageIndex, share) => { stageAt = stageIndex; if (!few) setGenerating({ stageIndex, share }); });
     clearTimeout(brief);
     if (outcome.status === 'superseded' || overtaken()) return;
     setGenerating(null);

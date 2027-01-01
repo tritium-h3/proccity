@@ -9,7 +9,7 @@ import type { Candidates } from '../levels/types.js';
 import { STAGES } from '../stages/index.js';
 import { typeCandidates, type TerrainKind } from '../stages/districts/rules.js';
 import { generate } from './generate.js';
-import { Blocks, Landed, Made } from './blocks.js';
+import { blocksOf, Landed, Made } from './blocks.js';
 import { declared, edited, gather, on, plain, remade, told } from './testing.js';
 
 const at = (id: string) => STAGES.findIndex(s => s.id === id);
@@ -64,8 +64,8 @@ describe('keeping what an edit leaves the same', { timeout: 60_000 }, () => {
 
 it('knows a block by everything it’s handed, but for its streets’ names and numbers', () => {
   const block = gather(base.tree, 'block').find(b => b.data?.relief && b.children.length > 3 && inIt(b) && b.data.sides!.some(s => s.numbers))!;
-  const above = ancestry(base.tree, block.id).slice(0, -1), all = new Blocks(base, STAGES);
-  const with_ = (change: Partial<RegionNode>, up = above) => new Made({ ...block, ...change }, up, [], new Landed(), all, 0).handed;
+  const above = ancestry(base.tree, block.id).slice(0, -1), all = blocksOf(base, STAGES);
+  const with_ = (change: Partial<RegionNode>, up = above) => Made.under(up, { ...block, ...change }, [], new Landed(), all, 0).handed;
   const { relief, sides } = block.data!, same = with_({}), data = (d: Partial<RegionNode['data']>) => with_({ data: { ...block.data, ...d } });
   expect(data({ relief: { ...relief!, points: relief!.points.map(([x, z, h], i) => [x, z, i ? h : h + 1]) } }), 'the ground').not.toBe(same);
   expect(data({ sides: sides!.map((s, i) => (i ? s : { ...s, facing: 'open' as const, road: undefined })) }), 'a side').not.toBe(same);
