@@ -64,6 +64,12 @@ describe('streets along sub-districts’ borders', () => {
     expect(along.find(st => st.along[0] === 1)!.line.every(p => p[0] >= 480)).toBe(true);
   });
 
+  it('lays one street where a hairline of its own lies along a sub-district’s edge', () => {
+    const apart: MultiPolygon = [...box(0, 0, 499.9, 400), [[[499.9, 0], [500, 0], [499.9, 400]]]];
+    const spike: MultiPolygon = [[[[0, 0], [499.9, 0], [499.9, 399.9], [499.95, 0], [500, 0], [499.9, 400], [0, 400]]]];
+    for (const a of [apart, spike]) expect(layBorders([sub('a', a), sub('b', box(500, 0, 1000, 400), { parent: 'q' })], 18, none).streets).toHaveLength(1);
+  });
+
   it('leaves a border to an arterial that runs beside it, and turns to meet one it comes up to', () => {
     const subs = [sub('a', box(0, 0, 500, 1000)), sub('b', box(500, 0, 1000, 1000))];
     expect(layBorders(subs, 18, none, { lines: [[[525, 0], [525, 1000]]], half: 12.5 }).streets).toEqual([]);

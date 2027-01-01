@@ -45,7 +45,7 @@ zones, road facing and use weights are in `rules.ts`, copied from the owner's no
   narrow enough not to be cut lengthwise again (`rectWidth`, from area and outline: curved
   strips fooled the box) that isn't a lot deep throughout (`solidity`: erode, dilate; no worse
   than its parent will do), and, the owner's ask, wedges: a final block fills 70% of its box,
-  and a road end meets at 50°+ (a slanted traced end gets a square stub, if not too steep).
+  and a road end meets at 50°+ (a slanted traced end gets a square stub, if not too steep). Two streets never leave a junction by the same stub.
 - `field.ts` / `trace.ts`: dense cuts keep the plan's direction; sparse ones follow the
   contours. Over the Max grade a line bends toward the contour up to 30°, else snaps to the
   contour grid (along, or straight up: square blocks, short steep streets); past the 3× ceiling

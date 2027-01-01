@@ -22,6 +22,7 @@ too small to stand alone (under 0.3 of the usual cell) joins the piece it shares
   centerline, turned to 60° where it came at under 45°, on whoever's land that is; a stub from an arterial to nowhere isn't laid (`stub`). Land left between such a turn and the arterial is the
   street's, and the blocks stage is handed it (`Handed.verge`): a street ending there carries on over it to the roadway (`toRoadway`). An
   outline's edges are divided where what's beyond them changes (`cornersOf`): judged whole, a long edge got a second street over the first.
+  An edge counts only with land right behind it (`landBehind`): cutting can leave a hairline along a neighbor, or along the rest of its own sub-district, and that would be a second street too.
   Named here, before the streets the blocks stage lays, which take the name of one they line up with. A stage reading a setting an earlier one lists has it in `Stage.uses` (`subdistrict.collector-width`).
 - Attrs `subdistrict.step` (a string: the pipeline writes choice overrides straight into attrs), `code`,
   `label` (the type is its district's: `heldBy`). Site data `subdistrictStats`.

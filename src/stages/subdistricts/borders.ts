@@ -29,6 +29,19 @@ export const areaAt = <T extends Area>(list: T[], p: Point2): T | undefined =>
   list.find(d => p[0] >= d.b.minX && p[0] <= d.b.maxX && p[1] >= d.b.minZ && p[1] <= d.b.maxZ && containsPoint(d.fp, p));
 export const beyond = (mid: Point2, out: Point2): Point2 => [mid[0] + out[0] * PROBE, mid[1] + out[1] * PROBE];
 
+/** Whether there's land behind an edge, right up to the probe. Cutting can leave a hairline, along a neighbor's edge or along the
+ *  rest of its own sub-district: the outline comes back just behind it, and a street there would be a second one over the first. */
+function landBehind(fp: MultiPolygon, mid: Point2, out: Point2): boolean {
+  if (!containsPoint(fp, beyond(mid, [-out[0], -out[1]]))) return false;
+  return !fp.some(poly => poly.some(ring => ring.some((a, i) => {
+    const b = ring[(i + 1) % ring.length], ax = a[0] - mid[0], az = a[1] - mid[1], bx = b[0] - mid[0], bz = b[1] - mid[1];
+    const da = bx * out[1] - bz * out[0], db = ax * out[1] - az * out[0]; // how far each end is to the side of the probe
+    if (da * db > 0 || da === db) return false;
+    const f = db / (db - da), deep = -((ax + (bx - ax) * f) * out[0] + (az + (bz - az) * f) * out[1]);
+    return deep > 1e-5 && deep < PROBE; // (the edge itself is at 0)
+  })));
+}
+
 /** A sub-district as it was cut, before its borders' streets are taken from it. */
 export interface Bordering { id: string; /** its superblock */ parent: string; fp: MultiPolygon; developed: boolean; /** of a dense type */ dense: boolean }
 export interface BorderStreet {
@@ -47,8 +60,7 @@ export interface BorderStreet {
 export function layBorders(subs: Bordering[], width: number, onRoad: (p: Point2) => boolean, arterials: { lines: Point2[][]; half: number } = { lines: [], half: 0 }): { streets: BorderStreet[]; rest: MultiPolygon[] } {
   const areas = subs.map((s, i) => ({ ...areaOf(s.fp), i })), half = width / 2, corners = cornersOf(subs.map(s => s.fp));
   const runs = subs.map((s, i) => (!s.developed ? [] : classifyBoundary(s.fp, (mid, out) => {
-    // (cutting can leave a hairline along a neighbor's edge, with no land behind it)
-    if (onRoad(mid) || !containsPoint(s.fp, beyond(mid, [-out[0], -out[1]]))) return 'none';
+    if (onRoad(mid) || !landBehind(s.fp, mid, out)) return 'none';
     const other = areaAt(areas, beyond(mid, out));
     if (!other || other.i === i) return 'none';
     return subs[other.i].developed ? `border:${other.i}` : s.dense ? 'edge' : 'none';

@@ -5,7 +5,7 @@ import type { Point2, RegionNode } from '../doc/types.js';
 import { area, centroid, containsPoint } from '../grammar/polygon.js';
 import { distanceFor, subjectOf, type Lens, type Subject } from '../scene/controls/frame.js';
 import type { Vec3 } from '../scene/controls/maths.js';
-import type { Road } from '../stages/streets/network.js';
+import type { Arm, Road } from '../stages/streets/network.js';
 import { count, nameOf, NTH, typeOf, type City, type Place, type Standing } from './facts.js';
 import { dolly, headings, orbit, strollFrom, type Way } from './moves.js';
 
@@ -147,8 +147,9 @@ const words = (list: string[]) => (list.length < 2 ? list.join('') : `${list.sli
 const WAYS = ['', '', '', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 /** Where many roads meet, or meet at a sharp angle. */
 export const junctions: Finder = c => c.streets.net.junctions.flatMap((j): View[] => {
-  const turns = j.arms.map(a => Math.atan2(a.dir[1], a.dir[0])).sort((a, b) => a - b), least = Math.min(...turns.map((t, i) => (i ? t - turns[i - 1] : t - turns.at(-1)! + 2 * Math.PI)));
-  const sharp = (least * 180) / Math.PI, piece = c.streets.junctions.get(j.id), names = [...new Set(j.arms.map(a => c.names.of(a.road.home.id)))];
+  // (arms leaving from places apart, at a staggered crossing, don't meet at an angle: they may even be parallel)
+  const between = (a: Arm, b: Arm) => (Math.hypot(a.from[0] - b.from[0], a.from[1] - b.from[1]) > 5 ? Infinity : Math.acos(Math.max(-1, Math.min(1, a.dir[0] * b.dir[0] + a.dir[1] * b.dir[1]))));
+  const sharp = (Math.min(...j.arms.flatMap((a, i) => j.arms.slice(i + 1).map(b => between(a, b)))) * 180) / Math.PI, piece = c.streets.junctions.get(j.id), names = [...new Set(j.arms.map(a => c.names.of(a.road.home.id)))];
   if (!piece || j.arms.length < 4 || !j.arms.some(a => a.road.category !== 'L') || (j.arms.length < 5 && sharp > 32)) return [];
   const reach = 30 + Math.max(...j.arms.map(a => a.road.width)) / 2, s = subjectOf(Array.from({ length: 8 }, (_, k) => on(c, [j.at[0] + reach * Math.cos((k * Math.PI) / 4), j.at[1] + reach * Math.sin((k * Math.PI) / 4)])));
   return [{
