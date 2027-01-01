@@ -22,7 +22,8 @@ describe('map labels on a 10 km city', () => {
     const report: string[] = [];
     for (const [gpp, cx, cz] of [[9, 0, 0], [4, 0, 0], [1.5, 0, 0], [0.6, 0, 0], [0.3, 0, 0]] as const) {
       let placed: ReturnType<typeof layoutLabels> = [];
-      const ms = cpuMs(() => { placed = layoutLabels(src, { cx, cz, gpp, w: 1400, h: 900 }, measure); });
+      // the best of three: one may fall on a collection of the whole city's garbage
+      const ms = Math.min(...[0, 1, 2].map(() => cpuMs(() => { placed = layoutLabels(src, { cx, cz, gpp, w: 1400, h: 900 }, measure); })));
       const count = (s: string) => placed.filter(p => p.style === s).length;
       report.push(`${gpp} m/px: ${count('district')} districts, ${count('A')} A, ${count('C')} C, ${count('L')} L, ${ms.toFixed(1)} ms`);
       const boxes = placed.map(p => ({ x: p.x, y: p.y, angle: p.angle, hx: measure(p.text, p.style).w / 2, hy: 7 }));

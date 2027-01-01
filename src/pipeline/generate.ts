@@ -1,20 +1,20 @@
 // The pipeline: takes away what's to be made again, then runs the stages' rules in order, the site's over the whole
 // site and the blocks' on each block handed something else than before (`blocks.ts`), settling users' declarations
-// as pieces are made. Pure; runs in the worker. A generator so the worker can yield between stages and abandon
-// superseded work.
+// as pieces are made. Pure; runs in the worker. A generator, so the worker can yield between stages and abandon
+// superseded work, and can have the blocks made by others at once (`makers.ts`): it yields them as plain data and is handed
+// them back made.
 
 import { createSite } from '../doc/create.js';
 import { ancestry, attachTo, findById, leaves, pruneStages, walk } from '../doc/tree.js';
 import type { CityDoc, Override, RegionNode, StageReport } from '../doc/types.js';
 import type { Declarations } from '../levels/types.js';
-import { checkPartition } from '../grammar/partition.js';
 import { resolveAttr, settingsOf, settled } from '../stages/settings.js';
 import { renumbered } from '../stages/lots/address.js';
 import type { Counted, GaveUp, Stage, StageInput } from '../stages/types.js';
 import { settingNamed } from '../stages/values.js';
 import { PARAMETER } from '../stages/declared.js';
 import { cityKernel } from '../stages/kernel.js';
-import { Blocks, blockUnder, hadOf, inBlocks, Landed, Made, note, type Had } from './blocks.js';
+import { blocksOf, blockUnder, check, hadOf, inBlocks, Landed, Made, makeBlocks, note, type Batch, type Finished, type Had } from './blocks.js';
 import { refusedIn, resolveOverrides, type DroppedOverride } from './overrides.js';
 import { missedOf, summed, toldKey } from './reports.js';
 import { handsOut, runFrom, runOfValue, runsBlock, runsSite, together, NOTHING, type Run } from './run.js';
@@ -51,17 +51,17 @@ export function beforeOf(tree: RegionNode, run: Run, stages: Stage[]): Before {
   return out;
 }
 
-export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: number }, GenerateResult> {
+/** What's about to run: a stage's rule for the site, or its and the next ones' for blocks, which are to be handed back made, in order. */
+export interface Step { stageIndex: number; batch?: Batch }
+type Steps = Generator<Step, GenerateResult, Finished[] | undefined>;
+
+export function* generateIter(req: GenerateRequest): Steps {
   const { doc, stages, devChecks = false, part = false, told = {} } = req, run = req.run ?? runFrom(stages, Math.max(req.fromStage ?? 0, 0));
   const through = Math.min(doc.generatedThrough, stages.length - 1), had = req.had ?? {}, whole = handsOut(run, stages);
   const again = new Set(stages.filter((s, i) => (whole ? i >= run.site! : s.run ? runsSite(run, stages, i) : runsBlock(run, stages, i))).map(s => s.id));
   const tree = run.site !== null && run.site <= 0 ? createSite(doc.site.size) : pruneStages(doc.tree, again);
   const dropped: DroppedOverride[] = [], partitionProblems: string[] = [], layer = new Landed();
   const seedOf = (s: Stage) => stageSeed(doc.seed, s.id, doc.stages.find(x => x.id === s.id)?.seedOffset ?? 0);
-  const check = (p: RegionNode, ks: RegionNode[]) => {
-    for (const problem of checkPartition(p.geometry, ks.map(k => k.geometry)).problems) partitionProblems.push(`${p.id}: ${problem}`);
-    for (const k of ks) if (k.children.length) check(k, k.children);
-  };
   // What each stage tells of the site; of those not run, what it told before.
   const report: Record<string, StageReport> = Object.fromEntries(Object.entries(tree.data?.report ?? {}).filter(([id]) => stages.some((s, i) => s.id === id && !runsSite(run, stages, i))));
 
@@ -75,14 +75,13 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
   };
   for (let i = 0; i <= through; i++) if (stages[i].run && !runsSite(run, stages, i)) settle(i);
 
-  let blocks: Made[] | undefined;
+  let blocks: Finished[] | undefined;
   const made: string[] = [], kept: string[] = [];
   for (let i = 0; i <= through; i++) {
     const stage = stages[i], site = runsSite(run, stages, i), each = runsBlock(run, stages, i);
-    if (!site && !each) continue;
-    yield { stageIndex: i };
-    const seed = seedOf(stage);
     if (site) {
+      yield { stageIndex: i };
+      const seed = seedOf(stage);
       const mine = forIt(stage), settings = settingsOf([...stage.settings, ...(stage.uses ?? [])], doc.parameters, seed);
       const kernel = cityKernel({ tree, overrides: mine, seed, parameters: doc.parameters, layer });
       const input: StageInput = {
@@ -115,24 +114,26 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
       layer.add(res);
       dropped.push(...refused, ...res.dropped);
       report[stage.id] = { ...(out.counts ? { counts: out.counts } : {}), ...(fared.length ? { fared } : {}) };
-      if (devChecks) for (const [id, kids] of out.children) check(findById(tree, id)!, kids);
+      if (devChecks) for (const [id, kids] of out.children) check(findById(tree, id)!, kids, partitionProblems);
     }
     if (each) {
-      blocks ??= toMake();
-      for (const b of blocks) {
-        const created = b.run(stage, seed);
-        if (devChecks) for (const n of created) if (n.children.length) check(n, n.children);
-      }
+      // Every stage's rule for a block up to the next for the site: each block goes through them all at once.
+      const these = [i];
+      while (i < through && !runsSite(run, stages, i + 1) && runsBlock(run, stages, i + 1)) these.push(++i);
+      if (blocks) throw new Error(`stage ${stage.id} has a rule for blocks after the site's rules took them up`);
+      const batch = toMake(these);
+      blocks = (yield { stageIndex: i, batch })!;
+      putIn(blocks);
     }
   }
   // (a city taken back to before a stage keeps nothing of it in its blocks)
-  if (run.block !== null || whole) blocks ??= toMake();
-  for (const b of blocks ?? []) { b.done(); dropped.push(...b.dropped); }
+  if (!blocks && (run.block !== null || whole)) putIn(blocks = makeBlocks(toMake([]), stages));
+  for (const b of blocks ?? []) { dropped.push(...b.dropped); partitionProblems.push(...b.partitionProblems); }
   tree.data = { ...tree.data, report };
 
   /** The blocks handed something else than before, with what the stages before made in them. */
-  function toMake(): Made[] {
-    const all = new Blocks(doc, stages), from = whole ? 0 : run.block!, inside = new Map<string, Override[]>();
+  function toMake(these: number[]): Batch {
+    const all = blocksOf(doc, stages), from = whole ? 0 : run.block!, inside = new Map<string, Override[]>();
     for (const o of doc.overrides) if (inBlocks(o, stages) && stages.findIndex(s => s.id === o.stage) <= through) {
       const at = blockUnder(tree, o.anchor);
       if (at) inside.set(at.id, [...(inside.get(at.id) ?? []), o]);
@@ -141,14 +142,21 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
     const out: Made[] = [];
     const visit = (n: RegionNode, above: RegionNode[]) => {
       if (n.kind !== 'block') { for (const c of n.children) visit(c, [...above, n]); return; }
-      const b = new Made(n, above, inside.get(n.id) ?? [], layer, all, from);
+      const b = Made.under(above, n, inside.get(n.id) ?? [], layer, all, from);
       if (had[n.id]?.handed === b.handed) { kept.push(n.id); n.children = []; return; }
       made.push(n.id);
       for (const [i, s] of stages.entries()) if (s.block) { if (i < from) b.land(s); else b.forget(s); }
       out.push(b);
     };
     visit(tree, []);
-    return out.sort((a, b) => (a.block.id < b.block.id ? -1 : 1));
+    const { stages: _, ...plain } = all;
+    return { stages: these, all: plain, devChecks, blocks: out.map(b => b.toSend()).sort((a, b) => (a.id < b.id ? -1 : 1)) };
+  }
+  /** Blocks made elsewhere, in the place of what was sent. */
+  function putIn(finished: Finished[]): void {
+    const by = new Map(finished.map(f => [f.block.id, f.block]));
+    const put = (n: RegionNode) => { n.children = n.children.map(c => by.get(c.id) ?? c); for (const c of n.children) if (c.kind !== 'block') put(c); };
+    put(tree);
   }
   /** what a stage made where an override misses the blocks, to tell what's there now */
   function beside(o: Override): RegionNode[] {
@@ -159,7 +167,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
 
   // How users' values fared over the whole city: on the pieces made just now and those left as they were. One that
   // some pieces couldn't take stays, and the user is told where; one that held nowhere goes.
-  const gone = new Set(dropped.map(d => d.override.id)), now = new Map((blocks ?? []).map(b => [b.block.id, b.report]));
+  const gone = new Set(dropped.map(d => d.override.id)), now = new Map((blocks ?? []).map(b => [b.block.id, b.block.data!.report!]));
   let overrides = doc.overrides.filter(o => !gone.has(o.id)), parameters = doc.parameters;
   const there = new Set<string>(kept), removed: { name: string; kind: string }[] = [];
   if (part || !whole) for (const id of Object.keys(had)) there.add(id);
@@ -182,7 +190,7 @@ export function* generateIter(req: GenerateRequest): Generator<{ stageIndex: num
   return removed.length ? yield* without(result, removed, req) : result;
 }
 
-function* without(was: GenerateResult, removed: { name: string; kind: string }[], req: GenerateRequest): Generator<{ stageIndex: number }, GenerateResult> {
+function* without(was: GenerateResult, removed: { name: string; kind: string }[], req: GenerateRequest): Steps {
   const { doc, stages } = req, run = removed.map(({ name, kind }) => runOfValue(stages, settingNamed(stages, name)!.index, name, kind)).reduce(together, NOTHING);
   // (nothing is in the blocks that were kept: one this reaches after all is made from the start)
   if (run.block !== null && was.kept.length) run.block = stages.findIndex(s => s.block);
@@ -201,8 +209,7 @@ function* without(was: GenerateResult, removed: { name: string; kind: string }[]
 
 export function generate(req: GenerateRequest): GenerateResult {
   const it = generateIter(req);
-  for (;;) {
-    const step = it.next();
-    if (step.done) return step.value;
-  }
+  let step = it.next();
+  while (!step.done) step = it.next(step.value.batch && makeBlocks(step.value.batch, req.stages));
+  return step.value;
 }

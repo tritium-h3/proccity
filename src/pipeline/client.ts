@@ -15,13 +15,13 @@ export type GenerateOutcome =
 
 export interface GeneratorClient {
   /** `few`: it's soon done. What it doesn't reach comes back as the very same objects. */
-  run(doc: CityDoc, work: Work, few: boolean, onProgress?: (stageIndex: number) => void): Promise<GenerateOutcome>;
+  run(doc: CityDoc, work: Work, few: boolean, onProgress?: (stageIndex: number, share?: number) => void): Promise<GenerateOutcome>;
   dispose(): void;
 }
 
 export function createGeneratorClient(): GeneratorClient {
   const gate = createLatestGate();
-  const pending = new Map<number, { put: Asked['put']; since: number; part: boolean; resolve: (o: GenerateOutcome) => void; onProgress?: (i: number) => void }>();
+  const pending = new Map<number, { put: Asked['put']; since: number; part: boolean; resolve: (o: GenerateOutcome) => void; onProgress?: (i: number, share?: number) => void }>();
 
   const settle = (ticket: number, outcome: GenerateOutcome) => {
     pending.get(ticket)?.resolve(outcome);
@@ -42,7 +42,7 @@ export function createGeneratorClient(): GeneratorClient {
     const msg = e.data;
     if (!gate.isLatest(msg.ticket)) return settle(msg.ticket, { status: 'superseded' });
     switch (msg.type) {
-      case 'progress': pending.get(msg.ticket)?.onProgress?.(msg.stageIndex); break;
+      case 'progress': pending.get(msg.ticket)?.onProgress?.(msg.stageIndex, msg.share); break;
       case 'done': {
         const on = pending.get(msg.ticket);
         if (on) settle(msg.ticket, { status: 'done', result: { ...msg.answer, tree: on.put(msg.answer) } });
