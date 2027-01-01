@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Inspector } from './editor/Inspector.js';
+import { HoverName } from './editor/HoverName.js';
+import { Inspector, type Spot } from './editor/Inspector.js';
+import { isTextEntry } from './editor/keys.js';
 import { StagePanel } from './editor/StagePanel.js';
 import { Toasts } from './editor/Toasts.js';
 import { Toolbar } from './editor/Toolbar.js';
@@ -15,7 +17,7 @@ import styles from './App.module.css';
 
 export default function App() {
   const editor = useCityEditor();
-  const { doc, currentStage, selectedId, actions } = editor;
+  const { doc, currentStage, selectedId, part, pickedAt, looks, actions } = editor;
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<CityScene | null>(null);
   const [backend, setBackend] = useState<string | null>(null);
@@ -62,6 +64,29 @@ export default function App() {
     });
   }, [doc?.tree, doc?.generatedThrough, currentStage, selectedId, names]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The camera turns about what's selected, and goes to it when it's been selected to be looked at (not when an edit or a
+  // new stage draws it anew). A piece inside a building waits for its shape, worked out a moment later.
+  const [spot, setSpot] = useState<Spot | null>(null), looked = useRef(0);
+  const root = doc?.tree.id;
+  useEffect(() => {
+    const scene = sceneRef.current, inside = part && spot?.id === selectedId && spot?.part === part ? spot : null;
+    if (!scene || !selectedId || (part && !inside)) return;
+    const at = inside ? { part: inside.shape } : selectedId === root ? null : { id: selectedId, picked: pickedAt };
+    scene.aim(at);
+    if (looked.current !== looks) { looked.current = looks; scene.frame(at); }
+  }, [doc?.tree, root, currentStage, selectedId, part, pickedAt, spot, looks]);
+  useEffect(() => { if (!selectedId) sceneRef.current?.aim(null); }, [selectedId]);
+
+  // Esc goes up to what holds the selection. (Walking, it frees the mouse.)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || mode === 'walk' || isTextEntry(e.target as HTMLInputElement | null)) return;
+      actions.goUp();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [actions, mode]);
+
   // (after the view is drawn: a new city's first view places the camera itself)
   usePlace(editor, sceneRef);
 
@@ -73,6 +98,7 @@ export default function App() {
       <StagePanel editor={editor} />
       <div className={styles.viewWrap}>
         <div ref={containerRef} className={styles.viewport} />
+        <HoverName scene={sceneRef} doc={doc} names={names} />
         <Toasts editor={editor} />
         {mode === 'walk' && walking && place && (place.street || place.district) && (
           // Where you are, like an address: the street line first, then district and city.
@@ -88,7 +114,7 @@ export default function App() {
           </div>
         )}
       </div>
-      <Inspector editor={editor} onPart={showPart} />
+      <Inspector editor={editor} onPart={showPart} onSpot={setSpot} />
     </div>
   );
 }

@@ -9,8 +9,11 @@ how far the city is made (`generatedThrough`) isn't in it. Undo never changes th
 (`describeChange`) and selects the piece it was on.
 - **A change that reaches the whole city is made only through the stage shown** (`madeThrough`), so working on the terrain takes as long as
   the terrain; going on makes the rest (`show`), with what users set on later pieces. One that reaches some blocks alone is made all the way down.
-- **Where you are is in the address** (`place.ts` is pure, `usePlace.ts` keeps it): city, stage, piece and the point picked (ids are positional), camera.
-  What the user does is a step for Back (`moves`, or the camera at rest `elsewhere`); what an edit moves only updates the step.
+- **Where you are is in the address** (`place.ts` is pure, `usePlace.ts` keeps it): city, stage, piece (with the `part` open inside it) and the point picked (ids are positional), camera.
+  What the user does is a step for Back (`moves`, or the camera at rest `elsewhere`, unless it went there to frame something); what an edit moves only updates the step.
+- **Selecting is asking to look** (`looks`): `App` has the scene frame the piece, or the part once the inspector has its shape (`onSpot`). A
+  selection kept through an edit, or carried to another stage, asks for nothing. `part` is the piece open inside a building or street, by its path.
+  Esc goes up to what holds the selection (`goUp`), and a click on the sky selects the whole city.
 A type set on a district is set on the cell clicked, which the inspector outlines (`pickedAt`); another cell of it is another place (`samePlace`).
 **The inspector** (`decisions.ts` is its pure model; `Variable.tsx` one variable): **raw variables, by their own
 names and stored values, each listed once where it's set** (the owner, 2026-12-27; labels only in the details):

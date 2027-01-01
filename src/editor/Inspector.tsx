@@ -33,10 +33,11 @@ const KIND: Record<string, string> = { site: 'the whole city', subdistrict: 'sub
 
 type OnPart = (p: PartShape | null) => void;
 
-export function Inspector({ editor, onPart }: { editor: CityEditor; /** outlines a piece inside the selected building */ onPart: OnPart }) {
+/** The piece inside the selection that's open, and its shape: for the camera. */
+export interface Spot { id: string; part: string; shape: PartShape }
+
+export function Inspector({ editor, onPart, onSpot }: { editor: CityEditor; /** outlines a piece inside the selected building */ onPart: OnPart; onSpot(s: Spot | null): void }) {
   const { doc, selectedId, actions } = editor;
-  /** a piece inside another street, to open there */
-  const [start, setStart] = useState<{ id: string; path: string } | null>(null);
   const node = useMemo(() => (doc && selectedId ? ancestry(doc.tree, selectedId).at(-1) : undefined), [doc, selectedId]);
   if (!doc || !node) {
     return (
@@ -47,26 +48,24 @@ export function Inspector({ editor, onPart }: { editor: CityEditor; /** outlines
       </aside>
     );
   }
-  return <Piece key={node.id} doc={doc} node={node} editor={editor} onPart={onPart} start={start?.id === node.id ? start.path : null} onStarted={() => setStart(null)}
-    onOther={(id, path) => { setStart({ id, path }); actions.selectNode(id); }} />;
+  return <Piece key={node.id} doc={doc} node={node} editor={editor} onPart={onPart} onSpot={onSpot} />;
 }
 
 /** What a list of variables needs to draw one. `path`: the piece inside a building it's on. */
 type Draw = (row: Row, path?: string, /** setting it moves it to another list */ moves?: boolean) => React.ReactNode;
 
-function Piece({ doc, node, editor, onPart, start, onStarted, onOther }: { doc: CityDoc; node: RegionNode; editor: CityEditor; onPart: OnPart; /** the piece inside it to open */ start: string | null; onStarted(): void; onOther(id: string, path: string): void }) {
-  const { actions } = editor;
+function Piece({ doc, node, editor, onPart, onSpot }: { doc: CityDoc; node: RegionNode; editor: CityEditor; onPart: OnPart; onSpot(s: Spot | null): void }) {
+  const { actions, part: path } = editor, setPath = (p: string | null) => actions.selectNode(node.id, p);
   const { tree, overrides, parameters, name: cityName } = doc;
   const names = useMemo(() => pieceNames(doc), [tree, overrides, cityName]); // eslint-disable-line react-hooks/exhaustive-deps
   const declared = useMemo(() => declaredIn({ tree, overrides, parameters }, STAGES), [tree, overrides, parameters]);
   const sheet = useMemo(() => sheetOf(doc, node, declared), [doc, node, declared]);
   // Inside a building the way down carries on: its floors, walls and windows, from its derivation.
-  const [path, setPath] = useState<string | null>(start), [over, setOver] = useState<LevelPiece | null>(null);
+  const [over, setOver] = useState<LevelPiece | null>(null);
   // Inside a street, its blocks with their sides, and its junctions.
   const street = useMemo(() => { const b = STREET_KINDS.has(node.kind) ? blocksOf(tree) : null; return b?.answers.size ? b : null; }, [tree, node]);
   const furniture = useMemo(() => (street ? furnitureOf(tree) : null), [tree, street]);
   const along = useMemo(() => (street ? streetParts(tree, node, displayNames({ ...doc, tree, overrides }).route) : undefined), [street, node, overrides]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (start) onStarted(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const wayIn = along && path ? inStreet(along, node, path) : [], spot = wayIn.at(-1), [overSpot, setOverSpot] = useState<StreetPart | null>(null);
   // The variables with their details showing, kept here since setting one may move it to another list.
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
@@ -93,6 +92,10 @@ function Piece({ doc, node, editor, onPart, start, onStarted, onOther }: { doc: 
     onPart(at ? { ground: at.ground } : outlined && origin ? { building: node.id, origin, shape: outlined.node.shape } : cell ? { ground: cell } : null);
     return () => onPart(null);
   }, [onPart, outlined, origin, node.id, overSpot, spot, cell]);
+  useEffect(() => {
+    const shape: PartShape | null = spot ? { ground: spot.ground } : part && origin ? { building: node.id, origin, shape: part.node.shape } : null;
+    onSpot(path && shape ? { id: node.id, part: path, shape } : null);
+  }, [onSpot, node.id, path, part, origin, spot]);
   const unknown = useMemo(() => unknownOn({ tree, parameters, overrides }, node), [tree, parameters, overrides, node]);
   const lists = useMemo(() => {
     const own = spot ? insideStreet(doc, node, spot, declared) : part ? partSheet(node.id, part, declared(node), sheet) : [...sheet.here, ...sheet.inside];
@@ -220,7 +223,7 @@ function Piece({ doc, node, editor, onPart, start, onStarted, onOther }: { doc: 
       {at && !lists.here.length && !lists.above.length && <p className={styles.muted}>Nothing to set here.</p>}
       {inside && inside.children.length > 0 && <><h3 className={styles.subheading}>Inside it</h3><Levels key={inside.key} roots={inside.children} set={set} draw={draw} onSelect={setPath} onHover={setOver} /></>}
       {along && (!spot || 'sides' in spot) && <Along parts={along} only={spot} near={actions.picked()} own={furniture?.sides ?? {}}
-        onSelect={p => (p.home === node ? setPath(p.path) : onOther(p.home.id, p.path))} onHover={setOverSpot} />}
+        onSelect={p => actions.selectNode(p.home.id, p.path)} onHover={setOverSpot} />}
       {lists.rest.length > 0 && <Unset rows={lists.rest} heading={levels ? 'Not used by this building' : 'Not set here'} draw={draw} />}
     </aside>
   );

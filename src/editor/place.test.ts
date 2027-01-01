@@ -10,7 +10,7 @@ describe('the address', () => {
   const full: Place = { city: 'c-1', stage: 4, at: { id: 'site/d:3/b:12', point: [120.5, -40.25] }, camera: { mode: 'fly', at: [1, 2.5, -3, 0.123, -0.6] } };
   it('says where you are, and is read back the same', () => {
     expect(placeIn(addressOf(full))).toEqual(full);
-    for (const p of [{ city: 'c', stage: -1 }, { city: 'c', stage: 0, camera: { mode: 'map', at: [0, 0, 500] } }, { city: 'c', stage: 9, camera: { mode: 'walk', at: [1, 2, 3, 0] } }] as Place[]) expect(placeIn(addressOf(p))).toEqual(p);
+    for (const p of [{ city: 'c', stage: -1 }, { city: 'c', stage: 0, camera: { mode: 'map', at: [0, 0, 500] } }, { city: 'c', stage: 9, camera: { mode: 'walk', at: [1, 2, 3, 0] } }, { city: 'c', stage: 7, at: { id: 'site/b', point: [1, 2], part: 'story:2/wall:front/window-bay:3' } }] as Place[]) expect(placeIn(addressOf(p))).toEqual(p);
   });
   it('stays readable', () => {
     expect(addressOf(full)).toBe('#city=c-1&stage=blocks&piece=site/d:3/b:12@120.5,-40.25&fly=1,2.5,-3,0.123,-0.6');

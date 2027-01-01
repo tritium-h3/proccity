@@ -95,6 +95,11 @@ export function useCityEditor() {
   const [moves, setMoves] = useState(0);
   const moved = useCallback(() => setMoves(n => n + 1), []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** the piece inside the selected building or street that's open: a path (`levels/parts.ts`) */
+  const [part, setPart] = useState<string | null>(null);
+  /** how often something was selected to be looked at: the camera goes to it (`App`) */
+  const [looks, setLooks] = useState(0);
+  const look = useCallback(() => setLooks(n => n + 1), []);
   const [undoState, setUndoState] = useState({ canUndo: false, canRedo: false, depth: 0 });
 
   const docRef = useRef<CityDoc | null>(null);
@@ -103,7 +108,7 @@ export function useCityEditor() {
   const lastPickRef = useRef<Point2 | null>(null);
   /** where the selection was clicked, for showing the cell of a district it's in */
   const [pickedAt, setPickedAt] = useState<Point2 | null>(null);
-  const selectedRef = useRef<string | null>(null);
+  const selectedRef = useRef<string | null>(null), partRef = useRef<string | null>(null);
   /** What superseded or failed requests were meant to rebuild but never applied. */
   const pendingRef = useRef<Work | null>(null);
   /** Counts edits: a result is applied only while its edit is still the latest. */
@@ -113,9 +118,10 @@ export function useCityEditor() {
   const inflightRef = useRef<Promise<unknown> | null>(null);
   const autosaver = useMemo(() => createAutosaver(db.saveCity), []);
 
-  const select = useCallback((id: string | null) => {
-    selectedRef.current = id;
+  const select = useCallback((id: string | null, part: string | null = null) => {
+    selectedRef.current = id; partRef.current = id && part;
     setSelectedId(id);
+    setPart(partRef.current);
   }, []);
 
   const syncHistory = useCallback(() => {
@@ -201,7 +207,7 @@ export function useCityEditor() {
     const latest = docRef.current;
     if (!latest) return;
     const done: CityDoc = { ...latest, tree: result.tree, overrides: result.overrides, parameters: result.parameters };
-    if (selectedRef.current) select(reselect(latest.tree, done.tree, selectedRef.current, lastPickRef.current));
+    if (selectedRef.current) select(reselect(latest.tree, done.tree, selectedRef.current, lastPickRef.current), partRef.current);
     setDoc(done);
     setWaiting(NONE);
     autosaver.schedule(done);
@@ -244,10 +250,10 @@ export function useCityEditor() {
     decide(d, next, coalesceKey !== undefined);
   }, [decide, syncHistory]);
 
-  /** Selects a piece of the city as it stands, as if clicked at `at` or its middle. */
-  const choose = useCallback((id: string | null, at?: Point2) => {
+  /** Selects a piece of the city as it stands, as if clicked at `at` or its middle. `part`: and one inside it. */
+  const choose = useCallback((id: string | null, at?: Point2, part?: string | null) => {
     const node = id ? docRef.current && findById(docRef.current.tree, id) : null;
-    select(node ? node.id : null);
+    select(node ? node.id : null, part);
     lastPickRef.current = node ? at ?? pointIn(node) : null;
     setPickedAt(lastPickRef.current);
   }, [select]);
@@ -282,7 +288,8 @@ export function useCityEditor() {
       setDoc(d);
       if (at) {
         show(at.stage);
-        choose(found(d.tree, at), at.at?.point);
+        const id = found(d.tree, at);
+        choose(id, at.at?.point, id === at.at?.id ? at.at?.part : null);
       }
     }
   }, [choose, commit, moved, select, setCurrentStage, setDoc, show, syncHistory]);
@@ -331,9 +338,9 @@ export function useCityEditor() {
     if (!d || !to) return;
     const was = way === 'undo' ? to : decidedOf(d), change = describeChange(was, way === 'undo' ? decidedOf(d) : to, d);
     toast({ kind: 'info', undoable: false, about: 'undo', message: `${way === 'undo' ? 'Undid' : 'Redid'}: ${change.text}` });
-    if (change.on && STAGES.findIndex(s => s.id === change.on!.stage) <= stageRef.current && change.on.id !== selectedRef.current) { moved(); choose(change.on.id, change.on.at); }
+    if (change.on && STAGES.findIndex(s => s.id === change.on!.stage) <= stageRef.current && change.on.id !== selectedRef.current) { moved(); choose(change.on.id, change.on.at); look(); }
     decide(d, to);
-  }, [choose, decide, moved, syncHistory, toast]);
+  }, [choose, decide, look, moved, syncHistory, toast]);
 
   const actionsRef = useRef<{ openCity(id: string, at?: Place): Promise<void> } | null>(null);
   const actions = useMemo(() => ({
@@ -355,7 +362,8 @@ export function useCityEditor() {
       if (at.city !== d.id) { void actionsRef.current!.openCity(at.city, at); return; }
       if (at.stage !== stageRef.current) show(at.stage);
       const id = found(d.tree, at);
-      if (id !== selectedRef.current) choose(id, at.at?.point);
+      const part = id && id === at.at?.id ? at.at.part ?? null : null;
+      if (id !== selectedRef.current || part !== partRef.current) choose(id, at.at?.point, part);
     },
     renameCity(name: string) {
       const d = docRef.current;
@@ -424,21 +432,37 @@ export function useCityEditor() {
       const was = selectedRef.current, picked = lastPickRef.current;
       if (was) {
         const way = ancestry(d.tree, was), on = way.findLast(n => n.kind !== 'site' && STAGES.findIndex(s => s.id === n.stage) <= i);
-        if (way.at(-1)?.kind !== 'site' && on?.id !== was) choose(on?.id ?? null, picked ?? undefined);
+        if (way.at(-1)?.kind !== 'site' && on?.id !== was) { choose(on?.id ?? null, picked ?? undefined); if (on) look(); }
       }
       show(i);
     },
+    /** A click in the view: on a piece, or (the sky) on none, which is the whole city. */
     pick(hit: PickHit | null) {
-      if ((hit?.nodeId ?? null) !== selectedRef.current) moved();
-      select(hit?.nodeId ?? null);
-      lastPickRef.current = hit?.point ?? null;
-      setPickedAt(lastPickRef.current);
+      const d = docRef.current, id = hit?.nodeId ?? d?.tree.id;
+      if (!id) return;
+      if (id !== selectedRef.current || partRef.current) moved();
+      if (hit) { select(id); lastPickRef.current = hit.point; setPickedAt(hit.point); } else choose(id);
+      look();
     },
     /** where the selection was clicked */
     picked: () => lastPickRef.current,
-    selectNode(id: string) {
-      if (id !== selectedRef.current) moved();
-      choose(id);
+    /** `part`: a piece inside it */
+    selectNode(id: string, part: string | null = null) {
+      const same = id === selectedRef.current;
+      if (!same || part !== partRef.current) moved();
+      choose(id, same ? lastPickRef.current ?? undefined : undefined, part);
+      look();
+    },
+    /** To what holds the selection: from a window to its wall, and in the end the whole city. */
+    goUp() {
+      const d = docRef.current, id = selectedRef.current, part = partRef.current;
+      if (!d || !id) return;
+      const up = ancestry(d.tree, id).at(-2);
+      if (!part && !up) return;
+      moved();
+      if (part) choose(id, lastPickRef.current ?? undefined, part.includes('/') ? part.slice(0, part.lastIndexOf('/')) : null);
+      else choose(up!.id, lastPickRef.current ?? undefined);
+      look();
     },
     /** Declares a decision on a piece, or (undefined) makes it undeclared there again. On the site it's a
      *  parameter: it holds for the whole city. The user's own values further down that this newly goes
@@ -511,7 +535,7 @@ export function useCityEditor() {
     dismissToast(id: string) {
       setToasts(ts => ts.filter(t => t.id !== id));
     },
-  }), [autosaver, back, choose, edit, moved, openDoc, openSaved, refreshCities, select, setDoc, settle, show, toast]);
+  }), [autosaver, back, choose, edit, look, moved, openDoc, openSaved, refreshCities, select, setDoc, settle, show, toast]);
   useEffect(() => { actionsRef.current = actions; }, [actions]);
 
   // Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z for changes, [ and ] for stages — not while typing in a field.
@@ -532,7 +556,7 @@ export function useCityEditor() {
   }, [actions]);
 
   return {
-    doc, cities, saveState, generating, waiting, toasts, currentStage, selectedId, pickedAt, moves,
+    doc, cities, saveState, generating, waiting, toasts, currentStage, selectedId, part, pickedAt, moves, looks,
     canUndo: undoState.canUndo,
     canRedo: undoState.canRedo,
     historyDepth: undoState.depth,

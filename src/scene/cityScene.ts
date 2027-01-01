@@ -26,9 +26,14 @@ export type Backend = 'WebGPU' | 'WebGL 2';
 export type { ViewState } from './view.js';
 export type { WalkPlace } from './walk/locate.js';
 
+import { focusOf, framing, glide, wellFramed, type Lens, type Pose, type Scenery, type Subject } from './controls/frame.js';
+import { CLOSE, partSubject, pieceSubject, solidsNear } from './subject.js';
 import { samePoint, type ViewMode, type ViewPoint } from './controls/point.js';
 
 export interface PickHit { nodeId: string; point: Point2 }
+
+/** A piece to look at. */
+export type Aim = { id: string; picked: Point2 | null } | { part: PartShape };
 
 export interface CityScene {
   /** resolves once the GPU backend is ready */
@@ -41,10 +46,16 @@ export interface CityScene {
   onPick(fn: (hit: PickHit | null) => void): void;
   /** where the camera is, and about how far off what it looks at is, m; null before there's a city */
   camera(): { point: ViewPoint; span: number } | null;
-  /** puts the camera somewhere it was (walking: only where there are roads) */
-  lookFrom(p: ViewPoint): void;
+  /** puts the camera somewhere it was (walking: only where there are roads), going there or at once */
+  lookFrom(p: ViewPoint, glide?: boolean): void;
+  /** what the camera turns about and nears: a piece (`picked`: where), one inside it, or nothing */
+  aim(p: Aim | null): void;
+  /** goes to a good view of a piece, of one inside it, or (null) of the whole city, unless it's well in view already */
+  frame(p: Aim | null): void;
+  /** the piece under the cursor, as it changes, and where the cursor is in the view, and the view's width; null for none */
+  onHover(fn: (at: { id: string; x: number; y: number; width: number } | null) => void): void;
   /** the camera has moved, and come to rest */
-  onRest(fn: () => void): void;
+  onRest(fn: (/** it went there by itself, to frame something */ led: boolean) => void): void;
   /** the scene changed mode by itself (e.g. leaving walk) */
   onModeChange(fn: (m: ViewMode) => void): void;
   /** whether the walker has been dropped in (walk mode waits for a click first) */
@@ -237,6 +248,7 @@ export function createCityScene(container: HTMLElement): CityScene {
 
   function setMode(m: ViewMode) {
     if (m === mode) return;
+    stay();
     const was = mode;
     if (was === 'walk') leaveWalk(m);
     if (m === 'walk') {
@@ -244,7 +256,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       picking = was === 'map' ? 'map' : 'fly';
       mode = 'walk';
       dom.style.cursor = 'crosshair';
-      clearOutline(hover); hover = null; hoverId = null;
+      unhover();
       return;
     }
     if (was === 'walk') { /* placed by leaveWalk */ } else if (m === 'map') {
@@ -263,7 +275,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     }
     mode = m;
     enable(m);
-    clearOutline(hover); hover = null; hoverId = null;
+    unhover();
   }
 
   function enable(m: 'map' | 'fly') {
@@ -291,7 +303,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     dom.style.cursor = '';
     scene.fog = walkFog;
     scene.backgroundNode = skyNode;
-    clearOutline(hover); hover = null; hoverId = null;
+    unhover();
     clearOutline(selection); selection = null;
     walkingFn?.(true);
     locatedAt = null;
@@ -315,30 +327,96 @@ export function createCityScene(container: HTMLElement): CityScene {
 
   function cameraNow(): { point: ViewPoint; span: number } | null {
     if (!siteSize) return null;
+    if (going) return going.to; // (where it's about to be)
     if (mode === 'walk' && !picking) return { point: { mode: 'walk', at: [...walker.pos, walker.yaw, walker.pitch] }, span: 100 };
     if (mode === 'map' || picking === 'map') return { point: { mode: 'map', at: [map.center.x, map.center.y, map.width] }, span: map.width };
     const p = flyCam.position, f = fly.focus();
     return { point: { mode: 'fly', at: [p.x, p.y, p.z, fly.yaw, fly.pitch] }, span: f ? Math.hypot(f[0] - p.x, f[1] - p.y, f[2] - p.z) : Math.max(20, fly.height()) };
   }
-  function lookFrom({ mode: to, at }: ViewPoint) {
+  const flown = ({ at, yaw, pitch }: Pose): ViewPoint => ({ mode: 'fly', at: [...at, yaw, pitch] });
+  function lookFrom({ mode: to, at }: ViewPoint, glides = false) {
+    stay();
+    const moves = glides && to === mode;
     setMode(to);
     if (to === 'walk') {
       dropIn([at[0], at[1]]);
       walker.yaw = at[2]; walker.pitch = at[3];
-    } else if (to === 'map') { map.center.set(at[0], at[1]); map.width = at[2]; } else {
-      flyCam.position.set(at[0], at[1], at[2]);
-      fly.yaw = at[3]; fly.pitch = at[4];
-    }
+    } else if (to === 'map') goMap([at[0], at[1]], at[2], moves);
+    else goFly({ at: [at[0], at[1], at[2]], yaw: at[3], pitch: at[4] }, moves);
     seen = cameraNow()?.point ?? null; restless = 0;
     modeFn?.(to);
   }
+
+  // Going somewhere takes a moment, so it's plain which way it went; anything the user does with the camera stops it.
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let going: { to: { point: ViewPoint; span: number }; ms: number; since: number | null; at(t: number): void } | null = null;
+  /** the camera was last moved by going somewhere, not by the user */
+  let led = false;
+  const stay = () => { going = null; led = false; };
+  function start(to: { point: ViewPoint; span: number }, ms: number, at: (t: number) => void, glides: boolean) {
+    led = true;
+    if (glides && !calm?.matches) going = { to, ms, since: null, at }; else { going = null; at(1); }
+  }
+  function goFly(to: Pose, glides = true) {
+    const from = fly.pose(), ground = built?.floorAt ?? (() => 0), far = site() * 6, a = focusOf(from, ground, far, Math.max(20, fly.height())), b = focusOf(to, ground, far, a.d), way = glide(from, to, a, b);
+    start({ point: flown(to), span: b.d }, way.ms, t => fly.take(way.at(t)), glides);
+  }
+  function goMap(to: Point2, width: number, glides = true) {
+    const from: Point2 = [map.center.x, map.center.y], was = map.width, far = Math.hypot(to[0] - from[0], to[1] - from[1]), rise = Math.max(0, far - Math.max(was, width));
+    start({ point: { mode: 'map', at: [...to, width] }, span: width }, 600, t => {
+      const e = t * t * (3 - 2 * t);
+      map.center.set(from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e);
+      map.width = t >= 1 ? width : Math.exp(Math.log(was) * (1 - e) + Math.log(width) * e) + rise * Math.sin(Math.PI * e);
+    }, glides);
+  }
+  /** (the time counts from the first frame: a new view may hold that up) */
+  function keepGoing(now: number) {
+    if (!going) return;
+    going.since ??= now;
+    const { ms, since, at } = going, t = Math.min(1, (now - since) / ms);
+    at(t);
+    if (t >= 1) going = null;
+  }
+
+  const subjectAt = (p: Aim): Subject | null => {
+    const ground = built?.floorAt;
+    if (!view || !ground) return null;
+    return 'part' in p ? partSubject(view.tree, p.part, ground) : pieceSubject(view.tree, p.id, p.picked, ground, standsIn(view));
+  };
+  /** whether this stage's view has its buildings standing */
+  const standsIn = (v: ViewState) => Math.min(v.currentStage, v.generatedThrough) >= v.stages.findIndex(s => s.id === 'layout');
+  function aim(p: Aim | null) {
+    const s = p && subjectAt(p);
+    fly.pivot = s ? { at: s.center, reach: s.radius } : null;
+  }
+  function frame(p: Aim | null) {
+    if (!view || (mode === 'walk' && !picking)) return;
+    const whole = !p || ('id' in p && p.id === view.tree.id), s = subjectAt(p ?? { id: view.tree.id, picked: null });
+    if (!s) return;
+    const aspect = (dom.clientWidth || 1) / (dom.clientHeight || 1);
+    if (mode === 'map' || picking === 'map') {
+      const xs = s.points.map(q => q[0]), zs = s.points.map(q => q[2]), [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+      const size = Math.max(x1 - x0, (z1 - z0) * aspect, 15), { x, y } = map.center, w = map.width, h = w / aspect;
+      if (size > 0.2 * w && x0 > x - 0.48 * w && x1 < x + 0.48 * w && z0 > y - 0.48 * h && z1 < y + 0.48 * h) return;
+      goMap([s.center[0], s.center[2]], Math.min(1.2 * site(), size / (whole ? 0.9 : 0.6)));
+      return;
+    }
+    const up = Math.tan((flyCam.fov * Math.PI) / 360), lens: Lens = { up, side: up * aspect }, ground = built!.floorAt!;
+    const but = p && 'part' in p ? ('building' in p.part ? p.part.building : null) : p?.id ?? null;
+    const solids = s.radius < CLOSE && standsIn(view) ? solidsNear(view.tree, [s.center[0], s.center[2]], 6 * s.radius + 150, but, ground) : [];
+    const scenery: Scenery = { solids, ground };
+    if (wellFramed(s, going?.to.point.mode === 'fly' ? poseOf(going.to.point) : fly.pose(), lens, scenery)) return;
+    goFly(framing(s, lens, fly.yaw, scenery, whole ? 0.85 : undefined));
+  }
+  const poseOf = ({ at }: ViewPoint): Pose => ({ at: [at[0], at[1], at[2]], yaw: at[3], pitch: at[4] });
+
   // Told once the camera has moved and then stayed still a while, no button held.
-  let restFn: (() => void) | null = null, seen: ViewPoint | null = null, restless = 0;
+  let restFn: ((led: boolean) => void) | null = null, seen: ViewPoint | null = null, restless = 0;
   function updateRest(now: number) {
     const p = cameraNow()?.point;
     if (!p) return;
     if (!seen || !samePoint(p, seen)) { if (seen) restless = now; seen = p; }
-    else if (restless && now - restless > REST) { restless = 0; restFn?.(); }
+    else if (restless && now - restless > REST) { restless = 0; restFn?.(led); }
   }
 
   let part: PartShape | null = null, partLines: THREE.Group | null = null;
@@ -384,7 +462,7 @@ export function createCityScene(container: HTMLElement): CityScene {
 
   function drawOutlines(v: ViewState) {
     clearOutline(selection);
-    clearOutline(hover); hover = null; hoverId = null;
+    unhover();
     selection = v.selectedId && !(mode === 'walk' && !picking) ? outline(v.tree, v.selectedId, SELECT, 1, built?.groundAt) : null;
     if (selection) scene.add(selection);
     setPart(part);
@@ -410,7 +488,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     return nodeId ? { nodeId, point } : null;
   }
 
-  const onDown = (e: PointerEvent) => { down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null; };
+  const onDown = (e: PointerEvent) => { stay(); down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null; };
   let hoverId: string | null = null;
   const onUp = (e: PointerEvent) => {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) { down = null; return; }
@@ -433,17 +511,25 @@ export function createCityScene(container: HTMLElement): CityScene {
   let hoverQueued: PointerEvent | null = null;
   // No hover while a button is held (dragging): a raycast and an outline every frame of a drag
   // made moving the camera crawl at 30 km.
-  const onMove = (e: PointerEvent) => { if (e.buttons === 0) hoverQueued = e; };
+  const onMove = (e: PointerEvent) => { if (e.buttons === 0) hoverQueued = e; else hoverFn?.(null); };
+  let hoverFn: ((at: { id: string; x: number; y: number; width: number } | null) => void) | null = null;
+  function unhover() { clearOutline(hover); hover = null; hoverId = null; hoverFn?.(null); }
   dom.addEventListener('pointerdown', onDown);
   dom.addEventListener('pointerup', onUp);
   dom.addEventListener('pointermove', onMove);
+  const onLeave = () => { hoverQueued = null; unhover(); };
+  const onKey = (e: KeyboardEvent) => { if (/^(Key[WASDQE])$/.test(e.code) && !['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement | null)?.tagName ?? '')) stay(); };
+  dom.addEventListener('pointerleave', onLeave);
+  dom.addEventListener('wheel', stay, { passive: true });
+  window.addEventListener('keydown', onKey);
 
   function updateHover() {
     if (!hoverQueued || !view) return;
     if (mode === 'walk') { hoverQueued = null; return; }
     const e = hoverQueued;
     hoverQueued = null;
-    const hit = hitAt(e);
+    const hit = hitAt(e), r = dom.getBoundingClientRect();
+    hoverFn?.(hit && { id: hit.nodeId, x: e.clientX - r.left, y: e.clientY - r.top, width: r.width });
     const id = hit && hit.nodeId !== view.selectedId ? hit.nodeId : null;
     if (id === hoverId) return; // same region: keep its outline
     hoverId = id;
@@ -471,6 +557,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     renderer.setAnimationLoop(() => {
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
       last = now;
+      keepGoing(now);
       updateHover(); // at most one hover raycast per frame
       const onMap = mode === 'map' || picking === 'map';
       if (mode === 'walk' && !picking) { walker.update(dt); updatePlace(); }
@@ -500,6 +587,9 @@ export function createCityScene(container: HTMLElement): CityScene {
     setMode,
     camera: cameraNow,
     lookFrom,
+    aim,
+    frame,
+    onHover(fn) { hoverFn = fn; },
     onRest(fn) { restFn = fn; },
     onPick(fn) { pickFn = fn; },
     onModeChange(fn) { modeFn = fn; },
@@ -511,6 +601,9 @@ export function createCityScene(container: HTMLElement): CityScene {
       dom.removeEventListener('pointerdown', onDown);
       dom.removeEventListener('pointerup', onUp);
       dom.removeEventListener('pointermove', onMove);
+      dom.removeEventListener('pointerleave', onLeave);
+      dom.removeEventListener('wheel', stay);
+      window.removeEventListener('keydown', onKey);
       renderer.setAnimationLoop(null);
       fly.dispose();
       walker.dispose();
