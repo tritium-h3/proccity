@@ -40,6 +40,9 @@ const SMALLEST: [kind: string, reads: string][] = [
   ['building', 'a building'], ['lot', 'a lot'], ['block', 'a block'], ['subdistrict', 'a sub-district'], ['superblock', 'a superblock'], ['district', 'a district'], ['flat', 'a flat'],
 ];
 
+/** what the city keeps on its site, no stage's */
+const SITES: ReadonlySet<string> = new Set(['site.size', 'site.seed', 'site.familiarity']);
+
 export interface About { means: string; level: string; can: string; set: string; read: string }
 
 export function aboutOf(e: Entry & { default?: SettingValue }): About {
@@ -49,8 +52,8 @@ export function aboutOf(e: Entry & { default?: SettingValue }): About {
     means: `${e.label}${e.help ? `: ${e.help}` : ''}`,
     level: `${level}: ${LEVEL_IS[level] ?? 'not described'}`,
     can: canBe(e) + (e.default !== undefined && e.default !== '' ? `; ${e.type === 'boolean' ? String(e.default) : valueLabel(e, e.default)} unless set` : ''),
-    set: !stages.length ? 'nothing in a city: its rules settle it' : at || street ? `${street ? 'a street' : at![1]}, or anything it’s in` : 'the whole city',
-    read: list(stages, 'and') || 'the rules of a structure',
+    set: SITES.has(e.key) ? 'the whole city' : !stages.length ? 'nothing in a city: its rules settle it' : at || street ? `${street ? 'a street' : at![1]}, or anything it’s in` : 'the whole city',
+    read: SITES.has(e.key) ? 'the site, before any stage' : list(stages, 'and') || 'the rules of a structure',
   };
 }
 

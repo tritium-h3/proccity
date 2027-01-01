@@ -57,7 +57,7 @@ own camera and controls in `scene/controls/`; the toolbar switches them. The orb
   paints them all.
 
 `cityScene.ts` (renderer, cameras, modes, picking, outlines; `camera`, `lookFrom` and `onRest` say where the camera is, put it back, and tell
-when it has come to rest, and whether it went there by itself (`led`), for the address; `onHover` names what's under the cursor), `view.ts`
+when it has come to rest, and whether it went there by itself (`led`), for the address; `onHover` tells what's under the cursor, and `hover` outlines a piece as if it were), `view.ts`
 (**`setView` draws again only what looks otherwise**, whatever the edit; only the land itself changing (or another stage
 or height shown) draws it all. `changedPieces` tells which pieces differ, are new or are gone, and `declaredAnew` where
 users declare something else (a building may look otherwise though nothing stored on it differs). What's painted is a

@@ -34,6 +34,8 @@ describe('names of pieces', () => {
     expect(names.of(`${L}/yard`)).toBe('423 Main Street › yard');
     expect(names.of(`${L}/building:2`)).toBe('423 Main Street › garage');
     expect(names.of(S)).toBe('Downtown › superblock');
+    expect(names.within(L)).toEqual(['main building 2', 'main building 1', 'garage', 'yard']);
+    expect(names.within(S)).toEqual(names.within(S).map((_, i) => names.trail(`${S}/sub:${i}`).at(-1)!.step));
   });
   it('number by position, not by the order pieces were made in', () => {
     // building:1 stands nearer the street
