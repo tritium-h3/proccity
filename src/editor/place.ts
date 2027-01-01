@@ -13,7 +13,7 @@ export interface Place {
   /** −1: the site */
   stage: number;
   /** the piece selected, and where: ids are positional, so after an edit one may name another piece */
-  at?: { id: string; point: Point2 };
+  at?: { id: string; point: Point2; /** the piece inside it that's open */ part?: string };
   camera?: ViewPoint;
 }
 
@@ -23,10 +23,11 @@ const SITE = 'site';
 const short = (v: number) => String(Math.round(v * 1000) / 1000);
 const numbers = (s: string | undefined) => (s ? s.split(',').map(v => (v.trim() ? Number(v) : NaN)) : []);
 
-/** `#city=…&stage=blocks&piece=site/…@120,-40&fly=…` */
+/** `#city=…&stage=buildings&piece=site/…@120,-40&part=story:2/wall:front&fly=…` */
 export function addressOf(p: Place): string {
   const parts = [['city', p.city], ['stage', p.stage < 0 ? SITE : STAGES[p.stage].id]];
   if (p.at) parts.push(['piece', `${p.at.id}@${p.at.point.map(short).join(',')}`]);
+  if (p.at?.part) parts.push(['part', p.at.part]);
   if (p.camera) parts.push([p.camera.mode, p.camera.at.map(short).join(',')]);
   return `#${parts.map(([k, v]) => `${k}=${encodeURIComponent(v).replace(/%(2F|2C|3A|40)/g, decodeURIComponent)}`).join('&')}`;
 }
@@ -40,7 +41,7 @@ export function placeIn(hash: string): Place | null {
   const mode = (Object.keys(COUNT) as ViewMode[]).find(m => q.has(m)), at = mode ? numbers(q.get(mode)!) : [];
   return {
     city, stage,
-    ...(id && point.length === 2 && point.every(Number.isFinite) ? { at: { id, point: point as Point2 } } : {}),
+    ...(id && point.length === 2 && point.every(Number.isFinite) ? { at: { id, point: point as Point2, ...(q.get('part') ? { part: q.get('part')! } : {}) } } : {}),
     ...(mode && at.length === COUNT[mode] && at.every(Number.isFinite) ? { camera: { mode, at } } : {}),
   };
 }

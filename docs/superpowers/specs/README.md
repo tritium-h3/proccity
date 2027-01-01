@@ -22,3 +22,4 @@ Each is a record of what was agreed on its date, not a description of the code n
 | `2026-12-06-lot-layout`: kinds of lot | `2026-12-06-structures-catalog` | compound footprints |
 | `2026-12-12-m-zone-fills`: how lots are filled | `2026-12-30-shared-lots` | the five schemes |
 | `2026-12-28-handed-down`: step 5 | `2026-12-28-own-rules` | the rest |
+| `2026-11-28-views`: looking about in fly | `2027-01-01-working-through-stages` | the three views, and fly with nothing selected |

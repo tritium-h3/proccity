@@ -9,7 +9,15 @@ own camera and controls in `scene/controls/`; the toolbar switches them. The orb
 - **Fly** (`fly.ts`, the default): right drag looks, left drag moves with the grabbed point under
   the cursor, the wheel moves 15% of the way to the ground point under the cursor, WASD and Q/E
   at a speed growing with height. Never below `BuiltView.floorAt` + 2 m (the ground, a bridge deck,
-  or the water surface: the riverbed let the camera dive under water).
+  or the water surface: the riverbed let the camera dive under water). With a piece selected and in view (`pivot`), right drag
+  turns about it and the wheel nears it, or the point on it under the cursor; the keys and left drag are the same always.
+- **Selecting a piece goes to a good view of it** (`frame`; the owner: the view is less freeform). `controls/frame.ts` is the pure
+  part: `framing` keeps the heading there is, at a fixed tilt and far enough to have the piece in 60% of the view, and turns (then looks
+  from higher) only where buildings or the ground hide it; a wall or window is seen from the way it faces. `wellFramed`: what's in view,
+  big and clear enough already moves nothing. `subject.ts` says which points to have in view: a piece with the buildings on it, 70 m of a
+  street round where it was picked, a part of a building. Going there is a `glide` (`goFly`, `goMap`; 0.6 to 1.2 s, rising on a long
+  way; a cut with reduced motion), which any press, scroll or key of the user's ends (`stay`). Meanwhile `camera()` says where it's going, so selecting
+  something is one step for the browser. Walking, nothing is framed.
 - **Walk** (`walk.ts`): first person, 1.7 m up, 2 m/s (Shift 8), pointer lock to look, F back to
   fly. **Only for a city generated through the last stage** (the owner: there must be something
   to walk through). Choosing Walk waits for a click on the ground; the walker drops onto the
@@ -49,7 +57,7 @@ own camera and controls in `scene/controls/`; the toolbar switches them. The orb
   paints them all.
 
 `cityScene.ts` (renderer, cameras, modes, picking, outlines; `camera`, `lookFrom` and `onRest` say where the camera is, put it back, and tell
-when it has come to rest, for the address), `view.ts`
+when it has come to rest, and whether it went there by itself (`led`), for the address; `onHover` names what's under the cursor), `view.ts`
 (**`setView` draws again only what looks otherwise**, whatever the edit; only the land itself changing (or another stage
 or height shown) draws it all. `changedPieces` tells which pieces differ, are new or are gone, and `declaredAnew` where
 users declare something else (a building may look otherwise though nothing stored on it differs). What's painted is a
