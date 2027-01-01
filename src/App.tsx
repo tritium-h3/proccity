@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Inspector } from './editor/Inspector.js';
 import { StagePanel } from './editor/StagePanel.js';
 import { Toasts } from './editor/Toasts.js';
-import { Toolbar, type ViewMode } from './editor/Toolbar.js';
+import { Toolbar } from './editor/Toolbar.js';
+import { usePlace } from './editor/usePlace.js';
 import { useCityEditor } from './editor/useCityEditor.js';
 import { createCityScene, type CityScene, type WalkPlace } from './scene/cityScene.js';
+import type { ViewMode } from './scene/controls/point.js';
 import type { PartShape } from './scene/view.js';
 import { declaredIn } from './pipeline/declaredIn.js';
 import { displayNames } from './naming/display.js';
@@ -25,7 +27,7 @@ export default function App() {
   const names = useMemo(() => (doc ? displayNames(doc) : undefined), [doc?.tree, renames]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { sceneRef.current?.setMode(mode); }, [mode]);
   // Walking is for a finished city: one generated through the last stage.
-  const walkable = doc && doc.generatedThrough >= STAGES.length - 1 ? null : `Generate the city through ${STAGES[STAGES.length - 1].title} to walk it`;
+  const walkable = doc && doc.generatedThrough >= STAGES.length - 1 ? null : `Go on to ${STAGES[STAGES.length - 1].title} to walk the city`;
   // The city under the walker changed (regenerated, another stage shown, another city): fly.
   // The tree, not the doc: renaming the city replaces the doc but not what you're walking on.
   const tree = doc?.tree;
@@ -59,6 +61,9 @@ export default function App() {
       names, declared: declaredIn(doc, STAGES),
     });
   }, [doc?.tree, doc?.generatedThrough, currentStage, selectedId, names]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // (after the view is drawn: a new city's first view places the camera itself)
+  usePlace(editor, sceneRef);
 
   const showPart = useCallback((p: PartShape | null) => { sceneRef.current?.setPart(p); }, []);
 

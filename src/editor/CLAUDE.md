@@ -1,8 +1,16 @@
 # The editor
 
-**`editor/`:** `history.ts` (undo/redo of the editable state; `rework` says what
+**`editor/`:** `history.ts` (undo/redo of what's decided; `rework` says what
 a change makes again) and `useCityEditor.ts` (all editor state and actions).
-Components: Toolbar, StagePanel (the parameters, by stage), Inspector, Toasts.
+Components: Toolbar (with StageStrip, the stages), StagePanel (the parameters of the stage shown), Inspector, Toasts.
+**Three ways to move, kept apart** (`2027-01-01-working-through-stages-design.md`; the owner): through the stages (Previous, Next, `[`, `]`), back to where
+you were (the browser's), and taking back a change (Undo). Only the last is about the city: `Decided` is all that undo holds, and
+how far the city is made (`generatedThrough`) isn't in it. Undo never changes the stage shown; it says what it took back
+(`describeChange`) and selects the piece it was on.
+- **A change that reaches the whole city is made only through the stage shown** (`madeThrough`), so working on the terrain takes as long as
+  the terrain; going on makes the rest (`show`), with what users set on later pieces. One that reaches some blocks alone is made all the way down.
+- **Where you are is in the address** (`place.ts` is pure, `usePlace.ts` keeps it): city, stage, piece and the point picked (ids are positional), camera.
+  What the user does is a step for Back (`moves`, or the camera at rest `elsewhere`); what an edit moves only updates the step.
 A type set on a district is set on the cell clicked, which the inspector outlines (`pickedAt`); another cell of it is another place (`samePlace`).
 **The inspector** (`decisions.ts` is its pure model; `Variable.tsx` one variable): **raw variables, by their own
 names and stored values, each listed once where it's set** (the owner, 2026-12-27; labels only in the details):

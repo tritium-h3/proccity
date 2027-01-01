@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Override } from '../doc/types.js';
 import type { DropReason } from '../pipeline/overrides.js';
-import { describeDrop, told, valueLabel } from './tell.js';
+import { createCityDoc } from '../doc/create.js';
+import { STAGES } from '../stages/index.js';
+import { decidedOf, type Decided } from './history.js';
+import { describeChange, describeDrop, told, valueLabel } from './tell.js';
 import { CATALOG } from '../stages/catalog.js';
 
 const names = { of: (id: string) => ({ a: '123 Main St', b: '9 Oak Ave › garage' })[id] ?? id, trail: () => [] };
@@ -24,5 +27,19 @@ describe('telling the user', () => {
     expect(drop('no-region')).toMatch(/there’s no district at that spot/);
     expect(drop('no-region', { detail: 'pond' })).toMatch(/is now a pond/);
     expect(drop('superseded')).toMatch(/newer value replaced it/);
+  });
+});
+
+describe('telling what was undone', () => {
+  const doc = createCityDoc({ name: 'd', seed: 1, now: 'n', id: 'o', stages: STAGES }), was = decidedOf(doc);
+  const after = (change: (s: Decided) => void) => { const s = decidedOf(doc); change(s); return s; };
+  const text = (a: Decided, b: Decided) => describeChange(a, b, doc).text;
+  it('names a value and where it was set', () => {
+    expect(text(was, after(s => { s.parameters['building.style'] = 'craftsman'; }))).toBe('Style: Craftsman on the whole city');
+    expect(text(after(s => { s.parameters['building.style'] = 'craftsman'; }), was)).toBe('Style cleared (Craftsman) on the whole city');
+  });
+  it('names a reroll, and counts the rest', () => {
+    expect(text(was, after(s => { s.stages[0].seedOffset = 1; }))).toBe('Terrain rerolled');
+    expect(text(was, after(s => { s.seed = 7; s.site.size = 20000; }))).toBe('seed 7, and 1 more');
   });
 });

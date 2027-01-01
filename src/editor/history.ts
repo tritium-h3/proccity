@@ -1,60 +1,69 @@
-// Undo/redo over the *editable* state. Trees aren't stored: undo restores the
-// snapshot and the editor regenerates from the earliest stage that differs —
-// per-stage seeds make that exact.
+// Undo/redo over what users decided, and what a change makes again. Trees aren't stored: undo restores the
+// snapshot and the editor regenerates from the earliest stage that differs (per-stage seeds make that exact).
+// How far the city is made isn't decided, so going through the stages is never undone.
 
-import { first, NOTHING, runOf, runOfValue, together, type Run } from '../pipeline/run.js';
+import { first, handsOut, NOTHING, runOf, runOfValue, together, type Run } from '../pipeline/run.js';
 import { nameKnown, fieldsOf, settingNamed } from '../stages/values.js';
 import type { CityDoc, Override, StageState } from '../doc/types.js';
 import type { Declarations, Declared } from '../levels/types.js';
 import type { Stage } from '../stages/types.js';
 
-export interface EditState {
+/** What users decided: all that undo takes back. */
+export interface Decided {
   seed: number;
   site: CityDoc['site'];
   parameters: Declarations;
   stages: StageState[];
   overrides: Override[];
-  generatedThrough: number;
 }
+/** That, and how far the city is made: what its tree follows from. */
+export interface EditState extends Decided { generatedThrough: number }
 
-export function editStateOf(doc: CityDoc): EditState {
-  const { seed, site, parameters, stages, overrides, generatedThrough } = doc;
-  return structuredClone({ seed, site, parameters, stages, overrides, generatedThrough });
+export function decidedOf({ seed, site, parameters, stages, overrides }: Decided): Decided {
+  return structuredClone({ seed, site, parameters, stages, overrides });
 }
+export const editStateOf = (doc: EditState): EditState => ({ ...decidedOf(doc), generatedThrough: doc.generatedThrough });
 
-/** "Clear after this": later stages are no longer generated, and their overrides go with them
- *  (the owner: pins survive rerolling or changing a stage, not clearing what came after it).
- *  Overrides of stages the registry doesn't know are left alone. */
-export function clearAfter(s: EditState, stageIndex: number, stages: Stage[]): EditState {
+/** What's set on the pieces of later stages (not those of stages the registry doesn't know). */
+export function setAfter(s: Pick<Decided, 'overrides'>, stageIndex: number, stages: Stage[]): Override[] {
   const later = new Set(stages.slice(stageIndex + 1).map(st => st.id));
-  return { ...s, generatedThrough: stageIndex, overrides: s.overrides.filter(o => !later.has(o.stage)) };
+  return s.overrides.filter(o => later.has(o.stage));
+}
+
+/** How far the city is made once a → b, looking on at the stage `shown`. A change that reaches the whole city is made only
+ *  through there: what comes after waits until it's gone to (and what comes before the change stays). One that
+ *  reaches some blocks alone is soon made all the way down. */
+export function madeThrough(a: EditState, b: Decided, shown: number, stages: Stage[]): number {
+  const made = a.generatedThrough, work = rework(a, { ...b, generatedThrough: made }, stages);
+  if (!work || (work.overrides && !handsOut(work.run, stages))) return made;
+  return Math.min(made, Math.max(shown, first(work.run)! - 1));
 }
 
 export class History {
-  private past: EditState[] = [];
-  private future: EditState[] = [];
-  private now: EditState;
+  private past: Decided[] = [];
+  private future: Decided[] = [];
+  private now: Decided;
   private lastKey: string | undefined;
 
-  constructor(initial: EditState) {
-    this.now = structuredClone(initial);
+  constructor(initial: Decided) {
+    this.now = decidedOf(initial);
   }
 
-  get current(): EditState { return structuredClone(this.now); }
+  get current(): Decided { return decidedOf(this.now); }
   get canUndo(): boolean { return this.past.length > 0; }
   get canRedo(): boolean { return this.future.length > 0; }
   /** Number of undo steps available; identifies 'the edit just made' for toast Undo. */
   get depth(): number { return this.past.length; }
 
   /** Record `next`. A push with the same coalesceKey as the previous one replaces it. */
-  push(next: EditState, coalesceKey?: string): void {
+  push(next: Decided, coalesceKey?: string): void {
     if (!(coalesceKey !== undefined && coalesceKey === this.lastKey && this.past.length)) this.past.push(this.now);
-    this.now = structuredClone(next);
+    this.now = decidedOf(next);
     this.future = [];
     this.lastKey = coalesceKey;
   }
 
-  undo(): EditState | null {
+  undo(): Decided | null {
     const prev = this.past.pop();
     if (!prev) return null;
     this.future.push(this.now);
@@ -63,7 +72,7 @@ export class History {
     return this.current;
   }
 
-  redo(): EditState | null {
+  redo(): Decided | null {
     const next = this.future.pop();
     if (!next) return null;
     this.past.push(this.now);
@@ -130,10 +139,10 @@ export function runBetween(a: EditState, b: EditState, stages: Stage[]): Run {
 
 /** Everything users declared for one name, wherever it was. */
 export interface Held { overrides: Override[]; parameter?: Declared }
-export const heldOf = (s: Pick<EditState, 'overrides' | 'parameters'>, name: string): Held => ({ overrides: structuredClone(s.overrides.filter(o => name in o.settings)), parameter: s.parameters[name] });
+export const heldOf = (s: Pick<Decided, 'overrides' | 'parameters'>, name: string): Held => ({ overrides: structuredClone(s.overrides.filter(o => name in o.settings)), parameter: s.parameters[name] });
 
 /** Puts one name back as it was held everywhere, and leaves the rest as it is now. */
-export function putBack(s: Pick<EditState, 'overrides' | 'parameters'>, name: string, was: Held): void {
+export function putBack(s: Pick<Decided, 'overrides' | 'parameters'>, name: string, was: Held): void {
   s.overrides = s.overrides.flatMap(o => {
     if (!(name in o.settings)) return [o];
     const { [name]: _, ...settings } = o.settings;

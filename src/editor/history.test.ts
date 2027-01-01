@@ -2,7 +2,7 @@ import { first, NOTHING, together } from '../pipeline/run.js';
 import { describe, it, expect } from 'vitest';
 import type { Override } from '../doc/types.js';
 import { FAKE_STAGES as STAGES } from '../stages/testing.js';
-import { clearAfter, History, runBetween, type EditState } from './history.js';
+import { History, madeThrough, runBetween, setAfter, type EditState } from './history.js';
 
 const base = (): EditState => ({
   seed: 1, site: { size: 2000 }, generatedThrough: 1, overrides: [],
@@ -120,16 +120,36 @@ describe('History.depth (review: Important 3)', () => {
   });
 });
 
-describe('clearAfter', () => {
-  it('ungenerates later stages and drops their overrides, keeping this stage’s and earlier ones', () => {
-    const later: Override = { ...O, id: 'o2', stage: 'fake-split', kind: 'room' };
-    const s = clearAfter({ ...base(), overrides: [O, later] }, 0, STAGES);
-    expect(s.generatedThrough).toBe(0);
-    expect(s.overrides.map(o => o.id)).toEqual(['o1']);
+describe('setAfter', () => {
+  it('is what’s set on later stages’ pieces, not on this one’s, earlier ones’ or a retired stage’s', () => {
+    const later: Override = { ...O, id: 'o2', stage: 'fake-split', kind: 'room' }, odd: Override = { ...O, id: 'o3', stage: 'retired' };
+    expect(setAfter({ overrides: [O, later, odd] }, 0, STAGES)).toEqual([later]);
   });
-  it('keeps overrides of stages it doesn’t know (retired ones ride along untouched)', () => {
-    const odd: Override = { ...O, id: 'o3', stage: 'retired' };
-    expect(clearAfter({ ...base(), overrides: [odd] }, 0, STAGES).overrides).toHaveLength(1);
+});
+
+describe('madeThrough', () => {
+  const rerolled = (i: number): EditState => { const s = base(); s.stages[i].seedOffset = 1; return s; };
+  it('makes a change to the whole city only through the stage shown', () => {
+    expect(madeThrough(base(), rerolled(0), 0, STAGES)).toBe(0);
+    expect(madeThrough(base(), rerolled(0), 1, STAGES)).toBe(1);
+  });
+  it('keeps what comes before the change, looking on from earlier still', () => {
+    expect(madeThrough(base(), rerolled(1), -1, STAGES)).toBe(0);
+  });
+  it('never goes past what was made', () => {
+    expect(madeThrough({ ...base(), generatedThrough: 0 }, rerolled(0), 1, STAGES)).toBe(0);
+  });
+  it('leaves all made where nothing is made again', () => {
+    expect(madeThrough(base(), base(), 0, STAGES)).toBe(1);
+  });
+});
+
+describe('History and the stages', () => {
+  it('keeps nothing of how far the city was made', () => {
+    const h = new History(base());
+    h.push(withCells(4));
+    expect(h.undo()).not.toHaveProperty('generatedThrough');
+    expect(h.redo()).not.toHaveProperty('generatedThrough');
   });
 });
 

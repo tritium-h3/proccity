@@ -12,6 +12,8 @@
 - The stages' parameters and the decisions are one thing, shown in one place: the view matches the architecture.
 - A click picks the smallest piece of the stage shown: going up the tree is easier than going down.
 - A settings page, and fuller menus.
+- Browser navigation is part of the editor: the address links to where you're looking and where you're editing (the stage and
+  the piece), and Back and Forward go through selections, stages and movement. They never undo or redo an edit.
 
 ## One place, three ways to move
 
@@ -21,7 +23,7 @@ city, so none of it is ever undone.
 | to | use | changes the city |
 |---|---|---|
 | go through the stages | Previous and Next, or any stage in the strip; `[` and `]` | no: Next may make a stage not yet made |
-| go back to where you were looking | the browser's Back and Forward | no |
+| go back to where you were: stage, piece or camera | the browser's Back and Forward | no |
 | take back a change | Undo and Redo; Ctrl+Z, Shift+Ctrl+Z | yes |
 
 - **Undo holds only what was decided**: values, names, pins, rerolls, the site. `generatedThrough` leaves `EditState`.
@@ -30,10 +32,10 @@ city, so none of it is ever undone.
 - **The city is made through the stage shown.** A change that reaches the whole site is made through the stage you're
   on; the stages after it wait until you go there, and the strip shows which are waiting. So adjusting the
   terrain takes as long as the terrain. What users declared on later pieces is kept for when they're made. A
-  change that reaches only some pieces is made all the way down at once.
+  change that reaches only some blocks is made all the way down at once.
 - **Clear what's set after this** takes away the user's declarations on later stages. It's an edit, and undone like one.
-- **The place is in the address**: city, stage, piece, camera. A new stage or piece is a step for the browser's Back; the camera
-  coming to rest updates the step it's in. A reload returns to it. A piece that's gone leads to the nearest
+- **The place is in the address**: city, stage, piece, camera. A new stage or piece is a step for the browser's Back, and so is the camera
+  coming to rest somewhere clearly different; a nudge only updates the step it's in. A reload returns to it. A piece that's gone leads to the nearest
   one that held it, a city that isn't in this browser to the last one opened.
 
 ## The top bar

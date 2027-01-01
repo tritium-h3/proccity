@@ -23,9 +23,10 @@ import { color, mix, positionWorldDirection } from 'three/tsl';
 import { buildView, groundHeightAt, outline, partOutline, staysOn, type PartShape, type BuiltView, type ViewState } from './view.js';
 
 export type Backend = 'WebGPU' | 'WebGL 2';
-export type ViewMode = 'map' | 'fly' | 'walk';
 export type { ViewState } from './view.js';
 export type { WalkPlace } from './walk/locate.js';
+
+import { samePoint, type ViewMode, type ViewPoint } from './controls/point.js';
 
 export interface PickHit { nodeId: string; point: Point2 }
 
@@ -38,6 +39,12 @@ export interface CityScene {
   /** walk: the next click on the ground drops the walker there (on the nearest road) */
   setMode(m: ViewMode): void;
   onPick(fn: (hit: PickHit | null) => void): void;
+  /** where the camera is, and about how far off what it looks at is, m; null before there's a city */
+  camera(): { point: ViewPoint; span: number } | null;
+  /** puts the camera somewhere it was (walking: only where there are roads) */
+  lookFrom(p: ViewPoint): void;
+  /** the camera has moved, and come to rest */
+  onRest(fn: () => void): void;
   /** the scene changed mode by itself (e.g. leaving walk) */
   onModeChange(fn: (m: ViewMode) => void): void;
   /** whether the walker has been dropped in (walk mode waits for a click first) */
@@ -52,6 +59,8 @@ export interface CityScene {
 const HORIZON = 0xc9d6e2, ZENITH = 0x6f9fd0;
 const WALK_FOG = { near: 300, far: 3000 };
 const SELECT = 0xe8925f;
+/** how long the camera stays still to have come to rest, ms */
+const REST = 600;
 
 export function createCityScene(container: HTMLElement): CityScene {
   // WebGPURenderer uses WebGPU where available and falls back to WebGL 2.
@@ -304,6 +313,34 @@ export function createCityScene(container: HTMLElement): CityScene {
     else fly.lookFrom([x + Math.sin(walker.yaw) * 60, g + 40, z + Math.cos(walker.yaw) * 60], [x, g, z]);
   }
 
+  function cameraNow(): { point: ViewPoint; span: number } | null {
+    if (!siteSize) return null;
+    if (mode === 'walk' && !picking) return { point: { mode: 'walk', at: [...walker.pos, walker.yaw, walker.pitch] }, span: 100 };
+    if (mode === 'map' || picking === 'map') return { point: { mode: 'map', at: [map.center.x, map.center.y, map.width] }, span: map.width };
+    const p = flyCam.position, f = fly.focus();
+    return { point: { mode: 'fly', at: [p.x, p.y, p.z, fly.yaw, fly.pitch] }, span: f ? Math.hypot(f[0] - p.x, f[1] - p.y, f[2] - p.z) : Math.max(20, fly.height()) };
+  }
+  function lookFrom({ mode: to, at }: ViewPoint) {
+    setMode(to);
+    if (to === 'walk') {
+      dropIn([at[0], at[1]]);
+      walker.yaw = at[2]; walker.pitch = at[3];
+    } else if (to === 'map') { map.center.set(at[0], at[1]); map.width = at[2]; } else {
+      flyCam.position.set(at[0], at[1], at[2]);
+      fly.yaw = at[3]; fly.pitch = at[4];
+    }
+    seen = cameraNow()?.point ?? null; restless = 0;
+    modeFn?.(to);
+  }
+  // Told once the camera has moved and then stayed still a while, no button held.
+  let restFn: (() => void) | null = null, seen: ViewPoint | null = null, restless = 0;
+  function updateRest(now: number) {
+    const p = cameraNow()?.point;
+    if (!p) return;
+    if (!seen || !samePoint(p, seen)) { if (seen) restless = now; seen = p; }
+    else if (restless && now - restless > REST) { restless = 0; restFn?.(); }
+  }
+
   let part: PartShape | null = null, partLines: THREE.Group | null = null;
   function setPart(p: PartShape | null) {
     part = p;
@@ -439,6 +476,7 @@ export function createCityScene(container: HTMLElement): CityScene {
       if (mode === 'walk' && !picking) { walker.update(dt); updatePlace(); }
       else if (onMap) map.update();
       else fly.update(dt);
+      updateRest(now);
       updateCascade();
       built?.live?.update(onMap ? null : (camera() as THREE.PerspectiveCamera), dom.clientHeight);
       // No shadows on the map (the owner): looking straight down they only clutter it. Back in fly
@@ -460,6 +498,9 @@ export function createCityScene(container: HTMLElement): CityScene {
     setView,
     setPart,
     setMode,
+    camera: cameraNow,
+    lookFrom,
+    onRest(fn) { restFn = fn; },
     onPick(fn) { pickFn = fn; },
     onModeChange(fn) { modeFn = fn; },
     onWalking(fn) { walkingFn = fn; },

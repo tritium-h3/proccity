@@ -20,19 +20,6 @@
 .subheading { margin: var(--space-4) 0 var(--space-2); font-size: 0.8125rem; color: var(--text-muted); }
 .muted { color: var(--text-muted); font-size: 0.8125rem; }
 
-/* Stage list */
-.stage {
-  display: flex; align-items: center; gap: var(--space-2);
-  width: 100%; padding: var(--space-1) var(--space-2);
-  color: var(--text); background: none; border: 0; border-radius: var(--radius);
-  text-align: left; cursor: pointer;
-}
-.stage:hover:not(:disabled) { background: rgba(255, 255, 255, 0.04); }
-.stage:disabled { color: var(--text-muted); cursor: default; }
-.stageCurrent { background: rgba(232, 146, 95, 0.12); }
-.mark { width: 1em; color: var(--accent); text-align: center; }
-.stageBody { padding: var(--space-2) var(--space-2) var(--space-3) calc(1em + var(--space-4)); }
-
 /* Fields */
 .field {
   display: grid; grid-template-columns: 1fr auto; align-items: center;
@@ -76,27 +63,39 @@
 .small:hover:not(:disabled), .icon:hover:not(:disabled), .cityButton:hover { border-color: var(--text-muted); }
 .small:disabled, .icon:disabled { opacity: 0.4; cursor: default; }
 .icon { width: 2em; font-size: 1rem; line-height: 1.2; }
-.primary {
-  margin-top: var(--space-3); padding: var(--space-1) var(--space-3);
-  color: var(--bg); background: var(--accent); border: 0; border-radius: var(--radius); cursor: pointer;
-}
-.primary:hover { filter: brightness(1.1); }
-
 /* Toolbar */
 .toolbar {
-  display: flex; align-items: center; gap: var(--space-2);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   background: var(--surface); border-bottom: 1px solid var(--border);
 }
 .brand { font-weight: 600; letter-spacing: 0.04em; margin-right: var(--space-2); }
-.status { color: var(--text-muted); font-size: 0.8125rem; margin-left: var(--space-2); }
-.spacer { flex: 1; }
-.views { display: flex; margin-right: var(--space-3); }
+.status { color: var(--text-muted); font-size: 0.8125rem; margin-left: var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barSide { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.barRight { justify-content: flex-end; }
+.views { display: flex; }
 .views button { border-radius: 0; margin-left: -1px; }
 .views button:first-child { border-radius: 5px 0 0 5px; margin-left: 0; }
 .views button:last-child { border-radius: 0 5px 5px 0; }
 .views .viewCurrent { color: var(--bg); background: var(--accent); border-color: var(--accent); }
-.backend { color: var(--text-muted); font-family: var(--font-mono); font-size: 0.75rem; margin-right: var(--space-2); }
+.backend { color: var(--text-muted); font-family: var(--font-mono); font-size: 0.75rem; padding: var(--space-1) var(--space-2); }
+
+/* The stages: fixed widths, so nothing moves under the pointer from one to the next */
+.strip { display: flex; align-items: center; gap: var(--space-2); }
+.back, .on { width: 9.5rem; white-space: nowrap; }
+.strip .back { padding: 4px var(--space-2); text-align: right; }
+.on { padding: 5px var(--space-2); color: var(--bg); background: var(--accent); border: 0; border-radius: 5px; cursor: pointer; font-size: 0.8125rem; font-weight: 600; text-align: left; }
+.on:hover:not(:disabled) { filter: brightness(1.1); }
+.on:disabled { color: var(--text-muted); background: rgba(255, 255, 255, 0.05); cursor: default; }
+.steps { display: flex; }
+.step { display: grid; place-items: center; width: 18px; height: 24px; padding: 0; background: none; border: 0; cursor: pointer; }
+.step::before { content: ''; width: 8px; height: 8px; box-sizing: border-box; border: 1px solid var(--text-muted); border-radius: 50%; }
+.stepMade::before { background: var(--text-muted); }
+.stepShown::before { width: 12px; height: 12px; background: var(--accent); border-color: var(--accent); }
+.step:hover::before { border-color: var(--text); }
+.stageName { width: 10.5rem; padding: 3px var(--space-1); color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 5px; font: inherit; font-size: 0.8125rem; }
+@media (max-width: 1350px) { .steps { display: none; } }
+@media (max-width: 1100px) { .back, .on { width: 7.5rem; overflow: hidden; text-overflow: ellipsis; } .brand, .status { display: none; } }
 
 .menuWrap { position: relative; }
 .cityButton { max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
