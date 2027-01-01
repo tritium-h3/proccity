@@ -9,6 +9,9 @@
 .app > aside:first-of-type { grid-area: left; }
 .app > aside:last-of-type { grid-area: right; }
 
+.touring { grid-template: 1fr / 1fr; grid-template-areas: 'view'; }
+.touring > header, .touring > aside { display: none; }
+
 .viewWrap { grid-area: view; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .viewport { position: absolute; inset: 0; }
 .viewport canvas { display: block; width: 100%; height: 100%; }

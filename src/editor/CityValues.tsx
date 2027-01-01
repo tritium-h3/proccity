@@ -1,11 +1,15 @@
 // The whole city's variables (2027-01-01-working-through-stages-design.md, "The inspector, on the right"): every value set for all of it,
 // by the stage that reads it, the one shown first and open. Each stays in its place when it's set, and is marked.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DEFAULT_SITE_SIZE } from '../doc/create.js';
 import type { CityDoc } from '../doc/types.js';
+import { pieceNames } from '../naming/nameOf.js';
 import { drawStems } from '../naming/namer.js';
 import { DEFAULT_FAMILIARITY, siteNaming } from '../naming/site.js';
+import { groundHeightAt } from '../scene/view.js';
+import { factsOf } from '../tour/facts.js';
+import { worthALook, type Spot } from '../tour/worth.js';
 import { createRng } from '../pipeline/seeds.js';
 import { STAGES } from '../stages/index.js';
 import { fieldsOf } from '../stages/values.js';
@@ -38,14 +42,36 @@ export function CityValues({ doc, editor, rows, draw }: { doc: CityDoc; editor: 
     </>);
   };
   const site = <SiteValues key="site" doc={doc} editor={editor} open={currentStage < 0 || any} fits={fits} fold={fold} />;
+  const worth = shown && <WorthALook key={shown.id} doc={doc} editor={editor} stage={shown.id} />;
   const order = [...STAGES.keys()].filter(i => i !== currentStage);
   return (
     <>
       <input className={styles.filter} type="search" placeholder={`Find among ${rows.length}…`} aria-label="Find a variable" value={text} onChange={e => setText(e.target.value)} />
+      {!any && worth}
       {currentStage < 0 ? site : stage(currentStage)}
       {currentStage >= 0 && site}
       {order.map(stage)}
     </>
+  );
+}
+
+/** A few places of this stage to go and see (`src/tour/worth.ts`), found a moment after the city is made. */
+function WorthALook({ doc, editor, stage }: { doc: CityDoc; editor: CityEditor; stage: string }) {
+  const { gaveUp, actions } = editor, [found, setFound] = useState<Spot[]>([]);
+  useEffect(() => {
+    const t = setTimeout(() => setFound(worthALook(factsOf(doc.tree, pieceNames(doc), (x, z) => groundHeightAt(doc.tree, x, z)), stage, gaveUp)), 400);
+    return () => clearTimeout(t);
+  }, [doc.tree, stage, gaveUp]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!found.length) return null;
+  return (
+    <details className={styles.group} open>
+      <summary>Worth a look</summary>
+      <ul className={styles.worth}>
+        {found.map(({ why, name, on }) => (
+          <li key={`${on.id}|${on.part ?? ''}|${why}`}><button onClick={() => { if (on.picked && !on.part) actions.pick({ nodeId: on.id, point: on.picked }); else actions.selectNode(on.id, on.part); }}><span>{name}</span><small>{why}</small></button></li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

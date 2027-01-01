@@ -49,7 +49,9 @@ export interface Rendered {
 }
 export interface Live {
   /** each frame: the perspective camera, or null in the map view */
-  update(camera: THREE.PerspectiveCamera | null, viewportHeight: number): void;
+  update(camera: THREE.PerspectiveCamera | null, viewportHeight: number, /** where the camera will be next, to have it ready */ next?: THREE.Vector3 | null): void;
+  /** whether all that's wanted for the camera has been made */
+  ready(): boolean;
   /** called when what's drawn changes (shadows are redrawn) */
   onChange: (() => void) | null;
   dispose(): void;

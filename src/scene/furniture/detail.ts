@@ -72,6 +72,8 @@ export class FurnitureDetail implements Live {
     this.at = null;
   }
 
+  ready(): boolean { return this.waiting === 0; }
+
   update(camera: THREE.PerspectiveCamera | null) {
     this.group.visible = !!camera;
     if (!camera) return;

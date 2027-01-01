@@ -11,6 +11,7 @@ import { pathLabel } from '../levels/parts.js';
 import type { Declared } from '../levels/types.js';
 import { CityDocError, isCurrent } from '../doc/validate.js';
 import { containsPoint } from '../grammar/polygon.js';
+import type { GaveUp } from '../stages/types.js';
 import { kindsOf } from '../pipeline/gaveUp.js';
 import { createGeneratorClient, type GeneratorClient } from '../pipeline/client.js';
 import { piecesUnder, type Work } from '../pipeline/edit.js';
@@ -50,6 +51,7 @@ const uuid = () => crypto.randomUUID();
 const REST = { part: 120, whole: 350 };
 /** A run shorter than this isn't worth showing as one, ms. */
 const BRIEF = 250;
+const NO_GAPS: GaveUp[] = [];
 const NONE: ReadonlySet<string> = new Set();
 const randomSeed = () => Math.floor(Math.random() * 2 ** 32);
 
@@ -89,6 +91,8 @@ export function useCityEditor(/** to make blocks with */ workers: number) {
   const [generating, setGenerating] = useState<{ stageIndex: number; /** of its blocks made, 0 to 1 */ share?: number } | null>(null);
   /** the names of values set that the city doesn't show yet */
   const [waiting, setWaiting] = useState<ReadonlySet<string>>(NONE);
+  /** what couldn't be made of what it was handed, since the city was opened: it isn't kept in it */
+  const [gaveUp, setGaveUp] = useState<{ city: string; list: GaveUp[] }>({ city: '', list: [] });
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [currentStage, setStageState] = useState(0);
   const stageRef = useRef(0);
@@ -212,6 +216,8 @@ export function useCityEditor(/** to make blocks with */ workers: number) {
     if (selectedRef.current) select(reselect(latest.tree, done.tree, selectedRef.current, lastPickRef.current), partRef.current);
     setDoc(done);
     setWaiting(NONE);
+    // (what gave up before still has, where nothing was made again)
+    setGaveUp(was => { const told = new Set(result.gaveUp.map(g => g.piece)), of = was.city === done.id ? was.list : []; return { city: done.id, list: [...of.filter(g => { const now = findById(done.tree, g.piece); return now && !told.has(g.piece) && now === findById(latest.tree, g.piece); }), ...result.gaveUp] }; });
     autosaver.schedule(done);
     if (result.partitionProblems.length && import.meta.env.DEV) {
       console.warn('[proccity] partition problems:', result.partitionProblems);
@@ -558,7 +564,7 @@ export function useCityEditor(/** to make blocks with */ workers: number) {
   }, [actions]);
 
   return {
-    doc, cities, saveState, generating, waiting, toasts, currentStage, selectedId, part, pickedAt, moves, looks,
+    doc, cities, saveState, generating, waiting, gaveUp: gaveUp.city === doc?.id ? gaveUp.list : NO_GAPS, toasts, currentStage, selectedId, part, pickedAt, moves, looks,
     canUndo: undoState.canUndo,
     canRedo: undoState.canRedo,
     historyDepth: undoState.depth,

@@ -187,6 +187,26 @@
 .part:hover { background: rgba(255, 255, 255, 0.04); }
 .twist { width: 1.2em; padding: 0; color: var(--text-muted); background: none; border: 0; cursor: pointer; }
 
+/* Worth a look */
+.worth { list-style: none; margin: 0; padding: 0; }
+.worth button { display: block; width: 100%; padding: 4px var(--space-2); border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.worth button:hover, .worth button:focus-visible { background: rgba(255, 255, 255, 0.07); }
+.worth small { display: block; color: var(--text-muted); font-size: 0.75rem; }
+
+/* The tour */
+.tour { position: absolute; inset: 0; z-index: 15; cursor: pointer; }
+.tourIdle { cursor: none; }
+.tourCaption {
+  position: absolute; left: clamp(20px, 4vw, 56px); bottom: clamp(20px, 5vh, 52px); max-width: min(620px, 70vw);
+  color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7), 0 0 18px rgba(0, 0, 0, 0.55); font-size: 1rem; line-height: 1.4; animation: caption 1.2s ease-out;
+}
+.tourTitle { font-size: clamp(1.5rem, 2.4vw, 2.125rem); font-weight: 600; line-height: 1.2; margin-bottom: 4px; }
+@keyframes caption { from { opacity: 0; } 30% { opacity: 0; } to { opacity: 1; } }
+.tourButtons { position: absolute; right: var(--space-4); bottom: var(--space-4); display: flex; gap: var(--space-1); cursor: default; transition: opacity 0.4s; }
+.tourButtons .small { background: rgba(17, 21, 28, 0.75); }
+.tourIdle .tourButtons { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .tourCaption { animation: none; } }
+
 /* Settings */
 .dialog {
   width: min(560px, 92vw); max-height: none; padding: 0; overflow: hidden; color: var(--text); background: #171b25;

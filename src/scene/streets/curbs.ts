@@ -19,6 +19,7 @@ export class CurbDetail implements Live {
   onChange: (() => void) | null = null;
   /** ms each chunk took, newest last */
   readonly times: number[] = [];
+  private waiting = false;
   private chunks = new Map<string, Chunk>();
   private face = new THREE.MeshStandardNodeMaterial({ color: FACE, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
 
@@ -38,8 +39,10 @@ export class CurbDetail implements Live {
       const c = this.chunks.get(`${i},${j}`), d = far(i, j);
       if (d < bd && (!c || c.stale)) { bd = d; best = [i, j]; }
     }
+    this.waiting = !!best;
     if (best) this.make(...best);
   }
+  ready(): boolean { return !this.waiting; }
 
   private make(i: number, j: number) {
     const t0 = performance.now(), box = { minX: i * CHUNK, minZ: j * CHUNK, maxX: (i + 1) * CHUNK, maxZ: (j + 1) * CHUNK };

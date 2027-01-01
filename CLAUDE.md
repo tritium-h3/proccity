@@ -30,6 +30,7 @@ and leaves a person a place to stop and look. Each real stage is designed with t
 | `pipeline/` | running the rules, in a worker, and again only where an edit reaches |
 | `editor/` | React: the tree, the inspector, undo |
 | `scene/` | Three.js: views, paint, buildings and streets near the camera |
+| `tour/` | views of a finished city, chosen and captioned; places worth a look |
 | `bench/` | a dev tool: one structure on a sample lot |
 | `storage/`, `server/` | saving; the production server |
 

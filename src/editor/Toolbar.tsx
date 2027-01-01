@@ -13,8 +13,8 @@ const VIEWS: { mode: ViewMode; label: string; title: string }[] = [
   { mode: 'walk', label: 'Walk', title: 'Walk the streets at eye level' },
 ];
 
-export function Toolbar({ editor, onSettings, mode, onMode, walkable }: {
-  editor: CityEditor; onSettings: () => void;
+export function Toolbar({ editor, onSettings, onTour, mode, onMode, walkable }: {
+  editor: CityEditor; onSettings: () => void; onTour: () => void;
   mode: ViewMode; onMode: (m: ViewMode) => void;
   /** why walking isn't available, or null when it is */
   walkable: string | null;
@@ -77,6 +77,7 @@ export function Toolbar({ editor, onSettings, mode, onMode, walkable }: {
             onClick={() => onMode(v.mode)}>{v.label}</button>
         ))}
       </span>
+      <button className={styles.small} disabled={walkable !== null} title={walkable ? walkable.replace('walk the city', 'take a tour of the city') : 'A tour of the city: one view after another'} onClick={onTour}>Tour</button>
       </div>
       <input ref={fileRef} type="file" accept=".json,.gz,application/json,application/gzip" hidden
         onChange={e => { const f = e.target.files?.[0]; if (f) void actions.importFile(f); e.target.value = ''; }} />
