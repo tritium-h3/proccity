@@ -14,7 +14,7 @@ import { defaultsFor, resolveAttr } from '../settings.js';
 import { riverSurfaceAt } from './elevation.js';
 import { interiorPoint } from './cells.js';
 import { terrain } from './stage.js';
-import { LARGE_SCALE, SMALL_SCALE } from '../testing.js';
+import { cpuMs, LARGE_SCALE, SMALL_SCALE } from '../testing.js';
 
 function run(over: Partial<Settings> = {}, seed = 1, size = 2000, overrides: Override[] = []) {
   const site = createSite(size);
@@ -248,9 +248,8 @@ describe('terrain v2 stage', () => {
   }, 120_000);
 
   it('generates the default site fast enough', () => {
-    // the best of three warm runs: the first run in a file is cold, and the full suite runs other files'
-    // city generations alongside (the cold run measured 820 ms there, about 200 ms alone)
-    const best = Math.min(...[0, 1, 2].map(() => run().ms));
+    // the best of three: the first run in a file is cold
+    const best = Math.min(...[0, 1, 2].map(() => cpuMs(() => run())));
     expect(best).toBeLessThan(500);
   }, 30_000);
 

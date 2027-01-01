@@ -9,6 +9,7 @@ import { STAGES } from '../../stages/index.js';
 import { locator } from '../walk/locate.js';
 import { layoutLabels, overlaps, type Measure } from './layout.js';
 import { labelSources, piece } from './sources.js';
+import { cpuMs } from '../../stages/testing.js';
 
 const base = createCityDoc({ name: 'Ashford', seed: 1, now: 'n', id: 'o', stages: STAGES });
 const doc = { ...base, generatedThrough: STAGES.length - 1, tree: generate({ doc: { ...base, generatedThrough: STAGES.length - 1 }, fromStage: 0, stages: STAGES }).tree };
@@ -20,9 +21,8 @@ describe('map labels on a 10 km city', () => {
   it('labels districts zoomed out and streets zoomed in, never overlapping', () => {
     const report: string[] = [];
     for (const [gpp, cx, cz] of [[9, 0, 0], [4, 0, 0], [1.5, 0, 0], [0.6, 0, 0], [0.3, 0, 0]] as const) {
-      const t0 = performance.now();
-      const placed = layoutLabels(src, { cx, cz, gpp, w: 1400, h: 900 }, measure);
-      const ms = performance.now() - t0;
+      let placed: ReturnType<typeof layoutLabels> = [];
+      const ms = cpuMs(() => { placed = layoutLabels(src, { cx, cz, gpp, w: 1400, h: 900 }, measure); });
       const count = (s: string) => placed.filter(p => p.style === s).length;
       report.push(`${gpp} m/px: ${count('district')} districts, ${count('A')} A, ${count('C')} C, ${count('L')} L, ${ms.toFixed(1)} ms`);
       const boxes = placed.map(p => ({ x: p.x, y: p.y, angle: p.angle, hx: measure(p.text, p.style).w / 2, hy: 7 }));
