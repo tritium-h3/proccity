@@ -7,7 +7,7 @@
   border-style: solid;
   border-width: 0;
 }
-.left { border-right-width: 1px; display: flex; flex-direction: column; gap: 2px; }
+.left { border-right-width: 1px; }
 .right { border-left-width: 1px; }
 
 .heading {
@@ -27,8 +27,6 @@
 }
 .field input[type='range'] { grid-column: 1 / -1; grid-row: 2; width: 100%; accent-color: var(--accent); }
 .fieldLabel { color: var(--text-muted); }
-/* a value declared on the parameters: marked, with a button back to the default */
-.declared { display: grid; grid-template-columns: 1fr auto; align-items: start; }
 .clear { padding: 0 5px; color: var(--text-muted); background: none; border: 0; cursor: pointer; font-size: 0.875rem; }
 .clear:hover { color: var(--text); }
 .group { margin-bottom: var(--space-2); font-size: 0.8125rem; }
@@ -164,6 +162,24 @@
 .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 1px var(--space-2); font-size: 0.75rem; }
 .checks label { display: flex; align-items: center; gap: 4px; }
 .places { margin: 0 0 var(--space-2); padding-left: var(--space-4); font-size: 0.75rem; }
+
+/* the tree */
+.tree { margin: 0 calc(-1 * var(--space-2)); font-size: 0.8125rem; }
+.treeRow {
+  display: flex; align-items: baseline; gap: 4px; width: 100%; padding: 2px var(--space-2) 2px 0; box-sizing: border-box;
+  color: var(--text-muted); background: none; border: 0; border-radius: 4px; cursor: pointer; font: inherit; text-align: left;
+}
+.treeRow:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.treeName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.treeWay { color: var(--text); }
+.treeSelected, .treeSelected:hover { color: var(--bg); background: var(--accent); font-weight: 600; }
+.treeFold { padding-right: var(--space-2); }
+.treeFold .filter { margin: 2px 0; }
+.treeMore { padding: 1px 0; color: var(--text-muted); background: none; border: 0; cursor: pointer; font: inherit; font-size: 0.75rem; font-style: italic; opacity: 0.8; }
+.treeMore:hover { color: var(--text); opacity: 1; }
+.setHere, .setCount { color: var(--accent); }
+.setInside { color: var(--accent); opacity: 0.45; }
+.treeSelected .setHere, .treeSelected .setInside { color: var(--bg); }
 
 /* a building's pieces */
 .parts, .parts ul { list-style: none; margin: 0; padding: 0; font-size: 0.8125rem; }

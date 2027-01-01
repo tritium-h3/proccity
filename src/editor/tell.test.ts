@@ -7,7 +7,7 @@ import { decidedOf, type Decided } from './history.js';
 import { describeChange, describeDrop, told, valueLabel } from './tell.js';
 import { CATALOG } from '../stages/catalog.js';
 
-const names = { of: (id: string) => ({ a: '123 Main St', b: '9 Oak Ave › garage' })[id] ?? id, trail: () => [] };
+const names = { of: (id: string) => ({ a: '123 Main St', b: '9 Oak Ave › garage' })[id] ?? id, trail: () => [], within: () => [] };
 const o = (settings: Override['settings'], kind = 'district'): Override => ({ id: 'o', stage: 'districts', kind, anchor: [0, 0], settings, createdAt: '' });
 const drop = (reason: DropReason, more = {}, kind?: string) => describeDrop({ override: o({ 'building.style': 'craftsman' }, kind), reason, detail: '', ...more }, undefined, names);
 

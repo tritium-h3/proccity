@@ -156,13 +156,13 @@ may reconcile however it needs to. A tool is added when several rules would use 
 
 A default may itself depend on decisions, and those are declared like any other. The rule that cuts a
 rural block into lots leaves 40% of them empty because `block.vacancy-rural` is 0.4 when undeclared. The
-slider in the panel declares it on the parameters. Declared on one region instead, it holds for the
+variable on the whole city declares it on the parameters. Declared on one region instead, it holds for the
 rural blocks there.
 
 It only shapes a default, so declaring the thing itself is stronger: `lot.empty: no` on a block means no
 empty lots there, whatever `block.vacancy-rural` says.
 
-So the panel needs no mechanism of its own. If the list grows too long to read, it can have its own
+So the whole city's variables need no mechanism of their own. If the list grows too long to read, it can have its own
 screen, but underneath it's declarations at the top of the tree.
 
 ## What's saved

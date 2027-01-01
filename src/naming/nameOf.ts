@@ -15,6 +15,8 @@ export interface PieceNames {
   of(id: string): string;
   /** the way down to a piece, the city first: each piece with its own step */
   trail(id: string): { id: string; step: string }[];
+  /** the steps of the pieces a piece is divided into, in their order */
+  within(id: string): string[];
 }
 
 const COMPASS = ['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast'];
@@ -110,6 +112,10 @@ export function pieceNames(doc: CityDoc, shown: DisplayNames = displayNames(doc)
     trail(id) {
       const path = ancestry(doc.tree, id);
       return path.map((n, i) => ({ id: n.id, step: named(path.slice(0, i + 1)) ?? step(path.slice(0, i + 1)) }));
+    },
+    within(id) {
+      const path = ancestry(doc.tree, id);
+      return (path.at(-1)?.children ?? []).map(c => named([...path, c]) ?? step([...path, c]));
     },
   };
 }

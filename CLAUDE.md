@@ -28,7 +28,7 @@ and leaves a person a place to stop and look. Each real stage is designed with t
 | `levels/` | the grammar below a lot: layouts, buildings, down to windows; the one kernel (`decide.ts`) |
 | `naming/` | names of everything |
 | `pipeline/` | running the rules, in a worker, and again only where an edit reaches |
-| `editor/` | React: the panel, the inspector, undo |
+| `editor/` | React: the tree, the inspector, undo |
 | `scene/` | Three.js: views, paint, buildings and streets near the camera |
 | `bench/` | a dev tool: one structure on a sample lot |
 | `storage/`, `server/` | saving; the production server |

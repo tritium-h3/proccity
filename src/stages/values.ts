@@ -1,6 +1,6 @@
 // Values set anywhere (docs/superpowers/specs/2026-12-13-one-grammar-design.md, step 2): a user may set
 // any setting on a piece at or above the level that uses it (Block size for one district), and it holds
-// for every piece below. The stage panel's settings are the same values, set on the whole site.
+// for every piece below. The city's parameters are the same values, set on the whole site.
 
 import { levelOf } from '../levels/derive.js';
 import type { Entry } from '../levels/types.js';

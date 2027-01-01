@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HoverName } from './editor/HoverName.js';
 import { Inspector, type Spot } from './editor/Inspector.js';
 import { isTextEntry } from './editor/keys.js';
-import { StagePanel } from './editor/StagePanel.js';
 import { Toasts } from './editor/Toasts.js';
+import { Tree } from './editor/Tree.js';
 import { Toolbar } from './editor/Toolbar.js';
+import { useInside } from './editor/useInside.js';
 import { usePlace } from './editor/usePlace.js';
 import { useCityEditor } from './editor/useCityEditor.js';
 import { createCityScene, type CityScene, type WalkPlace } from './scene/cityScene.js';
@@ -90,12 +91,17 @@ export default function App() {
   // (after the view is drawn: a new city's first view places the camera itself)
   usePlace(editor, sceneRef);
 
-  const showPart = useCallback((p: PartShape | null) => { sceneRef.current?.setPart(p); }, []);
+  const inside = useInside(doc, selectedId);
+  // What's outlined inside a building or street: what the cursor is on in the tree, else what's open.
+  const openPart = useRef<PartShape | null>(null);
+  const showPart = useCallback((p: PartShape | null) => { openPart.current = p; sceneRef.current?.setPart(p); }, []);
+  const hoverPart = useCallback((p: PartShape | null) => { sceneRef.current?.setPart(p ?? openPart.current); }, []);
+  const hoverPiece = useCallback((id: string | null) => { sceneRef.current?.hover(id); }, []);
 
   return (
     <div className={styles.app}>
       <Toolbar editor={editor} backend={backend} mode={mode} onMode={setMode} walkable={walkable} />
-      <StagePanel editor={editor} />
+      <Tree editor={editor} inside={inside} names={names} onPart={hoverPart} onPiece={hoverPiece} />
       <div className={styles.viewWrap}>
         <div ref={containerRef} className={styles.viewport} />
         <HoverName scene={sceneRef} doc={doc} names={names} />
@@ -114,7 +120,7 @@ export default function App() {
           </div>
         )}
       </div>
-      <Inspector editor={editor} onPart={showPart} onSpot={setSpot} />
+      <Inspector editor={editor} inside={inside} onPart={showPart} onSpot={setSpot} />
     </div>
   );
 }

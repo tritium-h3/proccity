@@ -52,6 +52,8 @@ export interface CityScene {
   aim(p: Aim | null): void;
   /** goes to a good view of a piece, of one inside it, or (null) of the whole city, unless it's well in view already */
   frame(p: Aim | null): void;
+  /** outlines a piece as if the cursor were on it, or none */
+  hover(id: string | null): void;
   /** the piece under the cursor, as it changes, and where the cursor is in the view, and the view's width; null for none */
   onHover(fn: (at: { id: string; x: number; y: number; width: number } | null) => void): void;
   /** the camera has moved, and come to rest */
@@ -530,7 +532,11 @@ export function createCityScene(container: HTMLElement): CityScene {
     hoverQueued = null;
     const hit = hitAt(e), r = dom.getBoundingClientRect();
     hoverFn?.(hit && { id: hit.nodeId, x: e.clientX - r.left, y: e.clientY - r.top, width: r.width });
-    const id = hit && hit.nodeId !== view.selectedId ? hit.nodeId : null;
+    hoverOn(hit?.nodeId ?? null);
+  }
+  function hoverOn(piece: string | null) {
+    if (!view) return;
+    const id = piece !== view.selectedId ? piece : null;
     if (id === hoverId) return; // same region: keep its outline
     hoverId = id;
     clearOutline(hover);
@@ -590,6 +596,7 @@ export function createCityScene(container: HTMLElement): CityScene {
     aim,
     frame,
     onHover(fn) { hoverFn = fn; },
+    hover: hoverOn,
     onRest(fn) { restFn = fn; },
     onPick(fn) { pickFn = fn; },
     onModeChange(fn) { modeFn = fn; },
