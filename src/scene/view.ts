@@ -57,8 +57,8 @@ function stageShown(v: ViewState): string | null {
   return null;
 }
 
-/** Whether a view may stay, with only what looks otherwise drawn again: it's of the same stage. */
-export const staysOn = (a: ViewState, b: ViewState): boolean => a.stages === b.stages && a.currentStage === b.currentStage && a.generatedThrough === b.generatedThrough;
+/** Whether a view may stay, with only what looks otherwise drawn again: it's of the same stage, made or not as it was. */
+export const staysOn = (a: ViewState, b: ViewState): boolean => a.stages === b.stages && a.currentStage === b.currentStage && (a.currentStage <= a.generatedThrough) === (b.currentStage <= b.generatedThrough);
 
 export function buildView(v: ViewState, cascade?: Cascade): BuiltView {
   // Nothing painted for the last view may show in this one (it may not be tinted at all).

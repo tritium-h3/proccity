@@ -6,6 +6,7 @@ import { drawStems } from '../naming/namer.js';
 import { DEFAULT_FAMILIARITY, siteNaming } from '../naming/site.js';
 import { createRng } from '../pipeline/seeds.js';
 import { isSeveral } from '../levels/decide.js';
+import { setAfter } from './history.js';
 import { told } from './tell.js';
 import type { CityEditor } from './useCityEditor.js';
 import { SettingField } from './SettingField.js';
@@ -18,17 +19,23 @@ export function StagePanel({ editor }: { editor: CityEditor }) {
   if (!doc) return <aside className={styles.left} />;
   const naming = siteNaming(doc);
 
-  const mark = (i: number) => (i <= doc.generatedThrough ? '✓' : '○');
+  const stage = STAGES[currentStage], later = setAfter(doc, currentStage, STAGES).length;
+  const field = (f: Field) => (
+    <div key={f.key} className={f.key in doc.parameters ? styles.declared : undefined}>
+      {/* a range or a selection is set in the whole city's inspector */}
+      {isSeveral(doc.parameters[f.key])
+        ? <button className={styles.link} onClick={() => actions.selectNode(doc.tree.id)}>{told(f.key, doc.parameters[f.key])}</button>
+        : <SettingField field={f} value={doc.parameters[f.key]} onChange={(v, k) => actions.declare(doc.tree.id, f.key, v, k)} />}
+      {f.key in doc.parameters && <button className={styles.clear} title="Back to the default" onClick={() => actions.declare(doc.tree.id, f.key, undefined)}>×</button>}
+    </div>
+  );
 
   return (
     <aside className={styles.left}>
-      <h2 className={styles.heading}>Stages</h2>
+      <h2 className={styles.heading}>{stage?.title ?? 'Site'}</h2>
 
-      <button className={`${styles.stage} ${currentStage === -1 ? styles.stageCurrent : ''}`} onClick={() => actions.selectStage(-1)}>
-        <span className={styles.mark}>◆</span> Site
-      </button>
       {currentStage === -1 && (
-        <div className={styles.stageBody}>
+        <div>
           <SettingField
             field={{ key: 'size', label: 'Site size', type: 'number', min: 5000, max: 60000, step: 1000, default: DEFAULT_SITE_SIZE, unit: 'm' }}
             value={doc.site.size}
@@ -75,51 +82,22 @@ export function StagePanel({ editor }: { editor: CityEditor }) {
         </div>
       )}
 
-      {STAGES.map((stage, i) => {
-        const generated = i <= doc.generatedThrough;
-        const field = (f: Field) => (
-          <div key={f.key} className={f.key in doc.parameters ? styles.declared : undefined}>
-            {/* a range or a selection is set in the whole city's inspector */}
-            {isSeveral(doc.parameters[f.key])
-              ? <button className={styles.link} onClick={() => actions.selectNode(doc.tree.id)}>{told(f.key, doc.parameters[f.key])}</button>
-              : <SettingField field={f} value={doc.parameters[f.key]} onChange={(v, k) => actions.declare(doc.tree.id, f.key, v, k)} />}
-            {f.key in doc.parameters && <button className={styles.clear} title="Back to the default" onClick={() => actions.declare(doc.tree.id, f.key, undefined)}>×</button>}
-          </div>
-        );
-        return (
-          <div key={stage.id}>
-            <button
-              className={`${styles.stage} ${currentStage === i ? styles.stageCurrent : ''}`}
-              disabled={!generated}
-              onClick={() => actions.selectStage(i)}
-            >
-              <span className={styles.mark}>{currentStage === i ? '●' : mark(i)}</span> {i + 1} {stage.title}
-            </button>
-            {currentStage === i && generated && (
-              <div className={styles.stageBody}>
-                {stage.settings.filter(f => !f.group).map(field)}
-                {[...new Set(stage.settings.flatMap(f => (f.group ? [f.group] : [])))].map(g => (
-                  <details key={g} className={styles.group}>
-                    <summary>{g}</summary>
-                    {stage.settings.filter(f => f.group === g).map(field)}
-                  </details>
-                ))}
-                <div className={styles.row}>
-                  <button className={styles.small} onClick={() => actions.reroll(i)}>Reroll</button>
-                  {i < doc.generatedThrough && (
-                    <button className={styles.small} onClick={() => actions.clearAfter(i)}>Clear after this</button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        );
-      })}
-
-      {doc.generatedThrough < STAGES.length - 1 && (
-        <button className={styles.primary} onClick={actions.nextStage}>
-          Next ▸ {STAGES[doc.generatedThrough + 1].title}
-        </button>
+      {stage && (
+        <>
+          {stage.settings.filter(f => !f.group).map(field)}
+          {[...new Set(stage.settings.flatMap(f => (f.group ? [f.group] : [])))].map(g => (
+            <details key={g} className={styles.group}>
+              <summary>{g}</summary>
+              {stage.settings.filter(f => f.group === g).map(field)}
+            </details>
+          ))}
+          {!stage.settings.length && <p className={styles.muted}>Nothing to set for the whole city here.</p>}
+        </>
+      )}
+      {later > 0 && (
+        <div className={styles.row}>
+          <button className={styles.small} title="What you set on the pieces of later stages is taken away" onClick={() => actions.clearAfter(currentStage)}>Clear {later} set after this</button>
+        </div>
       )}
     </aside>
   );

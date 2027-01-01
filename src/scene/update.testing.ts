@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { changedPieces, walk } from '../doc/tree.js';
 import { createCityDoc } from '../doc/create.js';
 import type { CityDoc, RegionNode } from '../doc/types.js';
-import { clearAfter, editStateOf, type EditState } from '../editor/history.js';
+import { editStateOf, madeThrough, type EditState } from '../editor/history.js';
 import { pointIn } from '../editor/reselect.js';
 import { DECISIONS } from '../levels/library.js';
 import type { Declared } from '../levels/types.js';
@@ -178,11 +178,11 @@ export const rerolling = (...pairs: [stage: string, seen: string][]) => it.each(
   page.done();
 }, 60_000);
 
-/** Clearing all after a stage, seen from there, and undoing it. */
-export const clearing = (...stages: string[]) => it.each(stages)('all after %s cleared, and undone', stage => {
-  const last = STAGES.length - 1, page = new Page(through(last), last), at = indexOf(stage);
-  page.step(s => { Object.assign(s, clearAfter(s, at, STAGES)); }, at);
-  page.step(s => { s.generatedThrough = last; }, at);
+/** A finished city's stage drawn afresh while looking at it, which leaves those after it waiting; then those made. */
+export const waiting = (...stages: string[]) => it.each(stages)('%s changed in a finished city, seen from there', stage => {
+  const last = STAGES.length - 1, at = indexOf(stage), page = new Page(through(last), at);
+  page.step(s => { const was = structuredClone(s); s.stages[at].seedOffset += 1; s.generatedThrough = madeThrough(was, s, at, STAGES); expect(s.generatedThrough).toBe(at); });
+  page.step(s => { s.generatedThrough = last; });
   page.done();
 }, 60_000);
 

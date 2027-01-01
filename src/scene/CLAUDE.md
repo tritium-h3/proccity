@@ -48,7 +48,8 @@ own camera and controls in `scene/controls/`; the toolbar switches them. The orb
   painting 3–6× faster. Levels much finer than a screen pixel are skipped in map and fly; walking
   paints them all.
 
-`cityScene.ts` (renderer, cameras, modes, picking, outlines), `view.ts`
+`cityScene.ts` (renderer, cameras, modes, picking, outlines; `camera`, `lookFrom` and `onRest` say where the camera is, put it back, and tell
+when it has come to rest, for the address), `view.ts`
 (**`setView` draws again only what looks otherwise**, whatever the edit; only the land itself changing (or another stage
 or height shown) draws it all. `changedPieces` tells which pieces differ, are new or are gone, and `declaredAnew` where
 users declare something else (a building may look otherwise though nothing stored on it differs). What's painted is a

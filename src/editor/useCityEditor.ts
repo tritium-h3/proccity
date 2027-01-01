@@ -1,10 +1,11 @@
-// All editor state and actions. Every edit goes: next EditState → history →
+// All editor state and actions. Every edit goes: what's decided → history →
 // regenerate from the earliest stage that changed (in the worker) → doc →
 // autosave. Loading a saved city shows its stored tree and never regenerates.
+// Going from stage to stage or piece to piece isn't an edit: `moves` counts those, for the browser's Back (`place.ts`).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createCityDoc } from '../doc/create.js';
-import { findById } from '../doc/tree.js';
+import { ancestry, findById } from '../doc/tree.js';
 import type { CityDoc, Override, Point2, RegionNode } from '../doc/types.js';
 import { pathLabel } from '../levels/parts.js';
 import type { Declared } from '../levels/types.js';
@@ -14,7 +15,7 @@ import { kindsOf } from '../pipeline/gaveUp.js';
 import { createGeneratorClient, type GeneratorClient } from '../pipeline/client.js';
 import { piecesUnder, type Work } from '../pipeline/edit.js';
 import { first, NOTHING, together } from '../pipeline/run.js';
-import { describeDrop, labelFor, list, pieceOf, told } from './tell.js';
+import { describeChange, describeDrop, labelFor, list, pieceOf, told } from './tell.js';
 import { namesChanged, newlyConflicting, onRoute } from './decisions.js';
 import { STREET_KINDS } from '../stages/streets/declared.js';
 import { pieceNames } from '../naming/nameOf.js';
@@ -25,8 +26,9 @@ import { STAGES } from '../stages/index.js';
 import { createAutosaver, type SaveState } from '../storage/autosave.js';
 import * as db from '../storage/db.js';
 import { downloadCity, importCityAndSave, readFileText } from '../storage/file.js';
-import { clearAfter as clearAfterState, editStateOf, heldOf, History, putBack, rework, type Held, type EditState } from './history.js';
+import { decidedOf, editStateOf, heldOf, History, madeThrough, putBack, rework, setAfter, type Decided, type Held, type EditState } from './history.js';
 import { isTextEntry } from './keys.js';
+import { found, placeIn, type Place } from './place.js';
 import { pointIn, reselect } from './reselect.js';
 
 export interface Toast {
@@ -35,6 +37,8 @@ export interface Toast {
   undoDepth?: number;
   /** a piece it's about: Show selects it */
   show?: string;
+  /** only the newest about one thing is shown */
+  about?: string;
   /** something else to do about it */
   action?: { label: string; run(): void };
 }
@@ -84,7 +88,12 @@ export function useCityEditor() {
   /** the names of values set that the city doesn't show yet */
   const [waiting, setWaiting] = useState<ReadonlySet<string>>(NONE);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [currentStage, setCurrentStage] = useState(0);
+  const [currentStage, setStageState] = useState(0);
+  const stageRef = useRef(0);
+  const setCurrentStage = useCallback((i: number) => { stageRef.current = i; setStageState(i); }, []);
+  /** how often the user has gone to another stage, piece or city */
+  const [moves, setMoves] = useState(0);
+  const moved = useCallback(() => setMoves(n => n + 1), []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [undoState, setUndoState] = useState({ canUndo: false, canRedo: false, depth: 0 });
 
@@ -121,7 +130,7 @@ export function useCityEditor() {
 
   const toast = useCallback((t: Omit<Toast, 'id'>) => {
     const id = uuid();
-    setToasts(ts => [...ts, { ...t, id }]);
+    setToasts(ts => [...ts.filter(x => !t.about || x.about !== t.about), { ...t, id }]);
     if (t.kind === 'info') setTimeout(() => setToasts(ts => ts.filter(x => x.id !== id)), 4000);
   }, []);
 
@@ -218,28 +227,50 @@ export function useCityEditor() {
     return run;
   }, [regenerate]);
 
-  const edit = useCallback((change: (s: EditState) => void, coalesceKey?: string) => {
+  /** Makes the city what's now decided, as far as it's to be made. */
+  const decide = useCallback((d: CityDoc, next: Decided, dragging = false) => {
+    const prev = editStateOf(d);
+    void commit(prev, { ...next, generatedThrough: madeThrough(prev, next, stageRef.current, STAGES) }, dragging);
+  }, [commit]);
+
+  const edit = useCallback((change: (s: Decided) => void, coalesceKey?: string) => {
     const d = docRef.current;
     const h = historyRef.current;
     if (!d || !h) return;
-    const prev = editStateOf(d);
-    const next = editStateOf(d);
+    const next = decidedOf(d);
     change(next);
     h.push(next, coalesceKey);
     syncHistory();
-    void commit(prev, next, coalesceKey !== undefined);
-  }, [commit, syncHistory]);
+    decide(d, next, coalesceKey !== undefined);
+  }, [decide, syncHistory]);
 
-  const openDoc = useCallback((d: CityDoc, regenerate: boolean) => {
+  /** Selects a piece of the city as it stands, as if clicked at `at` or its middle. */
+  const choose = useCallback((id: string | null, at?: Point2) => {
+    const node = id ? docRef.current && findById(docRef.current.tree, id) : null;
+    select(node ? node.id : null);
+    lastPickRef.current = node ? at ?? pointIn(node) : null;
+    setPickedAt(lastPickRef.current);
+  }, [select]);
+
+  /** Shows a stage, made first if it isn't yet: with those before it, and whatever users set on them. */
+  const show = useCallback((i: number) => {
+    setCurrentStage(i);
+    const d = docRef.current;
+    if (d && i > d.generatedThrough) void commit(editStateOf(d), { ...editStateOf(d), generatedThrough: i });
+  }, [commit, setCurrentStage]);
+
+  const openDoc = useCallback((d: CityDoc, regenerate: boolean, at?: Place) => {
     sessionRef.current += 1;
     pendingRef.current = null;
     setGenerating(null);
     setWaiting(NONE);
     setToasts(ts => ts.filter(t => !t.undoable)); // their Undo belongs to the previous city
-    historyRef.current = new History(editStateOf(d));
+    historyRef.current = new History(decidedOf(d));
     syncHistory();
     select(null);
     lastPickRef.current = null;
+    setPickedAt(null);
+    moved();
     setCurrentStage(Math.max(d.generatedThrough, 0));
     db.setLastCityId(d.id);
     if (regenerate) {
@@ -249,33 +280,37 @@ export function useCityEditor() {
       void commit(empty, editStateOf(d));
     } else {
       setDoc(d);
+      if (at) {
+        show(at.stage);
+        choose(found(d.tree, at), at.at?.point);
+      }
     }
-  }, [commit, select, setDoc, syncHistory]);
+  }, [choose, commit, moved, select, setCurrentStage, setDoc, show, syncHistory]);
 
   /** Opens a city saved in this browser, unless it was saved in a format since changed (nothing is
    *  migrated): it's left where it is, and the user told. */
-  const openSaved = useCallback((d: CityDoc): boolean => {
+  const openSaved = useCallback((d: CityDoc, at?: Place): boolean => {
     if (!isCurrent(d, STAGES)) {
       toast({ kind: 'warning', message: `“${d.name}” was saved by an older version and can’t be opened any more. You can delete it from the list of cities.`, undoable: false });
       return false;
     }
-    openDoc(d, false);
+    openDoc(d, false, at);
     return true;
   }, [openDoc, toast]);
 
-  // Start-up: last city, else newest, else a new one. Stored trees are shown as-is.
+  // Start-up: the address's city, else the last one, else the newest, else a new one. Stored trees are shown as-is.
   useEffect(() => {
+    const at = placeIn(window.location.hash);
     let canceled = false;
     (async () => {
       let list: db.CityIndexEntry[] = [];
       try { list = await db.listCities(); } catch { setSaveState('error'); }
       if (canceled) return;
       setCities(list);
-      const id = db.getLastCityId() ?? list[0]?.id;
       let d: CityDoc | undefined;
-      try { if (id) d = await db.loadCity(id); } catch { d = undefined; }
+      for (const id of [at?.city, db.getLastCityId(), list[0]?.id]) if (!d && id) try { d = await db.loadCity(id); } catch { d = undefined; }
       if (canceled) return;
-      if (!d || !openSaved(d)) {
+      if (!d || !openSaved(d, at?.city === d.id ? at : undefined)) {
         const fresh = newDoc();
         openDoc(fresh, true);
       }
@@ -289,17 +324,38 @@ export function useCityEditor() {
     await autosaver.flush();
   }, [autosaver]);
 
+  /** Takes back the last change, or makes it again, and says which, selecting the piece it was on if this stage shows it. */
+  const back = useCallback((way: 'undo' | 'redo') => {
+    const d = docRef.current, to = historyRef.current?.[way]();
+    syncHistory();
+    if (!d || !to) return;
+    const was = way === 'undo' ? to : decidedOf(d), change = describeChange(was, way === 'undo' ? decidedOf(d) : to, d);
+    toast({ kind: 'info', undoable: false, about: 'undo', message: `${way === 'undo' ? 'Undid' : 'Redid'}: ${change.text}` });
+    if (change.on && STAGES.findIndex(s => s.id === change.on!.stage) <= stageRef.current && change.on.id !== selectedRef.current) { moved(); choose(change.on.id, change.on.at); }
+    decide(d, to);
+  }, [choose, decide, moved, syncHistory, toast]);
+
+  const actionsRef = useRef<{ openCity(id: string, at?: Place): Promise<void> } | null>(null);
   const actions = useMemo(() => ({
     async newCity() {
       await settle();
       openDoc(newDoc(), true);
     },
-    async openCity(id: string) {
+    async openCity(id: string, at?: Place) {
       if (id === docRef.current?.id) return;
       await settle();
       const d = await db.loadCity(id).catch(() => undefined);
       if (!d) toast({ kind: 'error', message: 'Could not open that city.', undoable: false });
-      else openSaved(d);
+      else openSaved(d, at);
+    },
+    /** To a place in the browser's history. */
+    goTo(at: Place) {
+      const d = docRef.current;
+      if (!d) return;
+      if (at.city !== d.id) { void actionsRef.current!.openCity(at.city, at); return; }
+      if (at.stage !== stageRef.current) show(at.stage);
+      const id = found(d.tree, at);
+      if (id !== selectedRef.current) choose(id, at.at?.point);
     },
     renameCity(name: string) {
       const d = docRef.current;
@@ -356,24 +412,24 @@ export function useCityEditor() {
       const id = STAGES[stageIndex].id;
       edit(s => { s.stages.find(st => st.id === id)!.seedOffset += 1; });
     },
-    nextStage() {
-      const d = docRef.current;
-      if (!d || d.generatedThrough >= STAGES.length - 1) return;
-      const target = d.generatedThrough + 1;
-      setCurrentStage(target);
-      select(null);
-      edit(s => { s.generatedThrough = target; });
-    },
+    /** Takes away what users set on the pieces of later stages. */
     clearAfter(stageIndex: number) {
-      setCurrentStage(c => Math.min(c, stageIndex));
-      select(null);
-      edit(s => { Object.assign(s, clearAfterState(s, stageIndex, STAGES)); });
+      edit(s => { const gone = new Set(setAfter(s, stageIndex, STAGES)); s.overrides = s.overrides.filter(o => !gone.has(o)); });
     },
-    selectStage(i: number) {
-      setCurrentStage(i);
-      select(null);
+    /** To another stage, on or back (−1: the site). What's selected stays so, or, going back, what holds it at that stage. */
+    goToStage(i: number) {
+      const d = docRef.current;
+      if (!d || i < -1 || i >= STAGES.length || i === stageRef.current) return;
+      moved();
+      const was = selectedRef.current, picked = lastPickRef.current;
+      if (was) {
+        const way = ancestry(d.tree, was), on = way.findLast(n => n.kind !== 'site' && STAGES.findIndex(s => s.id === n.stage) <= i);
+        if (way.at(-1)?.kind !== 'site' && on?.id !== was) choose(on?.id ?? null, picked ?? undefined);
+      }
+      show(i);
     },
     pick(hit: PickHit | null) {
+      if ((hit?.nodeId ?? null) !== selectedRef.current) moved();
       select(hit?.nodeId ?? null);
       lastPickRef.current = hit?.point ?? null;
       setPickedAt(lastPickRef.current);
@@ -381,10 +437,8 @@ export function useCityEditor() {
     /** where the selection was clicked */
     picked: () => lastPickRef.current,
     selectNode(id: string) {
-      select(id);
-      const node = docRef.current && findById(docRef.current.tree, id);
-      lastPickRef.current = node ? pointIn(node) : null;
-      setPickedAt(lastPickRef.current);
+      if (id !== selectedRef.current) moved();
+      choose(id);
     },
     /** Declares a decision on a piece, or (undefined) makes it undeclared there again. On the site it's a
      *  parameter: it holds for the whole city. The user's own values further down that this newly goes
@@ -452,29 +506,22 @@ export function useCityEditor() {
       const anchor = lastPickRef.current && containsPoint(node.geometry.footprint, lastPickRef.current) ? lastPickRef.current : pointIn(node);
       edit(s => { s.overrides.push({ id: uuid(), stage: node.stage, kind: node.kind, anchor, settings: { name: value }, createdAt: now() }); });
     },
-    undo() {
-      const d = docRef.current;
-      const s = historyRef.current?.undo();
-      syncHistory();
-      if (d && s) {
-        setCurrentStage(c => Math.min(c, Math.max(s.generatedThrough, 0)));
-        void commit(editStateOf(d), s);
-      }
-    },
-    redo() {
-      const d = docRef.current;
-      const s = historyRef.current?.redo();
-      syncHistory();
-      if (d && s) void commit(editStateOf(d), s);
-    },
+    undo() { back('undo'); },
+    redo() { back('redo'); },
     dismissToast(id: string) {
       setToasts(ts => ts.filter(t => t.id !== id));
     },
-  }), [autosaver, commit, edit, openDoc, openSaved, refreshCities, select, setDoc, settle, syncHistory, toast]);
+  }), [autosaver, back, choose, edit, moved, openDoc, openSaved, refreshCities, select, setDoc, settle, show, toast]);
+  useEffect(() => { actionsRef.current = actions; }, [actions]);
 
-  // Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z — not while typing in a field.
+  // Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z for changes, [ and ] for stages — not while typing in a field.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.key === '[' || e.key === ']') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextEntry(e.target as HTMLInputElement | null)) {
+        e.preventDefault();
+        actions.goToStage(stageRef.current + (e.key === ']' ? 1 : -1));
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return;
       if (isTextEntry(e.target as HTMLInputElement | null)) return;
       e.preventDefault();
@@ -485,7 +532,7 @@ export function useCityEditor() {
   }, [actions]);
 
   return {
-    doc, cities, saveState, generating, waiting, toasts, currentStage, selectedId, pickedAt,
+    doc, cities, saveState, generating, waiting, toasts, currentStage, selectedId, pickedAt, moves,
     canUndo: undoState.canUndo,
     canRedo: undoState.canRedo,
     historyDepth: undoState.depth,

@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
+import type { ViewMode } from '../scene/controls/point.js';
 import { STAGES } from '../stages/index.js';
+import { StageStrip } from './StageStrip.js';
 import type { CityEditor } from './useCityEditor.js';
 import styles from './editor.module.css';
 
 const SAVE_LABEL = { idle: '', saving: 'saving…', saved: 'saved ✓', error: 'not saved — storage unavailable' } as const;
 
-export type ViewMode = 'map' | 'fly' | 'walk';
 const VIEWS: { mode: ViewMode; label: string; title: string }[] = [
   { mode: 'map', label: 'Map', title: 'Straight down: drag to pan, scroll to zoom' },
   { mode: 'fly', label: 'Fly', title: 'Right drag to look, left drag to move, scroll to zoom, WASD and Q/E to fly' },
@@ -24,6 +25,7 @@ export function Toolbar({ editor, backend, mode, onMode, walkable }: {
 
   return (
     <header className={styles.toolbar}>
+      <div className={styles.barSide}>
       <span className={styles.brand}>proccity</span>
 
       <div className={styles.menuWrap}>
@@ -48,6 +50,9 @@ export function Toolbar({ editor, backend, mode, onMode, walkable }: {
               const name = prompt('Rename city', doc?.name);
               if (name) actions.renameCity(name);
             }}>Rename…</button>
+            <button className={styles.menuItem} onClick={() => { setMenuOpen(false); fileRef.current?.click(); }}>Open a file…</button>
+            <button className={styles.menuItem} disabled={!doc} onClick={() => { setMenuOpen(false); actions.download(); }}>Download</button>
+            {backend && <><hr className={styles.menuRule} /><span className={styles.backend} title="What draws the city">{backend}</span></>}
           </div>
         )}
       </div>
@@ -59,7 +64,11 @@ export function Toolbar({ editor, backend, mode, onMode, walkable }: {
         {generating ? `Generating: ${STAGES[generating.stageIndex]?.title ?? ''}…${generating.share === undefined ? '' : ` ${Math.floor(generating.share * 100)}%`}` : SAVE_LABEL[saveState]}
       </span>
 
-      <span className={styles.spacer} />
+      </div>
+
+      <StageStrip editor={editor} />
+
+      <div className={`${styles.barSide} ${styles.barRight}`}>
       <span className={styles.views}>
         {VIEWS.map(v => (
           <button key={v.mode} className={`${styles.small} ${mode === v.mode ? styles.viewCurrent : ''}`}
@@ -67,9 +76,7 @@ export function Toolbar({ editor, backend, mode, onMode, walkable }: {
             onClick={() => onMode(v.mode)}>{v.label}</button>
         ))}
       </span>
-      {backend && <span className={styles.backend}>{backend}</span>}
-      <button className={styles.small} onClick={actions.download} disabled={!doc}>Download</button>
-      <button className={styles.small} onClick={() => fileRef.current?.click()}>Open</button>
+      </div>
       <input ref={fileRef} type="file" accept=".json,.gz,application/json,application/gzip" hidden
         onChange={e => { const f = e.target.files?.[0]; if (f) void actions.importFile(f); e.target.value = ''; }} />
     </header>
